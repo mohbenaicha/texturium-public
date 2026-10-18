@@ -126,13 +126,51 @@ test.describe('viewport corner (R11-R13, R16)', () => {
     await expect.poll(() => page.evaluate(() => window.cornerHarness.distance())).toBeLessThan(afterHint);
   });
 
-  test('R14 the gear shows pressed while the settings are open', async ({ page }) => {
+  test('R14 the gear opens the settings under the corner icons, shows pressed while open, and clicking it again closes them', async ({ page }) => {
     const gear = page.getByTestId('viewport-gear');
+    const settings = page.getByRole('dialog', { name: 'Viewport settings' });
     await expect(gear).toHaveAttribute('aria-pressed', 'false');
+    await expect(settings).toHaveCount(0);
     await gear.click();
     await expect(gear).toHaveAttribute('aria-pressed', 'true');
+    await expect(settings).toBeVisible();
+    const viewport = await box(page, 'viewport');
+    const panel = (await settings.boundingBox())!;
+    const gearBox = await box(page, 'viewport-gear');
+    expect(panel.y).toBeGreaterThanOrEqual(gearBox.y + gearBox.height);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(viewport.x + viewport.width + 1);
+    expect(panel.x).toBeGreaterThanOrEqual(viewport.x);
     await gear.click();
+    await expect(settings).toHaveCount(0);
     await expect(gear).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('R14 the settings close with Escape and with a click on the viewport', async ({ page }) => {
+    const settings = page.getByRole('dialog', { name: 'Viewport settings' });
+    await page.getByTestId('viewport-gear').click();
+    await expect(settings).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(settings).toHaveCount(0);
+    await page.getByTestId('viewport-gear').click();
+    await expect(settings).toBeVisible();
+    const viewport = await box(page, 'viewport');
+    await page.mouse.click(viewport.x + 60, viewport.y + 200);
+    await expect(settings).toHaveCount(0);
+  });
+
+  test('R14 the opened settings hold every control and a change reaches the viewport settings', async ({ page }) => {
+    await page.getByTestId('viewport-gear').click();
+    const settings = page.getByRole('dialog', { name: 'Viewport settings' });
+    for (const name of ['Light intensity', 'Light rotation', 'Metal strength', 'Metal contrast', 'Rough strength', 'Rough contrast']) {
+      await expect(settings.getByRole('slider', { name })).toBeVisible();
+    }
+    for (const name of ['Auto-rotate', 'Background', 'Wireframe']) {
+      await expect(settings.getByRole('switch', { name })).toBeAttached();
+    }
+    await expect(settings.getByRole('combobox', { name: 'HDRI' })).toBeVisible();
+    await settings.getByText('Wireframe').click();
+    await expect(settings.getByRole('switch', { name: 'Wireframe' })).toBeChecked();
+    expect(await page.evaluate(() => (window as unknown as { cornerPatches: unknown[] }).cornerPatches)).toContainEqual({ wireframe: true });
   });
 
   test('R22 a gizmo disc can be reached and used from the keyboard and shows the focus ring', async ({ page }) => {

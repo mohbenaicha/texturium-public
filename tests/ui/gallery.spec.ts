@@ -34,6 +34,20 @@ test.describe('ui-kit gallery', () => {
     expect(report.orange.sort()).toEqual(['A', 'Generating', 'Perspective', 'Primary'].sort()); // A is the chosen segment of the disabled control
   });
 
+  test('R22 a switch is grey when off and orange when on, dimmed when disabled, and shows the focus ring on its track from the keyboard', async ({ page }) => {
+    const track = (name: string) => page.locator('label', { hasText: name }).locator('.ui-toggle__track');
+    const background = (name: string) => track(name).evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(await background('Switch off')).toBe(BUTTON_BG);
+    expect(await background('Switch on')).toBe(ACCENT);
+    expect(await track('Switch disabled').evaluate((element) => Number(getComputedStyle(element.closest('label')!).opacity))).toBeLessThan(0.6);
+    await page.getByText('Switch off').click();
+    await expect.poll(() => background('Switch off')).toBe(ACCENT);
+    await page.getByRole('switch', { name: 'Switch off' }).focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    expect(await track('Switch off').evaluate((element) => { const style = getComputedStyle(element); return { style: style.outlineStyle, width: style.outlineWidth, color: style.outlineColor }; })).toEqual({ style: 'solid', width: '2px', color: ACCENT });
+  });
+
   test('R22 a button shows hover, and a keyboard focus ring in the accent colour', async ({ page }) => {
     const secondary = page.getByRole('button', { name: 'Secondary' });
     await secondary.hover();

@@ -4,7 +4,7 @@ import { createViewport, type Projection, type ViewAxis } from '../../src/viewpo
 // A viewport in a full-page container showing one red cube, with hooks the Playwright spec drives.
 const container = document.getElementById('container')!;
 const viewport = createViewport(container);
-viewport.scene.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0xff0000 })));
+viewport.scene.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0xff0000, toneMapped: false }) /* the viewport tone-maps; the pixel checks want the raw colour */));
 viewport.invalidate();
 
 const events: string[] = [];

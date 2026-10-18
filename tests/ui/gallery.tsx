@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button, Dialog, Icon, IconButton, Popover, SegmentedControl, Select, Slider, Spinner, TextInput } from '../../src/ui-kit';
+import { Button, Dialog, Icon, IconButton, Popover, SegmentedControl, Select, Slider, Spinner, TextInput, Toggle } from '../../src/ui-kit';
 
 // Every shared control in every state, on one page. Used by the Playwright style checks and to compare against ui-demo/ by eye.
 const models = [
@@ -20,6 +20,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Gallery(): React.JSX.Element {
   const [view, setView] = useState<'perspective' | 'orthographic'>('perspective');
   const [strength, setStrength] = useState(0.6);
+  const [switchOn, setSwitchOn] = useState(false);
   const [model, setModel] = useState('gemini-3-flash');
   const [text, setText] = useState('');
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -52,6 +53,9 @@ function Gallery(): React.JSX.Element {
       <Section title="Fields">
         <Slider label="Strength" value={strength} min={0} max={1} step={0.01} onChange={setStrength} format={(value) => `${Math.round(value * 100)}%`} />
         <Slider label="Strength (disabled)" value={0.3} min={0} max={1} step={0.01} onChange={() => undefined} disabled />
+        <Toggle label="Switch off" checked={switchOn} onChange={setSwitchOn} />
+        <Toggle label="Switch on" checked onChange={() => undefined} />
+        <Toggle label="Switch disabled" checked={false} onChange={() => undefined} disabled hint="Not available here" />
         <TextInput label="Name" value={text} onChange={setText} placeholder="Untitled" hint="Shown in the project list" />
         <TextInput label="Password" value="short" onChange={() => undefined} type="password" error="Too short" />
         <TextInput label="Read only" value="fixed" onChange={() => undefined} readOnly />

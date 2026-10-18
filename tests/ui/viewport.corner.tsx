@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three';
-import { ViewportCanvas, ViewportCorner, type Viewport } from '../../src/viewport';
+import { DEFAULT_VIEWPORT_SETTINGS, ViewportCanvas, ViewportCorner, ViewportSettingsPanel, type Viewport, type ViewportSettings } from '../../src/viewport';
+
+const patches: Partial<ViewportSettings>[] = [];
+Object.assign(window, { cornerPatches: patches });
 
 // A viewport with its corner controls and hint over one red cube, at a fixed offset and size so layout can be measured.
 function Harness(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<ViewportSettings>(DEFAULT_VIEWPORT_SETTINGS);
   return (
     <ViewportCanvas
       onReady={(viewport: Viewport | null) => {
@@ -22,7 +26,23 @@ function Harness(): React.JSX.Element {
           },
         });
       }}
-      overlay={(viewport) => <ViewportCorner viewport={viewport} settingsOpen={settingsOpen} onToggleSettings={() => setSettingsOpen((open) => !open)} />}
+      overlay={(viewport) => (
+        <ViewportCorner
+          viewport={viewport}
+          settingsOpen={settingsOpen}
+          onSettingsOpenChange={setSettingsOpen}
+          settingsPanel={
+            <ViewportSettingsPanel
+              settings={settings}
+              onChange={(patch) => {
+                patches.push(patch);
+                setSettings((current) => ({ ...current, ...patch }));
+                viewport.setSettings(patch);
+              }}
+            />
+          }
+        />
+      )}
     />
   );
 }
