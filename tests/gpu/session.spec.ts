@@ -132,6 +132,25 @@ test('R38 a stored brush tile that does not fit the map is refused with an error
   expect(result.invalidTileCode).toBe('internal');
 });
 
+for (const fileName of ['T-skarrik-21k.glb', 'kroot_elder_1model.glb']) {
+  test(`R21 on ${fileName} a new session has every layer at 0.5, and its bake equals the bake with the neutral values given explicitly`, async ({ page }) => {
+    test.setTimeout(300_000);
+    const result = await page.evaluate((name) => window.harness.sessionPresetFixture(name), fileName);
+    expect(result.errorCode).toBeUndefined();
+    expect(result.defaultValues).toEqual([0.5, 0.5, 0.5, 0.5, 0.5, 0.5]);
+    expect(result.hashExplicitNeutral).toBe(result.hashDefault);
+  });
+
+  test(`R22 on ${fileName} a session built with the Hunyuan preset shows v = multiplier / 2 and bakes differently from the neutral values`, async ({ page }) => {
+    test.setTimeout(300_000);
+    const result = await page.evaluate((name) => window.harness.sessionPresetFixture(name), fileName);
+    expect(result.errorCode).toBeUndefined();
+    expect(result.presetValues).toEqual([0.5, 0.05, 0.25, 0.05, 0.025, 0.025]);
+    expect(result.hashPreset).not.toBe(result.hashDefault);
+    expect(result.hashPresetAgain).toBe(result.hashPreset);
+  });
+}
+
 test('R43 the overlap table is measured once and R33 the coverage mask once per size, and creating a session decodes no image again', async ({ page }) => {
   test.setTimeout(240_000);
   const result = await page.evaluate(() => window.harness.sessionCacheFixture());

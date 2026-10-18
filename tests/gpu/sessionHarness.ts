@@ -9,7 +9,8 @@ import type { RigCameraRecord } from '../../src/projection/engine/rig/rigTypes';
 import { createSession } from '../../src/projection/engine/ProjectionSession';
 import type { ProjectionSession } from '../../src/projection/engine/ProjectionSession';
 import type { BrushTileRecord, ProjectionSetRecord } from '../../src/projection/engine/session/sessionTypes';
-import { createDefaultLayerValues } from '../../src/projection/engine/weights/layerValues';
+import { createDefaultLayerValues, createHunyuanPreset } from '../../src/projection/engine/weights/layerValues';
+import type { LayerValues } from '../../src/projection/engine/weights/layerValues';
 import { createSphereModel } from '../support/sphereModel';
 import { sha256Hex } from './bakeHarness';
 import { createSolidTileImage } from './solidTileImage';
@@ -382,6 +383,45 @@ export async function sessionCacheFixture(): Promise<CacheSummary> {
     maskSize,
     masksAreDistinctCopies: distinct,
     masksClosedIndependently: stillOpen,
+  };
+}
+
+export interface PresetSummary {
+  errorCode?: string;
+  defaultValues: number[];
+  presetValues: number[];
+  hashDefault: string;
+  hashExplicitNeutral: string;
+  hashPreset: string;
+  hashPresetAgain: string;
+}
+
+// R21/R22 on a real model: the defaults are neutral (giving 0.5 explicitly changes nothing) and the Hunyuan preset is a different, repeatable bake.
+export async function sessionPresetFixture(fileName: string): Promise<PresetSummary> {
+  const inputs = await prepareInputs(fileName, 4);
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode } as PresetSummary;
+  const bakeWith = async (layerValues: LayerValues): Promise<{ values: number[]; hash: string } | { errorCode: string }> => {
+    const opened = await createSession(inputs.renderer, inputs.model, { ...inputs.set, layerValues }, inputs.bitmap, [], {});
+    if (!opened.ok) return { errorCode: opened.error.code };
+    const values = [...opened.value.getSnapshot().layerValues.v];
+    const hash = await bakeHash(opened.value);
+    opened.value.dispose();
+    return { values, hash };
+  };
+  const byDefault = await bakeWith(createDefaultLayerValues());
+  const explicit = await bakeWith({ v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] });
+  const preset = await bakeWith(createHunyuanPreset());
+  const presetAgain = await bakeWith(createHunyuanPreset());
+  inputs.close();
+  for (const run of [byDefault, explicit, preset, presetAgain]) if ('errorCode' in run) return { errorCode: run.errorCode } as PresetSummary;
+  const ok = (run: typeof byDefault) => run as { values: number[]; hash: string };
+  return {
+    defaultValues: ok(byDefault).values,
+    presetValues: ok(preset).values,
+    hashDefault: ok(byDefault).hash,
+    hashExplicitNeutral: ok(explicit).hash,
+    hashPreset: ok(preset).hash,
+    hashPresetAgain: ok(presetAgain).hash,
   };
 }
 
