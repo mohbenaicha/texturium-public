@@ -28,11 +28,10 @@ const frames = (page: Page) => page.evaluate(() => window.viewportHarness.frames
 test.describe('viewport core (R18)', () => {
   test('R18 the canvas fills its container at the device pixel ratio', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 480 });
-    await expect.poll(() => size(page)).toMatchObject({ cssWidth: 640, cssHeight: 480 });
     const ratio = await page.evaluate(() => window.devicePixelRatio);
-    const measured = await size(page);
-    expect(measured.width).toBe(Math.round(640 * ratio));
-    expect(measured.height).toBe(Math.round(480 * ratio));
+    await expect
+      .poll(() => size(page))
+      .toMatchObject({ cssWidth: 640, cssHeight: 480, width: Math.round(640 * ratio), height: Math.round(480 * ratio) });
     expect(await page.evaluate(() => window.viewportHarness.readCenterPixel())).toEqual(RED);
   });
 

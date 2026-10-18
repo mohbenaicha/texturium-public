@@ -1,5 +1,5 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three';
-import { createViewport } from '../../src/viewport';
+import { createViewport, type Projection, type ViewAxis } from '../../src/viewport';
 
 // A viewport in a full-page container showing one red cube, with hooks the Playwright spec drives.
 const container = document.getElementById('container')!;
@@ -34,6 +34,29 @@ function loseContext(): void {
 function restoreContext(): void {
   viewport.renderer.extensions.get('WEBGL_lose_context').restoreContext();
 }
+
+const rig = viewport.cameraRig;
+Object.assign(window, {
+  cameraHarness: {
+    cameraState: () => ({
+      position: rig.perspective.position.toArray(),
+      target: rig.target.toArray(),
+      projection: rig.projection,
+      distance: rig.distance(),
+    }),
+    contextMenuPrevented: (): boolean => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      viewport.renderer.domElement.dispatchEvent(event);
+      return event.defaultPrevented;
+    },
+    snapToAxis: (axis: ViewAxis): void => viewport.snapToAxis(axis),
+    setProjection: (projection: Projection): void => viewport.setProjection(projection),
+    resetView: (): void => viewport.resetView(),
+    viewDirection: () => rig.target.clone().sub(rig.perspective.position).normalize().toArray(),
+    orthoHeight: (): number => rig.orthographic.top - rig.orthographic.bottom,
+    perspectiveHeightAtTarget: (): number => 2 * rig.distance() * Math.tan((rig.perspective.fov * Math.PI) / 360),
+  },
+});
 
 Object.assign(window, {
   viewportHarness: {
