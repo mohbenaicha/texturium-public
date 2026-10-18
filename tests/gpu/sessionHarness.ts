@@ -33,7 +33,7 @@ interface SessionInputs {
 }
 
 // A sphere, or a validation fixture, with the six core layers (one solid colour each) and auxCount aux views, ready for createSession.
-async function prepareInputs(fileName?: string, auxCount = 0): Promise<SessionInputs | { errorCode: string }> {
+async function prepareInputs(fileName?: string, auxCount = 0, atlasPx = ATLAS_PX): Promise<SessionInputs | { errorCode: string }> {
   let model: LoadedModel = createSphereModel();
   if (fileName) {
     const loaded = await loadModel(await (await fetch(`/tests/fixtures/models/${fileName}`)).arrayBuffer());
@@ -48,9 +48,9 @@ async function prepareInputs(fileName?: string, auxCount = 0): Promise<SessionIn
   const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
   const chosen = chooseCameras(renderer, model, { stopRule: 'count', count: auxCount, maxAux: 30, extraCandidates: false });
   if (!chosen.ok) return { errorCode: chosen.error.code };
-  const captured = await captureAtlas(renderer, model, chosen.value, ATLAS_PX);
+  const captured = await captureAtlas(renderer, model, chosen.value, atlasPx);
   if (!captured.ok) return { errorCode: captured.error.code };
-  const bitmap = await createImageBitmap(await createSolidTileImage(ATLAS_PX, captured.value.cameras, captured.value.cameras.map((_, i) => PALETTE[i] ?? [128, 128, 128])));
+  const bitmap = await createImageBitmap(await createSolidTileImage(atlasPx, captured.value.cameras, captured.value.cameras.map((_, i) => PALETTE[i] ?? [128, 128, 128])));
   const set: ProjectionSetRecord = { id: 'set-1', atlas: captured.value.atlas, cameras: captured.value.cameras, layerValues: createDefaultLayerValues() };
   return {
     renderer,
@@ -491,6 +491,42 @@ export async function sessionCacheFixture(): Promise<CacheSummary> {
     masksAreDistinctCopies: distinct,
     masksClosedIndependently: stillOpen,
   };
+}
+
+type VramMark = (stage: string, ledgerMiB: number) => Promise<void>;
+
+// Manual release check (tests/gpu/vram.manual.ts): runs a session through its stages and calls the Node side at each one, which
+// reads nvidia-smi once the driver number has settled. The ledger value is what the engine says it holds at that stage.
+export async function sessionVramFixture(fileName: string, atlasPx: number): Promise<{ errorCode?: string }> {
+  const report = (window as unknown as { vramMark: VramMark }).vramMark;
+  const inputs = await prepareInputs(fileName, 4, atlasPx);
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode };
+  // The browser batches GL commands and frees deleted textures late; run everything queued and let two frames pass before reading.
+  const mark: VramMark = async (stage, ledgerMiB) => {
+    inputs.renderer.getContext().finish();
+    for (let frame = 0; frame < 2; frame++) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await report(stage, ledgerMiB);
+  };
+  await mark('before session', 0);
+  const opened = await inputs.open();
+  if (!opened.ok) return { errorCode: opened.error.code };
+  const session = opened.value;
+  activateAll(session);
+  await mark('steady', session.getSnapshot().memoryMiB);
+  session.beginStroke();
+  session.stamp({ point: findSurfacePoint(inputs.model, inputs.set.cameras[0]!), radiusWorld: 0.15 * inputs.model.bounds.radius, hardness: 1, strength: 1, op: 'remove' });
+  await mark('in stroke', session.getSnapshot().memoryMiB);
+  session.endStroke();
+  await mark('after stroke', session.getSnapshot().memoryMiB);
+  await bakeHash(session);
+  await mark('after bake', session.getSnapshot().memoryMiB);
+  session.setDebugProjection(true);
+  await mark('debug view on', session.getSnapshot().memoryMiB);
+  session.setDebugProjection(false);
+  session.dispose();
+  await mark('after dispose', 0);
+  inputs.close();
+  return {};
 }
 
 export interface PresetSummary {
