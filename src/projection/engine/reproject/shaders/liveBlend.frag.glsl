@@ -1,10 +1,12 @@
-// Live blend of the six core layers: w = G * m, blended in linear light (R13, R19), plus the aux base scaled by
-// rho = sum(G m) / sum(G) so that lowering a layer does not let the aux views take over its texels (R16, R42).
-// colour = (sum(w c) + rho A_wc) / (sum(w) + rho A_w). The brush gain b is 1 until the brush task adds it.
+// Live blend of the six core layers: w = G * m * b, blended in linear light (R13, R19, R24), plus the aux base scaled by
+// rho = sum(G m) / sum(G) so that lowering a layer does not let the aux views take over its texels (R16, R42). The brush gain
+// b is left out of rho on purpose: painting a layer away lets the aux base show (architecture, Brush).
+// colour = (sum(w c) + rho A_wc) / (sum(w) + rho A_w).
 in vec3 vWorld;
 in vec3 vN;
 in vec2 vUv;
 uniform sampler2DArray uCoreAtlas;
+uniform sampler2DArray uBrush; // brush gain b per layer in the layer's image space, 1 where nothing is painted
 uniform sampler2D uAuxBase; // rgb = sum of weight * colour, a = sum of weight, already including the 0.01 weight
 uniform float uLayerValue[6];
 uniform float uRmax;
@@ -30,13 +32,14 @@ void main() {
     float reach;
     if (!layerSees(i, vWorld, N, uv, cosine, reach)) continue;
     float g = pow(cosine, uSharp);
-    float w = g * edgeMultiplier(uLayerValue[i], reach, uRmax);
+    float gm = g * edgeMultiplier(uLayerValue[i], reach, uRmax);
     vec2 inset = vec2(0.5 / uMapSize);
     vec2 clamped = clamp(uv, inset, 1.0 - inset);
+    float w = gm * texture(uBrush, vec3(clamped, float(i))).r;
     acc += textureLod(uCoreAtlas, vec3(clamped, float(i)), lod).rgb * w;
     wsum += w;
     gsum += g;
-    gmsum += w;
+    gmsum += gm;
   }
   float rho = gsum > 1e-8 ? gmsum / gsum : 1.0;
   vec4 aux = texture(uAuxBase, vUv);

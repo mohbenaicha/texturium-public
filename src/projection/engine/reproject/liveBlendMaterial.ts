@@ -1,4 +1,4 @@
-import { Color, DoubleSide, NoBlending, ShaderMaterial, type Texture } from 'three';
+import { Color, DataArrayTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, type Texture } from 'three';
 import type { CoreResources } from './buildCoreResources';
 import { createLayerUniforms } from './layerUniforms';
 import { NEUTRAL_LAYER_VALUE, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from './reprojectParams';
@@ -9,11 +9,27 @@ import liveBlendVertex from './shaders/liveBlend.vert.glsl?raw';
 
 export interface LiveBlendOptions {
   uvSpace?: boolean; // draw the mesh into its UV square instead of the viewport (the bake, R30)
+  brush?: { texture: Texture } | undefined; // the brush maps (R24); without them every gain is 1
 }
 
-// R13, R16, R19-R21, R30, R40, R42: the live viewport material. Every layer value starts at 0.5 (multiplier 1), so the weight
-// is cos^4. auxBase is the UV-space aux accumulation (texture of accumulateAuxBase). The bake uses the same material in
-// UV space, so preview and bake share one weight function (R33).
+// A 1 x 1 x 6 texture of gain 1, bound when there are no brush maps. Its sampler is clamped, so any coordinate reads 1.
+let neutralBrushTexture: DataArrayTexture | undefined;
+function getNeutralBrushTexture(): DataArrayTexture {
+  if (!neutralBrushTexture) {
+    neutralBrushTexture = new DataArrayTexture(new Uint16Array(6).fill(0x3c00), 1, 1, 6);
+    neutralBrushTexture.format = RedFormat;
+    neutralBrushTexture.type = HalfFloatType;
+    neutralBrushTexture.minFilter = NearestFilter;
+    neutralBrushTexture.magFilter = NearestFilter;
+    neutralBrushTexture.generateMipmaps = false;
+    neutralBrushTexture.needsUpdate = true;
+  }
+  return neutralBrushTexture;
+}
+
+// R13, R16, R19-R21, R24, R30, R40, R42: the live viewport material. Every layer value starts at 0.5 (multiplier 1) and every
+// brush gain at 1, so the weight is cos^4. auxBase is the UV-space aux accumulation (texture of accumulateAuxBase). The bake
+// uses the same material in UV space, so preview and bake share one weight function (R33).
 export function createLiveBlendMaterial(resources: CoreResources, auxBase: Texture, options: LiveBlendOptions = {}): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: liveBlendVertex,
@@ -24,6 +40,7 @@ export function createLiveBlendMaterial(resources: CoreResources, auxBase: Textu
       ...createLayerUniforms(resources),
       uCoreAtlas: { value: resources.coreAtlas },
       uAuxBase: { value: auxBase },
+      uBrush: { value: options.brush?.texture ?? getNeutralBrushTexture() },
       uLayerValue: { value: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE) },
       uRmax: { value: REACH_CAP_FRACTION * resources.mapSizePx },
       uSharp: { value: SHARPNESS_EXPONENT },

@@ -1,0 +1,106 @@
+import { Vector3, type WebGLRenderer } from 'three';
+import type { RigCameraRecord } from '../rig/rigTypes';
+import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
+import type { CoreResources } from '../reproject/buildCoreResources';
+import { createLayerUniforms } from '../reproject/layerUniforms';
+import { BACKGROUND_DEPTH, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from '../reproject/reprojectParams';
+import edgeMultiplierGlsl from '../reproject/shaders/edgeMultiplier.glsl?raw';
+import layerProjectionGlsl from '../reproject/shaders/layerProjection.glsl?raw';
+import { listTilesInRect, MAX_GAIN, MIN_GAIN, type BrushMaps } from './brushMaps';
+import { createBrushPassMaterial, renderBrushPass, type PixelRect } from './brushPass';
+import brushCopyFragment from './shaders/brushCopy.frag.glsl?raw';
+import brushStampFragment from './shaders/brushStamp.frag.glsl?raw';
+import type { TileKey } from './undoStack';
+
+const LAYER_COUNT = 6;
+const OPS = { add: 0, remove: 1, restore: 2, equalize: 3 } as const;
+
+export type BrushOp = keyof typeof OPS;
+
+// R24: a stamp is a surface point, a radius in world units, hardness (0-1: how much of the radius is full strength), strength
+// and an operation. It acts on every active layer that sees the point.
+export interface BrushStamp {
+  point: [number, number, number];
+  radiusWorld: number;
+  hardness: number;
+  strength: number;
+  op: BrushOp;
+}
+
+// The pixels of a layer's image that the stamp sphere can reach (a layer is orthographic, so the sphere projects to a disc of
+// the same radius), one pixel wider on each side and clipped to the image. Null when the sphere is wholly outside the image.
+export function computeStampRect(camera: RigCameraRecord, mapSizePx: number, point: [number, number, number], radiusWorld: number): PixelRect | null {
+  const view = orthographicCameraFromRecord(camera);
+  const rel = new Vector3(...point).sub(view.position);
+  const half = camera.frustum.right;
+  const column = (i: number): Vector3 => new Vector3().setFromMatrixColumn(view.matrixWorld, i).normalize();
+  const cx = (rel.dot(column(0)) / half) * 0.5 * mapSizePx + mapSizePx / 2;
+  const cy = (rel.dot(column(1)) / half) * 0.5 * mapSizePx + mapSizePx / 2;
+  const radiusPx = (radiusWorld / (2 * half)) * mapSizePx;
+  const rect = {
+    x0: Math.max(0, Math.floor(cx - radiusPx) - 1),
+    y0: Math.max(0, Math.floor(cy - radiusPx) - 1),
+    x1: Math.min(mapSizePx, Math.ceil(cx + radiusPx) + 1),
+    y1: Math.min(mapSizePx, Math.ceil(cy + radiusPx) + 1),
+  };
+  return rect.x1 > rect.x0 && rect.y1 > rect.y0 ? rect : null;
+}
+
+const finiteOr = (value: number, fallback: number): number => (Number.isFinite(value) ? value : fallback);
+
+// R24, R25, R27: applies one stamp to the brush maps. `activeLayers` and `layerValues` are the six layers' flags and values
+// (equalize weighs layers by G * m * b). Every layer reads the gains from before the stamp: the new gains go to a scratch
+// buffer first and are copied in once all layers are done. `beforeWrite` gets the tiles about to change, before any of them
+// is written, so an undo stack can keep their old contents. Returns those tiles.
+export function stampBrush(
+  renderer: WebGLRenderer,
+  brush: BrushMaps,
+  core: CoreResources,
+  stamp: BrushStamp,
+  activeLayers: boolean[],
+  layerValues: number[],
+  beforeWrite?: (tiles: TileKey[]) => void,
+): TileKey[] {
+  const radius = finiteOr(stamp.radiusWorld, 0);
+  if (radius <= 0) return [];
+  const rects = core.cameras.map((camera, layer) => (activeLayers[layer] ? computeStampRect(camera, brush.mapSizePx, stamp.point, radius) : null));
+  const tiles = rects.flatMap((rect, layer) => (rect ? listTilesInRect(brush.mapSizePx, rect).map(({ tx, ty }) => ({ layer, tx, ty })) : []));
+  if (tiles.length === 0) return [];
+  beforeWrite?.(tiles);
+
+  const scratch = brush.acquireScratch();
+  const stampMaterial = createBrushPassMaterial(`${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${brushStampFragment}`, {
+    ...createLayerUniforms(core),
+    uBrush: { value: brush.texture },
+    uLayer: { value: 0 },
+    uActive: { value: Array.from({ length: LAYER_COUNT }, (_, i) => (activeLayers[i] ? 1 : 0)) },
+    uLayerValue: { value: Array.from({ length: LAYER_COUNT }, (_, i) => layerValues[i] ?? 0.5) },
+    uRmax: { value: REACH_CAP_FRACTION * core.mapSizePx },
+    uSharp: { value: SHARPNESS_EXPONENT },
+    uBackground: { value: BACKGROUND_DEPTH },
+    uPoint: { value: new Vector3(...stamp.point) },
+    uRadius: { value: radius },
+    uHardness: { value: Math.min(1, Math.max(0, finiteOr(stamp.hardness, 1))) },
+    uStrength: { value: Math.max(0, finiteOr(stamp.strength, 0)) },
+    uOp: { value: OPS[stamp.op] },
+    uMinGain: { value: MIN_GAIN },
+    uMaxGain: { value: MAX_GAIN },
+  });
+  const copyMaterial = createBrushPassMaterial(brushCopyFragment, { uSource: { value: scratch.texture }, uLayer: { value: 0 } });
+  try {
+    rects.forEach((rect, layer) => {
+      if (!rect) return;
+      stampMaterial.uniforms.uLayer!.value = layer;
+      renderBrushPass(renderer, scratch, layer, rect, stampMaterial);
+    });
+    rects.forEach((rect, layer) => {
+      if (!rect) return;
+      copyMaterial.uniforms.uLayer!.value = layer;
+      renderBrushPass(renderer, brush.target, layer, rect, copyMaterial);
+    });
+  } finally {
+    stampMaterial.dispose();
+    copyMaterial.dispose();
+  }
+  return tiles;
+}

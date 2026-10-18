@@ -28,7 +28,7 @@ function failedWith(message: string, error: unknown): Result<never> {
 
 // R30, R36: writes the blend into the UV square at sizePx (1K to 4K) with the shader of the live view, fills texels no view
 // reached from their surface neighbours (R18), then dilates island borders. `layerValues` are the six layer values in layer
-// order. One blend pass gives both the colour and, in its alpha, which texels were reached. The colour target is freed before
+// order; `brush` is the brush maps (R24), none meaning every gain is 1. One blend pass gives both the colour and, in its alpha, which texels were reached. The colour target is freed before
 // the dilation pair (source and target) is made, so the transient peak is two RGBA8 images of sizePx x sizePx.
 export function bakeTexture(
   renderer: WebGLRenderer,
@@ -39,6 +39,7 @@ export function bakeTexture(
   sizePx: number,
   ledger: AllocationLedger,
   hooks: ProgressHooks = {},
+  brush?: { texture: Texture },
 ): Result<BakeResult> {
   if (!Number.isInteger(sizePx) || sizePx < MIN_BAKE_SIZE_PX || sizePx > MAX_BAKE_SIZE_PX) {
     return {
@@ -51,7 +52,7 @@ export function bakeTexture(
   }
   if (hooks.signal?.aborted) return { ok: false, error: { code: 'aborted', message: 'The bake was cancelled.' } };
 
-  const material = createLiveBlendMaterial(core, auxBase, { uvSpace: true });
+  const material = createLiveBlendMaterial(core, auxBase, { uvSpace: true, brush });
   material.uniforms.uUnlit!.value = 1;
   layerValues.forEach((value, layer) => setLayerValue(material, layer, value));
   const mesh = new Mesh(geometry, material);

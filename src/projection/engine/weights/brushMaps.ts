@@ -1,0 +1,149 @@
+import {
+  DataTexture,
+  DataUtils,
+  FloatType,
+  HalfFloatType,
+  LinearFilter,
+  NearestFilter,
+  RedFormat,
+  RGBAFormat,
+  WebGLArrayRenderTarget,
+  WebGLRenderTarget,
+  type Texture,
+  type WebGLRenderer,
+} from 'three';
+import type { AllocationLedger } from '../budget/allocationLedger';
+import type { Result } from '../errors';
+import { clearBrushLayer, createBrushPassMaterial, renderBrushPass, type PixelRect } from './brushPass';
+import brushTileReadFragment from './shaders/brushTileRead.frag.glsl?raw';
+import brushTileWriteFragment from './shaders/brushTileWrite.frag.glsl?raw';
+import type { TileKey } from './undoStack';
+
+export const BRUSH_TILE_PX = 64;
+export const NEUTRAL_GAIN = 1;
+export const MIN_GAIN = 0;
+export const MAX_GAIN = 2;
+
+const LAYER_COUNT = 6;
+const MAPS_NAME = 'brush maps';
+const SCRATCH_NAME = 'brush scratch (transient)';
+const TILE_BUFFER_NAME = 'brush tile buffer';
+
+// The brush gain b of the six core layers (R24): one R16F map per layer in the layer camera's image space, t x t each, all 1
+// until painted. Tiles of 64x64 are the unit of undo and storage; tiles on the right and bottom edge hold neutral padding.
+export interface BrushMaps {
+  texture: Texture; // sampler2DArray, six layers, for the live blend
+  target: WebGLArrayRenderTarget; // what stamps write into
+  mapSizePx: number;
+  readTile(key: TileKey): Uint16Array; // 64 x 64 half floats, row 0 is the bottom of the image
+  writeTile(key: TileKey, halfFloats: Uint16Array): void;
+  clearLayer(layer: number): void; // R27: delete one layer's brush
+  clearAll(): void;
+  acquireScratch(): WebGLArrayRenderTarget; // the stamps' second buffer, made on first use
+  releaseScratch(): void;
+  dispose(): void;
+}
+
+// The 64x64 tiles a pixel rectangle touches, row by row. Pixels outside the map count for nothing.
+export function listTilesInRect(mapSizePx: number, rect: PixelRect): { tx: number; ty: number }[] {
+  const x0 = Math.max(0, rect.x0);
+  const y0 = Math.max(0, rect.y0);
+  const x1 = Math.min(mapSizePx, rect.x1);
+  const y1 = Math.min(mapSizePx, rect.y1);
+  if (x1 <= x0 || y1 <= y0) return [];
+  const tiles: { tx: number; ty: number }[] = [];
+  for (let ty = Math.floor(y0 / BRUSH_TILE_PX); ty <= Math.floor((y1 - 1) / BRUSH_TILE_PX); ty += 1) {
+    for (let tx = Math.floor(x0 / BRUSH_TILE_PX); tx <= Math.floor((x1 - 1) / BRUSH_TILE_PX); tx += 1) tiles.push({ tx, ty });
+  }
+  return tiles;
+}
+
+function createGainTarget(sizePx: number, filter: typeof LinearFilter | typeof NearestFilter): WebGLArrayRenderTarget {
+  const target = new WebGLArrayRenderTarget(sizePx, sizePx, LAYER_COUNT, { depthBuffer: false });
+  // The array target makes its own texture and ignores the format options, so they are set on the texture.
+  const { texture } = target;
+  texture.format = RedFormat;
+  texture.type = HalfFloatType;
+  texture.minFilter = filter;
+  texture.magFilter = filter;
+  texture.generateMipmaps = false;
+  return target;
+}
+
+// R24, R28, R35: makes the brush maps (every gain 1) and tracks them in the ledger.
+export function createBrushMaps(renderer: WebGLRenderer, mapSizePx: number, ledger: AllocationLedger): Result<BrushMaps> {
+  if (renderer.getContext().isContextLost()) return { ok: false, error: { code: 'context-lost', message: 'The graphics context was lost.' } };
+  const target = createGainTarget(mapSizePx, LinearFilter);
+  const tileTarget = new WebGLRenderTarget(BRUSH_TILE_PX, BRUSH_TILE_PX, { type: FloatType, format: RGBAFormat, depthBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter });
+  ledger.track(MAPS_NAME, { width: mapSizePx, height: mapSizePx, layers: LAYER_COUNT, format: 'R16F' });
+  ledger.track(TILE_BUFFER_NAME, { width: BRUSH_TILE_PX, height: BRUSH_TILE_PX, format: 'RGBA32F' });
+  const readMaterial = createBrushPassMaterial(brushTileReadFragment, {
+    uBrush: { value: target.texture },
+    uOrigin: { value: [0, 0] },
+    uLayer: { value: 0 },
+    uMapSize: { value: mapSizePx },
+  });
+  const writeMaterial = createBrushPassMaterial(brushTileWriteFragment, { uTile: { value: null }, uOrigin: { value: [0, 0] } });
+  let scratch: WebGLArrayRenderTarget | undefined;
+
+  const maps: BrushMaps = {
+    texture: target.texture,
+    target,
+    mapSizePx,
+    readTile({ layer, tx, ty }) {
+      readMaterial.uniforms.uOrigin!.value = [tx * BRUSH_TILE_PX, ty * BRUSH_TILE_PX];
+      readMaterial.uniforms.uLayer!.value = layer;
+      renderBrushPass(renderer, tileTarget, 0, null, readMaterial);
+      const floats = new Float32Array(BRUSH_TILE_PX * BRUSH_TILE_PX * 4);
+      renderer.readRenderTargetPixels(tileTarget, 0, 0, BRUSH_TILE_PX, BRUSH_TILE_PX, floats);
+      const halfFloats = new Uint16Array(BRUSH_TILE_PX * BRUSH_TILE_PX);
+      for (let i = 0; i < halfFloats.length; i += 1) halfFloats[i] = DataUtils.toHalfFloat(floats[i * 4]!);
+      return halfFloats;
+    },
+    writeTile({ layer, tx, ty }, halfFloats) {
+      const tile = new DataTexture(halfFloats.slice(), BRUSH_TILE_PX, BRUSH_TILE_PX, RedFormat, HalfFloatType);
+      tile.minFilter = NearestFilter;
+      tile.magFilter = NearestFilter;
+      tile.generateMipmaps = false;
+      tile.needsUpdate = true;
+      const x0 = tx * BRUSH_TILE_PX;
+      const y0 = ty * BRUSH_TILE_PX;
+      writeMaterial.uniforms.uTile!.value = tile;
+      writeMaterial.uniforms.uOrigin!.value = [x0, y0];
+      try {
+        renderBrushPass(renderer, target, layer, { x0, y0, x1: Math.min(mapSizePx, x0 + BRUSH_TILE_PX), y1: Math.min(mapSizePx, y0 + BRUSH_TILE_PX) }, writeMaterial);
+      } finally {
+        tile.dispose();
+      }
+    },
+    clearLayer(layer) {
+      clearBrushLayer(renderer, target, layer, NEUTRAL_GAIN);
+    },
+    clearAll() {
+      for (let layer = 0; layer < LAYER_COUNT; layer += 1) clearBrushLayer(renderer, target, layer, NEUTRAL_GAIN);
+    },
+    acquireScratch() {
+      if (!scratch) {
+        scratch = createGainTarget(mapSizePx, NearestFilter);
+        ledger.track(SCRATCH_NAME, { width: mapSizePx, height: mapSizePx, layers: LAYER_COUNT, format: 'R16F' });
+      }
+      return scratch;
+    },
+    releaseScratch() {
+      if (!scratch) return;
+      scratch.dispose();
+      scratch = undefined;
+      ledger.untrack(SCRATCH_NAME);
+    },
+    dispose() {
+      maps.releaseScratch();
+      target.dispose();
+      tileTarget.dispose();
+      readMaterial.dispose();
+      writeMaterial.dispose();
+      for (const name of [MAPS_NAME, TILE_BUFFER_NAME]) ledger.untrack(name);
+    },
+  };
+  maps.clearAll();
+  return { ok: true, value: maps };
+}

@@ -29,6 +29,7 @@ import { edgeProfile } from '../../src/projection/engine/weights/edgeProfile';
 import { computeFaceAreasAndNormals } from '../../src/projection/engine/rig/computeFaceCoverage';
 import { createSphereModel } from '../support/sphereModel';
 import { accumulateAuxFixture, createConstantAuxTexture } from './auxBaseHarness';
+import { brushBakeFixture, brushBlendFixture, brushScript, brushUndoFixture } from './brushHarness';
 import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, overlapFixture } from './bakeHarness';
 import { compareDepthStorage } from './depthStorageHarness';
 import { createSolidTileImage } from './solidTileImage';
@@ -505,6 +506,10 @@ declare global {
       coverageFixture: typeof coverageFixture;
       dilateFixture: typeof dilateFixture;
       overlapFixture: typeof overlapFixture;
+      brushScript: typeof brushScript;
+      brushUndoFixture: typeof brushUndoFixture;
+      brushBlendFixture: typeof brushBlendFixture;
+      brushBakeFixture: typeof brushBakeFixture;
     };
   }
 }
@@ -526,4 +531,8 @@ window.harness = {
   coverageFixture,
   dilateFixture,
   overlapFixture,
+  brushScript,
+  brushUndoFixture,
+  brushBlendFixture,
+  brushBakeFixture,
 };

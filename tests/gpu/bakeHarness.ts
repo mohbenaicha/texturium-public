@@ -56,9 +56,9 @@ class WatchedLedger extends AllocationLedger {
   }
 }
 
-const snapshotLedger = (ledger: AllocationLedger): Record<string, number> => Object.fromEntries(ledger.entries().map((entry) => [entry.name, entry.bytes]));
+export const snapshotLedger = (ledger: AllocationLedger): Record<string, number> => Object.fromEntries(ledger.entries().map((entry) => [entry.name, entry.bytes]));
 
-interface Prepared {
+export interface Prepared {
   renderer: WebGLRenderer;
   geometry: BufferGeometry;
   cameras: CameraRecord[];
@@ -68,13 +68,13 @@ interface Prepared {
   dispose(): void;
 }
 
-async function sha256Hex(bytes: Uint8ClampedArray | Uint8Array): Promise<string> {
+export async function sha256Hex(bytes: Uint8ClampedArray | Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 // Entry-time chain on a fixture: UVs, cameras, atlas, a returned image of one solid colour per tile, core resources, aux base.
-async function prepareFixture(fileName: string, auxCount: number): Promise<Prepared | { errorCode: string }> {
+export async function prepareFixture(fileName: string, auxCount: number): Promise<Prepared | { errorCode: string }> {
   const bytes = await (await fetch(`/tests/fixtures/models/${fileName}`)).arrayBuffer();
   const loaded = await loadModel(bytes);
   if (!loaded.ok) return { errorCode: loaded.error.code };
