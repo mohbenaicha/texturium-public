@@ -6,7 +6,7 @@ const useSoftwareGl = process.env['GPU_BACKEND'] === 'swiftshader';
 
 export default defineConfig({
   testDir: 'tests',
-  testMatch: ['gpu/**/*.spec.ts', 'ui/**/*.spec.ts'],
+  testMatch: ['gpu/**/*.spec.ts', 'ui/**/*.spec.ts', 'projects/**/*.spec.ts'],
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
