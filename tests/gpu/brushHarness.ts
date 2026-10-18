@@ -24,7 +24,7 @@ import { BRUSH_TILE_PX, createBrushMaps, listTilesInRect, type BrushMaps } from 
 import { createDefaultLayerValues } from '../../src/projection/engine/weights/layerValues';
 import { computeStampRect, stampBrush, type BrushStamp } from '../../src/projection/engine/weights/stampBrush';
 import { UndoStack, type TileKey } from '../../src/projection/engine/weights/undoStack';
-import { createSphereModel } from '../support/sphereModel';
+import { createOccludedSphereModel, createSphereModel } from '../support/sphereModel';
 import { createConstantAuxTexture } from './auxBaseHarness';
 import { prepareFixture, sha256Hex, snapshotLedger } from './bakeHarness';
 import { createSolidTileImage } from './solidTileImage';
@@ -45,8 +45,8 @@ interface SphereSetup {
 }
 
 // A unit sphere with the six core layers (each tile one solid colour) and empty brush maps.
-export async function prepareSphere(tileColour = [200, 60, 60]): Promise<SphereSetup | { errorCode: string }> {
-  const model = createSphereModel();
+export async function prepareSphere(tileColour = [200, 60, 60], occluder = false): Promise<SphereSetup | { errorCode: string }> {
+  const model = occluder ? createOccludedSphereModel() : createSphereModel();
   const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
   const chosen = chooseCameras(renderer, model, { stopRule: 'count', count: 0, maxAux: 30, extraCandidates: false });
   if (!chosen.ok) return { errorCode: chosen.error.code };
@@ -108,6 +108,7 @@ export interface BrushStepRequest {
 export interface BrushScriptRequest {
   layerValues?: number[];
   active?: boolean[];
+  occluder?: boolean; // a disc in front of the sphere hides its front point from the front camera
   steps: BrushStepRequest[];
   probes: { layer: number; point: Point }[];
 }
@@ -126,7 +127,7 @@ export interface BrushScriptSummary {
 
 // R24, R25, R27, R28: runs stamps on a sphere and reads the gain back at the probe points.
 export async function brushScript(request: BrushScriptRequest): Promise<BrushScriptSummary> {
-  const setup = await prepareSphere();
+  const setup = await prepareSphere(undefined, request.occluder === true);
   if ('errorCode' in setup) return { ok: false, errorCode: setup.errorCode };
   const { renderer, core, brush, ledger } = setup;
   try {

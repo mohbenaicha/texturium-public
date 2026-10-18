@@ -15,8 +15,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 // Runs a stamp script on a sphere and reads the gain of every layer at the first step's point.
-async function run(page: import('@playwright/test').Page, steps: Step[], options: { active?: boolean[]; layerValues?: number[]; probes?: { layer: number; point: Point }[] } = {}) {
-  const request = { steps, ...(options.active ? { active: options.active } : {}), ...(options.layerValues ? { layerValues: options.layerValues } : {}), probes: options.probes ?? [] };
+async function run(page: import('@playwright/test').Page, steps: Step[], options: { active?: boolean[]; layerValues?: number[]; probes?: { layer: number; point: Point }[]; occluder?: boolean } = {}) {
+  const request = {
+    steps,
+    ...(options.active ? { active: options.active } : {}),
+    ...(options.layerValues ? { layerValues: options.layerValues } : {}),
+    ...(options.occluder ? { occluder: true } : {}),
+    probes: options.probes ?? [],
+  };
   const result = await page.evaluate((r) => window.harness.brushScript(r), request);
   expect(result.ok).toBe(true);
   return result;
@@ -34,6 +40,17 @@ test('R24 a stamp changes only the layers that see the point, and hidden layers 
   const seeing = result.layerCosines!.map((cosine) => cosine > CUTOFF_COS);
   expect(seeing.filter(Boolean)).toHaveLength(1); // the front layer; the sides are at 90 degrees, the back at 180
   expect(result.changedLayers).toEqual(seeing);
+});
+
+test('R24 a layer that faces the point but whose view is blocked by another surface is not written', async ({ page }) => {
+  test.setTimeout(120_000);
+  // A disc in front of the sphere hides the front point from the front camera; the front camera still faces it head on.
+  const blocked = await run(page, [step('add', 0.5)], { occluder: true });
+  expect(blocked.layerCosines![0]).toBeGreaterThan(0.99);
+  expect(blocked.changedLayers).toEqual([false, false, false, false, false, false]);
+  // The same layer is written where the disc does not cover the sphere.
+  const open = await run(page, [step('add', 0.5, at(65))], { occluder: true });
+  expect(open.changedLayers![0]).toBe(true);
 });
 
 test('R24 a stamp writes the active layers only', async ({ page }) => {
