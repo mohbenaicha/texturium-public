@@ -1,0 +1,38 @@
+import { Color, DoubleSide, NoBlending, ShaderMaterial, type Texture } from 'three';
+import type { CoreResources } from './buildCoreResources';
+import { createLayerUniforms } from './layerUniforms';
+import { NEUTRAL_LAYER_VALUE, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from './reprojectParams';
+import edgeMultiplierGlsl from './shaders/edgeMultiplier.glsl?raw';
+import layerProjectionGlsl from './shaders/layerProjection.glsl?raw';
+import liveBlendFragment from './shaders/liveBlend.frag.glsl?raw';
+import liveBlendVertex from './shaders/liveBlend.vert.glsl?raw';
+
+export interface LiveBlendOptions {
+  uvSpace?: boolean; // draw the mesh into its UV square instead of the viewport (the bake, R30)
+}
+
+// R13, R16, R19-R21, R30, R40, R42: the live viewport material. Every layer value starts at 0.5 (multiplier 1), so the weight
+// is cos^4. auxBase is the UV-space aux accumulation (texture of accumulateAuxBase). The bake uses the same material in
+// UV space, so preview and bake share one weight function (R33).
+export function createLiveBlendMaterial(resources: CoreResources, auxBase: Texture, options: LiveBlendOptions = {}): ShaderMaterial {
+  return new ShaderMaterial({
+    vertexShader: liveBlendVertex,
+    fragmentShader: `${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${liveBlendFragment}`,
+    defines: options.uvSpace ? { BAKE_UV: 1 } : {},
+    ...(options.uvSpace ? { side: DoubleSide, depthTest: false, depthWrite: false, blending: NoBlending } : {}),
+    uniforms: {
+      ...createLayerUniforms(resources),
+      uCoreAtlas: { value: resources.coreAtlas },
+      uAuxBase: { value: auxBase },
+      uLayerValue: { value: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE) },
+      uRmax: { value: REACH_CAP_FRACTION * resources.mapSizePx },
+      uSharp: { value: SHARPNESS_EXPONENT },
+      uBg: { value: new Color(0x000000) },
+      uUnlit: { value: 0 },
+    },
+  });
+}
+
+export function setLayerValue(material: ShaderMaterial, layer: number, value: number): void {
+  (material.uniforms.uLayerValue!.value as number[])[layer] = value;
+}
