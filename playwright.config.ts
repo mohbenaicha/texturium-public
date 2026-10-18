@@ -5,8 +5,8 @@ import { defineConfig } from '@playwright/test';
 const useSoftwareGl = process.env['GPU_BACKEND'] === 'swiftshader';
 
 export default defineConfig({
-  testDir: 'tests/gpu',
-  testMatch: '**/*.spec.ts',
+  testDir: 'tests',
+  testMatch: ['gpu/**/*.spec.ts', 'ui/**/*.spec.ts'],
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
