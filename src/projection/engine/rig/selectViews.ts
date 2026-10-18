@@ -1,0 +1,107 @@
+import {
+  DEFAULT_SELECTION_OPTIONS,
+  MAX_AUX_VIEWS,
+  type CurvePoint,
+  type SelectionOptions,
+  type SelectionStopReason,
+} from './rigTypes';
+
+export interface ViewSelectionInput {
+  coverage: Uint8Array[]; // per candidate: 1 where the triangle is covered by that candidate (visible and facing)
+  faceAreas: Float32Array;
+  coreCount: number; // the first coreCount candidates are core views and always kept
+  labels: string[];
+  options: SelectionOptions;
+}
+
+export interface ViewSelection {
+  auxIndices: number[]; // indices into the candidate list, in pick order
+  baseCoveragePct: number;
+  finalCoveragePct: number;
+  stopReason: SelectionStopReason;
+  curve: CurvePoint[]; // entry 0 is the core views alone
+}
+
+const round2 = (value: number): number => Math.round(value * 100) / 100;
+
+// R6, R7: greedy pick of the aux views that add the most not-yet-covered surface area, until a stop rule fires.
+export function selectViews(input: ViewSelectionInput): ViewSelection {
+  const { coverage, faceAreas, coreCount, labels, options } = input;
+  const faceCount = faceAreas.length;
+  let totalArea = 0;
+  for (let face = 0; face < faceCount; face += 1) totalArea += faceAreas[face]!;
+
+  const covered = new Uint8Array(faceCount);
+  let coveredArea = 0;
+  const addCoverage = (flags: Uint8Array): void => {
+    for (let face = 0; face < faceCount; face += 1) {
+      if (flags[face] === 1 && covered[face] === 0) {
+        covered[face] = 1;
+        coveredArea += faceAreas[face]!;
+      }
+    }
+  };
+  const gainOf = (flags: Uint8Array): number => {
+    let gain = 0;
+    for (let face = 0; face < faceCount; face += 1) if (flags[face] === 1 && covered[face] === 0) gain += faceAreas[face]!;
+    return gain;
+  };
+  const percent = (area: number): number => (totalArea > 0 ? round2((100 * area) / totalArea) : 0);
+
+  for (let i = 0; i < coreCount; i += 1) addCoverage(coverage[i]!);
+  const baseCoveragePct = percent(coveredArea);
+  const curve: CurvePoint[] = [{ label: 'Core views only', count: 0, coveragePct: baseCoveragePct, gainPct: baseCoveragePct }];
+
+  const goalPct = options.goalPct ?? DEFAULT_SELECTION_OPTIONS.goalPct!;
+  const minGainPct = options.minGainPct ?? DEFAULT_SELECTION_OPTIONS.minGainPct!;
+  const forcedCount = options.stopRule === 'count' ? (options.count ?? 0) : null;
+  const cap = Math.min(MAX_AUX_VIEWS, options.maxAux, forcedCount ?? options.maxAux);
+
+  const remaining = new Set<number>();
+  for (let i = coreCount; i < coverage.length; i += 1) remaining.add(i);
+  const auxIndices: number[] = [];
+  let stopReason: SelectionStopReason = 'goal';
+
+  while (true) {
+    if (options.stopRule === 'goal' && totalArea > 0 && (100 * coveredArea) / totalArea >= goalPct - 1e-9) {
+      stopReason = 'goal';
+      break;
+    }
+    if (remaining.size === 0) {
+      stopReason = 'exhausted';
+      break;
+    }
+    if (auxIndices.length >= cap) {
+      stopReason = forcedCount !== null && auxIndices.length >= forcedCount ? 'count' : 'cap';
+      break;
+    }
+    let best = -1;
+    let bestGain = 0;
+    for (const candidate of remaining) {
+      const gain = gainOf(coverage[candidate]!);
+      if (gain > bestGain) {
+        bestGain = gain;
+        best = candidate;
+      }
+    }
+    if (best < 0 || bestGain <= 0) {
+      stopReason = 'no-gain';
+      break;
+    }
+    if (options.stopRule === 'hunyuan' && (100 * bestGain) / totalArea <= minGainPct) {
+      stopReason = 'min-gain';
+      break;
+    }
+    remaining.delete(best);
+    auxIndices.push(best);
+    addCoverage(coverage[best]!);
+    curve.push({
+      label: labels[best] ?? `Candidate ${best}`,
+      count: auxIndices.length,
+      coveragePct: percent(coveredArea),
+      gainPct: percent(bestGain),
+    });
+  }
+
+  return { auxIndices, baseCoveragePct, finalCoveragePct: percent(coveredArea), stopReason, curve };
+}
