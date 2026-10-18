@@ -43,7 +43,15 @@ export interface ProjectsDatabase {
   close(): void;
 }
 
+/** Thrown inside `run` work to stop with a specific store error; the transaction is undone and the error is returned. */
+export class StoreAbort extends Error {
+  constructor(readonly storeError: StoreError) {
+    super(storeError.message);
+  }
+}
+
 function failureFrom(error: unknown): { ok: false; error: StoreError } {
+  if (error instanceof StoreAbort) return { ok: false, error: error.storeError };
   const name = error instanceof DOMException ? error.name : '';
   if (name === 'QuotaExceededError') return storeFailure('quota-exceeded', 'There is no room left to save. Free up space or export your projects.');
   if (name === 'AbortError') return storeFailure('aborted', 'The save was cancelled.');

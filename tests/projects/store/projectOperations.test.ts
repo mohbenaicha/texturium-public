@@ -1,0 +1,237 @@
+import { describe, expect, it } from 'vitest';
+import { blobBytes, bytes, createTestStore, sampleNewProject, sampleNewSet } from './storeFixtures';
+
+describe('creating and loading projects', () => {
+  it('R3 a created project stores the model and every texture, and loads back equal', async () => {
+    const { store, blobs } = await createTestStore();
+    const created = await store.createProject(sampleNewProject());
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const project = created.value;
+    expect(project).toMatchObject({ schemaVersion: 1, id: 'id-1', name: 'Skarrik helmet', modelBlobKey: 'model.glb', setIds: [] });
+    expect(project.textures.map((texture) => [texture.materialName, texture.channel, texture.blobKey, texture.source])).toEqual([
+      ['Body', 'albedo', 'textures/Body-albedo.png', 'file'],
+      ['Body', 'normal', 'textures/Body-normal.png', 'file'],
+    ]);
+    expect(await blobBytes(await blobs.get('id-1', 'model.glb'))).toEqual([1, 2, 3, 4]);
+    expect(await blobBytes(await blobs.get('id-1', 'textures/Body-albedo.png'))).toEqual([10]);
+    expect(await store.loadProject('id-1')).toEqual({ ok: true, value: project });
+  });
+
+  it('R3 the name is trimmed, and a blank or 121-character name is refused with nothing stored', async () => {
+    const { store, blobs } = await createTestStore();
+    const trimmed = await store.createProject(sampleNewProject({ name: '  Boots  ' }));
+    expect(trimmed.ok && trimmed.value.name).toBe('Boots');
+    for (const name of ['', '   ', 'x'.repeat(121)]) {
+      const refused = await store.createProject(sampleNewProject({ name }));
+      expect(refused.ok).toBe(false);
+    }
+    expect((await store.listProjects())).toMatchObject({ ok: true, value: [{ id: 'id-1' }] });
+    expect(await blobs.list('id-2')).toEqual([]);
+  });
+
+  it('R3 textures with clashing names get separate blobs', async () => {
+    const { store, blobs } = await createTestStore();
+    const created = await store.createProject(
+      sampleNewProject({
+        textures: [
+          { materialName: 'a/b', channel: 'albedo', width: 8, height: 8, colorSpace: 'srgb', blob: bytes(1) },
+          { materialName: 'a_b', channel: 'albedo', width: 8, height: 8, colorSpace: 'srgb', blob: bytes(2) },
+        ],
+      }),
+    );
+    expect(created.ok).toBe(true);
+    expect(await blobs.list('id-1', 'textures/')).toEqual(['textures/a_b-albedo-2.png', 'textures/a_b-albedo.png']);
+  });
+
+  it('R1 when the record cannot be saved the blobs already written are removed again', async () => {
+    const { store, blobs, database } = await createTestStore();
+    database.close(); // every later database call now fails
+    const created = await store.createProject(sampleNewProject());
+    expect(created.ok).toBe(false);
+    expect(await blobs.list('id-1')).toEqual([]);
+  });
+
+  it('R1 a full disk while writing the model reports quota-exceeded and leaves no project', async () => {
+    const { store, blobs } = await createTestStore();
+    blobs.failNextWrite('quota-exceeded');
+    const created = await store.createProject(sampleNewProject());
+    expect(created.ok).toBe(false);
+    if (!created.ok) expect(created.error.code).toBe('quota-exceeded');
+    expect(await store.listProjects()).toEqual({ ok: true, value: [] });
+    expect(await blobs.list('id-1')).toEqual([]);
+  });
+
+  it('R3 loading a project that is not there is not-found', async () => {
+    const { store } = await createTestStore();
+    const loaded = await store.loadProject('nope');
+    expect(loaded.ok).toBe(false);
+    if (!loaded.ok) expect(loaded.error.code).toBe('not-found');
+  });
+
+  it('R4 a stored project saved by a newer app is refused, and a damaged one is corrupt', async () => {
+    const { store, database } = await createTestStore();
+    const created = await store.createProject(sampleNewProject());
+    if (!created.ok) throw new Error('create failed');
+    await database.run(['projects'], 'readwrite', (tx) => tx.put('projects', { ...created.value, schemaVersion: 99 }));
+    const newer = await store.loadProject('id-1');
+    expect(!newer.ok && newer.error.code).toBe('schema-too-new');
+    await database.run(['projects'], 'readwrite', (tx) => tx.put('projects', { ...created.value, mesh: 'broken' } as never));
+    const damaged = await store.loadProject('id-1');
+    expect(!damaged.ok && damaged.error.code).toBe('corrupt');
+  });
+});
+
+describe('listing', () => {
+  it('R7 projects are listed newest change first with name, triangle count and thumbnail marker, reading no blobs', async () => {
+    const { store, blobs, advance } = await createTestStore();
+    await store.createProject(sampleNewProject({ name: 'First' }));
+    advance(60);
+    await store.createProject(sampleNewProject({ name: 'Second' }));
+    advance(60);
+    await store.renameProject('id-1', 'First renamed');
+    await store.saveThumbnail('id-2', bytes(255, 216));
+    const reads: string[] = [];
+    const originalGet = blobs.get.bind(blobs);
+    blobs.get = async (projectId, key) => {
+      reads.push(key);
+      return originalGet(projectId, key);
+    };
+    const listed = await store.listProjects();
+    expect(listed.ok && listed.value.map((entry) => [entry.id, entry.name, entry.triangleCount, entry.thumbnailKey])).toEqual([
+      ['id-1', 'First renamed', 200, undefined],
+      ['id-2', 'Second', 200, 'thumbnail.jpg'],
+    ]);
+    expect(reads).toEqual([]);
+  });
+});
+
+describe('changing projects', () => {
+  it('R8 rename trims, refuses blank and long names, reports unknown ids, and moves updatedAt', async () => {
+    const { store, advance } = await createTestStore();
+    const created = await store.createProject(sampleNewProject());
+    if (!created.ok) throw new Error('create failed');
+    advance(30);
+    expect(await store.renameProject('id-1', '  New name ')).toEqual({ ok: true, value: undefined });
+    const loaded = await store.loadProject('id-1');
+    expect(loaded.ok && loaded.value.name).toBe('New name');
+    expect(loaded.ok && loaded.value.updatedAt).toBe('2026-10-18T10:00:30.000Z');
+    for (const name of ['', '  ', 'y'.repeat(121)]) expect((await store.renameProject('id-1', name)).ok).toBe(false);
+    const unknown = await store.renameProject('nope', 'x');
+    expect(!unknown.ok && unknown.error.code).toBe('not-found');
+    const again = await store.loadProject('id-1');
+    expect(again.ok && again.value.name).toBe('New name');
+  });
+
+  it('R3 save writes the editable parts and sets updatedAt, but keeps set ids, baked textures and the thumbnail marker the store owns', async () => {
+    const { store, advance } = await createTestStore();
+    const created = await store.createProject(sampleNewProject());
+    if (!created.ok) throw new Error('create failed');
+    const stale = created.value; // held by the app before the set, bake and thumbnail below
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    await store.saveBake('set-1', bytes(7), 1024);
+    await store.saveThumbnail('id-1', bytes(1));
+    advance(10);
+    const edit = { ...stale, generate: { ...stale.generate, prompt: 'rusty metal' }, activeSetId: 'set-1' };
+    expect(await store.saveProject(edit)).toEqual({ ok: true, value: undefined });
+    const loaded = await store.loadProject('id-1');
+    if (!loaded.ok) throw new Error('load failed');
+    expect(loaded.value.generate.prompt).toBe('rusty metal');
+    expect(loaded.value.activeSetId).toBe('set-1');
+    expect(loaded.value.setIds).toEqual(['set-1']);
+    expect(loaded.value.textures.filter((texture) => texture.source === 'baked')).toHaveLength(1);
+    expect(loaded.value.thumbnailKey).toBe('thumbnail.jpg');
+    expect(loaded.value.updatedAt).toBe('2026-10-18T10:00:10.000Z');
+  });
+
+  it('R3 saving a project that was deleted is not-found and does not bring it back', async () => {
+    const { store } = await createTestStore();
+    const created = await store.createProject(sampleNewProject());
+    if (!created.ok) throw new Error('create failed');
+    await store.deleteProjects(['id-1']);
+    const saved = await store.saveProject(created.value);
+    expect(!saved.ok && saved.error.code).toBe('not-found');
+    expect(await store.listProjects()).toEqual({ ok: true, value: [] });
+  });
+
+  it('R3 save refuses an invalid name', async () => {
+    const { store } = await createTestStore();
+    const created = await store.createProject(sampleNewProject());
+    if (!created.ok) throw new Error('create failed');
+    expect((await store.saveProject({ ...created.value, name: ' ' })).ok).toBe(false);
+  });
+});
+
+describe('thumbnails and blobs', () => {
+  it('R7 a thumbnail is stored per project, sets the marker, and does not change the order of the list', async () => {
+    const { store, advance } = await createTestStore();
+    await store.createProject(sampleNewProject({ name: 'A' }));
+    advance(5);
+    await store.createProject(sampleNewProject({ name: 'B' }));
+    advance(5);
+    expect(await store.saveThumbnail('id-1', bytes(9, 9, 9))).toEqual({ ok: true, value: undefined });
+    expect(await blobBytes(await store.loadThumbnail('id-1'))).toEqual([9, 9, 9]);
+    expect(await store.loadThumbnail('id-2')).toBeNull();
+    const listed = await store.listProjects();
+    expect(listed.ok && listed.value.map((entry) => entry.id)).toEqual(['id-2', 'id-1']);
+    const missing = await store.saveThumbnail('nope', bytes(1));
+    expect(!missing.ok && missing.error.code).toBe('not-found');
+  });
+
+  it('R10 blobs are read and written by project and key; unsafe keys are refused', async () => {
+    const { store } = await createTestStore();
+    await store.createProject(sampleNewProject());
+    expect(await store.writeBlob('id-1', 'refs/ref-1.png', bytes(5))).toEqual({ ok: true, value: undefined });
+    expect(await blobBytes(await store.readBlob('id-1', 'refs/ref-1.png'))).toEqual([5]);
+    expect(await store.readBlob('id-1', 'refs/other.png')).toBeNull();
+    const refused = await store.writeBlob('id-1', '../x', bytes(1));
+    expect(!refused.ok && refused.error.code).toBe('corrupt');
+  });
+});
+
+describe('deleting', () => {
+  it('R8 deleting removes the records, sets, tiles, thumbnail and every blob, and leaves other projects whole', async () => {
+    const { store, blobs, database } = await createTestStore();
+    await store.createProject(sampleNewProject({ name: 'Doomed' }));
+    await store.createProject(sampleNewProject({ name: 'Kept' }));
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    await store.writeBlob('id-1', 'sets/set-1/returned.png', bytes(3));
+    await store.saveBrushTiles('set-1', [{ layerIndex: 0, tx: 0, ty: 0, size: 64, halfFloats: new Uint16Array(4096).fill(5) }]);
+    await store.saveThumbnail('id-1', bytes(1));
+    await store.saveSet('id-2', sampleNewSet('set-2'));
+    expect(await store.deleteProjects(['id-1'])).toEqual({ ok: true, value: undefined });
+    expect(await blobs.list('id-1')).toEqual([]);
+    const left = await database.run(['projects', 'sets', 'brushTiles', 'thumbnails'], 'readonly', async (tx) => ({
+      projects: (await tx.listProjectsNewestFirst()).map((record) => record.id),
+      setsOfDoomed: (await tx.listSetsOfProject('id-1')).length,
+      tilesOfDoomed: (await tx.listTilesOfSet('set-1')).length,
+      thumbnail: await tx.get('thumbnails', 'id-1'),
+      keptSets: (await tx.listSetsOfProject('id-2')).length,
+    }));
+    expect(left).toEqual({ ok: true, value: { projects: ['id-2'], setsOfDoomed: 0, tilesOfDoomed: 0, thumbnail: undefined, keptSets: 1 } });
+    expect((await blobs.list('id-2')).length).toBeGreaterThan(0);
+  });
+
+  it('R8 batch delete reports progress after each project, and unknown ids are skipped', async () => {
+    const { store } = await createTestStore();
+    for (const name of ['A', 'B', 'C']) await store.createProject(sampleNewProject({ name }));
+    const progress: [number, number][] = [];
+    const result = await store.deleteProjects(['id-1', 'nope', 'id-3'], (done, total) => progress.push([done, total]));
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(progress).toEqual([[1, 3], [2, 3], [3, 3]]);
+    const listed = await store.listProjects();
+    expect(listed.ok && listed.value.map((entry) => entry.id)).toEqual(['id-2']);
+  });
+
+  it('R8 when the files cannot be removed the project stays listed so the delete can be tried again', async () => {
+    const { store, blobs } = await createTestStore();
+    await store.createProject(sampleNewProject());
+    blobs.failNextWrite('storage-unavailable');
+    const failed = await store.deleteProjects(['id-1']);
+    expect(failed.ok).toBe(false);
+    const listed = await store.listProjects();
+    expect(listed.ok && listed.value.map((entry) => entry.id)).toEqual(['id-1']);
+    expect(await store.deleteProjects(['id-1'])).toEqual({ ok: true, value: undefined });
+    expect(await store.listProjects()).toEqual({ ok: true, value: [] });
+  });
+});

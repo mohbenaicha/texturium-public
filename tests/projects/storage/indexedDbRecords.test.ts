@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
-import { openProjectsDatabase, type ProjectsDatabase, type StoredBrushTile } from '../../../src/projects/storage/indexedDbRecords';
+import { openProjectsDatabase, StoreAbort, type ProjectsDatabase, type StoredBrushTile } from '../../../src/projects/storage/indexedDbRecords';
 import { sampleProjectRecord } from '../projectFixtures';
 
 async function openFresh(factory: IDBFactory = new IDBFactory()): Promise<{ database: ProjectsDatabase; factory: IDBFactory }> {
@@ -197,6 +197,17 @@ describe('projects database: transactions and failures', () => {
     if (!failed.ok) expect(failed.error.code).toBe('quota-exceeded');
     const read = await database.run(['projects'], 'readonly', async (tx) => (await tx.get('projects', 'p1'))?.name);
     expect(read).toEqual({ ok: true, value: 'Before' });
+  });
+
+  it('R1 work can stop itself with a store error: that error comes back as is and none of its writes are kept', async () => {
+    const { database } = await openFresh();
+    const stopped = await database.run(['projects'], 'readwrite', async (tx) => {
+      await tx.put('projects', sampleProjectRecord({ id: 'p1' }));
+      throw new StoreAbort({ code: 'not-found', message: 'That project is gone.' });
+    });
+    expect(stopped).toEqual({ ok: false, error: { code: 'not-found', message: 'That project is gone.' } });
+    const read = await database.run(['projects'], 'readonly', (tx) => tx.get('projects', 'p1'));
+    expect(read).toEqual({ ok: true, value: undefined });
   });
 
   it('R1 a browser without IndexedDB, or one that refuses to open it, reports storage-unavailable', async () => {
