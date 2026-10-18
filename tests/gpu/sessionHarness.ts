@@ -251,6 +251,111 @@ export async function sessionEditFixture(): Promise<EditSummary> {
   };
 }
 
+export interface ResetUndoSummary {
+  errorCode?: string;
+  valuesEdited: number[];
+  hashEdited: string;
+  valuesAfterResetAllUndo: number[];
+  hashAfterResetAllUndo: string;
+  canRedoAfterResetAllUndo: boolean;
+  valuesAfterResetLayerUndo: number[];
+  hashAfterResetLayerUndo: string;
+}
+
+// R27, R29: a reset (one layer, or all) is one undo entry; one undo brings back the values and the painted brush.
+export async function sessionResetUndoFixture(): Promise<ResetUndoSummary> {
+  const inputs = await prepareInputs();
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode } as ResetUndoSummary;
+  const opened = await inputs.open();
+  if (!opened.ok) return { errorCode: opened.error.code } as ResetUndoSummary;
+  const session = opened.value;
+  activateAll(session);
+  paintStroke(session, FRONT, 'remove');
+  session.beginStroke();
+  session.applyLayerDrag({ op: 'add-remove', amount: 0.3 });
+  session.endStroke();
+  const valuesEdited = [...session.getSnapshot().layerValues.v];
+  const hashEdited = await bakeHash(session);
+
+  session.resetAll();
+  session.undo();
+  const afterResetAllUndo = session.getSnapshot();
+  const hashAfterResetAllUndo = await bakeHash(session);
+
+  session.resetLayer(0);
+  session.undo();
+  const valuesAfterResetLayerUndo = [...session.getSnapshot().layerValues.v];
+  const hashAfterResetLayerUndo = await bakeHash(session);
+  session.dispose();
+  inputs.close();
+  return {
+    valuesEdited,
+    hashEdited,
+    valuesAfterResetAllUndo: [...afterResetAllUndo.layerValues.v],
+    hashAfterResetAllUndo,
+    canRedoAfterResetAllUndo: afterResetAllUndo.canRedo,
+    valuesAfterResetLayerUndo,
+    hashAfterResetLayerUndo,
+  };
+}
+
+export interface RobustnessSummary {
+  errorCode?: string;
+  resetLayerAfterDisposeCode?: string;
+  phaseDuringBake: string;
+  phaseAfterBake: string;
+  disposeDuringBakeCode?: string;
+  disposeDuringBakeOk: boolean;
+  failedStampCode?: string;
+  steadyMiB: number;
+  afterFailedStampMiB: number;
+  stampAfterFailureOk: boolean;
+}
+
+// Session edge cases: calls after dispose, the bake phase, dispose during a bake, a stamp that fails halfway.
+export async function sessionRobustnessFixture(): Promise<RobustnessSummary> {
+  const inputs = await prepareInputs();
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode } as RobustnessSummary;
+  const summary = { phaseDuringBake: '', phaseAfterBake: '', disposeDuringBakeOk: false, steadyMiB: 0, afterFailedStampMiB: 0, stampAfterFailureOk: false } as RobustnessSummary;
+
+  const first = await inputs.open();
+  if (!first.ok) return { errorCode: first.error.code } as RobustnessSummary;
+  first.value.dispose();
+  const afterDispose = first.value.resetLayer(-1);
+  if (!afterDispose.ok) summary.resetLayerAfterDisposeCode = afterDispose.error.code;
+
+  const second = await inputs.open();
+  if (!second.ok) return { errorCode: second.error.code } as RobustnessSummary;
+  const baking = second.value.bake({ sizePx: BAKE_PX });
+  summary.phaseDuringBake = second.value.getSnapshot().phase;
+  await baking;
+  summary.phaseAfterBake = second.value.getSnapshot().phase;
+  second.value.on('progress', () => second.value.dispose());
+  const disposed = await second.value.bake({ sizePx: BAKE_PX });
+  summary.disposeDuringBakeOk = disposed.ok;
+  if (!disposed.ok) summary.disposeDuringBakeCode = disposed.error.code;
+  second.value.dispose();
+
+  const third = await inputs.open();
+  if (!third.ok) return { errorCode: third.error.code } as RobustnessSummary;
+  const session = third.value;
+  activateAll(session);
+  summary.steadyMiB = session.getSnapshot().memoryMiB;
+  const render = inputs.renderer.render.bind(inputs.renderer);
+  inputs.renderer.render = () => {
+    inputs.renderer.render = render; // fail once, in the middle of the stamp, after its scratch buffer exists
+    throw new Error('render failed');
+  };
+  const failed = session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'remove' });
+  inputs.renderer.render = render;
+  if (!failed.ok) summary.failedStampCode = failed.error.code;
+  summary.afterFailedStampMiB = session.getSnapshot().memoryMiB;
+  summary.stampAfterFailureOk = session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'remove' }).ok;
+  session.dispose();
+  inputs.close();
+  return summary;
+}
+
 export interface ContextLossSummary {
   errorCode?: string;
   phaseDuringLoss: string;
@@ -258,6 +363,7 @@ export interface ContextLossSummary {
   bakeCodeDuringLoss?: string;
   phaseAfterRebuild: string;
   rebuildOk: boolean;
+  secondRebuildOk: boolean;
   hashFirstEdit: string;
   hashSecondEdit: string;
   hashAfterRebuild: string;
@@ -300,7 +406,7 @@ export async function sessionContextLossFixture(fileName?: string): Promise<Cont
   const bake = await session.bake({ sizePx: BAKE_PX });
   extension.restoreContext();
   await restored;
-  const rebuilt = await session.rebuild();
+  const [rebuilt, secondRebuild] = await Promise.all([session.rebuild(), session.rebuild()]); // a second call while the first runs must not corrupt it
 
   const hashAfterRebuild = await bakeHash(session);
   const snapshotAfterRebuild = session.getSnapshot();
@@ -312,6 +418,7 @@ export async function sessionContextLossFixture(fileName?: string): Promise<Cont
     phaseDuringLoss,
     phaseAfterRebuild: snapshotAfterRebuild.phase,
     rebuildOk: rebuilt.ok,
+    secondRebuildOk: secondRebuild.ok,
     hashFirstEdit,
     hashSecondEdit,
     hashAfterRebuild,

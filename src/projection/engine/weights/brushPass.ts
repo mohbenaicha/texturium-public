@@ -24,6 +24,8 @@ export function renderBrushPass(renderer: WebGLRenderer, target: WebGLRenderTarg
   const scene = new Scene();
   scene.add(quad);
   const previousTarget = renderer.getRenderTarget();
+  const previousLayer = renderer.getActiveCubeFace();
+  const previousMip = renderer.getActiveMipmapLevel();
   try {
     target.scissorTest = rect !== null;
     if (rect) target.scissor.set(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
@@ -31,7 +33,7 @@ export function renderBrushPass(renderer: WebGLRenderer, target: WebGLRenderTarg
     renderer.render(scene, new OrthographicCamera(-1, 1, 1, -1, 0, 1));
   } finally {
     target.scissorTest = false;
-    renderer.setRenderTarget(previousTarget);
+    renderer.setRenderTarget(previousTarget, previousLayer, previousMip);
     geometry.dispose();
   }
 }
@@ -39,6 +41,8 @@ export function renderBrushPass(renderer: WebGLRenderer, target: WebGLRenderTarg
 // Sets one layer of an array render target to a single red value.
 export function clearBrushLayer(renderer: WebGLRenderer, target: WebGLRenderTarget, layer: number, value: number): void {
   const previousTarget = renderer.getRenderTarget();
+  const previousLayer = renderer.getActiveCubeFace();
+  const previousMip = renderer.getActiveMipmapLevel();
   const previousColor = renderer.getClearColor(new Color());
   const previousAlpha = renderer.getClearAlpha();
   try {
@@ -47,6 +51,6 @@ export function clearBrushLayer(renderer: WebGLRenderer, target: WebGLRenderTarg
     renderer.clear();
   } finally {
     renderer.setClearColor(previousColor, previousAlpha);
-    renderer.setRenderTarget(previousTarget);
+    renderer.setRenderTarget(previousTarget, previousLayer, previousMip);
   }
 }

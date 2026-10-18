@@ -78,6 +78,8 @@ export class ProjectionSession {
   private strokeOpen = false;
   private touched = new Map<string, TileKey>();
   private maskCache: { sizePx: number; bitmap: Promise<Result<ImageBitmap>> } | undefined;
+  private rebuildInFlight: Promise<Result<void>> | undefined;
+  private readonly stopBake = new AbortController(); // aborted by dispose(), so a running bake ends
 
   constructor(parts: SessionParts) {
     this.renderer = parts.renderer;
@@ -172,7 +174,7 @@ export class ProjectionSession {
 
   // R27 level 1: the layer's value back to 0.5 and its brush deleted, as one undo entry.
   resetLayer(layer: number): Result<void> {
-    const invalid = this.checkLayer(layer);
+    const invalid = this.checkEditable() ?? this.checkLayer(layer);
     if (invalid) return invalid;
     return this.edit(() => {
       this.undoStack.captureBefore(this.mirror.keysOfLayer(layer));
@@ -236,10 +238,12 @@ export class ProjectionSession {
     if (this.phase === 'baking') return failure('internal', 'A bake is already running.');
     this.setPhase('baking');
     try {
-      const hooks: ProgressHooks = { onProgress: (update) => this.events.emitProgress(update), ...(options.signal ? { signal: options.signal } : {}) };
-      return bakeTexture(this.renderer, this.geometry, this.gpu.core, this.gpu.aux.target.texture, this.values.v, options.sizePx, this.ledger, hooks, this.gpu.brush);
+      const signal = options.signal ? AbortSignal.any([options.signal, this.stopBake.signal]) : this.stopBake.signal;
+      const hooks: ProgressHooks = { onProgress: (update) => this.events.emitProgress(update), signal };
+      const baked = await bakeTexture(this.renderer, this.geometry, this.gpu.core, this.gpu.aux.target.texture, this.values.v, options.sizePx, this.ledger, hooks, this.gpu.brush);
+      return this.isPhase('disposed') ? this.abortedError() : baked;
     } catch (error) {
-      return failure('internal', 'The bake failed.', error);
+      return this.isPhase('disposed') ? this.abortedError() : failure('internal', 'The bake failed.', error);
     } finally {
       if (this.isPhase('baking')) this.setPhase('ready');
     }
@@ -253,9 +257,17 @@ export class ProjectionSession {
 
   // R38: after context loss, rebuilds the GPU set from the original inputs, writes the brush tiles back from the CPU copy and
   // keeps layer values, active layers and the undo history.
-  async rebuild(hooks: ProgressHooks = {}): Promise<Result<void>> {
-    if (this.phase === 'disposed') return this.abortedError();
-    if (this.renderer.getContext().isContextLost()) return failure('context-lost', 'The graphics context is still lost.');
+  // A second call while one is running gets the same result instead of starting another build.
+  rebuild(hooks: ProgressHooks = {}): Promise<Result<void>> {
+    if (this.phase === 'disposed') return Promise.resolve(this.abortedError());
+    if (this.renderer.getContext().isContextLost()) return Promise.resolve(failure('context-lost', 'The graphics context is still lost.'));
+    this.rebuildInFlight ??= this.runRebuild(hooks).finally(() => {
+      this.rebuildInFlight = undefined;
+    });
+    return this.rebuildInFlight;
+  }
+
+  private async runRebuild(hooks: ProgressHooks): Promise<Result<void>> {
     this.dropOpenStroke();
     this.setPhase('rebuilding');
     this.discardGpu();
@@ -284,6 +296,7 @@ export class ProjectionSession {
   dispose(): void {
     if (this.phase === 'disposed') return;
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    this.stopBake.abort();
     this.dropOpenStroke();
     this.discardGpu();
     this.debug = undefined;
@@ -344,6 +357,11 @@ export class ProjectionSession {
   private dropOpenStroke(): void {
     if (!this.strokeOpen) return;
     this.undoStack.cancelStroke();
+    try {
+      this.gpu.brush.releaseScratch();
+    } catch {
+      // The context may already be lost; the scratch buffer is gone with it.
+    }
     this.touched = new Map();
     this.strokeOpen = false;
   }

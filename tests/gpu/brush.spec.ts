@@ -115,6 +115,34 @@ test('R25 equalize sets each seeing layer to mean weight over G times m, directl
   expect(Math.abs(g[0]! * values![0]! - g[1]! * values![1]!) / mean).toBeLessThan(0.15); // the weights G * b now agree
 });
 
+test('R25 equalize uses the layer multipliers: the weights G * m * b agree afterwards when the layer values are not neutral', async ({ page }) => {
+  test.setTimeout(120_000);
+  const seeing = await facing(page, at(40));
+  expect(seeing).toHaveLength(2);
+  const values = [0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+  // The layer facing the point more gets the lower value, so both targets stay inside the gain range [0, 2].
+  const [facingMore, facingLess] = seeing[0]!.cosine > seeing[1]!.cosine ? [seeing[0]!, seeing[1]!] : [seeing[1]!, seeing[0]!];
+  values[facingMore.layer] = 0.3; // m = 0.6
+  values[facingLess.layer] = 0.8; // m = 1.6
+  const probes = seeing.map(({ layer }) => ({ layer, point: at(40) }));
+  const gains = (await run(page, [step('equalize', 1, at(40))], { probes, layerValues: values })).values!;
+  const weights = seeing.map(({ layer, cosine }, i) => cosine ** 4 * 2 * values[layer]! * gains[i]!);
+  const mean = (weights[0]! + weights[1]!) / 2;
+  expect(Math.abs(weights[0]! - weights[1]!) / mean).toBeLessThan(0.15);
+  // The multiplier matters: neutral values would leave the gains at different numbers.
+  const neutral = (await run(page, [step('equalize', 1, at(40))], { probes })).values!;
+  expect(Math.abs(gains[0]! - neutral[0]!)).toBeGreaterThan(0.1);
+});
+
+test('R24 a strength above 1 counts as 1 for add, remove, restore and equalize', async ({ page }) => {
+  test.setTimeout(120_000);
+  const [front] = await facing(page, FRONT);
+  const probes = [{ layer: front!.layer, point: FRONT }];
+  expect((await run(page, [step('remove', 0.5), step('add', 1.5)], { probes })).values![0]).toBeCloseTo(1.5, 1);
+  expect((await run(page, [step('add', 0.5), step('remove', 1.5)], { probes })).values![0]).toBeCloseTo(0.5, 1);
+  expect((await run(page, [step('remove', 0.5), step('restore', 1.5)], { probes })).values![0]).toBeCloseTo(1, 2);
+});
+
 test('R25 equalize moves only part of the way when strength is below 1', async ({ page }) => {
   test.setTimeout(120_000);
   const seeing = await facing(page, at(40));

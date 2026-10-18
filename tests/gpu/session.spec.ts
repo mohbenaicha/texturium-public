@@ -99,6 +99,46 @@ test('R38 after context loss and rebuild the bake is identical, edits not yet ex
   expect(result.valuesAfterRebuild[0]).toBeCloseTo(0.3, 4);
 });
 
+test('R38 two rebuild() calls at once both succeed and leave one consistent set', async ({ page }) => {
+  test.setTimeout(300_000);
+  const result = await page.evaluate(() => window.harness.sessionContextLossFixture());
+  expect(result.errorCode).toBeUndefined();
+  expect(result.rebuildOk).toBe(true);
+  expect(result.secondRebuildOk).toBe(true);
+  expect(result.hashAfterRebuild).toBe(result.hashSecondEdit);
+});
+
+test('R27 and R29 one undo after resetAll or resetLayer brings back the values and the painted brush', async ({ page }) => {
+  test.setTimeout(240_000);
+  const result = await page.evaluate(() => window.harness.sessionResetUndoFixture());
+  expect(result.errorCode).toBeUndefined();
+  expect(result.valuesEdited.some((value) => value !== 0.5)).toBe(true);
+  expect(result.valuesAfterResetAllUndo).toEqual(result.valuesEdited);
+  expect(result.hashAfterResetAllUndo).toBe(result.hashEdited);
+  expect(result.canRedoAfterResetAllUndo).toBe(true);
+  expect(result.valuesAfterResetLayerUndo).toEqual(result.valuesEdited);
+  expect(result.hashAfterResetLayerUndo).toBe(result.hashEdited);
+});
+
+test('R34 every call after dispose returns aborted, even with a bad argument; a bake is in phase baking while it runs; dispose during a bake ends it with aborted', async ({ page }) => {
+  test.setTimeout(240_000);
+  const result = await page.evaluate(() => window.harness.sessionRobustnessFixture());
+  expect(result.errorCode).toBeUndefined();
+  expect(result.resetLayerAfterDisposeCode).toBe('aborted');
+  expect(result.phaseDuringBake).toBe('baking');
+  expect(result.phaseAfterBake).toBe('ready');
+  expect(result.disposeDuringBakeOk).toBe(false);
+  expect(result.disposeDuringBakeCode).toBe('aborted');
+});
+
+test('R24 a stamp that fails halfway still releases its scratch buffer and the next stamp works', async ({ page }) => {
+  test.setTimeout(240_000);
+  const result = await page.evaluate(() => window.harness.sessionRobustnessFixture());
+  expect(result.failedStampCode).toBe('internal');
+  expect(result.afterFailedStampMiB).toBeCloseTo(result.steadyMiB, 3);
+  expect(result.stampAfterFailureOk).toBe(true);
+});
+
 test('R38 the same holds on the T model: context loss and rebuild give the same bake hash and undo still works', async ({ page }) => {
   test.setTimeout(400_000);
   const result = await page.evaluate(() => window.harness.sessionContextLossFixture('T-skarrik-21k.glb'));

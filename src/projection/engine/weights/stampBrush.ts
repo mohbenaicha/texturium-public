@@ -81,7 +81,7 @@ export function stampBrush(
     uPoint: { value: new Vector3(...stamp.point) },
     uRadius: { value: radius },
     uHardness: { value: Math.min(1, Math.max(0, finiteOr(stamp.hardness, 1))) },
-    uStrength: { value: Math.max(0, finiteOr(stamp.strength, 0)) },
+    uStrength: { value: Math.min(1, Math.max(0, finiteOr(stamp.strength, 0))) },
     uOp: { value: OPS[stamp.op] },
     uMinGain: { value: MIN_GAIN },
     uMaxGain: { value: MAX_GAIN },

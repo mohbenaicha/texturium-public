@@ -41,39 +41,46 @@ export async function buildSessionGpu(renderer: WebGLRenderer, inputs: SessionGp
     core.value.dispose();
     return brush;
   }
-  for (const tile of inputs.brushTiles) brush.value.writeTile({ layer: tile.layerIndex, tx: tile.tx, ty: tile.ty }, tile.halfFloats);
+  try {
+    for (const tile of inputs.brushTiles) brush.value.writeTile({ layer: tile.layerIndex, tx: tile.tx, ty: tile.ty }, tile.halfFloats);
 
-  let overlap = inputs.overlap;
-  if (!overlap) {
-    const measured = measureOverlap(renderer, inputs.geometry, core.value, ledger, hooks);
-    if (!measured.ok) {
-      brush.value.dispose();
-      core.value.dispose();
-      return measured;
-    }
-    overlap = measured.value;
-  }
-
-  const aux = await accumulateAuxBase(renderer, inputs.geometry, core.value, inputs.cameras.slice(6), inputs.returned, ledger, {}, hooks);
-  if (!aux.ok) {
-    brush.value.dispose();
-    core.value.dispose();
-    return aux;
-  }
-  return {
-    ok: true,
-    value: {
-      core: core.value,
-      brush: brush.value,
-      aux: aux.value,
-      overlap,
-      dispose() {
-        aux.value.dispose();
+    let overlap = inputs.overlap;
+    if (!overlap) {
+      const measured = measureOverlap(renderer, inputs.geometry, core.value, ledger, hooks);
+      if (!measured.ok) {
         brush.value.dispose();
         core.value.dispose();
+        return measured;
+      }
+      overlap = measured.value;
+    }
+
+    const aux = await accumulateAuxBase(renderer, inputs.geometry, core.value, inputs.cameras.slice(6), inputs.returned, ledger, {}, hooks);
+    if (!aux.ok) {
+      brush.value.dispose();
+      core.value.dispose();
+      return aux;
+    }
+    return {
+      ok: true,
+      value: {
+        core: core.value,
+        brush: brush.value,
+        aux: aux.value,
+        overlap,
+        dispose() {
+          aux.value.dispose();
+          brush.value.dispose();
+          core.value.dispose();
+        },
       },
-    },
-  };
+    };
+  } catch (error) {
+    // A step threw (a failed upload, a lost context): release what was made so far.
+    brush.value.dispose();
+    core.value.dispose();
+    return { ok: false, error: { code: 'internal', message: 'The projection resources could not be built.', detail: error instanceof Error ? error.message : String(error) } };
+  }
 }
 
 // The live material for a GPU set. On a rebuild the existing material is kept (the viewport holds it) and only the values of
