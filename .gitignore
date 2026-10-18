@@ -1,0 +1,16 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+coverage/
+*.log
+.env
+.env.*
+.vite/
+
+# Not part of the app
+/research/
+/ui-demo/
+
+# Validation models kept in the project root; the committed copies live in tests/fixtures/models/
+/*.glb
