@@ -1,0 +1,460 @@
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, WebGLRenderer } from 'three';
+import { captureAtlas } from '../../src/projection/engine/capture/captureAtlas';
+import { ensureUvs } from '../../src/projection/engine/model/ensureUvs';
+import { loadModel } from '../../src/projection/engine/model/loadModel';
+import type { LoadedModel } from '../../src/projection/engine/model/modelTypes';
+import { chooseCameras } from '../../src/projection/engine/rig/chooseCameras';
+import { orthographicCameraFromRecord } from '../../src/projection/engine/rig/orthographicCameraFromRecord';
+import type { RigCameraRecord } from '../../src/projection/engine/rig/rigTypes';
+import { createSession } from '../../src/projection/engine/ProjectionSession';
+import type { ProjectionSession } from '../../src/projection/engine/ProjectionSession';
+import type { BrushTileRecord, ProjectionSetRecord } from '../../src/projection/engine/session/sessionTypes';
+import { createDefaultLayerValues } from '../../src/projection/engine/weights/layerValues';
+import { createSphereModel } from '../support/sphereModel';
+import { sha256Hex } from './bakeHarness';
+import { createSolidTileImage } from './solidTileImage';
+
+const ATLAS_PX = 2048;
+const BAKE_PX = 1024;
+const PALETTE = [[220, 60, 60], [60, 200, 70], [60, 80, 220], [230, 210, 50], [200, 70, 200], [60, 210, 210]];
+const NEUTRAL_HALF = 0x3c00;
+const FRONT: [number, number, number] = [0, 0, 1];
+const AT_45: [number, number, number] = [Math.SQRT1_2, 0, Math.SQRT1_2];
+const ALL = [0, 1, 2, 3, 4, 5];
+
+interface SessionInputs {
+  renderer: WebGLRenderer;
+  model: LoadedModel;
+  set: ProjectionSetRecord;
+  bitmap: ImageBitmap;
+  open(brushTiles?: BrushTileRecord[]): ReturnType<typeof createSession>;
+  close(): void;
+}
+
+// A sphere, or a validation fixture, with the six core layers (one solid colour each) and auxCount aux views, ready for createSession.
+async function prepareInputs(fileName?: string, auxCount = 0): Promise<SessionInputs | { errorCode: string }> {
+  let model: LoadedModel = createSphereModel();
+  if (fileName) {
+    const loaded = await loadModel(await (await fetch(`/tests/fixtures/models/${fileName}`)).arrayBuffer());
+    if (!loaded.ok) return { errorCode: loaded.error.code };
+    model = loaded.value;
+    if (model.meshRecord.uvSource === 'none') {
+      const unwrapped = await ensureUvs(model, { resolution: 2048, paddingTexels: 3 });
+      if (!unwrapped.ok) return { errorCode: unwrapped.error.code };
+      model = unwrapped.value;
+    }
+  }
+  const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
+  const chosen = chooseCameras(renderer, model, { stopRule: 'count', count: auxCount, maxAux: 30, extraCandidates: false });
+  if (!chosen.ok) return { errorCode: chosen.error.code };
+  const captured = await captureAtlas(renderer, model, chosen.value, ATLAS_PX);
+  if (!captured.ok) return { errorCode: captured.error.code };
+  const bitmap = await createImageBitmap(await createSolidTileImage(ATLAS_PX, captured.value.cameras, captured.value.cameras.map((_, i) => PALETTE[i] ?? [128, 128, 128])));
+  const set: ProjectionSetRecord = { id: 'set-1', atlas: captured.value.atlas, cameras: captured.value.cameras, layerValues: createDefaultLayerValues() };
+  return {
+    renderer,
+    model,
+    set,
+    bitmap,
+    open: (brushTiles = []) => createSession(renderer, model, set, bitmap, brushTiles, {}),
+    close() {
+      bitmap.close();
+      renderer.dispose();
+    },
+  };
+}
+
+async function bakeHash(session: ProjectionSession): Promise<string> {
+  const baked = await session.bake({ sizePx: BAKE_PX });
+  if (!baked.ok) return `error:${baked.error.code}`;
+  return sha256Hex(baked.value.pixels);
+}
+
+function activateAll(session: ProjectionSession): void {
+  ALL.forEach((layer) => session.setLayerActive(layer, true));
+}
+
+function paintStroke(session: ProjectionSession, point: [number, number, number], op: 'add' | 'remove', radiusWorld = 0.3, strength = 0.8): void {
+  session.beginStroke();
+  session.stamp({ point, radiusWorld, hardness: 1, strength, op });
+  session.endStroke();
+}
+
+// The first surface point on the line through a layer camera's centre (a point that layer sees head on). With a second camera,
+// the line runs between the two cameras (a point both layers see, so changing its weights changes the blend).
+function findSurfacePoint(model: LoadedModel, camera: RigCameraRecord, other?: RigCameraRecord): [number, number, number] {
+  const views = [camera, ...(other ? [other] : [])].map(orthographicCameraFromRecord);
+  const origin = views.reduce((sum, view) => sum.add(view.position), new Vector3()).divideScalar(views.length);
+  const direction = views.reduce((sum, view) => sum.add(new Vector3().setFromMatrixColumn(view.matrixWorld, 2).normalize().negate()), new Vector3()).normalize();
+  const mesh = new Mesh(model.geometry, new MeshBasicMaterial({ side: DoubleSide }));
+  const hit = new Raycaster(origin, direction).intersectObject(mesh)[0];
+  const point = hit ? hit.point : model.bounds.center;
+  return [point.x, point.y, point.z];
+}
+
+const isNeutralTile = (tile: BrushTileRecord): boolean => tile.halfFloats.every((half) => half === NEUTRAL_HALF);
+
+export interface LifecycleSummary {
+  firstOk: boolean;
+  secondCode?: string;
+  thirdOk: boolean;
+  afterDisposeCode?: string;
+  doubleDisposeOk: boolean;
+  phaseWhileLive: string;
+  phaseAfterDispose: string;
+  steadyMemoryMiB: number;
+  memoryAfterDisposeMiB?: number;
+  errorCode?: string;
+}
+
+export interface MemorySummary {
+  errorCode?: string;
+  steadyMiB: number;
+  phase: string;
+}
+
+// R35: the steady resident memory of a session on one of the validation models at a 2K atlas, with four aux views.
+export async function sessionMemoryFixture(fileName: string): Promise<MemorySummary> {
+  const inputs = await prepareInputs(fileName, 4);
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode, steadyMiB: 0, phase: '' };
+  const opened = await inputs.open();
+  if (!opened.ok) return { errorCode: opened.error.code, steadyMiB: 0, phase: '' };
+  const snapshot = opened.value.getSnapshot();
+  opened.value.dispose();
+  inputs.close();
+  return { steadyMiB: snapshot.memoryMiB, phase: snapshot.phase };
+}
+
+// R34, R35: one session at a time, calls after dispose, memory at a 2K atlas.
+export async function sessionLifecycleFixture(): Promise<LifecycleSummary> {
+  const inputs = await prepareInputs();
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode, firstOk: false, thirdOk: false, doubleDisposeOk: false, phaseWhileLive: '', phaseAfterDispose: '', steadyMemoryMiB: 0 };
+  const first = await inputs.open();
+  const second = await inputs.open();
+  const summary: LifecycleSummary = { firstOk: first.ok, thirdOk: false, doubleDisposeOk: false, phaseWhileLive: '', phaseAfterDispose: '', steadyMemoryMiB: 0 };
+  if (!second.ok) summary.secondCode = second.error.code;
+  if (first.ok) {
+    summary.phaseWhileLive = first.value.getSnapshot().phase;
+    summary.steadyMemoryMiB = first.value.getSnapshot().memoryMiB;
+    first.value.dispose();
+    summary.doubleDisposeOk = (() => {
+      try {
+        first.value.dispose();
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+    const afterDispose = first.value.setLayerActive(0, true);
+    if (!afterDispose.ok) summary.afterDisposeCode = afterDispose.error.code;
+    summary.phaseAfterDispose = first.value.getSnapshot().phase;
+    summary.memoryAfterDisposeMiB = first.value.getSnapshot().memoryMiB;
+  }
+  const third = await inputs.open();
+  summary.thirdOk = third.ok;
+  if (third.ok) third.value.dispose();
+  inputs.close();
+  return summary;
+}
+
+export interface EditSummary {
+  errorCode?: string;
+  steadyMiB: number;
+  inStrokeMiB: number;
+  afterStrokeMiB: number;
+  afterImplicitStampMiB: number;
+  canUndoAfterStroke: boolean;
+  canUndoAfterImplicit: boolean;
+  afterUndo: { canUndo: boolean; canRedo: boolean };
+  afterRedo: { canUndo: boolean; canRedo: boolean };
+  hashPainted: string;
+  hashUndone: string;
+  hashRedone: string;
+  valuesAfterDrag: number[];
+  valuesAfterReset: number[];
+  hashAfterResetAll: string;
+  hashDefault: string;
+  afterBakeMiB: number;
+  debugOnMiB: number;
+  debugOnFlag: boolean;
+  debugMaterialIsOwn: boolean;
+  afterDebugMiB: number;
+  afterDebugFlag: boolean;
+}
+
+// R24, R29, R35: scratch released at the end of a stroke, undo and redo through the session, reset as one undo entry.
+export async function sessionEditFixture(): Promise<EditSummary> {
+  const inputs = await prepareInputs();
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode } as EditSummary;
+  const opened = await inputs.open();
+  if (!opened.ok) return { errorCode: opened.error.code } as EditSummary;
+  const session = opened.value;
+  activateAll(session);
+  const hashDefault = await bakeHash(session);
+  const steadyMiB = session.getSnapshot().memoryMiB;
+
+  session.beginStroke();
+  session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'remove' });
+  const inStrokeMiB = session.getSnapshot().memoryMiB;
+  session.endStroke();
+  const afterStroke = session.getSnapshot();
+  const hashPainted = await bakeHash(session);
+
+  session.undo();
+  const afterUndo = session.getSnapshot();
+  const hashUndone = await bakeHash(session);
+  session.redo();
+  const afterRedo = session.getSnapshot();
+  const hashRedone = await bakeHash(session);
+
+  session.stamp({ point: AT_45, radiusWorld: 0.2, hardness: 1, strength: 1, op: 'add' }); // implicit one-stamp stroke
+  const afterImplicit = session.getSnapshot();
+
+  session.applyLayerDrag({ op: 'add-remove', amount: 0.3 });
+  const valuesAfterDrag = [...session.getSnapshot().layerValues.v];
+  session.resetLayer(0);
+  const valuesAfterReset = [...session.getSnapshot().layerValues.v];
+  session.resetAll();
+  const hashAfterResetAll = await bakeHash(session);
+  const afterBakeMiB = session.getSnapshot().memoryMiB;
+  session.setDebugProjection(true);
+  const debugOn = session.getSnapshot();
+  const debugMaterialIsOwn = session.displayMaterial !== session.liveBlendMaterial;
+  session.setDebugProjection(false);
+  const afterDebug = session.getSnapshot();
+
+  session.dispose();
+  inputs.close();
+  return {
+    steadyMiB,
+    inStrokeMiB,
+    afterStrokeMiB: afterStroke.memoryMiB,
+    afterImplicitStampMiB: afterImplicit.memoryMiB,
+    canUndoAfterStroke: afterStroke.canUndo,
+    canUndoAfterImplicit: afterImplicit.canUndo,
+    afterUndo: { canUndo: afterUndo.canUndo, canRedo: afterUndo.canRedo },
+    afterRedo: { canUndo: afterRedo.canUndo, canRedo: afterRedo.canRedo },
+    hashPainted,
+    hashUndone,
+    hashRedone,
+    valuesAfterDrag,
+    valuesAfterReset,
+    hashAfterResetAll,
+    hashDefault,
+    afterBakeMiB,
+    debugOnMiB: debugOn.memoryMiB,
+    debugOnFlag: debugOn.debugOn,
+    debugMaterialIsOwn,
+    afterDebugMiB: afterDebug.memoryMiB,
+    afterDebugFlag: afterDebug.debugOn,
+  };
+}
+
+export interface ContextLossSummary {
+  errorCode?: string;
+  phaseDuringLoss: string;
+  editCodeDuringLoss?: string;
+  bakeCodeDuringLoss?: string;
+  phaseAfterRebuild: string;
+  rebuildOk: boolean;
+  hashFirstEdit: string;
+  hashSecondEdit: string;
+  hashAfterRebuild: string;
+  hashAfterUndo: string;
+  canUndoAfterRebuild: boolean;
+  valuesAfterRebuild: number[];
+  exportedTilesAfterRebuild: number;
+}
+
+// R38: context loss in the middle of a session (with edits the store has not seen) and rebuild; the bake must not change.
+export async function sessionContextLossFixture(fileName?: string): Promise<ContextLossSummary> {
+  const inputs = await prepareInputs(fileName, fileName ? 4 : 0);
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode } as ContextLossSummary;
+  const opened = await inputs.open();
+  if (!opened.ok) return { errorCode: opened.error.code } as ContextLossSummary;
+  const session = opened.value;
+  activateAll(session);
+
+  const radius = 0.15 * inputs.model.bounds.radius;
+  paintStroke(session, findSurfacePoint(inputs.model, inputs.set.cameras[0]!), 'remove', radius);
+  session.beginStroke();
+  session.applyLayerDrag({ op: 'add-remove', amount: -0.2 });
+  session.endStroke();
+  const hashFirstEdit = await bakeHash(session);
+  session.exportState(); // the store has everything up to here
+  // not exported. The sphere has a point both layers see; on a real model a full-strength remove under camera 1 is what changes the bake.
+  if (fileName) paintStroke(session, findSurfacePoint(inputs.model, inputs.set.cameras[1]!), 'remove', radius, 1);
+  else paintStroke(session, findSurfacePoint(inputs.model, inputs.set.cameras[0]!, inputs.set.cameras[1]!), 'add', radius);
+  const hashSecondEdit = await bakeHash(session);
+
+  const canvas = inputs.renderer.domElement;
+  const lost = new Promise<void>((resolve) => canvas.addEventListener('webglcontextlost', () => resolve(), { once: true }));
+  const restored = new Promise<void>((resolve) => canvas.addEventListener('webglcontextrestored', () => resolve(), { once: true }));
+  const extension = inputs.renderer.getContext().getExtension('WEBGL_lose_context')!;
+  extension.loseContext();
+  await lost;
+  await new Promise<void>((resolve) => setTimeout(resolve, 0)); // let the lost event finish dispatching: the browser allows a restore only after that
+  const phaseDuringLoss = session.getSnapshot().phase;
+  const edit = session.setLayerActive(0, false);
+  const bake = await session.bake({ sizePx: BAKE_PX });
+  extension.restoreContext();
+  await restored;
+  const rebuilt = await session.rebuild();
+
+  const hashAfterRebuild = await bakeHash(session);
+  const snapshotAfterRebuild = session.getSnapshot();
+  const exported = session.exportState();
+  session.undo(); // undoes the unexported stroke, so the bake must go back to the first edit
+  const hashAfterUndo = await bakeHash(session);
+
+  const summary: ContextLossSummary = {
+    phaseDuringLoss,
+    phaseAfterRebuild: snapshotAfterRebuild.phase,
+    rebuildOk: rebuilt.ok,
+    hashFirstEdit,
+    hashSecondEdit,
+    hashAfterRebuild,
+    hashAfterUndo,
+    canUndoAfterRebuild: snapshotAfterRebuild.canUndo,
+    valuesAfterRebuild: [...snapshotAfterRebuild.layerValues.v],
+    exportedTilesAfterRebuild: exported.ok ? exported.value.changedBrushTiles.length : -1,
+  };
+  if (!edit.ok) summary.editCodeDuringLoss = edit.error.code;
+  if (!bake.ok) summary.bakeCodeDuringLoss = bake.error.code;
+  session.dispose();
+  inputs.close();
+  return summary;
+}
+
+export interface CacheSummary {
+  errorCode?: string;
+  bitmapDecodesDuringCreate: number;
+  firstMaskDrawCalls: number;
+  secondMaskDrawCalls: number;
+  equalizeDrawCalls: number;
+  maskSize: number[];
+  masksAreDistinctCopies: boolean;
+  masksClosedIndependently: boolean;
+}
+
+// The overlap table is measured once at entry and the coverage mask once per size; the returned image is decoded once.
+export async function sessionCacheFixture(): Promise<CacheSummary> {
+  const inputs = await prepareInputs();
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode } as CacheSummary;
+  inputs.renderer.info.autoReset = false;
+
+  const realDecode = window.createImageBitmap.bind(window);
+  let decodes = 0;
+  window.createImageBitmap = ((...args: unknown[]) => {
+    decodes += 1;
+    return (realDecode as (...a: unknown[]) => Promise<ImageBitmap>)(...args);
+  }) as typeof window.createImageBitmap;
+  const opened = await inputs.open();
+  window.createImageBitmap = realDecode;
+  if (!opened.ok) return { errorCode: opened.error.code } as CacheSummary;
+  const session = opened.value;
+  activateAll(session);
+
+  const calls = (): number => inputs.renderer.info.render.calls;
+  let before = calls();
+  const first = await session.coverageMask(512);
+  const firstMaskDrawCalls = calls() - before;
+  before = calls();
+  const second = await session.coverageMask(512);
+  const secondMaskDrawCalls = calls() - before;
+  before = calls();
+  session.applyLayerDrag({ op: 'equalize', amount: 0.5 });
+  const equalizeDrawCalls = calls() - before;
+
+  const bitmaps = first.ok && second.ok ? [first.value, second.value] : [];
+  const maskSize = first.ok ? [first.value.width, first.value.height] : [];
+  const distinct = bitmaps.length === 2 && bitmaps[0] !== bitmaps[1];
+  if (bitmaps[0]) bitmaps[0].close();
+  const stillOpen = bitmaps[1] ? bitmaps[1].width === 512 : false; // closing one copy leaves the other usable
+  bitmaps[1]?.close();
+  session.dispose();
+  inputs.close();
+  return {
+    bitmapDecodesDuringCreate: decodes,
+    firstMaskDrawCalls,
+    secondMaskDrawCalls,
+    equalizeDrawCalls,
+    maskSize,
+    masksAreDistinctCopies: distinct,
+    masksClosedIndependently: stillOpen,
+  };
+}
+
+export interface ExportSummary {
+  errorCode?: string;
+  firstTileCount: number;
+  firstAllNeutral: boolean;
+  secondTileCount: number;
+  afterUndoTileCount: number;
+  afterUndoAllNeutral: boolean;
+  afterUndoAgainCount: number;
+  afterResetTileCount: number;
+  afterResetAllNeutral: boolean;
+  hashBeforeReload: string;
+  hashAfterReload: string;
+  seededExportCount: number;
+  invalidTileCode?: string;
+  valuesRoundTrip: number[];
+}
+
+// R38: the tiles and layer values leave through exportState (a tile back at all 1.0 included) and a new session built from them bakes the same.
+export async function sessionExportFixture(): Promise<ExportSummary> {
+  const inputs = await prepareInputs();
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode } as ExportSummary;
+  const opened = await inputs.open();
+  if (!opened.ok) return { errorCode: opened.error.code } as ExportSummary;
+  let session = opened.value;
+  activateAll(session);
+
+  paintStroke(session, FRONT, 'remove');
+  session.beginStroke();
+  session.applyLayerDrag({ op: 'add-remove', amount: 0.25 });
+  session.endStroke();
+  const first = session.exportState();
+  const second = session.exportState();
+  const firstTiles = first.ok ? first.value.changedBrushTiles : [];
+  const valuesRoundTrip = first.ok ? [...first.value.layerValues.v] : [];
+  const hashBeforeReload = await bakeHash(session);
+
+  // Undo the drag and then the stroke: the painted tiles are back at all 1.0 and leave as neutral tiles.
+  session.undo();
+  session.undo();
+  const afterUndo = session.exportState();
+  const afterUndoAgain = session.exportState();
+
+  // A new session from the first export (record values and tiles) bakes like the session did before the undos.
+  session.dispose();
+  const reloadedSet: ProjectionSetRecord = { ...inputs.set, layerValues: { v: valuesRoundTrip } };
+  const reopened = await createSession(inputs.renderer, inputs.model, reloadedSet, inputs.bitmap, firstTiles, {});
+  if (!reopened.ok) return { errorCode: reopened.error.code } as ExportSummary;
+  session = reopened.value;
+  const hashAfterReload = await bakeHash(session);
+  const seeded = session.exportState();
+  session.resetAll(); // everything the store holds is deleted: one neutral tile for each
+  const afterReset = session.exportState();
+  session.dispose();
+
+  const invalid = await createSession(inputs.renderer, inputs.model, inputs.set, inputs.bitmap, [{ layerIndex: 9, tx: 0, ty: 0, size: 64, halfFloats: new Uint16Array(64 * 64) }], {});
+  inputs.close();
+  const summary: ExportSummary = {
+    firstTileCount: firstTiles.length,
+    firstAllNeutral: firstTiles.length > 0 && firstTiles.every(isNeutralTile),
+    secondTileCount: second.ok ? second.value.changedBrushTiles.length : -1,
+    afterUndoTileCount: afterUndo.ok ? afterUndo.value.changedBrushTiles.length : -1,
+    afterUndoAllNeutral: afterUndo.ok && afterUndo.value.changedBrushTiles.length > 0 && afterUndo.value.changedBrushTiles.every(isNeutralTile),
+    afterUndoAgainCount: afterUndoAgain.ok ? afterUndoAgain.value.changedBrushTiles.length : -1,
+    afterResetTileCount: afterReset.ok ? afterReset.value.changedBrushTiles.length : -1,
+    afterResetAllNeutral: afterReset.ok && afterReset.value.changedBrushTiles.length > 0 && afterReset.value.changedBrushTiles.every(isNeutralTile),
+    hashBeforeReload,
+    hashAfterReload,
+    seededExportCount: seeded.ok ? seeded.value.changedBrushTiles.length : -1,
+    valuesRoundTrip,
+  };
+  if (!invalid.ok) summary.invalidTileCode = invalid.error.code;
+  return summary;
+}

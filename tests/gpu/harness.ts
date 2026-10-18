@@ -30,6 +30,7 @@ import { computeFaceAreasAndNormals } from '../../src/projection/engine/rig/comp
 import { createSphereModel } from '../support/sphereModel';
 import { accumulateAuxFixture, createConstantAuxTexture } from './auxBaseHarness';
 import { brushBakeFixture, brushBlendFixture, brushScript, brushUndoFixture } from './brushHarness';
+import { sessionCacheFixture, sessionContextLossFixture, sessionEditFixture, sessionExportFixture, sessionLifecycleFixture, sessionMemoryFixture } from './sessionHarness';
 import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, overlapFixture } from './bakeHarness';
 import { compareDepthStorage } from './depthStorageHarness';
 import { createSolidTileImage } from './solidTileImage';
@@ -510,6 +511,12 @@ declare global {
       brushUndoFixture: typeof brushUndoFixture;
       brushBlendFixture: typeof brushBlendFixture;
       brushBakeFixture: typeof brushBakeFixture;
+      sessionLifecycleFixture: typeof sessionLifecycleFixture;
+      sessionEditFixture: typeof sessionEditFixture;
+      sessionContextLossFixture: typeof sessionContextLossFixture;
+      sessionCacheFixture: typeof sessionCacheFixture;
+      sessionExportFixture: typeof sessionExportFixture;
+      sessionMemoryFixture: typeof sessionMemoryFixture;
     };
   }
 }
@@ -535,4 +542,10 @@ window.harness = {
   brushUndoFixture,
   brushBlendFixture,
   brushBakeFixture,
+  sessionLifecycleFixture,
+  sessionEditFixture,
+  sessionContextLossFixture,
+  sessionCacheFixture,
+  sessionExportFixture,
+  sessionMemoryFixture,
 };

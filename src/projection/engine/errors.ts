@@ -9,6 +9,7 @@ export type EngineErrorCode =
   | 'out-of-memory'
   | 'context-lost'
   | 'aborted'
+  | 'session-active'
   | 'internal';
 
 export interface EngineError {
