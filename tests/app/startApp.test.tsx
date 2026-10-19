@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { act } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { startApp } from '../../src/app/startApp';
+import { storeFailure } from '../../src/projects/storeError';
+import { createTestStore } from '../projects/store/storeFixtures';
+
+let root: HTMLElement;
+let stop: (() => void) | undefined;
+
+beforeEach(() => {
+  root = document.createElement('div');
+  document.body.append(root);
+  window.location.hash = '';
+});
+
+afterEach(() => {
+  act(() => stop?.());
+  stop = undefined;
+  root.remove();
+});
+
+describe('startApp', () => {
+  it('R6 a store that cannot open shows its message and nothing else', async () => {
+    await act(async () => {
+      stop = await startApp(root, { openStore: async () => storeFailure('storage-unavailable', 'Storage is turned off in this browser.') });
+    });
+    expect(root.textContent).toContain('Storage is turned off in this browser.');
+    expect(root.querySelector('[data-testid="app-shell"]')).toBeNull();
+  });
+
+  it('R5 with nothing open the app lands on the list', async () => {
+    const { store } = await createTestStore();
+    await act(async () => {
+      stop = await startApp(root, { openStore: async () => ({ ok: true, value: store }) });
+    });
+    expect(root.querySelector('[data-testid="list-view"]')).not.toBeNull();
+  });
+
+  it('R5 a settings address shows the settings view with its section', async () => {
+    const { store } = await createTestStore();
+    window.location.hash = '#/settings/storage';
+    await act(async () => {
+      stop = await startApp(root, { openStore: async () => ({ ok: true, value: store }) });
+    });
+    expect(root.querySelector('[data-testid="settings-view"]')?.getAttribute('data-section')).toBe('storage');
+  });
+
+  it('R5 an address for a project that is gone lands on the list with a notice and the list address', async () => {
+    const { store } = await createTestStore();
+    window.location.hash = '#/p/missing';
+    await act(async () => {
+      stop = await startApp(root, { openStore: async () => ({ ok: true, value: store }) });
+    });
+    expect(root.querySelector('[data-testid="list-view"]')).not.toBeNull();
+    expect(root.textContent).toContain('That project no longer exists.');
+    expect(window.location.hash).toBe('#/');
+  });
+
+  it('R5 changing the address afterwards changes the view', async () => {
+    const { store } = await createTestStore();
+    await act(async () => {
+      stop = await startApp(root, { openStore: async () => ({ ok: true, value: store }) });
+    });
+    await act(async () => {
+      window.location.hash = '#/settings/models';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(root.querySelector('[data-testid="settings-view"]')?.getAttribute('data-section')).toBe('models');
+  });
+});

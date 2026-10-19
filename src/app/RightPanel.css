@@ -1,0 +1,7 @@
+.right-panel {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+  background: var(--bg-panel);
+}

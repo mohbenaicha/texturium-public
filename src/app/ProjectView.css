@@ -1,0 +1,4 @@
+.project-view__empty {
+  margin: 0;
+  color: var(--text-hint);
+}
