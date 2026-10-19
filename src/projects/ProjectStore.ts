@@ -2,6 +2,7 @@ import type { BrushTileRecord, MeshRecord } from '../projection/engine';
 import type { AppSettingsRecord } from './records/appSettingsRecord';
 import type { GenerateSettingsRecord, ProjectRecord, ProjectSummary, TextureChannel, TextureRecord } from './records/projectRecords';
 import type { SavedSetRecord } from './records/savedSetRecord';
+import type { StorageEstimate } from './storage/storageHealth';
 import type { StoreResult } from './storeError';
 
 export interface NewTextureInput {
@@ -68,4 +69,9 @@ export interface ProjectStore {
   loadAppSettings(): Promise<AppSettingsRecord>;
   /** Merges the named top-level fields onto the stored settings. */
   saveAppSettings(patch: Partial<AppSettingsRecord>): Promise<StoreResult<void>>;
+  // storage health
+  /** True when the browser keeps (or has just agreed to keep) this origin's storage; false when it refuses, cannot say or has no such API. */
+  requestPersistence(): Promise<boolean>;
+  /** Bytes used and the quota, or null when the browser cannot say. */
+  estimateStorage(): Promise<StorageEstimate | null>;
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { buildGlb } from '../support/buildGlb';
 import { buildTexturedQuadGlb } from '../viewport/glbBuilder';
@@ -136,6 +137,48 @@ test('projects R4 a second tab on the same project is read-only with a banner an
     await expect(page.getByTestId('status-bar')).toContainText('Triangles 2');
     await expect(banner(page)).toHaveCount(0); // the first tab let go when it reloaded; the lock is free again
   }).toPass();
+});
+
+test('projects R2 a new project asks the browser to keep storage, and low space shows a warning whose Export project downloads a zip', async ({ page }) => {
+  await page.addInitScript(() => {
+    const counter = window as unknown as { persistCalls?: number; showSaveFilePicker?: unknown };
+    counter.persistCalls = 0;
+    navigator.storage.persisted = async () => false;
+    navigator.storage.persist = async () => {
+      counter.persistCalls = (counter.persistCalls ?? 0) + 1;
+      return true;
+    };
+    navigator.storage.estimate = async () => ({ usage: 950e6, quota: 1000e6 });
+    delete counter.showSaveFilePicker; // the link download works unattended
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.appStarted === true);
+  const warning = page.getByText('Browser storage is almost full');
+  await expect(warning).toBeVisible();
+  await page.getByRole('button', { name: 'Open project' }).click();
+  await expect(page.getByTestId('list-view')).toBeVisible();
+  const quad = { name: 'Quad', positions: [0, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0], indices: [0, 1, 2, 0, 2, 3], uvs: [0, 0, 1, 0, 1, 1, 0, 1] };
+  await page.getByTestId('model-file-input').setInputFiles({ name: 'low space.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from(buildGlb([quad])) });
+  await expect(page.getByTestId('status-bar')).toContainText('Triangles 2');
+  expect(await page.evaluate(() => (window as unknown as { persistCalls: number }).persistCalls)).toBe(1);
+  await expect(warning).toBeVisible();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export project' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('low space.texturelab.zip');
+  const zipPath = await download.path();
+  expect(readFileSync(zipPath).subarray(0, 2).toString('latin1')).toBe('PK');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('projects R2 with plenty of space no storage warning is shown', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.storage.estimate = async () => ({ usage: 5e6, quota: 100e9 });
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.appStarted === true);
+  await expect(page.getByTestId('status-bar')).toContainText('Triangles 2');
+  await expect(page.getByText('Browser storage is almost full')).toHaveCount(0);
 });
 
 test('projects R9 a textured GLB is imported with its textures stored and opens without an error', async ({ page }) => {

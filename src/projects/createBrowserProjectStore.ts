@@ -6,6 +6,7 @@ import type { StoreContext } from './operations/storeContext';
 import type { ProjectStore } from './ProjectStore';
 import { createOpfsBlobStore, openOpfsRoot } from './storage/opfsBlobStore';
 import { openProjectsDatabase } from './storage/indexedDbRecords';
+import { createStorageOperations, type StorageManagerLike } from './storage/storageHealth';
 import { storeFailure, type StoreResult } from './storeError';
 
 export interface ProjectStoreParts {
@@ -13,12 +14,14 @@ export interface ProjectStoreParts {
   blobs: StoreContext['blobs'];
   newId?: StoreContext['newId'];
   now?: StoreContext['now'];
+  storage?: StorageManagerLike; // the browser's storage manager by default
 }
 
 // The project store over any database and blob store; tests pass fakes and fixed ids and clocks.
 export function createBrowserProjectStore(parts: ProjectStoreParts): ProjectStore {
   const context: StoreContext = { database: parts.database, blobs: parts.blobs, newId: parts.newId ?? (() => crypto.randomUUID()), now: parts.now ?? (() => new Date()) };
-  return { ...createProjectOperations(context), ...createSetOperations(context), ...createRestoreOperations(context), ...createSettingsOperations(context) };
+  const storage = parts.storage ?? (typeof navigator === 'undefined' ? undefined : navigator.storage);
+  return { ...createProjectOperations(context), ...createSetOperations(context), ...createRestoreOperations(context), ...createSettingsOperations(context), ...createStorageOperations(storage) };
 }
 
 // The real store: IndexedDB for records, OPFS for files.

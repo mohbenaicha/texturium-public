@@ -6,11 +6,12 @@ import { NewProjectButton } from '../../src/app/NewProjectButton';
 import { sampleProjectRecord } from '../projects/projectFixtures';
 
 afterEach(() => {
+  store.requestPersistence.mockClear();
   cleanup();
   window.location.hash = '';
 });
 
-const store = { createProject: vi.fn() };
+const store = { createProject: vi.fn(), requestPersistence: vi.fn(async () => true) };
 
 function pickFile(file: File): void {
   fireEvent.change(screen.getByTestId('model-file-input'), { target: { files: [file] } });
@@ -54,6 +55,33 @@ describe('NewProjectButton', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(window.location.hash).toBe('#/p/other');
+  });
+
+  it('projects R2 a project that was created makes the app ask the browser to keep its storage', async () => {
+    const importFlow = vi.fn(async (): Promise<ImportModelResult> => ({ ok: true, value: sampleProjectRecord({ id: 'new-2' }) }));
+    render(<NewProjectButton store={store} importFlow={importFlow} />);
+    pickFile(new File([new Uint8Array(4)], 'helmet.glb'));
+    await waitFor(() => expect(window.location.hash).toBe('#/p/new-2'));
+    expect(store.requestPersistence).toHaveBeenCalledTimes(1);
+  });
+
+  it('projects R2 a failed import does not ask for persistence', async () => {
+    const importFlow = vi.fn(async (): Promise<ImportModelResult> => ({ ok: false, error: { code: 'invalid-model', message: 'This is not a GLB file.' } }));
+    render(<NewProjectButton store={store} importFlow={importFlow} />);
+    pickFile(new File([new Uint8Array(4)], 'bad.glb'));
+    await screen.findByRole('alert');
+    expect(store.requestPersistence).not.toHaveBeenCalled();
+  });
+
+  it('projects R2 a project created after the button is gone still asks for persistence', async () => {
+    let finish: (result: ImportModelResult) => void = () => undefined;
+    const importFlow = vi.fn(() => new Promise<ImportModelResult>((resolve) => (finish = resolve)));
+    const { unmount } = render(<NewProjectButton store={store} importFlow={importFlow} />);
+    pickFile(new File([new Uint8Array(4)], 'slow.glb'));
+    await waitFor(() => expect(importFlow).toHaveBeenCalled());
+    unmount();
+    finish({ ok: true, value: sampleProjectRecord({ id: 'late' }) });
+    await waitFor(() => expect(store.requestPersistence).toHaveBeenCalledTimes(1));
   });
 
   it('projects R9 a later successful pick clears the earlier error', async () => {

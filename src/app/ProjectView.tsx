@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { checkUvOverlap, loadModel } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
+import { QuotaWarning } from '../projects/ui/QuotaWarning';
 import { ViewportCanvas, ViewportCorner, ViewportSettingsPanel, type Viewport } from '../viewport';
 import { AppShell } from './AppShell';
 import { closeProject } from './closeProject';
@@ -14,8 +15,10 @@ import { StatusBar } from './StatusBar';
 import { TexturesTab } from './textures/TexturesTab';
 import { TopBar } from './TopBar';
 import { saveThumbnailFlow } from './saveThumbnailFlow';
+import { useProjectExport } from './useProjectExport';
 import { useProjectLock } from './useProjectLock';
 import { useProjectModel } from './useProjectModel';
+import { useStorageWarning } from './useStorageWarning';
 import { useUvLayout } from './uv/useUvLayout';
 import { UvTab } from './uv/UvTab';
 import { useViewportSettings } from './useViewportSettings';
@@ -55,9 +58,12 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const lock = useProjectLock(projectId);
   const canWrite = lock === 'held'; // another tab holding the project makes this one read-only
   const modelShown = project !== null && error === null;
+  const storage = useStorageWarning(store);
+  const { check: checkStorage } = storage;
   useEffect(() => {
-    if (viewport !== null && modelShown && canWrite) void saveThumbnailFlow(projectId, { viewport, store });
-  }, [viewport, modelShown, canWrite, projectId, store]);
+    if (viewport !== null && modelShown && canWrite) void saveThumbnailFlow(projectId, { viewport, store }).then(() => checkStorage());
+  }, [viewport, modelShown, canWrite, projectId, store, checkStorage]);
+  const projectExport = useProjectExport(store, project === null ? null : { id: projectId, name: project.name });
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -99,6 +105,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
       right={
         <RightPanel>
           {lock === 'read-only' && <ReadOnlyBanner />}
+          {storage.warn && project !== null && <QuotaWarning estimate={storage.estimate} full={storage.full} onExport={() => void projectExport.start()} exporting={projectExport.exporting} error={projectExport.error} />}
           {error !== null && <p role="alert">{error}</p>}
         </RightPanel>
       }

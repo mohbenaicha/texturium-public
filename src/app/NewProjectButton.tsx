@@ -7,7 +7,7 @@ import { importModelFlow } from './importModelFlow';
 import { projectHash } from './router';
 
 export interface NewProjectButtonProps {
-  store: Pick<ProjectStore, 'createProject'>;
+  store: Pick<ProjectStore, 'createProject' | 'requestPersistence'>;
   importFlow?: typeof importModelFlow;
 }
 
@@ -29,6 +29,7 @@ export function NewProjectButton({ store, importFlow = importModelFlow }: NewPro
     setBusy(true);
     setError(null);
     const result = await importFlow(file, { store, loadModel, loadModelAsset });
+    if (result.ok) void store.requestPersistence(); // asks the browser to keep this origin's storage; the answer changes nothing here
     if (!mounted.current) return; // the user went elsewhere meanwhile: the project is stored, but it must not take over the address
     setBusy(false);
     if (result.ok) window.location.hash = projectHash(result.value.id);
