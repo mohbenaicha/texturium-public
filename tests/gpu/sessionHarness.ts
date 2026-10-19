@@ -33,7 +33,7 @@ interface SessionInputs {
 }
 
 // A sphere, or a validation fixture, with the six core layers (one solid colour each) and auxCount aux views, ready for createSession.
-async function prepareInputs(fileName?: string, auxCount = 0, atlasPx = ATLAS_PX): Promise<SessionInputs | { errorCode: string }> {
+export async function prepareInputs(fileName?: string, auxCount = 0, atlasPx = ATLAS_PX): Promise<SessionInputs | { errorCode: string }> {
   let model: LoadedModel = createSphereModel();
   if (fileName) {
     const loaded = await loadModel(await (await fetch(`/tests/fixtures/models/${fileName}`)).arrayBuffer());

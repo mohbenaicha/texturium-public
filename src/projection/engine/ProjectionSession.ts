@@ -8,6 +8,7 @@ import { bakeTexture, type BakeResult } from './reproject/bakeTexture';
 import { computeCoverageMask } from './reproject/coverageMask';
 import { buildDebugProjection, type DebugProjection } from './reproject/debugProjection';
 import { computeMapSizePx } from './reproject/reprojectParams';
+import { LayerCoverageMaterials } from './reproject/layerCoverageMaterial';
 import { setLayerValue } from './reproject/liveBlendMaterial';
 import { BrushTileMirror, findInvalidTileRecord } from './session/brushTileMirror';
 import { buildSessionGpu, createOrRefreshLiveMaterial, type SessionGpu } from './session/buildSessionResources';
@@ -75,6 +76,7 @@ export class ProjectionSession {
   private active: boolean[] = new Array<boolean>(LAYER_COUNT).fill(false);
   private phase: SessionPhase = 'ready';
   private debug: DebugProjection | undefined;
+  private readonly layerCoverage = new LayerCoverageMaterials();
   private strokeOpen = false;
   private touched = new Map<string, TileKey>();
   private maskCache: { sizePx: number; bitmap: Promise<Result<ImageBitmap>> } | undefined;
@@ -115,6 +117,14 @@ export class ProjectionSession {
   // What the viewport shows on the model now: the live blend, or the debug view while it is on.
   get displayMaterial(): ShaderMaterial {
     return this.debug?.material ?? this.material;
+  }
+
+  // Mode R16: the material that shows every texel layer `layer` can see at one brightness, for the viewport's flash. Owned by the
+  // session (the same material every time) and freed by dispose().
+  layerCoverageMaterial(layer: number): Result<ShaderMaterial> {
+    const blocked = this.checkUsable() ?? this.checkLayer(layer);
+    if (blocked) return blocked;
+    return { ok: true, value: this.layerCoverage.materialFor(this.gpu.core, layer) };
   }
 
   getSnapshot(): SessionSnapshot {
@@ -287,6 +297,7 @@ export class ProjectionSession {
     }
     this.gpu = built.value;
     createOrRefreshLiveMaterial(this.gpu, this.material);
+    this.layerCoverage.refresh(this.gpu.core);
     this.applyValuesToMaterial();
     if (this.debug) this.buildDebug();
     this.setPhase('ready');
@@ -301,6 +312,7 @@ export class ProjectionSession {
     this.discardGpu();
     this.debug = undefined;
     this.material.dispose();
+    this.layerCoverage.dispose();
     closeCachedMask(this.maskCache);
     this.maskCache = undefined;
     this.phase = 'disposed';
