@@ -9,6 +9,7 @@ interface ModelHarness {
   unload: () => void;
   setShadingMode: (mode: string) => void;
   setWireframe: (wireframe: boolean) => void;
+  setShading: (patch: { flatShading?: boolean; smoothAngleDeg?: number }) => void;
   wireframeChildren: () => number;
   fingerprint: () => string;
   litFraction: () => number;
@@ -104,6 +105,32 @@ test.describe('shading modes on a real model (R15)', () => {
     await page.evaluate(() => window.modelHarness.setWireframe(false));
     expect(await page.evaluate(() => window.modelHarness.wireframeChildren())).toBe(0);
     expect(await page.evaluate(() => window.modelHarness.fingerprint())).toBe(plain);
+  });
+
+  test('R14 Flat and the smooth angle change the lit picture, 180 and Smooth bring the first picture back, and the flat looks ignore both', async ({ page }) => {
+    const print = (): Promise<string> => page.evaluate(() => window.modelHarness.fingerprint());
+    await page.evaluate(() => window.modelHarness.loadFixture('dow2-nob-heads-9k.glb'));
+    const own = await print();
+    await page.evaluate(() => window.modelHarness.setShading({ flatShading: true }));
+    const flat = await print();
+    expect(flat).not.toBe(own);
+    await page.evaluate(() => window.modelHarness.setShading({ flatShading: false }));
+    expect(await print()).toBe(own);
+    await page.evaluate(() => window.modelHarness.setShading({ smoothAngleDeg: 0 }));
+    await expect.poll(print).not.toBe(own); // the rebuild waits for its 200 ms throttle
+    const faceted = await print();
+    await page.evaluate(() => window.modelHarness.setShading({ smoothAngleDeg: 180 }));
+    await expect.poll(print).toBe(own);
+    await page.evaluate(() => window.modelHarness.setShading({ flatShading: true, smoothAngleDeg: 0 }));
+    await page.waitForTimeout(400);
+    expect(await print()).toBe(flat); // Flat hides the normals, so a faceted rebuild shows the same flat picture
+    expect(faceted).not.toBe(own);
+    await page.evaluate(() => window.modelHarness.setShading({ flatShading: true }));
+    await page.evaluate(() => window.modelHarness.setShadingMode('albedo'));
+    const albedoFlat = await print();
+    await page.evaluate(() => window.modelHarness.setShading({ flatShading: false, smoothAngleDeg: 180 }));
+    await page.waitForTimeout(400);
+    expect(await print()).toBe(albedoFlat);
   });
 });
 

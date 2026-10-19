@@ -5,6 +5,7 @@ interface EnvironmentHarness {
   fingerprint: () => string;
   centre: () => number[];
   corner: () => number[];
+  shownCorner: () => Promise<number[]>;
   draws: () => number;
   settingsEvents: () => { environmentRotationDeg: number; autoRotate: boolean }[];
   projection: () => string;
@@ -76,6 +77,14 @@ test.describe('environment (R14)', () => {
     await expect.poll(async () => brightness(await page.evaluate(() => window.environmentHarness.corner()))).toBeGreaterThan(30);
     await set(page, { backgroundVisible: false });
     expect(brightness(await page.evaluate(() => window.environmentHarness.corner()))).toBeLessThan(10);
+  });
+
+  test('R14a with the orthographic camera the backdrop still fills the view, not a small cube in the middle', async ({ page }) => {
+    await waitForLight(page);
+    await set(page, { projection: 'orthographic', hdri: 'venice_sunset', backgroundVisible: true });
+    await expect.poll(async () => brightness(await page.evaluate(() => window.environmentHarness.shownCorner()))).toBeGreaterThan(30);
+    await set(page, { backgroundVisible: false });
+    expect(brightness(await page.evaluate(() => window.environmentHarness.shownCorner()))).toBeLessThan(10);
   });
 
   test('R14 an HDRI that cannot be loaded leaves the current lighting as it was', async ({ page }) => {

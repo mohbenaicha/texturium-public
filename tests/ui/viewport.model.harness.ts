@@ -103,6 +103,7 @@ Object.assign(window, {
     unload: (): void => viewport.unloadModel(),
     setShadingMode: (mode: ShadingMode): void => viewport.setShadingMode(mode),
     setWireframe: (wireframe: boolean): void => viewport.setSettings({ wireframe }),
+    setShading: (patch: { flatShading?: boolean; smoothAngleDeg?: number }): void => viewport.setSettings(patch),
     wireframeChildren: (): number => {
       let count = 0;
       viewport.scene.traverse((object) => {

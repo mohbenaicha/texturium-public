@@ -161,10 +161,11 @@ test.describe('viewport corner (R11-R13, R16)', () => {
   test('R14 the opened settings hold every control and a change reaches the viewport settings', async ({ page }) => {
     await page.getByTestId('viewport-gear').click();
     const settings = page.getByRole('dialog', { name: 'Viewport settings' });
-    for (const name of ['Light intensity', 'Light rotation', 'Metal strength', 'Metal contrast', 'Rough strength', 'Rough contrast']) {
-      await expect(settings.getByRole('slider', { name })).toBeVisible();
+    for (const [group, name] of [['Light', 'Intensity'], ['Light', 'Rotation'], ['Metal', 'Strength'], ['Metal', 'Contrast'], ['Roughness', 'Strength'], ['Roughness', 'Contrast'], ['Shading', 'Angle']] as const) {
+      await expect(settings.getByRole('group', { name: group }).getByRole('slider', { name })).toBeVisible();
     }
-    for (const name of ['Auto-rotate', 'Background', 'Wireframe']) {
+    for (const name of ['Smooth', 'Flat']) await expect(settings.getByRole('group', { name: 'Shading' }).getByRole('radio', { name })).toBeVisible();
+    for (const name of ['Auto rotate', 'Background', 'Wireframe']) {
       await expect(settings.getByRole('switch', { name })).toBeAttached();
     }
     await expect(settings.getByRole('combobox', { name: 'HDRI' })).toBeVisible();
