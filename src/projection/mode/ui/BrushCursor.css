@@ -1,0 +1,27 @@
+/* Placed inside the element that holds the canvas, whose corner is the canvas corner; the circles are drawn around the svg's own origin. */
+.brush-cursor {
+  position: absolute;
+  z-index: 4;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.brush-cursor circle {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.brush-cursor circle[data-part='inner'] {
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+  opacity: 0.8;
+}
+
+.brush-cursor text {
+  fill: var(--text);
+  font-size: var(--font-size-small);
+  paint-order: stroke;
+  stroke: var(--bg-page);
+  stroke-width: 3px;
+}
