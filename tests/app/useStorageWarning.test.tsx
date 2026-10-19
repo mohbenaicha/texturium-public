@@ -66,6 +66,23 @@ describe('useStorageWarning', () => {
     expect(result.current.full).toBe(true);
   });
 
+  it('R2 an older estimate that arrives after a newer one does not replace it', async () => {
+    const answers: ((value: StorageEstimate) => void)[] = [];
+    const store = { estimateStorage: () => new Promise<StorageEstimate>((resolve) => void answers.push(resolve)) };
+    const { result } = renderHook(() => useStorageWarning(store));
+    await waitFor(() => expect(answers).toHaveLength(1)); // the one asked for on mount
+    let again: Promise<void> = Promise.resolve();
+    act(() => void (again = result.current.check()));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => {
+      answers[1]!(LOW); // the newer question is answered first
+      await again;
+    });
+    await act(async () => answers[0]!(ROOMY)); // the older answer comes late
+    expect(result.current.estimate).toEqual(LOW);
+    expect(result.current.warn).toBe(true);
+  });
+
   it('R2 an answer that arrives after the view is gone is dropped without an error', async () => {
     let answer: (value: StorageEstimate) => void = () => undefined;
     const store = { estimateStorage: () => new Promise<StorageEstimate>((resolve) => void (answer = resolve)) };

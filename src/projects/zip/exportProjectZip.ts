@@ -67,7 +67,10 @@ async function* chunksOf(content: Uint8Array | Blob): AsyncGenerator<Uint8Array>
  */
 export async function exportProjectZip(source: ExportSource, projectId: string, sink: WritableStream<Uint8Array>, onProgress?: (done: number, total: number) => void): Promise<StoreResult<void>> {
   const planned = await planEntries(source, projectId);
-  if (!planned.ok) return planned;
+  if (!planned.ok) {
+    await sink.abort().catch(() => undefined); // a file the user picked would otherwise stay open
+    return planned;
+  }
   const { entries, manifest } = planned.value;
   const all: PlannedEntry[] = [{ path: MANIFEST_PATH, size: 0, deflate: true, content: encodeJson(manifest) }, ...entries];
 

@@ -61,7 +61,14 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const storage = useStorageWarning(store);
   const { check: checkStorage } = storage;
   useEffect(() => {
-    if (viewport !== null && modelShown && canWrite) void saveThumbnailFlow(projectId, { viewport, store }).then(() => checkStorage());
+    if (viewport === null || !modelShown || !canWrite) return;
+    let live = true; // a capture that finishes after the view closed or lost its lock must not write over another tab's thumbnail
+    void saveThumbnailFlow(projectId, { viewport, store, shouldSave: () => live }).then(async () => {
+      if (live) await checkStorage();
+    });
+    return () => {
+      live = false;
+    };
   }, [viewport, modelShown, canWrite, projectId, store, checkStorage]);
   const projectExport = useProjectExport(store, project === null ? null : { id: projectId, name: project.name });
 

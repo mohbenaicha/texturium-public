@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useProjectModel, type ModelViewport } from '../../src/app/useProjectModel';
 import { storeFailure } from '../../src/projects/storeError';
 import { sampleProjectRecord } from '../projects/projectFixtures';
+import { storeWithFullProject } from '../projects/zip/zipFixtures';
 
 afterEach(cleanup);
 
@@ -29,6 +30,15 @@ describe('useProjectModel', () => {
     expect(loadModelAsset).toHaveBeenCalledTimes(1);
     expect(new Uint8Array(loadModelAsset.mock.calls[0]![0])).toEqual(new Uint8Array([1, 2, 3]));
     expect(result.current.error).toBeNull();
+  });
+
+  it('projects R10 opening a project from the real store reads its model file and no other file', async () => {
+    const { store, blobs, projectId } = await storeWithFullProject();
+    const get = vi.spyOn(blobs, 'get');
+    const { viewport } = fakeViewport();
+    const { result } = renderHook(() => useProjectModel(store, projectId, viewport));
+    await waitFor(() => expect(result.current.project).not.toBeNull());
+    expect(get.mock.calls).toEqual([[projectId, 'model.glb']]);
   });
 
   it('projects R9 nothing is read until the viewport exists', async () => {

@@ -30,6 +30,8 @@ export function reidentifyImport(parts: ImportedParts, ids: ImportIdentities): {
   const project: ProjectRecord = {
     ...parts.project,
     id: ids.projectId,
+    modelBlobKey: mapKey(parts.project.modelBlobKey),
+    generate: { ...parts.project.generate, referenceImages: parts.project.generate.referenceImages.map((reference) => ({ ...reference, blobKey: mapKey(reference.blobKey) })) },
     setIds: parts.project.setIds.map(newSetId),
     textures: parts.project.textures.map((texture) => {
       const next = { ...texture, blobKey: mapKey(texture.blobKey) };

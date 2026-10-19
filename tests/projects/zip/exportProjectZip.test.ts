@@ -67,6 +67,18 @@ describe('exportProjectZip', () => {
     expect(out.writes()).toBe(0);
   });
 
+  it('R2 an export that cannot start (a missing file or project) aborts the sink so a picked file is not left open', async () => {
+    const aborted = vi.fn();
+    const sink = new WritableStream<Uint8Array>({ abort: aborted });
+    const { store, blobs, projectId } = await storeWithFullProject();
+    await blobs.delete(projectId, 'refs/r1.png');
+    expect(await exportProjectZip(store, projectId, sink)).toMatchObject({ ok: false, error: { code: 'not-found' } });
+    expect(aborted).toHaveBeenCalledTimes(1);
+    const unknown = vi.fn();
+    await exportProjectZip(store, 'nope', new WritableStream<Uint8Array>({ abort: unknown }));
+    expect(unknown).toHaveBeenCalledTimes(1);
+  });
+
   it('R2 an unknown project fails with not-found', async () => {
     const { store } = await createTestStore();
     expect(await exportProjectZip(store, 'nope', collectingSink().sink)).toMatchObject({ ok: false, error: { code: 'not-found' } });

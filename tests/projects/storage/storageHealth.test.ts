@@ -20,6 +20,21 @@ describe('requestPersistence', () => {
     expect(await createStorageOperations({ persist: async () => true }).requestPersistence()).toBe(true);
   });
 
+  it('R2 a refused request is remembered: asking again does not call persist again', async () => {
+    const persist = vi.fn(async () => false);
+    const operations = createStorageOperations({ persisted: async () => false, persist });
+    expect(await operations.requestPersistence()).toBe(false);
+    expect(await operations.requestPersistence()).toBe(false);
+    expect(persist).toHaveBeenCalledTimes(1);
+  });
+
+  it('R2 a call that throws is not remembered: the next ask tries again', async () => {
+    const persist = vi.fn().mockRejectedValueOnce(new Error('no')).mockResolvedValueOnce(true);
+    const operations = createStorageOperations({ persisted: async () => false, persist });
+    expect(await operations.requestPersistence()).toBe(false);
+    expect(await operations.requestPersistence()).toBe(true);
+  });
+
   it('R2 a browser with no storage API, or a call that throws, gives false', async () => {
     expect(await createStorageOperations(undefined).requestPersistence()).toBe(false);
     expect(await createStorageOperations({}).requestPersistence()).toBe(false);

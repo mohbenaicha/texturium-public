@@ -10,10 +10,17 @@ import { decodeBrushTiles, type SetTile } from './brushTilesFile';
 import { reidentifyImport, type ImportedParts } from './reidentifyImport';
 import { APP_NAME, ZIP_LIMITS, classifyEntryPath, referencedBlobKeys, type EntryKind, type ExportManifest } from './zipFormat';
 
-export type ImportTarget = Pick<ProjectStore, 'loadProject' | 'loadSet' | 'writeBlob' | 'restoreProject' | 'deleteProjects'>;
+export type ImportTarget = Pick<ProjectStore, 'writeBlob' | 'restoreProject' | 'deleteProjects'>;
 
 export interface ImportOptions {
-  newId?: () => string; // for the fresh ids of a project or set whose id is taken; a uuid by default
+  newId?: () => string; // for the fresh ids of the project and its sets; a uuid by default
+}
+
+const SLICE_BYTES = 16 * 1024; // how much is given to the unzipper at a time, which bounds what one step can unpack
+const END_RECORD_BYTES = 22; // the end-of-central-directory record of a zip without a comment
+
+function isEndRecord(tail: Uint8Array): boolean {
+  return tail.length === END_RECORD_BYTES && tail[0] === 0x50 && tail[1] === 0x4b && tail[2] === 0x05 && tail[3] === 0x06 && tail[20] === 0 && tail[21] === 0;
 }
 
 interface FinishedEntry {
@@ -43,6 +50,13 @@ function concatChunks(entry: FinishedEntry): Uint8Array {
     bytes.set(chunk, at);
     at += chunk.length;
   }
+  return bytes;
+}
+
+function concatBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(first.length + second.length);
+  bytes.set(first);
+  bytes.set(second, first.length);
   return bytes;
 }
 
@@ -82,6 +96,8 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
   let project: ProjectRecord | undefined;
   const sets = new Map<string, SavedSetRecord>();
   let tiles: SetTile[] = [];
+  let tilesSeen = false;
+  let tail = new Uint8Array(0); // the last bytes of the source, where the end record must be
   let processed = 0;
   let plan: { mapped: ReturnType<typeof reidentifyImport>; referenced: Set<string>; received: Set<string>; projectId: string } | undefined;
   let blobsWritten = false;
@@ -107,18 +123,9 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
     const listed = [...project.setIds].sort();
     const present = [...sets.keys()].sort();
     if (listed.length !== present.length || listed.some((id, index) => id !== present[index])) reject('The project\'s set list does not match the sets in the zip.');
-    const known = await store.loadProject(project.id);
-    if (!known.ok && known.error.code === 'not-found') {
-      // free
-    } else if (!known.ok && known.error.code === 'storage-unavailable') {
-      throw new Rejection(known.error);
-    }
-    const projectId = !known.ok && known.error.code === 'not-found' ? project.id : newId();
+    const projectId = newId(); // never the zip's own id: the files are written before the records, so the ids must be ours alone
     const setIds = new Map<string, string>();
-    for (const id of sets.keys()) {
-      const taken = await store.loadSet(id);
-      if (taken.ok || taken.error.code !== 'not-found') setIds.set(id, newId());
-    }
+    for (const id of sets.keys()) setIds.set(id, newId()); // set ids are global, so two imports of one zip would collide on them too
     const parts: ImportedParts = { project, sets: [...sets.values()], tiles };
     return { mapped: reidentifyImport(parts, { projectId, setIds }), referenced: new Set(referencedBlobKeys(project, parts.sets)), received: new Set(), projectId };
   }
@@ -149,6 +156,7 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
       if (!decoded.ok) throw new Rejection(decoded.error);
       for (const tile of decoded.value) if (!isValidTile(tile) || !sets.has(tile.setId)) reject('The brush tile file has a tile that does not fit the project.');
       tiles = decoded.value;
+      tilesSeen = true;
     } else if (kind.kind === 'blob') {
       plan ??= await chooseIdentities();
       if (!plan.referenced.has(kind.key)) reject(`The zip has a file the project does not use: "${shorten(kind.key)}".`);
@@ -220,8 +228,11 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      push(value, false);
-      await pending;
+      tail = value.length >= END_RECORD_BYTES ? value.slice(-END_RECORD_BYTES) : concatBytes(tail, value).slice(-END_RECORD_BYTES);
+      for (let at = 0; at < value.length && !failure; at += SLICE_BYTES) {
+        push(value.subarray(at, at + SLICE_BYTES), false);
+        await pending; // the entries this slice finished are handled before the next slice is unpacked
+      }
       if (failure) break;
     }
     if (!failure) {
@@ -229,7 +240,7 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
       await pending;
     }
     if (!failure && (manifest === undefined || processed === 0)) fail('The zip has no manifest.');
-    if (!failure && manifest && (open || processed !== 1 + manifest.files.length)) fail('The zip is cut off or incomplete.');
+    if (!failure && manifest && (open || processed !== 1 + manifest.files.length || !tilesSeen || !isEndRecord(tail))) fail('The zip is cut off or incomplete.');
     if (!failure) {
       queue(async () => {
         plan ??= await chooseIdentities();
@@ -245,9 +256,7 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
   }
 
   const cleanUp = async (projectId: string): Promise<void> => {
-    if (!blobsWritten) return;
-    const exists = await store.loadProject(projectId);
-    if (!exists.ok) await store.deleteProjects([projectId]); // only files of ours are there; a project another import made under the id is left alone
+    if (blobsWritten) await store.deleteProjects([projectId]); // the id is fresh, so only this import's files are under it
   };
 
   if (failure || !plan) {

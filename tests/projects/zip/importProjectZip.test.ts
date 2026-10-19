@@ -1,4 +1,4 @@
-import { unzipSync, zipSync, type Zippable } from 'fflate';
+import { Unzip, unzipSync, Zip, ZipDeflate, zipSync, type Zippable } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { importProjectZip, type ImportTarget } from '../../../src/projects/zip/importProjectZip';
 import { exportProjectZip } from '../../../src/projects/zip/exportProjectZip';
@@ -26,11 +26,17 @@ function zipWithManifest(entries: Entries, manifest?: Record<string, unknown> | 
   return zipSync(zippable, { level: 0 });
 }
 
-const importing = (target: TestStore, zip: Uint8Array, pieceSize = 4096, onProgress?: (done: number, total: number) => void) => importProjectZip(target.store, streamOf(zip, pieceSize), onProgress);
+/** Fresh ids `imported-1`, `imported-2`, ... so a test knows which project id an import used. */
+const countingIds = (): (() => string) => {
+  let n = 0;
+  return () => `imported-${++n}`;
+};
+
+const importing = (target: TestStore, zip: Uint8Array, pieceSize = 4096, onProgress?: (done: number, total: number) => void) => importProjectZip(target.store, streamOf(zip, pieceSize), onProgress, { newId: countingIds() });
 
 async function expectNothingLeft(target: TestStore): Promise<void> {
   expect(await target.store.listProjects()).toEqual({ ok: true, value: [] });
-  expect(await target.blobs.list('id-1')).toEqual([]);
+  expect(await target.blobs.list('imported-1')).toEqual([]);
 }
 
 describe('importProjectZip', () => {
@@ -43,19 +49,23 @@ describe('importProjectZip', () => {
     const original = await source.store.loadProject(source.projectId);
     if (!original.ok) throw new Error('load failed');
     const expected: Record<string, unknown> = { ...original.value };
-    for (const key of ['thumbnailKey', 'updatedAt']) delete expected[key];
+    for (const key of ['id', 'thumbnailKey', 'updatedAt', 'setIds', 'textures']) delete expected[key]; // the ids are fresh, so what names them differs
     expect(result.value).toMatchObject(expected);
     expect(result.value.thumbnailKey).toBeUndefined();
-    expect(result.value.id).toBe(source.projectId); // free in the fresh store, so it keeps it
+    expect(result.value.id).toBe('imported-1'); // always a fresh project id, even though the old one is free here
+    expect(result.value.setIds).toEqual(['imported-2', 'imported-3']);
+    const newSetId = (setId: string): string => result.value.setIds[['set-1', 'set-2'].indexOf(setId)]!;
+    const forTarget = (key: string): string => key.replace(/^sets\/(set-\d)\//, (_, id: string) => `sets/${newSetId(id)}/`);
     for (const setId of ['set-1', 'set-2']) {
-      const [a, b] = await Promise.all([source.store.loadSet(setId), target.store.loadSet(setId)]);
-      expect(b).toEqual(a);
-      const [ta, tb] = await Promise.all([source.store.loadBrushTiles(setId), target.store.loadBrushTiles(setId)]);
+      const [a, b] = await Promise.all([source.store.loadSet(setId), target.store.loadSet(newSetId(setId))]);
+      if (!a.ok || !b.ok) throw new Error('set missing');
+      expect(b.value).toEqual({ ...a.value, id: newSetId(setId), projectId: result.value.id, returnedImage: { ...a.value.returnedImage, blobKey: forTarget(a.value.returnedImage.blobKey) }, ...(a.value.baked ? { baked: { ...a.value.baked, textureKey: forTarget(a.value.baked.textureKey) } } : {}) });
+      const [ta, tb] = await Promise.all([source.store.loadBrushTiles(setId), target.store.loadBrushTiles(newSetId(setId))]);
       expect(tb).toEqual(ta);
     }
     for (const key of await source.blobs.list(source.projectId)) {
       if (key === 'thumbnail.jpg' || key.includes('thumbnail')) continue;
-      expect(await blobBytes(await target.store.readBlob(result.value.id, key)), key).toEqual(await blobBytes(await source.store.readBlob(source.projectId, key)));
+      expect(await blobBytes(await target.store.readBlob(result.value.id, forTarget(key))), key).toEqual(await blobBytes(await source.store.readBlob(source.projectId, key)));
     }
     expect(await target.store.readBlob(result.value.id, 'thumbnail.jpg')).toBeNull();
   });
@@ -85,7 +95,7 @@ describe('importProjectZip', () => {
     expect((await importing(target, out.bytes(), 777)).ok).toBe(true);
   });
 
-  it('R2 a project or set id already in the store gets a fresh id, and its paths and tiles follow', async () => {
+  it('R2 importing into the store the project came from gives fresh ids, and the set paths and tiles follow', async () => {
     const { entries, source } = await exportedEntries();
     const result = await importProjectZip(source.store, streamOf(zipWithManifest(entries)), undefined, { newId: (() => { let n = 0; return () => `fresh-${++n}`; })() });
     expect(result.ok).toBe(true);
@@ -141,6 +151,9 @@ describe('importProjectZip', () => {
       ['has a brush tile file that is cut off', (e) => zipWithManifest({ ...e, 'brushTiles.bin': e['brushTiles.bin']!.slice(0, 100) })],
       ['has more than 5000 entries', (e) => zipWithManifest({ ...e, ...Object.fromEntries(Array.from({ length: 5001 }, (_, i) => [`blobs/n${i}.bin`, new Uint8Array(0)])) })],
       ['is cut off', (e) => { const zip = zipWithManifest(e); return zip.slice(0, Math.floor(zip.length * 0.7)); }],
+      ['has no brush tile file', (e) => zipWithManifest(without(e, 'brushTiles.bin'))],
+      ['has its central directory cut off', (e) => { const zip = zipWithManifest(e); return zip.slice(0, new DataView(zip.buffer, zip.byteOffset, zip.byteLength).getUint32(zip.length - 22 + 16, true)); }],
+      ['has no end record', (e) => { const zip = zipWithManifest(e); return zip.slice(0, zip.length - 22); }],
     ];
     it.each(cases)('R2 a zip that %s', async (_name, build) => {
       const { entries } = await exportedEntries();
@@ -167,6 +180,44 @@ describe('importProjectZip', () => {
       expect(!result.ok && result.error.message).toContain('too large');
       await expectNothingLeft(target);
     });
+
+    it('R2 an entry whose header does not say its size is refused as it unpacks, when the zip is a few kilobytes', async () => {
+      const { entries } = await exportedEntries();
+      const target = await createTestStore();
+      const chunks: Uint8Array[] = [];
+      const zip = new Zip((error, chunk) => { if (error) throw error; chunks.push(chunk); });
+      const manifest = { ...decode(entries['manifest.json']!), files: [{ path: 'project.json', bytes: 5 }] };
+      for (const [name, bytes] of [['manifest.json', encode(manifest)], ['project.json', new Uint8Array(70 * 1024 * 1024)]] as const) {
+        const file = new ZipDeflate(name, { level: 1 }); // streamed entries carry their size after the data, not in the header
+        zip.add(file);
+        file.push(bytes, true);
+      }
+      zip.end();
+      const bytes = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+      chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0);
+      expect(bytes.length).toBeLessThan(200_000);
+      const result = await importing(target, bytes);
+      expect(result).toMatchObject({ ok: false, error: { code: 'corrupt' } });
+      expect(!result.ok && result.error.message).toContain('too large');
+      await expectNothingLeft(target);
+    });
+
+    it('R2 the unzipper is fed in slices of at most 16 KiB however large the pieces that arrive', async () => {
+      const { entries } = await exportedEntries();
+      const target = await createTestStore();
+      const big: Entries = { ...entries, 'blobs/model.glb': new Uint8Array(100_000).map((_, i) => (i * 31) % 251) };
+      const zip = zipWithManifest(big);
+      const push = vi.spyOn(Unzip.prototype, 'push');
+      try {
+        const result = await importProjectZip(target.store, streamOf(zip, zip.length), undefined, { newId: countingIds() }); // the whole zip in one piece
+        expect(result.ok).toBe(true);
+        const sizes = push.mock.calls.map(([chunk]) => chunk.length);
+        expect(sizes.length).toBeGreaterThan(5);
+        expect(Math.max(...sizes)).toBeLessThanOrEqual(16 * 1024);
+      } finally {
+        push.mockRestore();
+      }
+    });
   });
 
   it('R2 a zip from a newer version is refused as schema-too-new', async () => {
@@ -180,27 +231,54 @@ describe('importProjectZip', () => {
   it('R2 when the records cannot be stored the files already written are removed', async () => {
     const { entries } = await exportedEntries();
     const target = await createTestStore();
-    const failing: ImportTarget = { ...target.store, restoreProject: async () => ({ ok: false, error: { code: 'quota-exceeded', message: 'full' } }) };
-    const result = await importProjectZip(failing, streamOf(zipWithManifest(entries)));
+    const writeBlob = vi.fn(target.store.writeBlob);
+    const failing: ImportTarget = { ...target.store, writeBlob, restoreProject: async () => ({ ok: false, error: { code: 'quota-exceeded', message: 'full' } }) };
+    const result = await importProjectZip(failing, streamOf(zipWithManifest(entries)), undefined, { newId: countingIds() });
     expect(result).toMatchObject({ ok: false, error: { code: 'quota-exceeded' } });
-    expect(await target.blobs.list('id-1')).toEqual([]);
-    expect(await target.blobs.list('id-2')).toEqual([]);
-    expect(Object.keys(entries).length).toBeGreaterThan(5);
+    expect(writeBlob.mock.calls.length).toBeGreaterThan(5); // there was something to remove
+    expect(await target.blobs.list('imported-1')).toEqual([]);
   });
 
-  it('R2 a failed import does not remove a project that now exists under the same id', async () => {
-    const { entries, source } = await exportedEntries();
+  it('R2 the files of a failed import are removed whatever the failure was, without asking the store about projects', async () => {
+    const { entries } = await exportedEntries();
     const target = await createTestStore();
-    const racing: ImportTarget = {
-      ...target.store,
-      restoreProject: async (parts) => {
-        await target.store.restoreProject(parts); // a rival import lands under the same id first
-        return { ok: false, error: { code: 'aborted', message: 'raced' } };
-      },
+    const failing: ImportTarget = { ...target.store, restoreProject: async () => ({ ok: false, error: { code: 'aborted', message: 'raced' } }) };
+    await importProjectZip(failing, streamOf(zipWithManifest(entries)), undefined, { newId: countingIds() });
+    expect(await target.blobs.list('imported-1')).toEqual([]);
+  });
+
+  it('R2 two imports at once, even of zips for the same project id, each keep their own files', async () => {
+    const { entries } = await exportedEntries();
+    const target = await createTestStore();
+    const other = { ...entries, 'blobs/model.glb': new Uint8Array([9, 9, 9, 9]) };
+    const [first, second] = await Promise.all([
+      importProjectZip(target.store, streamOf(zipWithManifest(entries), 512)),
+      importProjectZip(target.store, streamOf(zipWithManifest(other), 512)),
+    ]);
+    if (!first.ok || !second.ok) throw new Error(`an import failed: ${JSON.stringify(first.ok ? second : first)}`);
+    expect(first.value.id).not.toBe(second.value.id);
+    expect(await blobBytes(await target.store.readBlob(first.value.id, 'model.glb'))).toEqual(Array.from(entries['blobs/model.glb']!));
+    expect(await blobBytes(await target.store.readBlob(second.value.id, 'model.glb'))).toEqual([9, 9, 9, 9]);
+  });
+
+  it('R2 a model, texture or reference file under a set that gets a fresh id is found under its new path', async () => {
+    const { entries, source } = await exportedEntries();
+    const project = decode(entries['project.json']!) as { modelBlobKey: string; generate: { referenceImages: { blobKey: string }[] } };
+    const moved: Entries = { ...entries };
+    const move = (from: string, to: string): void => {
+      moved[`blobs/${to}`] = moved[`blobs/${from}`]!;
+      delete moved[`blobs/${from}`];
     };
-    await importProjectZip(racing, streamOf(zipWithManifest(entries)));
-    expect((await target.store.loadProject(source.projectId)).ok).toBe(true);
-    expect((await target.store.readBlob(source.projectId, 'model.glb')) !== null).toBe(true);
+    move(project.modelBlobKey, 'sets/set-2/model.glb');
+    move(project.generate.referenceImages[0]!.blobKey, 'sets/set-1/ref.png');
+    moved['project.json'] = encode({ ...project, modelBlobKey: 'sets/set-2/model.glb', generate: { ...project.generate, referenceImages: [{ ...project.generate.referenceImages[0], blobKey: 'sets/set-1/ref.png' }] } });
+    const result = await importProjectZip(source.store, streamOf(zipWithManifest(moved)), undefined, { newId: countingIds() }); // set-1 and set-2 are taken there
+    if (!result.ok) throw new Error(result.error.message);
+    const [model, reference] = [result.value.modelBlobKey, result.value.generate.referenceImages[0]!.blobKey];
+    expect(model).not.toBe('sets/set-2/model.glb');
+    expect(reference).not.toBe('sets/set-1/ref.png');
+    expect(await source.store.readBlob(result.value.id, model)).not.toBeNull();
+    expect(await source.store.readBlob(result.value.id, reference)).not.toBeNull();
   });
 
   it('R2 a store that refuses a file ends the import with that failure and removes what was written', async () => {

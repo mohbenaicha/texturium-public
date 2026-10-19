@@ -15,12 +15,15 @@ export function useStorageWarning(store: Pick<ProjectStore, 'estimateStorage'>):
   const [estimate, setEstimate] = useState<StorageEstimate | null>(null);
   const [full, setFull] = useState(false);
   const mounted = useRef(true);
+  const asked = useRef(0); // counts estimate requests so an older answer cannot replace a newer one
 
   const check = useCallback(async (): Promise<void> => {
+    asked.current += 1;
+    const mine = asked.current;
     const read = await store.estimateStorage();
-    if (!mounted.current) return;
+    if (!mounted.current || mine !== asked.current) return; // gone, or a newer estimate was asked for
     setEstimate(read);
-    if (read !== null && !isStorageLow(read)) setFull(false); // room again, e.g. after a delete // room again, e.g. after a delete
+    if (read !== null && !isStorageLow(read)) setFull(false); // room again, e.g. after a delete
   }, [store]);
 
   useEffect(() => {

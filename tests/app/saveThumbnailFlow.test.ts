@@ -13,6 +13,17 @@ describe('saveThumbnailFlow', () => {
     expect(saveThumbnail).toHaveBeenCalledWith('p1', picture);
   });
 
+  it('projects R4 a capture that finishes after the view closed or lost its lock is not written', async () => {
+    let live = true;
+    const captureThumbnail = vi.fn(async () => {
+      live = false; // the view closes while the picture is being taken
+      return jpeg();
+    });
+    const saveThumbnail = vi.fn();
+    expect(await saveThumbnailFlow('p1', { viewport: { captureThumbnail }, store: { saveThumbnail }, shouldSave: () => live })).toBe(false);
+    expect(saveThumbnail).not.toHaveBeenCalled();
+  });
+
   it('projects R7 a capture that fails returns false, stores nothing and does not throw', async () => {
     const captureThumbnail = vi.fn(async (): Promise<Blob> => {
       throw new Error('Could not encode the thumbnail');
