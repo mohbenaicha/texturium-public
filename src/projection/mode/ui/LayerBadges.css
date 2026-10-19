@@ -1,0 +1,32 @@
+.layer-badges {
+  position: absolute;
+  top: var(--space-4);
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  gap: var(--space-2);
+  transform: translateX(-50%);
+}
+
+.layer-badges__badge {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--text-hint);
+  border-radius: var(--radius-control);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text-dim);
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+.layer-badges__badge[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.layer-badges__badge:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

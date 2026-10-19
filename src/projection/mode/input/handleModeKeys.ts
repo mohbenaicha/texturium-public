@@ -2,6 +2,7 @@ import type { StoreApi } from 'zustand';
 import type { Viewport } from '../../../viewport';
 import type { ModeSession } from '../modeSession';
 import type { ModeState, Operation } from '../modeStore';
+import { toggleLayerActive } from './toggleLayerActive';
 
 export interface ModeKeyDeps {
   store: Pick<StoreApi<ModeState>, 'getState'>;
@@ -35,8 +36,7 @@ export function createModeKeyHandler({ store, session, viewport, now = Date.now,
     const at = now();
     if (lastDigit !== null && lastDigit.key === key && at - lastDigit.at <= DOUBLE_PRESS_MS) {
       lastDigit = null;
-      store.getState().toggleLayerActive(layer);
-      session.setLayerActive(layer, store.getState().activeLayers[layer] === true);
+      toggleLayerActive(store, session, layer);
       return;
     }
     lastDigit = { key, at };
