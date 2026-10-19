@@ -38,7 +38,11 @@ export interface RecordTransaction {
 }
 
 export interface ProjectsDatabase {
-  /** Runs the work in one transaction: all its writes are kept, or none are. Failures come back as values. */
+  /**
+   * Runs the work in one transaction: all its writes are kept, or none are. Failures come back as values.
+   * The work must await only the transaction's own calls: awaiting anything else lets the browser commit early, which cannot be undone
+   * (a failure after that is reported as an interrupted save).
+   */
   run<T>(stores: StoreName[], mode: 'readonly' | 'readwrite', work: (tx: RecordTransaction) => Promise<T>): Promise<StoreResult<T>>;
   close(): void;
 }
@@ -128,7 +132,8 @@ export async function openProjectsDatabase(factory: IDBFactory | undefined): Pro
             } catch {
               // already finished or aborted
             }
-            await finished.catch(() => undefined);
+            const committed = await finished.then(() => true, () => false);
+            if (committed) return storeFailure('storage-unavailable', 'The save stopped part-way and some of it was kept.'); // the work awaited something other than the database, so the browser committed early
             throw error;
           }
           await finished;

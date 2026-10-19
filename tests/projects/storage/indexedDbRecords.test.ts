@@ -186,6 +186,17 @@ describe('projects database: transactions and failures', () => {
     expect(read).toEqual({ ok: true, value: ['Before', undefined] });
   });
 
+  it('R1 work that waits on something other than the database lets the browser commit early; stopping afterwards is reported as an interrupted save, not as the work\'s own error', async () => {
+    const { database } = await openFresh();
+    const failed = await database.run(['projects'], 'readwrite', async (tx) => {
+      await tx.put('projects', sampleProjectRecord({ id: 'p1' }));
+      await new Promise((resolve) => setTimeout(resolve, 5)); // the transaction has no pending request, so the browser commits it
+      throw new StoreAbort({ code: 'not-found', message: 'gone' });
+    });
+    expect(!failed.ok && failed.error.code).toBe('storage-unavailable');
+    expect(!failed.ok && failed.error.message).toMatch(/part-way/);
+  });
+
   it('R1 a full disk during a write is reported as quota-exceeded and the earlier data stays', async () => {
     const { database } = await openFresh();
     await database.run(['projects'], 'readwrite', (tx) => tx.put('projects', sampleProjectRecord({ id: 'p1', name: 'Before' })));

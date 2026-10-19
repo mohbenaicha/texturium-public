@@ -35,4 +35,12 @@ describe('router: hashes and routes', () => {
   it('R6 settings with no section or an unknown one open the first section', () => {
     for (const hash of ['#/settings', '#/settings/', '#/settings/bogus']) expect(parseHash(hash), hash).toEqual({ view: 'settings', section: 'api-keys' });
   });
+
+  it('R6 a settings address with bad percent-encoding is unreadable and opens the list', () => {
+    for (const hash of ['#/settings/%E0%A4%A', '#/settings/%']) expect(parseHash(hash), hash).toEqual({ view: 'list' });
+  });
+
+  it('R6 a percent-encoded settings section name still opens that section', () => {
+    expect(parseHash('#/settings/api%2Dkeys')).toEqual({ view: 'settings', section: 'api-keys' });
+  });
 });

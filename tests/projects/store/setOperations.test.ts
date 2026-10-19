@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import type { ProjectStore } from '../../../src/projects/ProjectStore';
+import { storeFailure } from '../../../src/projects/storeError';
 import { blobBytes, brushTile, bytes, createTestStore, neutralTile, sampleNewProject, sampleNewSet } from './storeFixtures';
+
+async function bakeKeyOf(store: ProjectStore, setId: string): Promise<string> {
+  const set = await store.loadSet(setId);
+  if (!set.ok || !set.value.baked) throw new Error('set has no bake');
+  return set.value.baked.textureKey;
+}
 
 async function storeWithProject() {
   const test = await createTestStore();
@@ -73,6 +81,16 @@ describe('brush tiles', () => {
     expect(byKey.get('0/1/1')?.halfFloats).toBeInstanceOf(Uint16Array);
   });
 
+  it('R4 a tile whose values all differ loads back value for value', async () => {
+    const { store } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    const halfFloats = Uint16Array.from({ length: 64 * 64 }, (_, index) => (index * 7 + 11) % 65536);
+    await store.saveBrushTiles('set-1', [{ layerIndex: 3, tx: 5, ty: 6, size: 64, halfFloats }]);
+    const loaded = await store.loadBrushTiles('set-1');
+    expect(loaded.ok && loaded.value).toHaveLength(1);
+    expect(loaded.ok && Array.from(loaded.value[0]!.halfFloats)).toEqual(Array.from(halfFloats));
+  });
+
   it('R4 a neutral tile (every value 1.0) removes the stored tile instead of being stored', async () => {
     const { store } = await storeWithProject();
     await store.saveSet('id-1', sampleNewSet('set-1'));
@@ -139,9 +157,20 @@ describe('deleting a set', () => {
     expect((await store.loadSet('set-1')).ok).toBe(false);
     expect(await store.loadBrushTiles('set-1')).toEqual({ ok: true, value: [] });
     expect(await blobs.list('id-1', 'sets/set-1/')).toEqual([]);
-    expect(await blobs.list('id-1', 'sets/set-2/')).toEqual(['sets/set-2/bake.png', 'sets/set-2/returned.png']);
+    expect(await blobs.list('id-1', 'sets/set-2/')).toEqual([await bakeKeyOf(store, 'set-2'), 'sets/set-2/returned.png']);
     const other = await store.loadBrushTiles('set-2');
     expect(other.ok && other.value.length).toBe(1);
+  });
+
+  it('R3 when the set\'s files cannot be listed, deleteSet returns the failure and keeps the whole set', async () => {
+    const { store, blobs } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    blobs.list = async () => {
+      throw new DOMException('denied', 'NotAllowedError');
+    };
+    const deleted = await store.deleteSet('set-1');
+    expect(!deleted.ok && deleted.error.code).toBe('storage-unavailable');
+    expect((await store.loadSet('set-1')).ok).toBe(true);
   });
 
   it('R3 deleting a set that is not there succeeds', async () => {
@@ -157,17 +186,77 @@ describe('bakes and the rebake flag', () => {
     const saved = await store.saveBake('set-1', bytes(4, 4), 2048);
     expect(saved).toEqual({
       ok: true,
-      value: { materialName: '', channel: 'albedo', blobKey: 'sets/set-1/bake.png', width: 2048, height: 2048, colorSpace: 'srgb', source: 'baked', setId: 'set-1' },
+      value: { materialName: '', channel: 'albedo', blobKey: 'sets/set-1/bake-id-2.png', width: 2048, height: 2048, colorSpace: 'srgb', source: 'baked', setId: 'set-1' },
     });
-    expect(await blobBytes(await blobs.get('id-1', 'sets/set-1/bake.png'))).toEqual([4, 4]);
+    expect(await blobBytes(await blobs.get('id-1', 'sets/set-1/bake-id-2.png'))).toEqual([4, 4]);
     const set = await store.loadSet('set-1');
     expect(set.ok && set.value.status).toBe('ready');
-    expect(set.ok && set.value.baked).toMatchObject({ textureKey: 'sets/set-1/bake.png', sizePx: 2048 });
+    expect(set.ok && set.value.baked).toMatchObject({ textureKey: 'sets/set-1/bake-id-2.png', sizePx: 2048 });
     await store.saveBake('set-1', bytes(5), 1024);
     const project = await store.loadProject('id-1');
     const baked = project.ok ? project.value.textures.filter((texture) => texture.source === 'baked') : [];
     expect(baked).toHaveLength(1);
     expect(baked[0]?.width).toBe(1024);
+    expect(await blobs.list('id-1', 'sets/set-1/bake')).toEqual(['sets/set-1/bake-id-3.png']); // the first bake's file is gone
+  });
+
+  it('R3 a bake whose records cannot be committed keeps the previous bake file and leaves no new file behind', async () => {
+    const { store, blobs, database } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    await store.saveBake('set-1', bytes(1), 1024);
+    const before = await blobs.list('id-1', 'sets/set-1/bake');
+    const put = blobs.put.bind(blobs);
+    blobs.put = async (projectId, key, blob) => {
+      const written = await put(projectId, key, blob);
+      await database.run(['sets'], 'readwrite', (tx) => tx.remove('sets', 'set-1')); // the set vanishes while the file is being written
+      return written;
+    };
+    const failed = await store.saveBake('set-1', bytes(2), 2048);
+    expect(!failed.ok && failed.error.code).toBe('not-found');
+    expect(await blobs.list('id-1', 'sets/set-1/bake')).toEqual(before);
+    expect(await blobBytes(await blobs.get('id-1', before[0]!))).toEqual([1]);
+  });
+
+  it('R3 two bakes saved at the same time leave one file whose size matches the stored record', async () => {
+    const { store, blobs } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    await Promise.all([store.saveBake('set-1', bytes(1), 1024), store.saveBake('set-1', bytes(2), 2048)]);
+    const set = await store.loadSet('set-1');
+    if (!set.ok || !set.value.baked) throw new Error('no bake stored');
+    const files = await blobs.list('id-1', 'sets/set-1/bake');
+    expect(files).toEqual([set.value.baked.textureKey]);
+    expect(await blobBytes(await blobs.get('id-1', files[0]!))).toEqual(set.value.baked.sizePx === 1024 ? [1] : [2]);
+    const project = await store.loadProject('id-1');
+    const baked = project.ok ? project.value.textures.filter((texture) => texture.source === 'baked') : [];
+    expect(baked.map((texture) => [texture.blobKey, texture.width])).toEqual([[files[0], set.value.baked.sizePx]]);
+  });
+
+  it('R3 a bake that finishes after its project was deleted leaves no file behind', async () => {
+    const { store, blobs } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    const put = blobs.put.bind(blobs);
+    blobs.put = async (projectId, key, blob) => {
+      const written = await put(projectId, key, blob);
+      await store.deleteProjects(['id-1']);
+      await put(projectId, key, blob); // the writer is still going when the project is deleted
+      return written;
+    };
+    const late = await store.saveBake('set-1', bytes(1), 1024);
+    expect(late.ok).toBe(false);
+    expect(await blobs.list('id-1')).toEqual([]);
+  });
+
+  it('R3 a set id with a separator or dot segment is refused, so one set can never own another set\'s files', async () => {
+    const { store, blobs } = await storeWithProject();
+    for (const id of ['s/child', '..', '.', '']) {
+      const refused = await store.saveSet('id-1', sampleNewSet(id));
+      expect(!refused.ok && refused.error.code, JSON.stringify(id)).toBe('corrupt');
+    }
+    await store.saveSet('id-1', sampleNewSet('s'));
+    await store.saveBake('s', bytes(1), 1024);
+    expect(await blobs.list('id-1', 'sets/')).toHaveLength(1);
+    const project = await store.loadProject('id-1');
+    expect(project.ok && project.value.setIds).toEqual(['s']);
   });
 
   it('R3 a bake of an unknown set is not-found and a full disk leaves the set as it was', async () => {
@@ -180,6 +269,19 @@ describe('bakes and the rebake flag', () => {
     expect(!full.ok && full.error.code).toBe('quota-exceeded');
     const set = await store.loadSet('set-1');
     expect(set.ok && set.value.baked).toBeUndefined();
+  });
+
+  it('R3 a full disk during a second bake keeps the first bake file and record', async () => {
+    const { store, blobs } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    await store.saveBake('set-1', bytes(1), 1024);
+    const keptKey = await bakeKeyOf(store, 'set-1');
+    blobs.failNextWrite('quota-exceeded');
+    const full = await store.saveBake('set-1', bytes(2), 2048);
+    expect(!full.ok && full.error.code).toBe('quota-exceeded');
+    expect(await bakeKeyOf(store, 'set-1')).toBe(keptKey);
+    expect(await blobBytes(await blobs.get('id-1', keptKey))).toEqual([1]);
+    expect(await blobs.list('id-1', 'sets/set-1/bake')).toEqual([keptKey]);
   });
 
   it('R3 markSetsNeedRebake flags every set of that project only', async () => {
@@ -197,6 +299,17 @@ describe('bakes and the rebake flag', () => {
     expect(statuses).toEqual(['needs-rebake', 'needs-rebake', 'ready']);
   });
 
+  it('R3 marking sets for rebake moves the project to the top of the list', async () => {
+    const { store, advance } = await storeWithProject();
+    await store.createProject(sampleNewProject({ name: 'Later' }));
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    await store.saveSet('id-2', sampleNewSet('set-2'));
+    advance(120);
+    await store.markSetsNeedRebake('id-1');
+    const listed = await store.listProjects();
+    expect(listed.ok && listed.value.map((entry) => entry.id)).toEqual(['id-1', 'id-2']);
+  });
+
   it('R3 clearBakes removes every bake texture and file of the project and the baked marker of its sets', async () => {
     const { store, blobs } = await storeWithProject();
     await store.saveSet('id-1', sampleNewSet('set-1'));
@@ -209,5 +322,24 @@ describe('bakes and the rebake flag', () => {
     expect(await blobs.list('id-1', 'sets/')).toEqual([]);
     const set = await store.loadSet('set-1');
     expect(set.ok && set.value.baked).toBeUndefined();
+  });
+
+  it('R3 when a bake file cannot be deleted, clearBakes reports it and no record still points at a deleted file', async () => {
+    const { store, blobs } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    await store.saveSet('id-1', sampleNewSet('set-2'));
+    await store.saveBake('set-1', bytes(1), 1024);
+    await store.saveBake('set-2', bytes(2), 1024);
+    const remove = blobs.delete.bind(blobs);
+    let calls = 0;
+    blobs.delete = async (projectId, key) => (++calls === 2 ? storeFailure('storage-unavailable', 'disk error') : remove(projectId, key));
+    const cleared = await store.clearBakes('id-1');
+    expect(!cleared.ok && cleared.error.code).toBe('storage-unavailable');
+    for (const id of ['set-1', 'set-2']) {
+      const set = await store.loadSet(id);
+      expect(set.ok && set.value.baked, id).toBeUndefined();
+    }
+    const project = await store.loadProject('id-1');
+    expect(project.ok && project.value.textures.filter((texture) => texture.source === 'baked')).toEqual([]);
   });
 });

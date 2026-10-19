@@ -34,6 +34,13 @@ describe('migrateProjectRecord', () => {
     expect(migrateProjectRecord(roundTripped(record))).toEqual({ ok: true, value: record });
   });
 
+  it('R3 a stored name is trimmed when read, and a name of exactly 120 characters is kept', () => {
+    const padded = migrateProjectRecord({ ...(roundTripped(sampleProjectRecord()) as object), name: '  Helmet  ' });
+    expect(padded.ok && padded.value.name).toBe('Helmet');
+    const longest = migrateProjectRecord({ ...(roundTripped(sampleProjectRecord()) as object), name: 'x'.repeat(120) });
+    expect(longest.ok && longest.value.name).toHaveLength(120);
+  });
+
   it('R3 fields a future version added, at any level, are ignored', () => {
     const raw = roundTripped(sampleProjectRecord());
     setAt(raw, ['futureThing'], { a: 1 });
@@ -61,6 +68,9 @@ describe('migrateProjectRecord', () => {
     ['id', ['id'], REMOVE],
     ['id', ['id'], ''],
     ['name', ['name'], 5],
+    ['name', ['name'], ''],
+    ['name', ['name'], '   '],
+    ['name', ['name'], 'x'.repeat(121)],
     ['createdAt', ['createdAt'], 'yesterday'],
     ['updatedAt', ['updatedAt'], REMOVE],
     ['mesh', ['mesh'], REMOVE],
@@ -102,6 +112,16 @@ describe('applyMigrationSteps', () => {
   it('R3 a record from an older version is upgraded one step at a time to the current version', () => {
     const result = applyMigrationSteps({ schemaVersion: 1, name: 'a' }, 3, { 1: stepTo2, 2: stepTo3 });
     expect(result).toEqual({ ok: true, value: { schemaVersion: 3, name: 'a', renamed: 'a', flag: true } });
+  });
+
+  it('R3 a step that changes a nested value and then fails leaves the stored record as it was', () => {
+    const raw = { schemaVersion: 1, mesh: { name: 'helmet' } };
+    const damaging = (record: Record<string, unknown>) => {
+      (record['mesh'] as { name: string }).name = 'changed';
+      throw new Error('step failed');
+    };
+    expect(applyMigrationSteps(raw, 2, { 1: damaging }).ok).toBe(false);
+    expect(raw).toEqual({ schemaVersion: 1, mesh: { name: 'helmet' } });
   });
 
   it('R3 a record already at the current version passes through untouched', () => {

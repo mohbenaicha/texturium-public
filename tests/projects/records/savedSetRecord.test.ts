@@ -32,6 +32,11 @@ describe('stored projection set records', () => {
     expect(result.ok && result.value.layerValues.v).toEqual([0, 1, 0.5, 0.5, 0.5, 0.5]);
   });
 
+  it('R4 a layer value list with a missing slot is corrupt, not loaded with an undefined weight', () => {
+    const result = migrateSavedSetRecord(stored({ layerValues: { v: [0.5, , 0.5, 0.5, 0.5, 0.5] } }));
+    expect(!result.ok && result.error.code).toBe('corrupt');
+  });
+
   it('R4 a wrong or missing field is corrupt and the message names it', () => {
     const cases: [string, Record<string, unknown>][] = [
       ['id', omit(stored(), 'id') as Record<string, unknown>],
