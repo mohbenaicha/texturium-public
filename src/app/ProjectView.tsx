@@ -9,6 +9,7 @@ import { RightPanel } from './RightPanel';
 import { listHash } from './router';
 import { useShellStore } from './shellStore';
 import { StatusBar } from './StatusBar';
+import { TexturesTab } from './textures/TexturesTab';
 import { TopBar } from './TopBar';
 import { saveThumbnailFlow } from './saveThumbnailFlow';
 import { useProjectModel } from './useProjectModel';
@@ -26,11 +27,16 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { settings, change } = useViewportSettings(store, viewport);
-  const { project, error } = useProjectModel(store, projectId, viewport);
+  const { project, error, textures } = useProjectModel(store, projectId, viewport);
+  const textureOverlay = useShellStore((state) => state.textureOverlay);
+  const openTexture = useShellStore((state) => state.openTexture);
+  const closeTexture = useShellStore((state) => state.closeTexture);
 
   useEffect(() => {
     void rememberOpenProject(store, projectId);
   }, [store, projectId]);
+
+  useEffect(() => closeTexture, [projectId, closeTexture]);
 
   useEffect(() => {
     viewport?.setShadingMode(shadingMode);
@@ -64,7 +70,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   return (
     <AppShell
       topBar={<TopBar shadingMode={shadingMode} onShadingModeChange={setShadingMode} onResetView={() => viewport?.resetView()} onOpenProject={() => void openProjectList()} />}
-      left={<LeftPanel tab={leftTab} onTabChange={setLeftTab} content={{ textures: EMPTY_TAB, uv: EMPTY_TAB, projections: EMPTY_TAB }} />}
+      left={<LeftPanel tab={leftTab} onTabChange={setLeftTab} content={{ textures: <TexturesTab key={projectId} textures={textures} openIndex={textureOverlay} onOpen={openTexture} onClose={closeTexture} />, uv: EMPTY_TAB, projections: EMPTY_TAB }} />}
       viewport={
         <ViewportCanvas
           onReady={setViewport}

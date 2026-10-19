@@ -138,6 +138,27 @@ test('projects R9 a textured GLB is imported with its textures stored and opens 
   expect(textureCount).toBeGreaterThan(0);
 });
 
+test('R6 a model with no pictures says so in the Textures tab', async ({ page }) => {
+  await expect(page.getByTestId('status-bar')).toContainText('Triangles');
+  await expect(page.getByText('This model has no textures.')).toBeVisible();
+});
+
+test('R6 a textured model shows its material with the picture size, and a click opens and closes the large card', async ({ page }) => {
+  await page.getByRole('button', { name: 'Open project' }).click();
+  await expect(page.getByTestId('list-view')).toBeVisible();
+  await page.getByTestId('model-file-input').setInputFiles({ name: 'textured.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from(buildTexturedQuadGlb(ONE_PIXEL_PNG, ONE_PIXEL_PNG)) });
+  await expect(page.getByTestId('status-bar')).toContainText('Triangles 2');
+  const left = page.getByTestId('shell-left');
+  await expect(left.getByTestId('texture-caption').first()).toHaveText('Albedo 1 x 1');
+  await expect(left.locator('img').first()).toBeVisible();
+  await left.getByRole('button', { name: /^Open Albedo of / }).click();
+  const card = page.getByRole('dialog');
+  await expect(card).toContainText('Size: 1 x 1');
+  await expect(card).toContainText('Colour space: sRGB');
+  await card.getByRole('button', { name: 'Close' }).click();
+  await expect(card).toHaveCount(0);
+});
+
 test('R12 R14 changing a gear setting keeps the orthographic camera chosen with the camera icon', async ({ page }) => {
   await page.getByTestId('viewport-camera').click();
   await expect(page.getByTestId('viewport-camera')).toHaveAttribute('aria-label', /Orthographic camera/);

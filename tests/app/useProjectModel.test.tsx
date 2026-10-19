@@ -36,7 +36,20 @@ describe('useProjectModel', () => {
     const { result } = renderHook(() => useProjectModel(store, 'p1', null));
     await Promise.resolve();
     expect(loadProject).not.toHaveBeenCalled();
-    expect(result.current).toEqual({ project: null, error: null });
+    expect(result.current).toEqual({ project: null, error: null, textures: null });
+  });
+
+  it('viewport-layout R6 the textures of the shown model are returned, and are null after a failure', async () => {
+    const textures = [{ materialName: 'Skin', channel: 'albedo', width: 4, height: 4, colorSpace: 'srgb', bytes: async () => new Blob() }];
+    const { store, record } = fakeStore();
+    const shown = fakeViewport({ ok: true, value: { textures } as never });
+    const { result } = renderHook(() => useProjectModel(store, record.id, shown.viewport));
+    await waitFor(() => expect(result.current.textures).toEqual(textures));
+
+    const failed = fakeViewport({ ok: false, error: { code: 'parse-failed', message: 'This model could not be read.' } });
+    const { result: failure } = renderHook(() => useProjectModel(store, record.id, failed.viewport));
+    await waitFor(() => expect(failure.current.error).not.toBeNull());
+    expect(failure.current.textures).toBeNull();
   });
 
   it('projects R9 a project that cannot be loaded gives its message and loads no model', async () => {
