@@ -17,6 +17,7 @@ function setup(initial: Parameters<typeof createFakeProjectionSession>[0] = {}) 
     onExit: vi.fn(async () => undefined),
     onBake: vi.fn<(result: BakeResult) => Promise<void>>(async () => undefined),
     onError: vi.fn(),
+    onBusyChange: vi.fn<(busy: boolean) => void>(),
   };
   const view = render(<ProjectionToolbar session={session} store={store} bakeSizePx={2048} {...props} />);
   const button = (name: string | RegExp): HTMLElement => screen.getByRole('button', { name });
@@ -146,6 +147,30 @@ describe('ProjectionToolbar: debug, exit, bake', () => {
     await act(async () => session.finishBake(result));
     expect(props.onBake).toHaveBeenCalledWith(result.value);
     expect(props.onError).not.toHaveBeenCalled();
+  });
+
+  it('R30 Exit reports busy at the click and idle once the app has settled', async () => {
+    const { props, button } = setup();
+    let finish: () => void = () => undefined;
+    props.onExit.mockImplementation(() => new Promise<undefined>((resolve) => void (finish = () => resolve(undefined))));
+    fireEvent.click(button('Exit'));
+    expect(props.onBusyChange.mock.calls).toEqual([[true]]);
+    await act(async () => finish());
+    expect(props.onBusyChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('R29 Bake reports busy at the click, before the session announces the baking phase, and idle after onBake', async () => {
+    const { session, props, button } = setup();
+    session.bake = () => new Promise(() => undefined); // never settles: only the click has happened
+    fireEvent.click(button('Bake'));
+    expect(props.onBusyChange.mock.calls).toEqual([[true]]);
+  });
+
+  it('R29 a failed bake reports idle again', async () => {
+    const { session, props, button } = setup();
+    session.failNext('bake', { code: 'internal', message: 'no' });
+    await act(async () => void fireEvent.click(button('Bake')));
+    expect(props.onBusyChange.mock.calls).toEqual([[true], [false]]);
   });
 
   it('R29 a bake that fails goes to onError and not to onBake', async () => {

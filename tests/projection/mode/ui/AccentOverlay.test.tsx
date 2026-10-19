@@ -117,6 +117,22 @@ describe('AccentOverlay', () => {
     expect(container().getAttribute('data-channel')).toBe('background');
   });
 
+  it('R18 a cancelled pointer reported with no button (-1) ends the orbit too', () => {
+    const { container, press } = setup();
+    press(2);
+    act(() => void window.dispatchEvent(new MouseEvent('pointercancel', { button: -1 })));
+    act(() => void vi.advanceTimersByTime(600));
+    expect(container().getAttribute('data-channel')).toBe('background');
+  });
+
+  it('R18 losing the window focus while the right button is held ends the orbit', () => {
+    const { container, press } = setup();
+    press(2);
+    act(() => void window.dispatchEvent(new Event('blur')));
+    act(() => void vi.advanceTimersByTime(600));
+    expect(container().getAttribute('data-channel')).toBe('background');
+  });
+
   it('R18 it holds no listener or timer after it unmounts', () => {
     const { handle, press, release, unmount } = setup();
     expect(handle.cameraListenerCount()).toBe(1);

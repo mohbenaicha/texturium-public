@@ -22,12 +22,13 @@ export interface ProjectionToolbarProps {
   onExit: () => Promise<void>;
   onBake: (result: BakeResult) => Promise<void>;
   onError: (error: EngineError) => void;
+  onBusyChange?: (busy: boolean) => void; // true from the click on Exit or Bake, false once the app has settled it (the view blocks input meanwhile)
 }
 
 const PROGRESS_FALLBACK = { rebuilding: 'Rebuilding graphics', baking: 'Baking' } as const;
 
 // R6-R8, R13, R14, R26, R28, R29: the floating toolbar at the bottom centre of the viewport.
-export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, onBake, onError }: ProjectionToolbarProps): React.JSX.Element {
+export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, onBake, onError, onBusyChange }: ProjectionToolbarProps): React.JSX.Element {
   const mode = useModeSelector(store, (state) => state.mode);
   const operation = useModeSelector(store, (state) => state.operation);
   const brush = useModeSelector(store, (state) => state.brush);
@@ -76,22 +77,26 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
   const exit = async (): Promise<void> => {
     closeOpenStroke();
     setExiting(true);
+    onBusyChange?.(true);
     try {
       await onExit();
     } finally {
       setExiting(false);
+      onBusyChange?.(false);
     }
   };
 
   const bake = async (): Promise<void> => {
     closeOpenStroke();
     setBaking(true);
+    onBusyChange?.(true);
     try {
       const result = await session.bake({ sizePx: bakeSizePx });
       if (result.ok) await onBake(result.value);
       else onError(result.error);
     } finally {
       setBaking(false);
+      onBusyChange?.(false);
     }
   };
 

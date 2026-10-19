@@ -1,0 +1,317 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BakeResult } from '../../../../src/projection/engine';
+import { createModeStore } from '../../../../src/projection/mode/modeStore';
+import { ProjectionModeView } from '../../../../src/projection/mode/ui/ProjectionModeView';
+import type { LayerViewInfo } from '../../../../src/projection/mode/ui/ProjectionsTab';
+import { createFakeProjectionSession } from '../fakeProjectionSession';
+import { createFakeViewport } from '../fakeViewport';
+import { createManualClock } from '../manualClock';
+
+afterEach(cleanup);
+
+const CORE = [
+  { x: 0, y: 0, z: -1 },
+  { x: -1, y: 0, z: 0 },
+  { x: 0, y: 0, z: 1 },
+  { x: 1, y: 0, z: 0 },
+  { x: 0, y: -1, z: 0 },
+  { x: 0, y: 1, z: 0 },
+];
+const LAYERS: LayerViewInfo[] = CORE.map((viewDirection) => ({ thumbnailUrl: null, viewDirection }));
+const BAKED = { ok: true, value: {} as BakeResult } as const;
+
+function setup() {
+  const store = createModeStore();
+  const session = createFakeProjectionSession();
+  const viewport = createFakeViewport();
+  const clock = createManualClock();
+  const onEdited = vi.fn();
+  const onExit = vi.fn(() => Promise.resolve());
+  const onBake = vi.fn<(result: BakeResult) => Promise<void>>(() => Promise.resolve());
+  const onError = vi.fn();
+  const element = (s = session, v = viewport) => (
+    <ProjectionModeView session={s} viewport={v} layers={LAYERS} bakeSizePx={2048} store={store} clock={clock} onEdited={onEdited} onExit={onExit} onBake={onBake} onError={onError} />
+  );
+  const view = render(element());
+  const canvas = viewport.handle.canvasElement;
+  const press = (x: number, y: number, extra: { ctrlKey?: boolean } = {}): void =>
+    void act(() => void canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y, button: 0, bubbles: true, ...extra })));
+  const move = (x: number, y: number): void => void act(() => void window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y })));
+  const release = (): void => void act(() => void window.dispatchEvent(new MouseEvent('pointerup', { button: 0 })));
+  const frame = (): void => void act(() => clock.frame());
+  const key = (init: KeyboardEventInit): void => void act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })));
+  const button = (name: string): HTMLElement => screen.getByRole('button', { name });
+  return { store, session, viewport, clock, onEdited, onExit, onBake, onError, element, press, move, release, frame, key, button, ...view };
+}
+
+describe('ProjectionModeView: entry', () => {
+  it('R27 on mount only the layer closest to the orbit camera is active, in the store and in the session', () => {
+    const { store, session } = setup(); // the fake camera looks down -z: layer 1
+    expect(store.getState().activeLayers).toEqual([true, false, false, false, false, false]);
+    expect(session.getSnapshot().activeLayers).toEqual([true, false, false, false, false, false]);
+  });
+
+  it('R27 a camera looking along +x enters with the layer facing it', () => {
+    const store = createModeStore();
+    const session = createFakeProjectionSession();
+    const viewport = createFakeViewport();
+    viewport.lookFrom(-5, 0, 0); // looks along +x: layer 4
+    render(<ProjectionModeView session={session} viewport={viewport} layers={LAYERS} bakeSizePx={512} store={store} onEdited={vi.fn()} onExit={vi.fn()} onBake={vi.fn()} onError={vi.fn()} />);
+    expect(store.getState().activeLayers).toEqual([false, false, false, true, false, false]);
+  });
+
+  it('R4 entering the set again starts from the closest layer only, whatever was active when the mode was left', () => {
+    const { store, unmount, element } = setup();
+    act(() => store.getState().setActiveLayers([true, true, true, true, true, true]));
+    unmount();
+    render(element());
+    expect(store.getState().activeLayers).toEqual([true, false, false, false, false, false]);
+  });
+
+  it('R4 a new session for another set re-enters', () => {
+    const { store, rerender, element } = setup();
+    act(() => store.getState().setActiveLayers([true, true, true, true, true, true]));
+    rerender(element(createFakeProjectionSession()));
+    expect(store.getState().activeLayers).toEqual([true, false, false, false, false, false]);
+  });
+
+  it('R30 a stroke open when the session is replaced ends on the old session and reports nothing to the app', () => {
+    const { press, session, rerender, onEdited, store, viewport, clock } = setup();
+    press(100, 100);
+    const nextEdited = vi.fn();
+    const next = createFakeProjectionSession();
+    rerender(
+      <ProjectionModeView session={next} viewport={viewport} layers={LAYERS} bakeSizePx={2048} store={store} clock={clock} onEdited={nextEdited} onExit={vi.fn()} onBake={vi.fn()} onError={vi.fn()} />,
+    );
+    expect(session.callsTo('endStroke')).toHaveLength(1);
+    expect(onEdited).not.toHaveBeenCalled();
+    expect(nextEdited).not.toHaveBeenCalled();
+  });
+
+  it('R27 a failed entry goes to onError', () => {
+    const store = createModeStore();
+    const session = createFakeProjectionSession();
+    session.failNext('setLayerActive', { code: 'internal', message: 'no' });
+    const onError = vi.fn();
+    render(<ProjectionModeView session={session} viewport={createFakeViewport()} layers={LAYERS} bakeSizePx={512} store={store} onEdited={vi.fn()} onExit={vi.fn()} onBake={vi.fn()} onError={onError} />);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('R7 shows the toolbar, the six badges and the accent chips', () => {
+    setup();
+    expect(screen.getByRole('toolbar', { name: 'Projection tools' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^[1-6] / })).toHaveLength(6);
+    expect(screen.getByTestId('accent-overlay')).toBeTruthy();
+  });
+});
+
+describe('ProjectionModeView: display and listeners', () => {
+  it('R26 the viewport shows the session display material while mounted and nothing after', () => {
+    const { session, viewport, unmount } = setup();
+    expect(viewport.projectionMaterials.at(-1)).toBe(session.normalMaterial);
+    act(() => void session.setDebugProjection(true));
+    expect(viewport.projectionMaterials.at(-1)).toBe(session.debugMaterial);
+    unmount();
+    expect(viewport.projectionMaterials.at(-1)).toBeNull();
+  });
+
+  it('R30 unmounting leaves no listener on the session, the camera or the document', () => {
+    const { session, viewport, unmount } = setup();
+    unmount();
+    expect(session.listenerCount('state-changed')).toBe(0);
+    expect(viewport.handle.cameraListenerCount()).toBe(0);
+    const before = session.calls.length;
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    viewport.handle.canvasElement.dispatchEvent(new MouseEvent('pointerdown', { clientX: 100, clientY: 100, button: 0, bubbles: true }));
+    expect(session.calls.length).toBe(before);
+  });
+
+  it('R23 the Alt-key release is default-prevented while mounted and left alone after', () => {
+    const { unmount } = setup();
+    const up = new KeyboardEvent('keyup', { key: 'Alt', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(up);
+    expect(up.defaultPrevented).toBe(true);
+    unmount();
+    const later = new KeyboardEvent('keyup', { key: 'Alt', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(later);
+    expect(later.defaultPrevented).toBe(false);
+  });
+});
+
+describe('ProjectionModeView: keys and pointer', () => {
+  it('R5 Tab flips the mode', () => {
+    const { store, key } = setup();
+    key({ key: 'Tab' });
+    expect(store.getState().mode).toBe('layer');
+  });
+
+  it('R15 Ctrl+Z undoes', () => {
+    const { session, key } = setup();
+    key({ key: 'z', ctrlKey: true });
+    expect(session.callsTo('undo')).toHaveLength(1);
+  });
+
+  it('R10 a press on the canvas paints; the release ends the stroke and tells the app', () => {
+    const { press, release, session, onEdited } = setup();
+    press(100, 100);
+    release();
+    expect(session.callsTo('beginStroke')).toHaveLength(1);
+    expect(session.callsTo('endStroke')).toHaveLength(1);
+    expect(onEdited).toHaveBeenCalledTimes(1);
+  });
+
+  it('R10 pointer moves reach the engine once per frame', () => {
+    const { press, move, frame, release, viewport } = setup();
+    press(100, 100);
+    const picks = viewport.handle.pickCount();
+    move(110, 100);
+    move(120, 100);
+    expect(viewport.handle.pickCount()).toBe(picks);
+    frame();
+    expect(viewport.handle.pickCount()).toBe(picks + 1);
+    release();
+  });
+
+  it('R11 Layer mode: Ctrl + drag right sends a positive amount', () => {
+    const { store, press, move, frame, release, session } = setup();
+    act(() => store.getState().toggleMode());
+    press(100, 100, { ctrlKey: true });
+    move(180, 100);
+    frame();
+    release();
+    const drags = session.callsTo('applyLayerDrag');
+    expect(drags).toHaveLength(1);
+    expect((drags[0]?.args[0] as { amount: number }).amount).toBeGreaterThan(0);
+  });
+
+  it('R30 unmounting during a stroke closes it', () => {
+    const { press, unmount, session, onEdited } = setup();
+    press(100, 100);
+    unmount();
+    expect(session.callsTo('endStroke')).toHaveLength(1);
+    expect(onEdited).toHaveBeenCalledTimes(1);
+  });
+
+  it('R30 Escape closes an open stroke and does not leave the mode', () => {
+    const { press, key, session, onExit } = setup();
+    press(100, 100);
+    key({ key: 'Escape' });
+    expect(session.callsTo('endStroke')).toHaveLength(1);
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it('R28 a stroke open when the session starts rebuilding is closed', () => {
+    const { press, session, onEdited } = setup();
+    press(100, 100);
+    act(() => session.setSnapshot({ phase: 'rebuilding' }));
+    expect(session.callsTo('endStroke')).toHaveLength(1);
+    expect(onEdited).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ProjectionModeView: after a rebuild or a bake', () => {
+  it('R28 when the phase returns to ready the six active flags are pushed to the session again', () => {
+    const { store, session } = setup();
+    act(() => store.getState().setActiveLayers([false, true, false, true, false, false]));
+    act(() => session.setSnapshot({ phase: 'rebuilding' }));
+    const before = session.callsTo('setLayerActive').length;
+    act(() => session.setSnapshot({ phase: 'ready' }));
+    const pushed = session.callsTo('setLayerActive').slice(before).map((call) => call.args);
+    expect(pushed).toEqual([
+      [0, false],
+      [1, true],
+      [2, false],
+      [3, true],
+      [4, false],
+      [5, false],
+    ]);
+  });
+
+  it('R28 nothing is pushed when the phase was never away from ready', () => {
+    const { session } = setup();
+    const before = session.callsTo('setLayerActive').length;
+    act(() => session.setSnapshot({ memoryMiB: 5 }));
+    expect(session.callsTo('setLayerActive')).toHaveLength(before);
+  });
+
+  it('R29 keys and presses do nothing while a bake runs, and work again afterwards', async () => {
+    const { session, key, press, release, button, onBake } = setup();
+    fireEvent.click(button('Bake'));
+    expect(session.getSnapshot().phase).toBe('baking');
+    key({ key: 'z', ctrlKey: true });
+    press(100, 100);
+    expect(session.callsTo('undo')).toHaveLength(0);
+    expect(session.callsTo('beginStroke')).toHaveLength(0);
+    await act(async () => session.finishBake(BAKED));
+    expect(onBake).toHaveBeenCalledTimes(1);
+    key({ key: 'z', ctrlKey: true });
+    press(100, 100);
+    release();
+    expect(session.callsTo('undo')).toHaveLength(1);
+    expect(session.callsTo('beginStroke')).toHaveLength(1);
+  });
+
+  it('R29 input is blocked from the click on Bake, before the session announces the baking phase', async () => {
+    const { session, key, press, button, onBake } = setup();
+    let finish: (result: typeof BAKED) => void = () => undefined;
+    session.bake = () => new Promise((resolve) => void (finish = resolve)); // the real session announces `baking` one frame later
+    fireEvent.click(button('Bake'));
+    expect(session.getSnapshot().phase).toBe('ready');
+    key({ key: 'z', ctrlKey: true });
+    press(100, 100);
+    expect(session.callsTo('undo')).toHaveLength(0);
+    expect(session.callsTo('beginStroke')).toHaveLength(0);
+    await act(async () => finish(BAKED));
+    expect(onBake).toHaveBeenCalledTimes(1);
+    key({ key: 'z', ctrlKey: true });
+    expect(session.callsTo('undo')).toHaveLength(1);
+  });
+
+  it('R29 a failed bake unblocks input', async () => {
+    const { session, key, button } = setup();
+    session.failNext('bake', { code: 'internal', message: 'no' });
+    await act(async () => void fireEvent.click(button('Bake')));
+    key({ key: 'z', ctrlKey: true });
+    expect(session.callsTo('undo')).toHaveLength(1);
+  });
+
+  it('R30 keys and presses do nothing from the click on Exit until the app is done', async () => {
+    const { session, key, press, button, onExit } = setup();
+    let finish: () => void = () => undefined;
+    onExit.mockImplementationOnce(() => new Promise<void>((resolve) => void (finish = resolve)));
+    fireEvent.click(button('Exit'));
+    key({ key: 'z', ctrlKey: true });
+    press(100, 100);
+    expect(session.callsTo('undo')).toHaveLength(0);
+    expect(session.callsTo('beginStroke')).toHaveLength(0);
+    await act(async () => finish());
+    key({ key: 'z', ctrlKey: true });
+    expect(session.callsTo('undo')).toHaveLength(1);
+  });
+
+  it('R30 the layer badges are off while Exit is being handled', async () => {
+    const { button, onExit } = setup();
+    let finish: () => void = () => undefined;
+    onExit.mockImplementationOnce(() => new Promise<void>((resolve) => void (finish = resolve)));
+    fireEvent.click(button('Exit'));
+    expect((screen.getAllByRole('button', { name: /^1 / })[0] as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => finish());
+    expect((screen.getAllByRole('button', { name: /^1 / })[0] as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('R3 a failed bake goes to onError and onBake is not called', async () => {
+    const { session, button, onBake, onError } = setup();
+    session.failNext('bake', { code: 'internal', message: 'no' });
+    await act(async () => void fireEvent.click(button('Bake')));
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onBake).not.toHaveBeenCalled();
+  });
+
+  it('R2 Exit calls onExit once', async () => {
+    const { button, onExit } = setup();
+    await act(async () => void fireEvent.click(button('Exit')));
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+});

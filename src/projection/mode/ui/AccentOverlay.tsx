@@ -31,21 +31,26 @@ function useOrbiting(canvas: HTMLCanvasElement, holdMs: number): boolean {
       clearTimer();
       setOrbiting(true);
     };
-    const onUp = (event: Event): void => {
-      if ((event as MouseEvent).button !== RIGHT_BUTTON) return;
+    const endOrbit = (): void => {
       clearTimer();
       timer.current = setTimeout(() => {
         timer.current = null;
         setOrbiting(false);
       }, holdMs);
     };
+    // Only the right button's release ends it; a cancelled pointer (reported with no button) or a window that loses focus ends it whatever the button.
+    const onUp = (event: Event): void => {
+      if ((event as MouseEvent).button === RIGHT_BUTTON) endOrbit();
+    };
     canvas.addEventListener('pointerdown', onDown);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', endOrbit);
+    window.addEventListener('blur', endOrbit);
     return () => {
       canvas.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('pointercancel', endOrbit);
+      window.removeEventListener('blur', endOrbit);
       clearTimer();
     };
   }, [canvas, holdMs]);

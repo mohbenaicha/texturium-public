@@ -1,3 +1,4 @@
+import type { Viewport, ViewportHandle } from '../../viewport';
 import type { ProjectionSession } from '../engine';
 
 // The part of the engine session that mode uses. Mode never calls exportState, dispose or rebuild: the app owns those.
@@ -20,3 +21,6 @@ export type ModeSession = Pick<
   | 'setDebugProjection'
   | 'bake'
 >;
+
+// The part of the viewport that mode uses: the camera, the picking handle (never disposed by mode) and the two material calls.
+export type ModeViewport = Pick<Viewport, 'camera' | 'flashMaterial' | 'setProjectionMaterial'> & { handle: Omit<ViewportHandle, 'dispose'> };
