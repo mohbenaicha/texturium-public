@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Provider live check (G1)</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; max-width: 1100px; }
+  fieldset { margin-bottom: 12px; }
+  label { display: inline-block; margin: 2px 8px 2px 0; }
+  input[type=password], input[type=text] { width: 22em; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border: 1px solid #8884; padding: 4px 6px; vertical-align: top; text-align: left; }
+  td.id { white-space: nowrap; font-family: monospace; }
+  pre { margin: 0; max-height: 14em; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+  .costly { color: #b45309; }
+  .ok { color: #15803d; } .bad { color: #b91c1c; }
+</style>
+</head>
+<body>
+<h1>Provider live check (task G1)</h1>
+<p>Run this page from a <b>served origin</b> (<code>npx serve tests/manual</code>, then open <code>http://localhost:3000/provider-check.html</code>), not from <code>file://</code>: the CORS verdict depends on a real origin. Keys stay in this page's memory, are sent only to the provider, and are never put in the report. Probes marked <span class="costly">costly</span> spend money; the cheap ones use 1K, low quality and tiny prompts. When a call fails with "network or blocked", open the browser console: a CORS failure names the missing header there, which the page cannot see.</p>
+
+<fieldset><legend>Keys and models</legend>
+  <label>Gemini key <input id="gKey" type="password" autocomplete="off"></label>
+  <label>OpenAI key <input id="oKey" type="password" autocomplete="off"></label><br>
+  <label>Gemini image model <input id="gImage" type="text" value="gemini-3.1-flash-image"></label>
+  <label>Gemini text model <input id="gText" type="text" value="gemini-3.5-flash-lite"></label><br>
+  <label>OpenAI image model <input id="oImage" type="text" value="gpt-image-2.5-flare"></label>
+  <label>OpenAI text model <input id="oText" type="text" value="gpt-5.6-luna"></label>
+</fieldset>
+
+<p><button id="runCheap">Run all cheap probes</button> <button id="copy">Copy report (JSON)</button> <span id="status"></span></p>
+<table><thead><tr><th>Probe</th><th>What it settles</th><th></th><th>Result</th></tr></thead><tbody id="rows"></tbody></table>
+
+<script>
+'use strict';
+const GEM = 'https://generativelanguage.googleapis.com/v1beta';
+const OAI = 'https://api.openai.com/v1';
+const $ = (id) => document.getElementById(id);
+const report = { origin: location.origin, userAgent: navigator.userAgent, ranAt: new Date().toISOString(), probes: {} };
+
+// ---- helpers --------------------------------------------------------------------------------------------------
+// Cuts long strings (base64) so a result stays readable and the report small.
+function redact(value) {
+  if (typeof value === 'string') return value.length > 200 ? `<string ${value.length} chars>` : value;
+  if (Array.isArray(value)) return value.map(redact);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redact(v)]));
+  return value;
+}
+// One request. Never throws. A rejected fetch is reported as networkError (CORS, offline and DNS look the same to a page).
+async function call(url, init, label) {
+  const started = performance.now();
+  try {
+    const response = await fetch(url, init);
+    const text = await response.text();
+    let body; try { body = JSON.parse(text); } catch { body = { nonJson: text.slice(0, 300) }; }
+    const headers = {};
+    for (const name of ['retry-after', 'content-type', 'x-request-id']) { const v = response.headers.get(name); if (v) headers[name] = v; }
+    return { label, status: response.status, ms: Math.round(performance.now() - started), headers, body, rawBytes: text.length };
+  } catch (error) {
+    return { label, networkError: true, ms: Math.round(performance.now() - started), errorName: error.name };
+  }
+}
+const gemini = (path, body, key, method = 'POST') => call(`${GEM}${path}`, { method, headers: { 'x-goog-api-key': key, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }, path);
+const openaiJson = (path, body, key) => call(`${OAI}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }, path);
+const openaiGet = (path, key) => call(`${OAI}${path}`, { method: 'GET', headers: { Authorization: `Bearer ${key}` } }, path);
+const openaiForm = (path, form, key) => call(`${OAI}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form }, path);
+
+// A square test image drawn like an atlas: coloured cells with a grid and a gradient. `noise` adds random pixels, which is PNG's worst case.
+async function makeAtlas(size, { noise = false, type = 'image/png' } = {}) {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d');
+  const gradient = g.createLinearGradient(0, 0, size, size); gradient.addColorStop(0, '#345'); gradient.addColorStop(1, '#cb8');
+  g.fillStyle = gradient; g.fillRect(0, 0, size, size);
+  g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, size / 256);
+  for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo((size * i) / 6, 0); g.lineTo((size * i) / 6, size); g.moveTo(0, (size * i) / 6); g.lineTo(size, (size * i) / 6); g.stroke(); }
+  if (noise) {
+    const image = g.getImageData(0, 0, size, size);
+    for (let i = 0; i < image.data.length; i += 4) { image.data[i] ^= Math.random() * 255; image.data[i + 1] ^= Math.random() * 255; image.data[i + 2] ^= Math.random() * 255; }
+    g.putImageData(image, 0, 0);
+  }
+  return new Promise((resolve) => canvas.toBlob(resolve, type, 0.9));
+}
+const toBase64 = (blob) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
+async function sizeOfImage(base64, mime = 'image/png') {
+  try { const bitmap = await createImageBitmap(await (await fetch(`data:${mime};base64,${base64}`)).blob()); return `${bitmap.width}x${bitmap.height}`; } catch { return 'undecodable'; }
+}
+// Finds the image the Interactions answer carries: steps[model_output].content[image].data
+function geminiImage(body) {
+  for (const step of body?.steps ?? []) if (step.type === 'model_output') for (const part of step.content ?? []) if (part.type === 'image') return part;
+  return null;
+}
+const geminiText = (body) => (body?.steps ?? []).filter((s) => s.type === 'model_output').flatMap((s) => s.content ?? []).filter((p) => p.type === 'text').map((p) => p.text).join('');
+async function summariseGeminiImage(result) {
+  const image = geminiImage(result.body);
+  return { ...result, body: redact(result.body), decodedSize: image ? await sizeOfImage(image.data, image.mime_type) : null, imageFields: image ? Object.keys(image) : null, statusValue: result.body?.status, usage: result.body?.usage, topLevelKeys: Object.keys(result.body ?? {}) };
+}
+const val = (id) => $(id).value.trim();
+const need = (id, name) => { if (!val(id)) throw new Error(`Enter the ${name} first.`); return val(id); };
+
+// ---- probes ---------------------------------------------------------------------------------------------------
+const PROMPT = 'A flat mid-grey square with a thin white border.';
+const interactions = (model, input, response_format, generation_config) => ({ model, input, ...(response_format ? { response_format } : {}), ...(generation_config ? { generation_config } : {}) });
+const text = (t) => ({ type: 'text', text: t });
+const png = (data) => ({ type: 'image', mime_type: 'image/png', data });
+
+const probes = [
+  // Gemini ---------------------------------------------------------------------------------------------------
+  { id: 'g-cors-list', costly: false, settles: 'Gemini CORS on a plain GET; the method name that marks Interactions support; whether a 2.5 flash image model is still listed (items 1, 8, list contract)', async run() {
+      const key = need('gKey', 'Gemini key'); const models = []; let token = ''; let pages = 0;
+      do { const r = await gemini(`/models?pageSize=1000${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`, null, key, 'GET'); if (r.networkError || r.status !== 200) return r; models.push(...(r.body.models ?? [])); token = r.body.nextPageToken ?? ''; pages++; } while (token && pages < 10);
+      const methods = {}; for (const m of models) for (const x of m.supportedGenerationMethods ?? []) methods[x] = (methods[x] ?? 0) + 1;
+      return { status: 200, count: models.length, pages, methodCounts: methods, sampleKeys: Object.keys(models[0] ?? {}), imageModels: models.filter((m) => /image|banana/i.test(m.name)).map((m) => ({ name: m.name, methods: m.supportedGenerationMethods })), textModels: models.filter((m) => /gemini-3\.[58]/.test(m.name)).map((m) => ({ name: m.name, methods: m.supportedGenerationMethods })), has25FlashImage: models.some((m) => /gemini-2\.5-flash-image/.test(m.name)) };
+  } },
+  { id: 'g-err-key', costly: false, settles: 'Status and body of a wrong key (item 2: error code naming)', async run() { return gemini('/interactions', interactions(val('gImage'), [text('hi')]), 'AIza-not-a-real-key-0000000000000000000'); } },
+  { id: 'g-err-model', costly: false, settles: 'Status and body of an unknown model (404 or 400?)', async run() { return gemini('/interactions', interactions('no-such-model-xyz', [text('hi')]), need('gKey', 'Gemini key')); } },
+  { id: 'g-err-400', costly: false, settles: 'Status and body of a rejected request (lowercase image_size)', async run() { return gemini('/interactions', interactions(val('gImage'), [text(PROMPT)], { type: 'image', mime_type: 'image/png', image_size: '1k' }), need('gKey', 'Gemini key')); } },
+  { id: 'g-img-default', costly: true, settles: 'Request shape accepted; default aspect when none is asked; status values; usage fields; whether a pending status needs polling (items 3, 4, 5)', async run() {
+      const key = need('gKey', 'Gemini key');
+      const r = await gemini('/interactions', interactions(val('gImage'), [text(PROMPT)], { type: 'image', mime_type: 'image/png' }), key);
+      const out = r.networkError ? r : await summariseGeminiImage(r);
+      if (!r.networkError && r.body?.status && r.body.status !== 'completed' && r.body.id) out.pollGet = redact(await gemini(`/interactions/${r.body.id}`, null, key, 'GET'));
+      return out;
+  } },
+  { id: 'g-img-1K-ref', costly: true, settles: 'An image part plus text at 1:1, 1K: the input shape, the text-part key, the output size (item 4)', async run() {
+      const atlas = await toBase64(await makeAtlas(1024));
+      return summariseGeminiImage(await gemini('/interactions', interactions(val('gImage'), [text(PROMPT), png(atlas)], { type: 'image', mime_type: 'image/png', aspect_ratio: '1:1', image_size: '1K' }, { thinking_level: 'minimal' }), need('gKey', 'Gemini key')));
+  } },
+  { id: 'g-img-2K-ref', costly: true, settles: 'The 2K output size with a reference image', async run() {
+      const atlas = await toBase64(await makeAtlas(2048));
+      return summariseGeminiImage(await gemini('/interactions', interactions(val('gImage'), [text(PROMPT), png(atlas)], { type: 'image', mime_type: 'image/png', aspect_ratio: '1:1', image_size: '2K' }), need('gKey', 'Gemini key')));
+  } },
+  { id: 'g-size-4k-atlas', costly: false, settles: 'No network: the PNG size of a 4096 atlas against the 20 MB inline cap (item 6)', async run() {
+      const plain = await makeAtlas(4096); const noisy = await makeAtlas(4096, { noise: true }); const refs = await makeAtlas(2048);
+      const b64 = (blob) => Math.ceil((blob.size * 4) / 3);
+      return { plainPngBytes: plain.size, plainBase64Bytes: b64(plain), noisyPngBytes: noisy.size, noisyBase64Bytes: b64(noisy), referenceBase64Bytes2048: b64(refs), capBytes: 20 * 1024 * 1024, plainFits: b64(plain) < 20 * 1024 * 1024, noisyFits: b64(noisy) < 20 * 1024 * 1024 };
+  } },
+  { id: 'g-img-4K-atlas', costly: true, settles: 'A 4096 atlas sent inline, asking for 4K: accepted, refused (400/413) or ignored (item 6)', async run() {
+      const atlas = await toBase64(await makeAtlas(4096));
+      return summariseGeminiImage(await gemini('/interactions', interactions(val('gImage'), [text(PROMPT), png(atlas)], { type: 'image', mime_type: 'image/png', aspect_ratio: '1:1', image_size: '4K' }), need('gKey', 'Gemini key')));
+  } },
+  { id: 'g-enh-text', costly: false, settles: 'A text model reading an image: accepted, the output path and usage fields (item 7)', async run() {
+      const key = need('gKey', 'Gemini key'); const atlas = await toBase64(await makeAtlas(512));
+      const r = await gemini('/interactions', interactions(val('gText'), [text('Describe this image in one sentence.'), png(atlas)]), key);
+      return r.networkError ? r : { ...r, body: redact(r.body), outputText: geminiText(r.body), usage: r.body?.usage, statusValue: r.body?.status };
+  } },
+  // OpenAI ---------------------------------------------------------------------------------------------------
+  { id: 'o-cors-list', costly: false, settles: 'OpenAI CORS on a plain GET; shutdown_date on the list (items 1, 14)', async run() {
+      const r = await openaiGet('/models', need('oKey', 'OpenAI key')); if (r.networkError || r.status !== 200) return r;
+      const models = r.body.data ?? [];
+      return { status: 200, ms: r.ms, count: models.length, sampleKeys: Object.keys(models[0] ?? {}), withShutdownDate: models.filter((m) => m.shutdown_date).map((m) => ({ id: m.id, shutdown_date: m.shutdown_date })), imageModels: models.filter((m) => /image/.test(m.id)).map((m) => m.id) };
+  } },
+  { id: 'o-err-key', costly: false, settles: 'Status and body of a wrong key', async run() { return openaiGet('/models', 'sk-not-a-real-key-000000000000000000000000'); } },
+  { id: 'o-err-model', costly: false, settles: 'Status and body of an unknown model (item 12: what 404 means)', async run() { const f = new FormData(); f.append('model', 'no-such-model-xyz'); f.append('prompt', 'x'); f.append('image', await makeAtlas(256), 'a.png'); return openaiForm('/images/edits', f, need('oKey', 'OpenAI key')); } },
+  { id: 'o-err-400', costly: false, settles: 'Status and body of a rejected request (a size that is not valid)', async run() { const f = new FormData(); f.append('model', val('oImage')); f.append('prompt', 'x'); f.append('size', '1000x1000'); f.append('image', await makeAtlas(256), 'a.png'); return openaiForm('/images/edits', f, need('oKey', 'OpenAI key')); } },
+  ...[
+    { id: 'o-edit-image', field: 'image', count: 1, size: '1024x1024', settles: 'Multipart edit with one `image` field at 1K, low quality (item 11): the answer path and usage fields (item 10)' },
+    { id: 'o-edit-repeat', field: 'image', count: 2, size: '1024x1024', settles: 'Two images sent as a repeated `image` field: accepted or not (item 11)' },
+    { id: 'o-edit-bracket', field: 'image[]', count: 2, size: '1024x1024', settles: 'Two images sent as `image[]`: accepted or not (item 11)' },
+    { id: 'o-edit-nosize', field: 'image', count: 1, size: null, costly: true, settles: 'The size when `size` is omitted (item 12)' },
+    { id: 'o-edit-2K', field: 'image', count: 1, size: '2048x2048', settles: 'The 2K square: accepted, refused, or returned smaller (experimental above 2560x1440)' },
+    { id: 'o-edit-2880', field: 'image', count: 1, size: '2880x2880', settles: 'The 2.8K square', costly: true },
+  ].map((p) => ({ id: p.id, costly: p.costly ?? (p.size && p.size !== '1024x1024'), settles: p.settles, async run() {
+      const f = new FormData(); f.append('model', val('oImage')); f.append('prompt', PROMPT); f.append('quality', 'low'); f.append('output_format', 'png');
+      if (p.size) f.append('size', p.size);
+      for (let i = 0; i < p.count; i++) f.append(p.field, await makeAtlas(1024), `ref${i}.png`);
+      const r = await openaiForm('/images/edits', f, need('oKey', 'OpenAI key')); if (r.networkError) return r;
+      const b64 = r.body?.data?.[0]?.b64_json;
+      return { ...r, body: redact(r.body), decodedSize: b64 ? await sizeOfImage(b64) : null, usage: r.body?.usage, topLevelKeys: Object.keys(r.body ?? {}) };
+  } })),
+  { id: 'o-edit-jpeg-webp', costly: true, settles: 'Whether a JPEG and a WEBP input are accepted by /images/edits (item 11)', async run() {
+      const out = {};
+      for (const type of ['image/jpeg', 'image/webp']) {
+        const f = new FormData(); f.append('model', val('oImage')); f.append('prompt', PROMPT); f.append('quality', 'low'); f.append('size', '1024x1024');
+        f.append('image', await makeAtlas(512, { type }), `a.${type.split('/')[1]}`);
+        const r = await openaiForm('/images/edits', f, need('oKey', 'OpenAI key')); out[type] = r.networkError ? r : { status: r.status, error: r.body?.error, ok: !!r.body?.data };
+      }
+      return out;
+  } },
+  { id: 'o-enh-text', costly: false, settles: 'Responses API with an image: the output path and usage field names (items 10, 13)', async run() {
+      const atlas = await toBase64(await makeAtlas(512));
+      const r = await openaiJson('/responses', { model: val('oText'), input: [{ role: 'user', content: [{ type: 'input_text', text: 'Describe this image in one sentence.' }, { type: 'input_image', image_url: `data:image/png;base64,${atlas}`, detail: 'auto' }] }] }, need('oKey', 'OpenAI key'));
+      if (r.networkError) return r;
+      const parts = (r.body?.output ?? []).filter((o) => o.type === 'message').flatMap((o) => o.content ?? []);
+      return { ...r, body: redact(r.body), outputTextParts: parts.map((p) => ({ type: p.type, text: p.text })), usage: r.body?.usage, topLevelKeys: Object.keys(r.body ?? {}) };
+  } },
+];
+
+// ---- page -----------------------------------------------------------------------------------------------------
+const rows = $('rows');
+async function runProbe(probe, cell, button) {
+  button.disabled = true; cell.textContent = 'running...';
+  let result;
+  try { result = await probe.run(); } catch (error) { result = { exception: String(error.message ?? error) }; }
+  report.probes[probe.id] = result;
+  const failed = result.networkError || result.exception || (result.status && result.status >= 400);
+  cell.innerHTML = ''; const pre = document.createElement('pre'); pre.className = failed ? 'bad' : 'ok'; pre.textContent = JSON.stringify(result, null, 1); cell.append(pre);
+  button.disabled = false;
+}
+for (const probe of probes) {
+  const tr = document.createElement('tr'); const cell = document.createElement('td'); const button = document.createElement('button'); button.textContent = 'Run';
+  const idCell = document.createElement('td'); idCell.className = 'id'; idCell.textContent = probe.id;
+  const what = document.createElement('td'); what.textContent = probe.settles; if (probe.costly) { what.insertAdjacentHTML('afterbegin', '<span class="costly">costly </span>'); }
+  const act = document.createElement('td'); act.append(button);
+  button.addEventListener('click', () => runProbe(probe, cell, button));
+  probe.cell = cell; probe.button = button;
+  tr.append(idCell, what, act, cell); rows.append(tr);
+}
+$('runCheap').addEventListener('click', async () => {
+  for (const probe of probes.filter((p) => !p.costly)) { $('status').textContent = `running ${probe.id}`; await runProbe(probe, probe.cell, probe.button); }
+  $('status').textContent = 'cheap probes done';
+});
+$('copy').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(JSON.stringify(report, null, 1)); $('status').textContent = `report copied (${Object.keys(report.probes).length} probes)`;
+});
+</script>
+</body>
+</html>
