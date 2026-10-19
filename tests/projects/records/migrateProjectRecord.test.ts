@@ -52,6 +52,12 @@ describe('migrateProjectRecord', () => {
     expect(result).toEqual({ ok: true, value: sampleProjectRecord() });
   });
 
+  it.each(['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'auto', 'some-new-level'])('R3 a stored quality level %s is kept as it is', (quality) => {
+    const record = sampleProjectRecord();
+    const result = migrateProjectRecord(roundTripped({ ...record, generate: { ...record.generate, quality } }));
+    expect(result.ok && result.value.generate.quality).toBe(quality);
+  });
+
   it('R4 a project saved by a newer app is refused with schema-too-new and its version in the message', () => {
     const error = failureOf({ ...(roundTripped(sampleProjectRecord()) as object), schemaVersion: CURRENT_SCHEMA_VERSION + 1 });
     expect(error.code).toBe('schema-too-new');
@@ -88,7 +94,9 @@ describe('migrateProjectRecord', () => {
     ['generate', ['generate'], REMOVE],
     ['generate.provider', ['generate', 'provider'], 'stability'],
     ['generate.resolutionKey', ['generate', 'resolutionKey'], '8K'],
-    ['generate.quality', ['generate', 'quality'], 'ultra'],
+    ['generate.quality', ['generate', 'quality'], ''],
+    ['generate.quality', ['generate', 'quality'], 3],
+    ['generate.quality', ['generate', 'quality'], REMOVE],
     ['generate.channel', ['generate', 'channel'], 'normal'],
     ['generate.referenceImages[0].blobKey', ['generate', 'referenceImages', 0, 'blobKey'], 'refs/../../x.png'],
     ['setIds', ['setIds'], ['set-1', 7]],
