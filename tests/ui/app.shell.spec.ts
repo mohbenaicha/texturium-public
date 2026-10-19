@@ -1,5 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { buildGlb } from '../support/buildGlb';
+import { buildTexturedQuadGlb } from '../viewport/glbBuilder';
+
+const ONE_PIXEL_PNG = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
 
 declare global {
   interface Window {
@@ -78,11 +81,78 @@ test('R14 a viewport setting changed in the gear popover is still there after a 
   await expect(page.getByRole('switch', { name: 'Wireframe' })).toBeChecked();
 });
 
+const storedThumbnails = (page: Page, action: 'count' | 'clear'): Promise<number> =>
+  page.evaluate(
+    (what) =>
+      new Promise<number>((resolve, reject) => {
+        const opening = indexedDB.open('projects');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const database = opening.result;
+          const transaction = database.transaction('thumbnails', what === 'clear' ? 'readwrite' : 'readonly');
+          const request = what === 'clear' ? transaction.objectStore('thumbnails').clear() : transaction.objectStore('thumbnails').count();
+          transaction.oncomplete = () => {
+            database.close();
+            resolve(what === 'clear' ? 0 : (request.result as number));
+          };
+          transaction.onerror = () => reject(transaction.error);
+        };
+      }),
+    action,
+  );
+
+test('projects R7 a thumbnail is stored as soon as the project has loaded, without closing it', async ({ page }) => {
+  await expect.poll(() => storedThumbnails(page, 'count')).toBe(1);
+});
+
+test('projects R7 closing a project stores a fresh thumbnail', async ({ page }) => {
+  await expect.poll(() => storedThumbnails(page, 'count')).toBe(1);
+  await storedThumbnails(page, 'clear');
+  expect(await storedThumbnails(page, 'count')).toBe(0);
+  await page.getByRole('button', { name: 'Open project' }).click();
+  await expect(page.getByTestId('project-card').getByRole('img')).toBeVisible();
+  expect(await storedThumbnails(page, 'count')).toBe(1);
+});
+
+test('projects R9 a textured GLB is imported with its textures stored and opens without an error', async ({ page }) => {
+  await page.getByRole('button', { name: 'Open project' }).click();
+  await expect(page.getByTestId('list-view')).toBeVisible();
+  await page.getByTestId('model-file-input').setInputFiles({ name: 'textured.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from(buildTexturedQuadGlb(ONE_PIXEL_PNG, ONE_PIXEL_PNG)) });
+  await expect(page.getByTestId('app-shell')).toBeVisible();
+  await expect(page.getByTestId('status-bar')).toContainText('Triangles 2');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  const textureCount = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const opening = indexedDB.open('projects');
+        opening.onsuccess = () => {
+          const read = opening.result.transaction('projects', 'readonly').objectStore('projects').getAll();
+          read.onsuccess = () => {
+            opening.result.close();
+            const records = read.result as { name: string; textures: unknown[] }[];
+            resolve(records.find((record) => record.name === 'textured')?.textures.length ?? -1);
+          };
+        };
+      }),
+  );
+  expect(textureCount).toBeGreaterThan(0);
+});
+
+test('R12 R14 changing a gear setting keeps the orthographic camera chosen with the camera icon', async ({ page }) => {
+  await page.getByTestId('viewport-camera').click();
+  await expect(page.getByTestId('viewport-camera')).toHaveAttribute('aria-label', /Orthographic camera/);
+  await page.getByTestId('viewport-gear').click();
+  await page.getByText('Wireframe').click();
+  await expect(page.getByRole('switch', { name: 'Wireframe' })).toBeChecked();
+  await expect(page.getByTestId('viewport-camera')).toHaveAttribute('aria-label', /Orthographic camera/);
+});
+
 test('projects R7 R8 a stored project can be renamed and deleted from the list', async ({ page }) => {
   await page.getByRole('button', { name: 'Open project' }).click();
   const card = page.getByTestId('project-card');
   await expect(card).toContainText('Harness project');
   await expect(card).toContainText('2 triangles');
+  await expect(card.getByRole('img')).toBeVisible(); // the thumbnail saved when the project was closed
   await card.getByRole('button', { name: 'Rename' }).click();
   await page.getByRole('textbox', { name: 'Project name' }).fill('Renamed project');
   await page.keyboard.press('Enter');

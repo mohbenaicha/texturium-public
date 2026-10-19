@@ -57,6 +57,25 @@ describe('startApp', () => {
     expect(window.location.hash).toBe('#/');
   });
 
+  it('R5 an address changed while the start decision is being read is the one that is shown', async () => {
+    const { store } = await createTestStore();
+    let changed = false;
+    const slowStore = {
+      ...store,
+      loadAppSettings: async () => {
+        if (!changed) {
+          changed = true;
+          window.location.hash = '#/settings/models';
+        }
+        return store.loadAppSettings();
+      },
+    };
+    await act(async () => {
+      stop = await startApp(root, { openStore: async () => ({ ok: true, value: slowStore }) });
+    });
+    expect(root.querySelector('[data-testid="settings-view"]')?.getAttribute('data-section')).toBe('models');
+  });
+
   it('R5 changing the address afterwards changes the view', async () => {
     const { store } = await createTestStore();
     await act(async () => {

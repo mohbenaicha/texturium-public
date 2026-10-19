@@ -63,6 +63,21 @@ describe('useProjectModel', () => {
     expect(result.current.project).toEqual(record);
   });
 
+  it('projects R9 leaving while the model file is being read does not touch the viewport', async () => {
+    let release: (bytes: ArrayBuffer) => void = () => undefined;
+    const arrayBuffer = vi.fn(() => new Promise<ArrayBuffer>((resolve) => (release = resolve)));
+    const slowBlob = { arrayBuffer } as unknown as Blob;
+    const { store } = fakeStore({ readBlob: vi.fn(async () => slowBlob) });
+    const { viewport, loadModelAsset } = fakeViewport();
+    const { unmount } = renderHook(() => useProjectModel(store, 'p1', viewport));
+    await waitFor(() => expect(arrayBuffer).toHaveBeenCalled());
+    unmount();
+    release(new ArrayBuffer(3));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(loadModelAsset).not.toHaveBeenCalled();
+  });
+
   it('projects R9 leaving before the load finishes does not touch the viewport', async () => {
     let release: (blob: Blob) => void = () => undefined;
     const readBlob = vi.fn(() => new Promise<Blob | null>((resolve) => (release = resolve)));

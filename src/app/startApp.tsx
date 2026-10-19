@@ -6,6 +6,8 @@ import { App } from './App';
 import { decideStartup } from './startup';
 import '../ui-kit';
 
+const MAX_RETRIES = 3;
+
 export interface StartDeps {
   openStore?: () => Promise<StoreResult<ProjectStore>>;
 }
@@ -18,7 +20,13 @@ export async function startApp(root: HTMLElement, deps: StartDeps = {}): Promise
     reactRoot.render(<p role="alert">{opened.error.message}</p>);
     return () => reactRoot.unmount();
   }
-  const decision = await decideStartup(window.location.hash, opened.value);
+  let hash = window.location.hash;
+  let decision = await decideStartup(hash, opened.value);
+  for (let retries = 0; window.location.hash !== hash && retries < MAX_RETRIES; retries += 1) {
+    // the address changed while the decision was being read: decide again for the one that is there now
+    hash = window.location.hash;
+    decision = await decideStartup(hash, opened.value);
+  }
   if (decision.replaceHash !== null) window.history.replaceState(null, '', decision.replaceHash);
   reactRoot.render(<App store={opened.value} initial={decision} />);
   return () => reactRoot.unmount();

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ProjectStore } from '../projects/ProjectStore';
 import { ViewportCanvas, ViewportCorner, ViewportSettingsPanel, type Viewport } from '../viewport';
 import { AppShell } from './AppShell';
+import { closeProject } from './closeProject';
 import { LeftPanel } from './LeftPanel';
 import { forgetOpenProject, rememberOpenProject } from './openProjectMemory';
 import { RightPanel } from './RightPanel';
@@ -9,6 +10,7 @@ import { listHash } from './router';
 import { useShellStore } from './shellStore';
 import { StatusBar } from './StatusBar';
 import { TopBar } from './TopBar';
+import { saveThumbnailFlow } from './saveThumbnailFlow';
 import { useProjectModel } from './useProjectModel';
 import { useViewportSettings } from './useViewportSettings';
 import './ProjectView.css';
@@ -34,10 +36,30 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
     viewport?.setShadingMode(shadingMode);
   }, [viewport, shadingMode]);
 
-  const openProjectList = async (): Promise<void> => {
-    await forgetOpenProject(store);
-    window.location.hash = listHash();
-  };
+  const modelShown = project !== null && error === null;
+  useEffect(() => {
+    if (viewport !== null && modelShown) void saveThumbnailFlow(projectId, { viewport, store });
+  }, [viewport, modelShown, projectId, store]);
+
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const openProjectList = (): Promise<void> =>
+    closeProject({
+      saveThumbnail: async () => {
+        if (viewport !== null && modelShown) await saveThumbnailFlow(projectId, { viewport, store });
+      },
+      forgetOpenProject: () => forgetOpenProject(store),
+      showList: () => {
+        window.location.hash = listHash();
+      },
+      isStillOpen: () => mounted.current,
+    });
 
   return (
     <AppShell

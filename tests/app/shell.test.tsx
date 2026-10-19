@@ -129,18 +129,18 @@ describe('route views', () => {
     settings: (section: string) => <p>settings {section}</p>,
   };
 
-  it('R19 the list route shows the list view', () => {
+  it('projects R5 the list route shows the list view', () => {
     render(<RouteSwitch route={{ view: 'list' }} views={views} />);
     expect(screen.getByText('project list')).toBeTruthy();
   });
 
-  it('R19 a project route shows the project view with its id', () => {
+  it('projects R5 a project route shows the project view with its id', () => {
     render(<RouteSwitch route={{ view: 'project', id: 'id-7' }} views={views} />);
     expect(screen.getByText('project id-7')).toBeTruthy();
     expect(screen.queryByText('project list')).toBeNull();
   });
 
-  it('R19 a settings route shows the settings view with its section', () => {
+  it('projects R5 a settings route shows the settings view with its section', () => {
     render(<RouteSwitch route={{ view: 'settings', section: 'storage' }} views={views} />);
     expect(screen.getByText('settings storage')).toBeTruthy();
   });

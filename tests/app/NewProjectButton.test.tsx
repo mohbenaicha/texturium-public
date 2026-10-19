@@ -42,6 +42,20 @@ describe('NewProjectButton', () => {
     expect(window.location.hash).toBe('#/');
   });
 
+  it('projects R9 an import that finishes after the button is gone does not change the address', async () => {
+    let finish: (result: ImportModelResult) => void = () => undefined;
+    const importFlow = vi.fn(() => new Promise<ImportModelResult>((resolve) => (finish = resolve)));
+    window.location.hash = '#/p/other';
+    const { unmount } = render(<NewProjectButton store={store} importFlow={importFlow} />);
+    pickFile(new File([new Uint8Array(4)], 'slow.glb'));
+    await waitFor(() => expect(importFlow).toHaveBeenCalled());
+    unmount();
+    finish({ ok: true, value: sampleProjectRecord({ id: 'late' }) });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(window.location.hash).toBe('#/p/other');
+  });
+
   it('projects R9 a later successful pick clears the earlier error', async () => {
     const importFlow = vi
       .fn()

@@ -28,7 +28,9 @@ export function useProjectModel(store: Pick<ProjectStore, 'loadProject' | 'readB
       const blob = await store.readBlob(projectId, project.modelBlobKey);
       if (cancelled) return;
       if (blob === null) return setState({ project, error: 'The model file for this project is missing.' });
-      const shown = await viewport.loadModelAsset(await blob.arrayBuffer());
+      const bytes = await blob.arrayBuffer();
+      if (cancelled) return;
+      const shown = await viewport.loadModelAsset(bytes);
       if (cancelled) return;
       setState({ project, error: shown.ok ? null : shown.error.message });
     };

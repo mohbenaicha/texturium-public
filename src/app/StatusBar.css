@@ -6,7 +6,7 @@
   padding: 0 var(--space-4);
   background: var(--bg-panel);
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 
 .status-bar__debug {

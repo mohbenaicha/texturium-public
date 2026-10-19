@@ -77,6 +77,43 @@ describe('importModelFlow', () => {
     expect(fakeAsset.dispose).toHaveBeenCalled();
   });
 
+  it('projects R9 a texture that cannot be encoded returns an error, stores nothing and frees the loaded model', async () => {
+    const { store, createProject } = fakeStore();
+    const dispose = vi.fn();
+    const brokenAsset: ModelAsset = {
+      root: {} as ModelAsset['root'],
+      bounds: { center: {} as never, radius: 1 },
+      dispose,
+      textures: [{ materialName: 'Body', channel: 'albedo', width: 8, height: 8, colorSpace: 'srgb', bytes: async () => Promise.reject(new Error('encode failed')) }],
+    };
+    const result = await importModelFlow(fileOf('t.glb', buildGlb([QUAD])), depsWith(store, { loadModelAsset: async () => ({ ok: true, value: brokenAsset }) }));
+    expect(result).toMatchObject({ ok: false, error: { code: 'invalid-model' } });
+    expect(createProject).not.toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalled();
+  });
+
+  it('projects R9 a store that throws returns a store-failed error', async () => {
+    const createProject = vi.fn(async (): Promise<never> => {
+      throw new Error('database closed');
+    });
+    const result = await importModelFlow(fileOf('x.glb', buildGlb([QUAD])), depsWith({ createProject }));
+    expect(result).toMatchObject({ ok: false, error: { code: 'store-failed' } });
+  });
+
+  it('projects R9 when the viewport loader fails the engine geometry that was already loaded is freed', async () => {
+    const { store } = fakeStore();
+    const disposeGeometry = vi.fn();
+    const trackingLoadModel: ImportModelDeps['loadModel'] = async (glb) => {
+      const loaded = await loadModel(glb);
+      if (loaded.ok) loaded.value.geometry.dispose = disposeGeometry;
+      return loaded;
+    };
+    const failingAssetLoader: ImportModelDeps['loadModelAsset'] = async () => ({ ok: false, error: { code: 'parse-failed', message: 'No.' } });
+    const result = await importModelFlow(fileOf('x.glb', buildGlb([QUAD])), depsWith(store, { loadModel: trackingLoadModel, loadModelAsset: failingAssetLoader }));
+    expect(result).toMatchObject({ ok: false, error: { code: 'invalid-model' } });
+    expect(disposeGeometry).toHaveBeenCalled();
+  });
+
   it('projects R9 success returns the new project record for the caller to open', async () => {
     const { store } = fakeStore();
     const result = await importModelFlow(fileOf('x.glb', buildGlb([QUAD])), depsWith(store));

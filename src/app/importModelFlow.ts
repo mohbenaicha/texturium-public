@@ -1,7 +1,8 @@
-import type { loadModel as loadModelGeometry } from '../projection/engine';
+import type { loadModel as loadModelGeometry, MeshRecord } from '../projection/engine';
 import type { NewProjectInput, NewTextureInput, ProjectStore } from '../projects/ProjectStore';
 import type { GenerateSettingsRecord, ProjectRecord } from '../projects/records/projectRecords';
 import type { loadModelAsset as loadModelTextures } from '../viewport/loadModelAsset';
+import type { TextureInfo } from '../viewport/modelTextures';
 
 export type ImportModelErrorCode = 'unreadable' | 'invalid-model' | 'store-failed';
 
@@ -54,12 +55,23 @@ export async function importModelFlow(file: ModelFile, deps: ImportModelDeps): P
 
   const geometry = await deps.loadModel(bytes.slice(0));
   if (!geometry.ok) return failure('invalid-model', geometry.error.message);
-  const asset = await deps.loadModelAsset(bytes.slice(0));
-  if (!asset.ok) return failure('invalid-model', asset.error.message);
-
   try {
-    const textures: NewTextureInput[] = [];
-    for (const info of asset.value.textures) {
+    const asset = await deps.loadModelAsset(bytes.slice(0));
+    if (!asset.ok) return failure('invalid-model', asset.error.message);
+    try {
+      return await storeProject(file.name, bytes, geometry.value.meshRecord, asset.value.textures, deps.store);
+    } finally {
+      asset.value.dispose();
+    }
+  } finally {
+    geometry.value.geometry.dispose();
+  }
+}
+
+async function storeProject(fileName: string, bytes: ArrayBuffer, mesh: MeshRecord, infos: TextureInfo[], store: ImportModelDeps['store']): Promise<ImportModelResult> {
+  const textures: NewTextureInput[] = [];
+  try {
+    for (const info of infos) {
       textures.push({
         materialName: info.materialName,
         channel: info.channel,
@@ -69,17 +81,20 @@ export async function importModelFlow(file: ModelFile, deps: ImportModelDeps): P
         blob: await info.bytes(),
       });
     }
-    const input: NewProjectInput = {
-      name: nameFromFileName(file.name),
-      mesh: geometry.value.meshRecord,
-      model: new Blob([bytes], { type: 'model/gltf-binary' }),
-      textures,
-      generate: { ...NEW_PROJECT_GENERATE_SETTINGS },
-    };
-    const created = await deps.store.createProject(input);
+  } catch {
+    return failure('invalid-model', 'A texture in this model could not be read.');
+  }
+  const input: NewProjectInput = {
+    name: nameFromFileName(fileName),
+    mesh,
+    model: new Blob([bytes], { type: 'model/gltf-binary' }),
+    textures,
+    generate: { ...NEW_PROJECT_GENERATE_SETTINGS },
+  };
+  try {
+    const created = await store.createProject(input);
     return created.ok ? { ok: true, value: created.value } : failure('store-failed', created.error.message);
-  } finally {
-    asset.value.dispose();
-    geometry.value.geometry.dispose();
+  } catch {
+    return failure('store-failed', 'The project could not be saved.');
   }
 }
