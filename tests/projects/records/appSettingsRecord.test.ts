@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_APP_SETTINGS, readAppSettings } from '../../../src/projects/records/appSettingsRecord';
+
+const catalog = { fetchedAt: '2026-10-18T09:00:00.000Z', gemini: [{ id: 'gemini-3-pro-image', role: 'image' }], openai: [] };
+
+describe('app settings record', () => {
+  it('R5 anything missing or not an object gives the defaults', () => {
+    for (const raw of [undefined, null, 'text', 5, [], {}]) expect(readAppSettings(raw), String(raw)).toEqual(DEFAULT_APP_SETTINGS);
+    expect(DEFAULT_APP_SETTINGS).toEqual({ schemaVersion: 1, lastOpenProjectId: null, enhancer: null, catalog: null, viewport: {} });
+  });
+
+  it('R5 a complete record reads back equal', () => {
+    const full = { schemaVersion: 1, lastOpenProjectId: 'p1', enhancer: { provider: 'openai', modelId: 'gpt-5' }, catalog, viewport: { hdri: 'studio', wireframe: true } };
+    expect(readAppSettings(full)).toEqual(full);
+  });
+
+  it('R5 each wrong part falls back to its own default and the rest is kept', () => {
+    const read = readAppSettings({
+      lastOpenProjectId: 42,
+      enhancer: { provider: 'nobody', modelId: 'x' },
+      catalog: { fetchedAt: 'never', gemini: [], openai: [] },
+      viewport: 'wide',
+    });
+    expect(read).toEqual(DEFAULT_APP_SETTINGS);
+    expect(readAppSettings({ lastOpenProjectId: 'p9', enhancer: 'bad' })).toEqual({ ...DEFAULT_APP_SETTINGS, lastOpenProjectId: 'p9' });
+    expect(readAppSettings({ lastOpenProjectId: '' }).lastOpenProjectId).toBeNull();
+    expect(readAppSettings({ enhancer: { provider: 'gemini', modelId: '' } }).enhancer).toBeNull();
+  });
+
+  it('R5 catalog entries that are not objects are dropped, and a catalog with bad lists is dropped whole', () => {
+    expect(readAppSettings({ catalog: { ...catalog, gemini: [{ id: 'a' }, 7, null, 'x'] } }).catalog?.gemini).toEqual([{ id: 'a' }]);
+    expect(readAppSettings({ catalog: { ...catalog, openai: 'none' } }).catalog).toBeNull();
+  });
+
+  it('R5 unknown fields are dropped', () => {
+    const read = readAppSettings({ lastOpenProjectId: 'p1', apiKey: 'secret', future: { a: 1 } });
+    expect(read).not.toHaveProperty('apiKey');
+    expect(read).not.toHaveProperty('future');
+  });
+
+  it('R5 the viewport part is kept as stored, copied so changing the result does not change the input', () => {
+    const input = { viewport: { hdri: 'studio', mapAdjust: { metalStrength: 2 } } };
+    const read = readAppSettings(input);
+    expect(read.viewport).toEqual(input.viewport);
+    (read.viewport as Record<string, unknown>)['hdri'] = 'other';
+    expect(input.viewport.hdri).toBe('studio');
+  });
+});

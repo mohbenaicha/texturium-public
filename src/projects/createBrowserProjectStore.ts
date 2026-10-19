@@ -1,5 +1,6 @@
 import { createProjectOperations } from './operations/projectOperations';
 import { createSetOperations } from './operations/setOperations';
+import { createSettingsOperations } from './operations/settingsOperations';
 import type { StoreContext } from './operations/storeContext';
 import type { ProjectStore } from './ProjectStore';
 import { createOpfsBlobStore, openOpfsRoot } from './storage/opfsBlobStore';
@@ -16,7 +17,7 @@ export interface ProjectStoreParts {
 // The project store over any database and blob store; tests pass fakes and fixed ids and clocks.
 export function createBrowserProjectStore(parts: ProjectStoreParts): ProjectStore {
   const context: StoreContext = { database: parts.database, blobs: parts.blobs, newId: parts.newId ?? (() => crypto.randomUUID()), now: parts.now ?? (() => new Date()) };
-  return { ...createProjectOperations(context), ...createSetOperations(context) };
+  return { ...createProjectOperations(context), ...createSetOperations(context), ...createSettingsOperations(context) };
 }
 
 // The real store: IndexedDB for records, OPFS for files.

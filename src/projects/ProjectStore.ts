@@ -1,4 +1,5 @@
 import type { BrushTileRecord, MeshRecord } from '../projection/engine';
+import type { AppSettingsRecord } from './records/appSettingsRecord';
 import type { GenerateSettingsRecord, ProjectRecord, ProjectSummary, TextureChannel, TextureRecord } from './records/projectRecords';
 import type { SavedSetRecord } from './records/savedSetRecord';
 import type { StoreResult } from './storeError';
@@ -23,7 +24,7 @@ export interface NewProjectInput {
 /** A set as the caller makes it; the store adds the project and schema version. */
 export type NewSetInput = Omit<SavedSetRecord, 'schemaVersion' | 'projectId'>;
 
-// What the app stores (specs/app/projects/contracts.md). Export/import, the project lock, persistence and app settings join in P4, P5, P6 and P10.
+// What the app stores (specs/app/projects/contracts.md). Export/import, the project lock, and persistence and storage estimate join in P4, P5 and P10.
 export interface ProjectStore {
   // projects
   listProjects(): Promise<StoreResult<ProjectSummary[]>>; // newest change first
@@ -49,4 +50,9 @@ export interface ProjectStore {
   writeBlob(projectId: string, key: string, blob: Blob): Promise<StoreResult<void>>;
   saveThumbnail(projectId: string, jpeg: Blob): Promise<StoreResult<void>>;
   loadThumbnail(projectId: string): Promise<Blob | null>;
+  // app settings
+  /** Always a record: defaults when none is stored or it cannot be read. */
+  loadAppSettings(): Promise<AppSettingsRecord>;
+  /** Merges the named top-level fields onto the stored settings. */
+  saveAppSettings(patch: Partial<AppSettingsRecord>): Promise<StoreResult<void>>;
 }
