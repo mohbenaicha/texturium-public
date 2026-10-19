@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { ProjectStore } from '../projects/ProjectStore';
-import { ProjectListPlaceholder, SettingsPlaceholder } from './placeholderViews';
+import { ProjectListView } from '../projects/ui/ProjectListView';
+import { NewProjectButton } from './NewProjectButton';
+import { SettingsPlaceholder } from './placeholderViews';
 import { ProjectView } from './ProjectView';
 import { RouteSwitch } from './RouteSwitch';
-import { watchRoute } from './router';
+import { projectHash, watchRoute } from './router';
 import type { StartupDecision } from './startup';
 
 const NOTICE_TEXT = { 'project-not-found': 'That project no longer exists.' } as const;
@@ -31,7 +33,17 @@ export function App({ store, initial }: AppProps): React.JSX.Element {
     <RouteSwitch
       route={route}
       views={{
-        list: <ProjectListPlaceholder store={store} notice={notice === null ? null : NOTICE_TEXT[notice]} onDismissNotice={() => setNotice(null)} />,
+        list: (
+          <ProjectListView
+            store={store}
+            onOpen={(id) => {
+              window.location.hash = projectHash(id);
+            }}
+            headerActions={<NewProjectButton store={store} />}
+            notice={notice === null ? null : NOTICE_TEXT[notice]}
+            onDismissNotice={() => setNotice(null)}
+          />
+        ),
         project: (id) => <ProjectView key={id} store={store} projectId={id} />,
         settings: (section) => <SettingsPlaceholder section={section} />,
       }}

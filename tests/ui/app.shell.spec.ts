@@ -78,6 +78,24 @@ test('R14 a viewport setting changed in the gear popover is still there after a 
   await expect(page.getByRole('switch', { name: 'Wireframe' })).toBeChecked();
 });
 
+test('projects R7 R8 a stored project can be renamed and deleted from the list', async ({ page }) => {
+  await page.getByRole('button', { name: 'Open project' }).click();
+  const card = page.getByTestId('project-card');
+  await expect(card).toContainText('Harness project');
+  await expect(card).toContainText('2 triangles');
+  await card.getByRole('button', { name: 'Rename' }).click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Renamed project');
+  await page.keyboard.press('Enter');
+  await expect(card).toContainText('Renamed project');
+  await page.reload();
+  await expect(page.getByTestId('project-card')).toContainText('Renamed project');
+  await page.getByTestId('project-card').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('dialog')).toContainText('This cannot be undone');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('No projects yet.')).toBeVisible();
+  await expect(page.getByTestId('project-card')).toHaveCount(0);
+});
+
 test('projects R5 Open project goes to the list and the next start lands on the list', async ({ page }) => {
   await page.getByRole('button', { name: 'Open project' }).click();
   await expect(page.getByTestId('list-view')).toBeVisible();
