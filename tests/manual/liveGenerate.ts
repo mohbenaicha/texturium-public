@@ -12,9 +12,9 @@ import type { ResolutionKey } from '../../src/generation/catalog/modelTypes';
 const [folder, provider, modelId, resolutionKey, sizePx, quality, runNameArg] = process.argv.slice(2);
 if (!folder || !provider || !modelId || !resolutionKey || !sizePx || !quality) throw new Error('usage: liveGenerate <atlasFolder> <provider> <modelId> <resolutionKey> <sizePx> <quality|none> [runName]');
 
-const KEY_VARIABLES: Record<string, string> = { gemini: 'GEMINI_API_KEY', openai: 'OPENAI_API_KEY' };
-const apiKey = process.env[KEY_VARIABLES[provider] ?? ''];
-if (!apiKey) throw new Error(`${KEY_VARIABLES[provider]} is not set`);
+const KEY_VARIABLES: Record<string, string[]> = { gemini: ['GEMINI_API_KEY'], openai: ['OPEN_AI_KEY', 'OPENAI_API_KEY'] };
+const apiKey = (KEY_VARIABLES[provider] ?? []).map((name) => process.env[name]).find((value) => value);
+if (!apiKey) throw new Error(`none of ${(KEY_VARIABLES[provider] ?? []).join(', ')} is set`);
 
 const runName = runNameArg ?? `${provider}-${modelId}-${quality}-${new Date().toISOString().replace(/[:.]/g, '-')}`;
 const outFolder = `${folder}/runs/${runName}`;
