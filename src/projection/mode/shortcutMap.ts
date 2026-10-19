@@ -1,0 +1,37 @@
+export type ShortcutScope = 'projection' | 'brush' | 'layer' | 'viewport';
+
+export interface ShortcutEntry {
+  id: string; // 'toggle-mode', 'op-add', 'brush-size-drag', ...
+  keys: string; // 'Tab', 'A', 'Shift+drag left/right', 'Ctrl+drag'
+  scope: ShortcutScope;
+  label: string;
+}
+
+// The one table of every shortcut: read by the key handler's tests, the toolbar tooltips and Settings > Shortcuts (mode decision 4).
+// Order is the order shown. It lists what a user can press; the handlers themselves live in input/.
+export const shortcutEntries: readonly ShortcutEntry[] = [
+  { id: 'toggle-mode', keys: 'Tab', scope: 'projection', label: 'Switch between Brush and Layer mode' },
+  { id: 'layer-flash', keys: '1-6', scope: 'projection', label: 'Flash a layer; press the same key twice quickly to switch it on or off' },
+  { id: 'undo', keys: 'Ctrl+Z / Cmd+Z', scope: 'projection', label: 'Undo' },
+  { id: 'redo', keys: 'Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y', scope: 'projection', label: 'Redo' },
+  { id: 'op-add', keys: 'A', scope: 'brush', label: 'Add' },
+  { id: 'op-remove', keys: 'S', scope: 'brush', label: 'Remove' },
+  { id: 'op-equalize', keys: 'E', scope: 'brush', label: 'Equalize' },
+  { id: 'op-restore', keys: 'R', scope: 'brush', label: 'Restore' },
+  { id: 'brush-size-drag', keys: 'Shift+drag left/right', scope: 'brush', label: 'Brush size (does not paint)' },
+  { id: 'brush-strength-softness-drag', keys: 'Alt+drag', scope: 'brush', label: 'Brush strength on one axis, softness on the other (does not paint)' },
+  { id: 'op-add-remove', keys: 'A', scope: 'layer', label: 'Add/Remove' },
+  { id: 'op-equalize-layer', keys: 'E', scope: 'layer', label: 'Equalize' },
+  { id: 'layer-drag', keys: 'Ctrl+drag', scope: 'layer', label: 'Right adds or equalizes the active layers, left removes or restores toward the default' },
+  { id: 'viewport-orbit', keys: 'Right drag', scope: 'viewport', label: 'Orbit' },
+  { id: 'viewport-pan', keys: 'Middle drag', scope: 'viewport', label: 'Pan' },
+  { id: 'viewport-zoom', keys: 'Scroll', scope: 'viewport', label: 'Zoom' },
+];
+
+export function findShortcut(id: string): ShortcutEntry | null {
+  return shortcutEntries.find((entry) => entry.id === id) ?? null;
+}
+
+export function shortcutsForScope(scope: ShortcutScope): ShortcutEntry[] {
+  return shortcutEntries.filter((entry) => entry.scope === scope);
+}

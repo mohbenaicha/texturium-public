@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import { carryOperation, createModeStore, isOperationAvailable, layerOperation } from '../../../src/projection/mode/modeStore';
+
+const closest = (layer: number): boolean[] => [0, 1, 2, 3, 4, 5].map((i) => i === layer);
+const entered = (layer = 2) => {
+  const store = createModeStore();
+  store.getState().enterSet(closest(layer));
+  return store;
+};
+
+describe('modeStore: defaults and entering a set', () => {
+  it('R5 the store starts in Brush mode with Add selected and the brush at 60 / 60 / 0.5', () => {
+    const state = createModeStore().getState();
+    expect(state.mode).toBe('brush');
+    expect(state.operation).toBe('add');
+    expect(state.brush).toEqual({ sizePx: 60, strength: 60, softness: 0.5 });
+    expect(state.debugOn).toBe(false);
+    expect(state.flashing).toBeNull();
+    expect(state.activeLayers).toEqual([false, false, false, false, false, false]);
+  });
+
+  it('R27 entering a set stores the six flags it is given and resets everything else to the defaults', () => {
+    const store = createModeStore();
+    const state = store.getState();
+    state.toggleMode();
+    state.selectOperation('equalize');
+    state.setBrush({ sizePx: 200, strength: 10, softness: 0.9 });
+    state.setDebugOn(true);
+    state.setFlashing({ layer: 3, remaining: 2 });
+    store.getState().enterSet(closest(4));
+    const after = store.getState();
+    expect(after.activeLayers).toEqual(closest(4));
+    expect(after.mode).toBe('brush');
+    expect(after.operation).toBe('add');
+    expect(after.brush).toEqual({ sizePx: 60, strength: 60, softness: 0.5 });
+    expect(after.debugOn).toBe(false);
+    expect(after.flashing).toBeNull();
+  });
+
+  it('R27 the flags handed in are copied, so changing the list later does not change the store', () => {
+    const flags = closest(1);
+    const store = createModeStore();
+    store.getState().enterSet(flags);
+    flags[1] = false;
+    expect(store.getState().activeLayers).toEqual(closest(1));
+  });
+
+  it('R27 a list that is not six long is ignored on entry and the store keeps its flags', () => {
+    const store = entered(2);
+    store.getState().enterSet([true, false]);
+    expect(store.getState().activeLayers).toEqual(closest(2));
+  });
+});
+
+describe('modeStore: Tab and the operation carry-over (R5, R9)', () => {
+  it('R5 toggleMode flips Brush to Layer and back', () => {
+    const store = entered();
+    store.getState().toggleMode();
+    expect(store.getState().mode).toBe('layer');
+    store.getState().toggleMode();
+    expect(store.getState().mode).toBe('brush');
+  });
+
+  it('R9 Add and Remove become Add/Remove in Layer mode, and switching back gives Add', () => {
+    for (const first of ['add', 'remove'] as const) {
+      const store = entered();
+      store.getState().selectOperation(first);
+      store.getState().toggleMode();
+      expect(store.getState().operation, first).toBe('add');
+      expect(layerOperation(store.getState())).toBe('add-remove');
+      store.getState().toggleMode();
+      expect(store.getState().operation, first).toBe('add');
+    }
+  });
+
+  it('R9 Equalize stays Equalize in both directions', () => {
+    const store = entered();
+    store.getState().selectOperation('equalize');
+    store.getState().toggleMode();
+    expect(store.getState().operation).toBe('equalize');
+    store.getState().toggleMode();
+    expect(store.getState().operation).toBe('equalize');
+  });
+
+  it('R9 Restore becomes Equalize in Layer mode, and switching back gives Equalize', () => {
+    const store = entered();
+    store.getState().selectOperation('restore');
+    store.getState().toggleMode();
+    expect(store.getState().operation).toBe('equalize');
+    expect(layerOperation(store.getState())).toBe('equalize');
+    store.getState().toggleMode();
+    expect(store.getState().operation).toBe('equalize');
+  });
+
+  it('R9 carryOperation is the single rule: Brush to Layer maps remove and restore, Layer to Brush changes nothing', () => {
+    expect(carryOperation('add', 'layer')).toBe('add');
+    expect(carryOperation('remove', 'layer')).toBe('add');
+    expect(carryOperation('equalize', 'layer')).toBe('equalize');
+    expect(carryOperation('restore', 'layer')).toBe('equalize');
+    for (const op of ['add', 'equalize'] as const) expect(carryOperation(op, 'brush')).toBe(op);
+  });
+});
+
+describe('modeStore: selecting operations (R9)', () => {
+  it('R9 in Brush mode all four operations can be selected', () => {
+    const store = entered();
+    for (const op of ['add', 'remove', 'equalize', 'restore'] as const) {
+      expect(store.getState().selectOperation(op)).toBe(true);
+      expect(store.getState().operation).toBe(op);
+    }
+  });
+
+  it('R9 in Layer mode Add and Equalize can be selected; Remove and Restore are inactive and change nothing', () => {
+    const store = entered();
+    store.getState().toggleMode();
+    expect(store.getState().selectOperation('equalize')).toBe(true);
+    expect(store.getState().selectOperation('add')).toBe(true);
+    expect(store.getState().selectOperation('remove')).toBe(false);
+    expect(store.getState().selectOperation('restore')).toBe(false);
+    expect(store.getState().operation).toBe('add');
+    store.getState().selectOperation('equalize');
+    store.getState().selectOperation('remove');
+    expect(store.getState().operation).toBe('equalize');
+  });
+
+  it('R9 isOperationAvailable says which segments are active in each mode', () => {
+    expect(['add', 'remove', 'equalize', 'restore'].map((op) => isOperationAvailable('brush', op as 'add'))).toEqual([true, true, true, true]);
+    expect(['add', 'remove', 'equalize', 'restore'].map((op) => isOperationAvailable('layer', op as 'add'))).toEqual([true, false, true, false]);
+  });
+
+  it('R9 layerOperation reads add or remove as add-remove and equalize or restore as equalize', () => {
+    expect(layerOperation({ operation: 'add' })).toBe('add-remove');
+    expect(layerOperation({ operation: 'remove' })).toBe('add-remove');
+    expect(layerOperation({ operation: 'equalize' })).toBe('equalize');
+    expect(layerOperation({ operation: 'restore' })).toBe('equalize');
+  });
+});
+
+describe('modeStore: active layers, brush, debug and flash (R8, R17, R19, R27)', () => {
+  it('R19 toggleLayerActive flips one layer and leaves the others', () => {
+    const store = entered(2);
+    store.getState().toggleLayerActive(0);
+    expect(store.getState().activeLayers).toEqual([true, false, true, false, false, false]);
+    store.getState().toggleLayerActive(2);
+    expect(store.getState().activeLayers).toEqual([true, false, false, false, false, false]);
+  });
+
+  it('R19 a layer index outside 0-5 is ignored', () => {
+    const store = entered(2);
+    for (const bad of [-1, 6, 1.5, Number.NaN]) store.getState().toggleLayerActive(bad);
+    expect(store.getState().activeLayers).toEqual(closest(2));
+  });
+
+  it('R19 setActiveLayers replaces the six flags; a list of another length is ignored', () => {
+    const store = entered(2);
+    store.getState().setActiveLayers([true, true, false, false, false, false]);
+    expect(store.getState().activeLayers).toEqual([true, true, false, false, false, false]);
+    store.getState().setActiveLayers([true]);
+    expect(store.getState().activeLayers).toEqual([true, true, false, false, false, false]);
+  });
+
+  it('R8 setBrush changes only the fields given', () => {
+    const store = entered();
+    store.getState().setBrush({ strength: 80 });
+    expect(store.getState().brush).toEqual({ sizePx: 60, strength: 80, softness: 0.5 });
+  });
+
+  it('R8 strength stays within 1-100, softness within 0-1 and size at least 1 px', () => {
+    const store = entered();
+    store.getState().setBrush({ sizePx: -5, strength: 500, softness: 3 });
+    expect(store.getState().brush).toEqual({ sizePx: 1, strength: 100, softness: 1 });
+    store.getState().setBrush({ strength: 0, softness: -1 });
+    expect(store.getState().brush).toEqual({ sizePx: 1, strength: 1, softness: 0 });
+  });
+
+  it('R8 a value that is not a finite number is ignored', () => {
+    const store = entered();
+    store.getState().setBrush({ sizePx: Number.NaN, strength: Number.POSITIVE_INFINITY, softness: Number.NaN });
+    expect(store.getState().brush).toEqual({ sizePx: 60, strength: 60, softness: 0.5 });
+  });
+
+  it('R26 setDebugOn and R16 setFlashing hold what they are given, and null clears the flash', () => {
+    const store = entered();
+    store.getState().setDebugOn(true);
+    store.getState().setFlashing({ layer: 4, remaining: 3 });
+    expect(store.getState().debugOn).toBe(true);
+    expect(store.getState().flashing).toEqual({ layer: 4, remaining: 3 });
+    store.getState().setFlashing(null);
+    expect(store.getState().flashing).toBeNull();
+  });
+
+  it('R5 two stores are independent', () => {
+    const a = createModeStore();
+    const b = createModeStore();
+    a.getState().toggleMode();
+    expect(b.getState().mode).toBe('brush');
+  });
+});

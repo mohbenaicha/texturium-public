@@ -1,0 +1,151 @@
+import { ShaderMaterial } from 'three';
+import type { BakeResult, EngineError, Result, SessionEventMap, SessionSnapshot } from '../../../src/projection/engine';
+import type { ModeSession } from '../../../src/projection/mode/modeSession';
+import { LAYER_COUNT } from '../../../src/projection/mode/modeStore';
+
+export interface FakeCall {
+  name: string;
+  args: unknown[];
+}
+
+export interface FakeProjectionSession extends ModeSession {
+  readonly calls: FakeCall[];
+  callsTo(name: string): FakeCall[];
+  setSnapshot(patch: Partial<SessionSnapshot>): void; // a new snapshot object, announced as state-changed
+  emit<K extends keyof SessionEventMap>(event: K, payload: SessionEventMap[K]): void;
+  failNext(name: string, error: EngineError): void; // the next call to that method fails with this error
+  finishBake(result: Result<BakeResult>): void; // a bake stays pending until this is called
+  listenerCount(event: keyof SessionEventMap): number;
+  readonly normalMaterial: ShaderMaterial;
+  readonly debugMaterial: ShaderMaterial;
+}
+
+const OK: Result<void> = { ok: true, value: undefined };
+
+export function createFakeSnapshot(patch: Partial<SessionSnapshot> = {}): SessionSnapshot {
+  return {
+    activeLayers: [false, false, false, false, false, false],
+    layerValues: { v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] },
+    canUndo: false,
+    canRedo: false,
+    debugOn: false,
+    memoryMiB: 0,
+    phase: 'ready',
+    ...patch,
+  };
+}
+
+const failed = (code: EngineError['code'], message: string): { ok: false; error: EngineError } => ({ ok: false, error: { code, message } });
+
+// Like the real session's snapshots: read-only, so code that changes one in place fails in tests as it would in the app.
+function freezeSnapshot(snapshot: SessionSnapshot): SessionSnapshot {
+  return Object.freeze({
+    ...snapshot,
+    activeLayers: Object.freeze([...snapshot.activeLayers]) as boolean[],
+    layerValues: Object.freeze({ v: Object.freeze([...snapshot.layerValues.v]) as number[] }),
+  });
+}
+
+// Stands in for ProjectionSession in mode tests: records every call, returns a snapshot the test controls, emits the same events and
+// needs no WebGL. As in the real session, setting a layer active or turning the debug view on changes the snapshot, a change to the
+// value a field already has does nothing, and edits fail while the session waits for a rebuild or is disposed or the layer does not
+// exist. Not modelled: `state-changed` goes out at once here, not once per animation frame.
+export function createFakeProjectionSession(initial: Partial<SessionSnapshot> = {}): FakeProjectionSession {
+  const calls: FakeCall[] = [];
+  const failures = new Map<string, EngineError>();
+  const listeners: { [K in keyof SessionEventMap]: Set<(payload: SessionEventMap[K]) => void> } = {
+    'state-changed': new Set(),
+    progress: new Set(),
+    error: new Set(),
+  };
+  const normalMaterial = new ShaderMaterial();
+  const debugMaterial = new ShaderMaterial();
+  const coverage = new Map<number, ShaderMaterial>();
+  let snapshot = freezeSnapshot(createFakeSnapshot(initial));
+  let bakeDone: ((result: Result<BakeResult>) => void) | null = null;
+
+  const emit = <K extends keyof SessionEventMap>(event: K, payload: SessionEventMap[K]): void => {
+    for (const listener of [...listeners[event]]) listener(payload);
+  };
+  const change = (patch: Partial<SessionSnapshot>): void => {
+    const next = { ...snapshot, ...patch };
+    if (JSON.stringify(next) === JSON.stringify(snapshot)) return;
+    snapshot = freezeSnapshot(next);
+    emit('state-changed', snapshot);
+  };
+  // What the real session checks before it acts: not disposed, not waiting for a rebuild, and the layer (when given) is 0 to 5.
+  const refusal = (layer?: number): { ok: false; error: EngineError } | undefined => {
+    if (snapshot.phase === 'disposed') return failed('aborted', 'The projection session was disposed.');
+    if (snapshot.phase === 'rebuilding') return failed('context-lost', 'The graphics context was lost; the session is waiting for rebuild().');
+    if (layer !== undefined && !(Number.isInteger(layer) && layer >= 0 && layer < LAYER_COUNT)) return failed('internal', `Layer ${layer} does not exist.`);
+    return undefined;
+  };
+  // Records the call, then answers with the session's refusal, or the failure queued for it, if any.
+  const record = (name: string, args: unknown[], layer?: number): Result<void> => {
+    calls.push({ name, args });
+    const refused = refusal(layer);
+    if (refused) return refused;
+    const error = failures.get(name);
+    if (!error) return OK;
+    failures.delete(name);
+    return { ok: false, error };
+  };
+
+  return {
+    calls,
+    callsTo: (name) => calls.filter((call) => call.name === name),
+    normalMaterial,
+    debugMaterial,
+    get displayMaterial() {
+      return snapshot.debugOn ? debugMaterial : normalMaterial;
+    },
+    getSnapshot: () => snapshot,
+    on: (event, listener) => {
+      const set = listeners[event] as Set<typeof listener>;
+      set.add(listener);
+      return () => set.delete(listener);
+    },
+    setSnapshot: change,
+    emit,
+    failNext: (name, error) => void failures.set(name, error),
+    finishBake: (result) => bakeDone?.(result),
+    listenerCount: (event) => listeners[event].size,
+    setLayerActive(layer, active) {
+      const result = record('setLayerActive', [layer, active], layer);
+      if (result.ok) change({ activeLayers: snapshot.activeLayers.map((value, i) => (i === layer ? active : value)) });
+      return result;
+    },
+    beginStroke: () => record('beginStroke', []),
+    endStroke: () => record('endStroke', []),
+    stamp: (stamp) => record('stamp', [stamp]),
+    applyLayerDrag: (drag) => record('applyLayerDrag', [drag]),
+    undo: () => record('undo', []),
+    redo: () => record('redo', []),
+    resetLayer: (layer) => record('resetLayer', [layer], layer),
+    resetAll: () => record('resetAll', []),
+    layerCoverageMaterial(layer) {
+      const result = record('layerCoverageMaterial', [layer], layer);
+      if (!result.ok) return result;
+      if (!coverage.has(layer)) coverage.set(layer, new ShaderMaterial());
+      return { ok: true, value: coverage.get(layer) as ShaderMaterial };
+    },
+    setDebugProjection(on) {
+      const result = record('setDebugProjection', [on]);
+      if (result.ok) change({ debugOn: on });
+      return result;
+    },
+    bake(options) {
+      calls.push({ name: 'bake', args: [options] });
+      const refused = refusal();
+      if (refused) return Promise.resolve(refused);
+      const error = failures.get('bake');
+      if (error) {
+        failures.delete('bake');
+        return Promise.resolve({ ok: false, error });
+      }
+      return new Promise((resolve) => {
+        bakeDone = resolve;
+      });
+    },
+  };
+}
