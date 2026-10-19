@@ -7,12 +7,14 @@ import { closeProject } from './closeProject';
 import { LeftPanel } from './LeftPanel';
 import { forgetOpenProject, rememberOpenProject } from './openProjectMemory';
 import { RightPanel } from './RightPanel';
+import { ReadOnlyBanner } from './ReadOnlyBanner';
 import { listHash } from './router';
 import { useShellStore } from './shellStore';
 import { StatusBar } from './StatusBar';
 import { TexturesTab } from './textures/TexturesTab';
 import { TopBar } from './TopBar';
 import { saveThumbnailFlow } from './saveThumbnailFlow';
+import { useProjectLock } from './useProjectLock';
 import { useProjectModel } from './useProjectModel';
 import { useUvLayout } from './uv/useUvLayout';
 import { UvTab } from './uv/UvTab';
@@ -50,10 +52,12 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
     viewport?.setShadingMode(shadingMode);
   }, [viewport, shadingMode]);
 
+  const lock = useProjectLock(projectId);
+  const canWrite = lock === 'held'; // another tab holding the project makes this one read-only
   const modelShown = project !== null && error === null;
   useEffect(() => {
-    if (viewport !== null && modelShown) void saveThumbnailFlow(projectId, { viewport, store });
-  }, [viewport, modelShown, projectId, store]);
+    if (viewport !== null && modelShown && canWrite) void saveThumbnailFlow(projectId, { viewport, store });
+  }, [viewport, modelShown, canWrite, projectId, store]);
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -66,7 +70,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const openProjectList = (): Promise<void> =>
     closeProject({
       saveThumbnail: async () => {
-        if (viewport !== null && modelShown) await saveThumbnailFlow(projectId, { viewport, store });
+        if (viewport !== null && modelShown && canWrite) await saveThumbnailFlow(projectId, { viewport, store });
       },
       forgetOpenProject: () => forgetOpenProject(store),
       showList: () => {
@@ -92,7 +96,12 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
           )}
         />
       }
-      right={<RightPanel>{error !== null && <p role="alert">{error}</p>}</RightPanel>}
+      right={
+        <RightPanel>
+          {lock === 'read-only' && <ReadOnlyBanner />}
+          {error !== null && <p role="alert">{error}</p>}
+        </RightPanel>
+      }
       status={<StatusBar triangleCount={project?.mesh.triangleCount ?? null} vertexCount={project?.mesh.vertexCount ?? null} uvStatus={project?.mesh.uvSource ?? 'none'} debugLabel={null} />}
     />
   );

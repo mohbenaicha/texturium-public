@@ -114,6 +114,30 @@ test('projects R7 closing a project stores a fresh thumbnail', async ({ page }) 
   expect(await storedThumbnails(page, 'count')).toBe(1);
 });
 
+test('projects R4 a second tab on the same project is read-only with a banner and saves no thumbnail, and the first tab is not affected', async ({ page, context }) => {
+  const banner = (target: Page) => target.getByText('This project is open in another tab, so changes are not saved here.');
+  await expect(page.getByTestId('status-bar')).toContainText('Triangles 2');
+  await expect.poll(() => storedThumbnails(page, 'count')).toBe(1);
+  await expect(banner(page)).toHaveCount(0);
+  await storedThumbnails(page, 'clear');
+  const second = await context.newPage();
+  await second.setViewportSize({ width: 1280, height: 760 });
+  await second.goto('/tests/ui/app.shell.html');
+  await second.waitForFunction(() => window.appStarted === true);
+  await expect(banner(second)).toBeVisible();
+  await expect(second.getByTestId('status-bar')).toContainText('Triangles 2');
+  await second.waitForTimeout(500);
+  expect(await storedThumbnails(page, 'count')).toBe(0); // the read-only tab stored none
+  await expect(banner(page)).toHaveCount(0);
+  await second.close();
+  await expect(async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.appStarted === true);
+    await expect(page.getByTestId('status-bar')).toContainText('Triangles 2');
+    await expect(banner(page)).toHaveCount(0); // the first tab let go when it reloaded; the lock is free again
+  }).toPass();
+});
+
 test('projects R9 a textured GLB is imported with its textures stored and opens without an error', async ({ page }) => {
   await page.getByRole('button', { name: 'Open project' }).click();
   await expect(page.getByTestId('list-view')).toBeVisible();
