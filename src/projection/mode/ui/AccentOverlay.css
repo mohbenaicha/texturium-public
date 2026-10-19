@@ -1,0 +1,32 @@
+.accent-overlay {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  z-index: 4;
+  display: flex;
+  gap: var(--space-1);
+  pointer-events: none;
+}
+
+.accent-overlay__chip {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--bg-panel);
+  color: var(--text-dim);
+  font-size: var(--font-size-small);
+}
+
+/* Background channel: the chip is filled. Border channel: only the rim is lit. The two never apply together. */
+.accent-overlay__chip[data-accent='background'] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.accent-overlay__chip[data-accent='border'] {
+  border-color: var(--accent);
+  color: var(--text);
+}

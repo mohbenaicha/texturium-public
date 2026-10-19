@@ -12,6 +12,7 @@ export interface FakeViewportHandle {
   pixelsAt(point: Vector3, radiusWorld: number): number;
   onCameraChange(listener: (viewDirection: Vector3) => void): () => void;
   moveCamera(): void; // what the viewport does once per frame while the camera moves
+  deliverCameraDirection(direction: Vector3): void; // the same, with the way the camera now looks
   cameraListenerCount(): number;
 }
 
@@ -35,7 +36,8 @@ export function createFakeViewportHandle(): FakeViewportHandle {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    moveCamera: () => [...listeners].forEach((listener) => listener(new Vector3(0, 0, -1))),
+    moveCamera: () => handle.deliverCameraDirection(new Vector3(0, 0, -1)),
+    deliverCameraDirection: (direction) => [...listeners].forEach((listener) => listener(direction)),
     cameraListenerCount: () => listeners.size,
   };
   return handle;
