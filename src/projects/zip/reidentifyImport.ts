@@ -1,0 +1,47 @@
+import type { ProjectRecord } from '../records/projectRecords';
+import type { SavedSetRecord } from '../records/savedSetRecord';
+import type { SetTile } from './brushTilesFile';
+
+export interface ImportedParts {
+  project: ProjectRecord;
+  sets: SavedSetRecord[];
+  tiles: SetTile[];
+}
+
+export interface ImportIdentities {
+  projectId: string;
+  setIds: ReadonlyMap<string, string>; // the id in the zip -> the id to store it under
+}
+
+const setPrefix = (setId: string): string => `sets/${setId}/`;
+
+/**
+ * Puts an imported project under the ids chosen for it: the project's own id and its sets' ids, in the records, the tiles and the file paths
+ * (a set's files live under `sets/<setId>/`). Returns the changed records and the path mapper to use when storing the files.
+ */
+export function reidentifyImport(parts: ImportedParts, ids: ImportIdentities): { parts: ImportedParts; mapKey(key: string): string } {
+  const newSetId = (setId: string): string => ids.setIds.get(setId) ?? setId;
+  const mapKey = (key: string): string => {
+    for (const [oldId, newId] of ids.setIds) {
+      if (key.startsWith(setPrefix(oldId))) return setPrefix(newId) + key.slice(setPrefix(oldId).length);
+    }
+    return key;
+  };
+  const project: ProjectRecord = {
+    ...parts.project,
+    id: ids.projectId,
+    setIds: parts.project.setIds.map(newSetId),
+    textures: parts.project.textures.map((texture) => {
+      const next = { ...texture, blobKey: mapKey(texture.blobKey) };
+      if (texture.setId !== undefined) next.setId = newSetId(texture.setId);
+      return next;
+    }),
+  };
+  if (parts.project.activeSetId !== undefined) project.activeSetId = newSetId(parts.project.activeSetId);
+  const sets = parts.sets.map((set): SavedSetRecord => {
+    const next: SavedSetRecord = { ...set, id: newSetId(set.id), projectId: ids.projectId, returnedImage: { ...set.returnedImage, blobKey: mapKey(set.returnedImage.blobKey) } };
+    if (set.baked) next.baked = { ...set.baked, textureKey: mapKey(set.baked.textureKey) };
+    return next;
+  });
+  return { parts: { project, sets, tiles: parts.tiles.map((tile) => ({ ...tile, setId: newSetId(tile.setId) })) }, mapKey };
+}

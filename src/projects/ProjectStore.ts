@@ -21,10 +21,17 @@ export interface NewProjectInput {
   generate: GenerateSettingsRecord;
 }
 
+/** A whole project to put back as it is (a zip import): its records under their ids, and the edited tiles of its sets. */
+export interface RestoreParts {
+  project: ProjectRecord;
+  sets: SavedSetRecord[];
+  tiles: (BrushTileRecord & { setId: string })[];
+}
+
 /** A set as the caller makes it; the store adds the project and schema version. */
 export type NewSetInput = Omit<SavedSetRecord, 'schemaVersion' | 'projectId'>;
 
-// What the app stores (specs/app/projects/contracts.md). Export/import, the project lock, and persistence and storage estimate join in P4, P5 and P10.
+// What the app stores (specs/app/projects/contracts.md). Persistence and storage estimate join in P10; zip export and import are functions over this interface (`zip/`).
 export interface ProjectStore {
   // projects
   listProjects(): Promise<StoreResult<ProjectSummary[]>>; // newest change first
@@ -50,6 +57,12 @@ export interface ProjectStore {
   writeBlob(projectId: string, key: string, blob: Blob): Promise<StoreResult<void>>;
   saveThumbnail(projectId: string, jpeg: Blob): Promise<StoreResult<void>>;
   loadThumbnail(projectId: string): Promise<Blob | null>;
+  // import
+  /**
+   * Writes a project, its sets and their tiles in one transaction, checked like stored records, with the current time as its last change and no thumbnail.
+   * Refuses (corrupt) an id that is already in use; its files must already be stored under the project's id.
+   */
+  restoreProject(parts: RestoreParts): Promise<StoreResult<ProjectRecord>>;
   // app settings
   /** Always a record: defaults when none is stored or it cannot be read. */
   loadAppSettings(): Promise<AppSettingsRecord>;

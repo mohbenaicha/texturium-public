@@ -1,0 +1,99 @@
+import { unzipSync } from 'fflate';
+import { describe, expect, it, vi } from 'vitest';
+import { exportProjectZip } from '../../../src/projects/zip/exportProjectZip';
+import { createTestStore, sampleNewProject } from '../store/storeFixtures';
+import { collectingSink, storeWithFullProject } from './zipFixtures';
+
+const text = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(bytes));
+
+describe('exportProjectZip', () => {
+  it('R2 the entries come in the contract order, and the manifest lists them with their sizes', async () => {
+    const { store, projectId } = await storeWithFullProject();
+    const out = collectingSink();
+    expect(await exportProjectZip(store, projectId, out.sink)).toEqual({ ok: true, value: undefined });
+    const files = unzipSync(out.bytes());
+    const names = Object.keys(files);
+    expect(names.slice(0, 5)).toEqual(['manifest.json', 'project.json', 'sets/set-1.json', 'sets/set-2.json', 'brushTiles.bin']);
+    expect(names.slice(5).every((name) => name.startsWith('blobs/'))).toBe(true);
+    expect(names.slice(5)).toEqual(expect.arrayContaining(['blobs/model.glb', 'blobs/textures/Body-albedo.png', 'blobs/textures/Body-normal.png', 'blobs/refs/r1.png', 'blobs/sets/set-1/returned.png', 'blobs/sets/set-2/returned.png']));
+    const manifest = text(files['manifest.json']!) as { app: string; schemaVersion: number; projectId: string; files: { path: string; bytes: number }[] };
+    expect(manifest).toMatchObject({ app: 'texture-lab', schemaVersion: 1, projectId });
+    expect(manifest.files.map((file) => file.path)).toEqual(names.slice(1));
+    for (const file of manifest.files) expect(files[file.path]!.byteLength, file.path).toBe(file.bytes);
+  });
+
+  it('R2 the project record leaves out the thumbnail marker, files come out byte for byte, and the bake is included', async () => {
+    const { store, projectId } = await storeWithFullProject();
+    const out = collectingSink();
+    await exportProjectZip(store, projectId, out.sink);
+    const files = unzipSync(out.bytes());
+    const project = text(files['project.json']!) as { thumbnailKey?: string; textures: { blobKey: string; source: string }[] };
+    expect('thumbnailKey' in project).toBe(false);
+    const bake = project.textures.find((texture) => texture.source === 'baked')!;
+    expect(Array.from(files[`blobs/${bake.blobKey}`]!)).toEqual([9, 8, 7, 6]);
+    expect(Array.from(files['blobs/model.glb']!)).toEqual([1, 2, 3, 4]);
+    expect(Array.from(files['blobs/refs/r1.png']!)).toEqual([7, 7, 7]);
+    expect(files['blobs/sets/set-1/returned.png']!.byteLength).toBe(300);
+    expect(Object.keys(files).some((name) => name.includes('thumbnail'))).toBe(false);
+  });
+
+  it('R2 the brush tile file holds the edited tiles of every set', async () => {
+    const { store, projectId } = await storeWithFullProject();
+    const out = collectingSink();
+    await exportProjectZip(store, projectId, out.sink);
+    const tiles = unzipSync(out.bytes())['brushTiles.bin']!;
+    const tileBytes = 2 + 'set-1'.length + 9 + 8192;
+    expect(tiles.byteLength).toBe(tileBytes * 3);
+  });
+
+  it('R2 a project with no sets exports a record, an empty tile file and its files', async () => {
+    const { store } = await createTestStore();
+    const created = await store.createProject(sampleNewProject());
+    if (!created.ok) throw new Error('create failed');
+    const out = collectingSink();
+    expect((await exportProjectZip(store, created.value.id, out.sink)).ok).toBe(true);
+    const files = unzipSync(out.bytes());
+    expect(files['brushTiles.bin']!.byteLength).toBe(0);
+    expect(Object.keys(files).filter((name) => name.startsWith('sets/'))).toEqual([]);
+  });
+
+  it('R2 a file a record points to that is missing fails the export naming it, and writes nothing', async () => {
+    const { store, blobs, projectId } = await storeWithFullProject();
+    await blobs.delete(projectId, 'refs/r1.png');
+    const out = collectingSink();
+    const result = await exportProjectZip(store, projectId, out.sink);
+    expect(result).toMatchObject({ ok: false, error: { code: 'not-found' } });
+    expect(!result.ok && result.error.message).toContain('refs/r1.png');
+    expect(out.writes()).toBe(0);
+  });
+
+  it('R2 an unknown project fails with not-found', async () => {
+    const { store } = await createTestStore();
+    expect(await exportProjectZip(store, 'nope', collectingSink().sink)).toMatchObject({ ok: false, error: { code: 'not-found' } });
+  });
+
+  it('R2 a sink that fails gives aborted', async () => {
+    const { store, projectId } = await storeWithFullProject();
+    const out = collectingSink({ failOnWrite: 3 });
+    expect(await exportProjectZip(store, projectId, out.sink)).toMatchObject({ ok: false, error: { code: 'aborted' } });
+  });
+
+  it('R2 progress counts the manifest and every entry, ending at the total', async () => {
+    const { store, projectId } = await storeWithFullProject();
+    const onProgress = vi.fn();
+    await exportProjectZip(store, projectId, collectingSink().sink, onProgress);
+    const calls = onProgress.mock.calls as [number, number][];
+    const total = calls[0]![1];
+    expect(calls.map(([done]) => done)).toEqual(Array.from({ length: total }, (_, i) => i + 1));
+    expect(total).toBe(1 + 1 + 2 + 1 + 7); // manifest, project, two sets, tiles, model + two textures + reference + two returned images + bake
+  });
+
+  it('R2 it writes a large file to the sink in pieces', async () => {
+    const { store, projectId } = await storeWithFullProject();
+    await store.writeBlob(projectId, 'refs/r1.png', new Blob([new Uint8Array(300_000).map((_, i) => (i * 7) % 251)]));
+    const out = collectingSink();
+    await exportProjectZip(store, projectId, out.sink);
+    expect(out.writes()).toBeGreaterThan(5);
+    expect(unzipSync(out.bytes())['blobs/refs/r1.png']!.byteLength).toBe(300_000);
+  });
+});

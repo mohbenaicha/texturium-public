@@ -13,9 +13,9 @@ const TILE_SIZE = 64;
 const LAYER_COUNT = 6;
 const HALF_FLOAT_ONE = 0x3c00;
 
-const isNeutralTile = (tile: BrushTileRecord): boolean => tile.halfFloats.every((value) => value === HALF_FLOAT_ONE);
+export const isNeutralTile = (tile: BrushTileRecord): boolean => tile.halfFloats.every((value) => value === HALF_FLOAT_ONE);
 
-function isValidTile(tile: BrushTileRecord): boolean {
+export function isValidTile(tile: BrushTileRecord): boolean {
   return (
     tile.size === TILE_SIZE &&
     tile.halfFloats instanceof Uint16Array &&
