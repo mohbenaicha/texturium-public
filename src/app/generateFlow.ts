@@ -1,0 +1,225 @@
+import type { WebGLRenderer } from 'three';
+import type { EnhancerChoice, GeneratedImage, ImageGenerator, PromptEnhancer, RunError, RunStep } from '../generation';
+import type { KeyVault, Provider } from '../keys';
+import { DEFAULT_SELECTION_OPTIONS } from '../projection/engine';
+import type {
+  captureAtlas,
+  CapturedAtlas,
+  chooseCameras,
+  createDefaultLayerValues,
+  createSession,
+  LoadedModel,
+  ProjectionSession,
+  SelectionResult,
+  validateReturned,
+} from '../projection/engine';
+import type { ProjectStore } from '../projects/ProjectStore';
+import { returnedImageBlobKey } from '../projects/records/blobKeys';
+import { CURRENT_SCHEMA_VERSION } from '../projects/records/projectRecords';
+import type { SavedSetRecord } from '../projects/records/savedSetRecord';
+import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore } from './generateRunErrors';
+
+const PROVIDER_NAMES: Record<Provider, string> = { gemini: 'Gemini', openai: 'OpenAI' };
+// The capture step is two engine calls (choose, then render): each fills half of its bar.
+const CHOOSE_SHARE = 0.5;
+
+export interface GenerateInputs {
+  projectId: string;
+  prompt: string;
+  references: Blob[];
+  provider: Provider;
+  modelId: string;
+  resolutionKey: GenerateRequestResolution;
+  sizePx: number; // the atlas size and the size asked of the image model (R4)
+  quality: string | null;
+  enhancer: EnhancerChoice;
+  resume?: GenerateCheckpoint;
+}
+type GenerateRequestResolution = Parameters<ImageGenerator['generate']>[0]['resolutionKey'];
+
+// What a failed run produced so far; a Retry passes it back as `resume` so no step is repeated (R9).
+export interface GenerateCheckpoint {
+  captured?: { atlas: CapturedAtlas; selection: SelectionResult };
+  enhancedPrompt?: string;
+  image?: GeneratedImage;
+}
+
+export interface GenerateDeps {
+  renderer: WebGLRenderer;
+  model: LoadedModel;
+  engine: {
+    chooseCameras: typeof chooseCameras;
+    captureAtlas: typeof captureAtlas;
+    validateReturned: typeof validateReturned;
+    createSession: typeof createSession;
+    createDefaultLayerValues: typeof createDefaultLayerValues;
+  };
+  createImageGenerator: (provider: Provider) => ImageGenerator;
+  createPromptEnhancer: (provider: Provider) => PromptEnhancer;
+  keys: Pick<KeyVault, 'ensureUnlocked' | 'getKey'>;
+  store: Pick<ProjectStore, 'saveSet' | 'writeBlob' | 'deleteSet'>;
+  decodeImage: (image: Blob) => Promise<ImageBitmap>;
+  report: (step: RunStep, fraction: number) => void;
+  onEnhancedPrompt: (text: string) => void;
+  signal: AbortSignal;
+  newId: () => string;
+  now: () => Date;
+}
+
+export type GenerateOutcome =
+  | { ok: true; value: { set: SavedSetRecord; session: ProjectionSession; enhancedPrompt: string } }
+  | { ok: false; error: RunError; step: RunStep; checkpoint: GenerateCheckpoint };
+
+type StepFailure = { ok: false; error: RunError };
+const failure = (error: RunError): StepFailure => ({ ok: false, error });
+const cancelled = (): StepFailure => failure({ category: 'aborted', retryable: false, message: 'Cancelled.' });
+const keyMissing = (provider: Provider): StepFailure => failure({ category: 'auth', retryable: false, message: `Add a ${PROVIDER_NAMES[provider]} key in Settings.` });
+
+// R7, R9, R10, R11, R12, R14: one Generate run. Steps: capture views, enhance the prompt, generate the image, then validate, store the set
+// and create the session. Any failure ends the run with no set kept and the checkpoint of what was produced; a cancel is an `aborted` failure.
+export async function runGenerate(inputs: GenerateInputs, deps: GenerateDeps): Promise<GenerateOutcome> {
+  const checkpoint: GenerateCheckpoint = { ...inputs.resume };
+  let step: RunStep = 'capture';
+  const stop = (error: RunError): GenerateOutcome => ({ ok: false, error, step, checkpoint: { ...checkpoint } });
+  const begin = (next: RunStep): StepFailure | null => {
+    step = next;
+    if (deps.signal.aborted) return cancelled();
+    deps.report(next, 0);
+    return null;
+  };
+
+  if (checkpoint.enhancedPrompt !== undefined) deps.onEnhancedPrompt(checkpoint.enhancedPrompt);
+  if (checkpoint.enhancedPrompt === undefined || checkpoint.image === undefined) {
+    const unlocked = await deps.keys.ensureUnlocked();
+    if (!unlocked.ok) return stop(runErrorFromKey(unlocked.error));
+  }
+
+  const captureFailure = begin('capture') ?? (checkpoint.captured === undefined ? await capture(inputs, deps, checkpoint) : null);
+  if (captureFailure) return stop(captureFailure.error);
+  const captured = checkpoint.captured!;
+
+  if (checkpoint.enhancedPrompt === undefined) {
+    const failed = begin('enhance') ?? (await enhance(inputs, deps, captured.atlas.png, checkpoint));
+    if (failed) return stop(failed.error);
+  }
+  const enhancedPrompt = checkpoint.enhancedPrompt!;
+
+  if (checkpoint.image === undefined) {
+    const failed = begin('generate') ?? (await generate(inputs, deps, captured.atlas.png, enhancedPrompt, checkpoint));
+    if (failed) return stop(failed.error);
+  }
+  const image = checkpoint.image!;
+
+  const interrupted = begin('validate');
+  if (interrupted) return stop(interrupted.error);
+  const saved = await validateAndKeep(inputs, deps, captured, enhancedPrompt, image, checkpoint);
+  if (!saved.ok) return stop(saved.error);
+  return { ok: true, value: { ...saved.value, enhancedPrompt } };
+}
+
+async function capture(inputs: GenerateInputs, deps: GenerateDeps, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
+  const chosen = deps.engine.chooseCameras(deps.renderer, deps.model, DEFAULT_SELECTION_OPTIONS, {
+    signal: deps.signal,
+    onProgress: (update) => deps.report('capture', update.fraction * CHOOSE_SHARE),
+  });
+  if (!chosen.ok) return failure(runErrorFromEngine(chosen.error));
+  const atlas = await deps.engine.captureAtlas(deps.renderer, deps.model, chosen.value, inputs.sizePx, {
+    signal: deps.signal,
+    onProgress: (update) => deps.report('capture', CHOOSE_SHARE + update.fraction * (1 - CHOOSE_SHARE)),
+  });
+  if (!atlas.ok) return failure(runErrorFromEngine(atlas.error));
+  checkpoint.captured = { atlas: atlas.value, selection: chosen.value };
+  return null;
+}
+
+async function enhance(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
+  const apiKey = deps.keys.getKey(inputs.enhancer.provider);
+  if (apiKey === null) return keyMissing(inputs.enhancer.provider);
+  const answer = await deps.createPromptEnhancer(inputs.enhancer.provider).enhance({ model: inputs.enhancer.modelId, prompt: inputs.prompt, atlas: atlasPng }, { apiKey, signal: deps.signal });
+  if (!answer.ok) return failure(runErrorFromProvider(answer.error));
+  checkpoint.enhancedPrompt = answer.value;
+  deps.onEnhancedPrompt(answer.value);
+  return null;
+}
+
+async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, prompt: string, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
+  const apiKey = deps.keys.getKey(inputs.provider);
+  if (apiKey === null) return keyMissing(inputs.provider);
+  const answer = await deps.createImageGenerator(inputs.provider).generate(
+    { model: inputs.modelId, prompt, atlas: atlasPng, references: inputs.references, resolutionKey: inputs.resolutionKey, sizePx: inputs.sizePx, quality: inputs.quality },
+    { apiKey, signal: deps.signal },
+  );
+  if (!answer.ok) return failure(runErrorFromProvider(answer.error));
+  checkpoint.image = answer.value;
+  return null;
+}
+
+type KeepResult = { ok: true; value: { set: SavedSetRecord; session: ProjectionSession } } | StepFailure;
+
+// R9, R11, R12: validate the image, decode it, save the record, then the file, then create the session. Every failure after the record
+// was saved deletes the set again; a failed validation drops the image from the checkpoint so Retry asks for a new one.
+async function validateAndKeep(
+  inputs: GenerateInputs,
+  deps: GenerateDeps,
+  captured: NonNullable<GenerateCheckpoint['captured']>,
+  enhancedPrompt: string,
+  image: GeneratedImage,
+  checkpoint: GenerateCheckpoint,
+): Promise<KeepResult> {
+  const returned = await deps.engine.validateReturned(image.blob, captured.atlas.atlas);
+  if (!returned.ok) {
+    delete checkpoint.image;
+    const error = runErrorFromEngine(returned.error);
+    return failure(error.category === 'aborted' ? error : { ...error, category: 'validation', retryable: true });
+  }
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await deps.decodeImage(image.blob);
+  } catch (problem) {
+    delete checkpoint.image;
+    return failure({ category: 'validation', retryable: true, message: 'The returned file is not a readable image.', details: problem instanceof Error ? problem.message : String(problem) });
+  }
+  if (deps.signal.aborted) {
+    bitmap.close();
+    return cancelled();
+  }
+
+  const setId = deps.newId();
+  const newSet = {
+    id: setId,
+    createdAt: deps.now().toISOString(),
+    prompt: inputs.prompt,
+    enhancedPrompt,
+    provider: inputs.provider,
+    modelId: inputs.modelId,
+    atlas: captured.atlas.atlas,
+    cameras: captured.atlas.cameras,
+    selection: captured.selection.selection,
+    returnedImage: { ...returned.value, blobKey: returnedImageBlobKey(setId) },
+    layerValues: deps.engine.createDefaultLayerValues(),
+    status: 'ready' as const,
+  };
+  const abandon = async (error: RunError): Promise<StepFailure> => {
+    bitmap.close();
+    await deps.store.deleteSet(setId); // best effort: removes the record and any file already written
+    return failure(error);
+  };
+
+  const recorded = await deps.store.saveSet(inputs.projectId, newSet);
+  if (!recorded.ok) {
+    bitmap.close();
+    return failure(runErrorFromStore(recorded.error));
+  }
+  const written = await deps.store.writeBlob(inputs.projectId, newSet.returnedImage.blobKey, image.blob);
+  if (!written.ok) return abandon(runErrorFromStore(written.error));
+  const session = await deps.engine.createSession(deps.renderer, deps.model, newSet, bitmap, [], {
+    signal: deps.signal,
+    onProgress: (update) => deps.report('validate', update.fraction),
+  });
+  if (!session.ok) return abandon(runErrorFromEngine(session.error));
+  if (deps.signal.aborted) {
+    session.value.dispose();
+    return abandon(cancelled().error);
+  }
+  return { ok: true, value: { set: { ...newSet, schemaVersion: CURRENT_SCHEMA_VERSION, projectId: inputs.projectId }, session: session.value } };
+}

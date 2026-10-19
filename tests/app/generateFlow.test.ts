@@ -1,0 +1,359 @@
+import { describe, expect, it, vi, type Mock } from 'vitest';
+import { runGenerate, type GenerateCheckpoint, type GenerateDeps, type GenerateInputs } from '../../src/app/generateFlow';
+import type { ProviderError } from '../../src/generation';
+import type { CapturedAtlas, EngineError } from '../../src/projection/engine';
+
+const callsOf = (fn: unknown): unknown[][] => (fn as Mock).mock.calls;
+const KEYS = { gemini: 'gemini-key-0123456789', openai: 'openai-key-0123456789' } as const;
+const providerError = (category: ProviderError['category'], retryable: boolean, extra: Partial<ProviderError> = {}): ProviderError => ({ category, retryable, message: category, ...extra });
+const engineError = (code: EngineError['code']): EngineError => ({ code, message: `engine ${code}` });
+
+const captured: CapturedAtlas = {
+  png: new Blob(['atlas-bytes'], { type: 'image/png' }),
+  atlas: { sizePx: 1024, cameraIds: ['c0', 'c1'], tilePx: { core: [300, 300, 300, 300, 300, 300], aux: 100 } },
+  cameras: [{ id: 'c0' }, { id: 'c1' }] as unknown as CapturedAtlas['cameras'],
+};
+const selection = { selection: { options: {} }, cameras: [], curve: [], diagnostics: {} };
+const returnedRecord = { blobKey: 'hash', sha256: 'hash', width: 1024, height: 1024, mime: 'image/jpeg' };
+
+const inputs = (patch: Partial<GenerateInputs> = {}): GenerateInputs => ({
+  projectId: 'p1',
+  prompt: 'weathered steel',
+  references: [new Blob(['ref'], { type: 'image/png' })],
+  provider: 'gemini',
+  modelId: 'nano-banana',
+  resolutionKey: '1K',
+  sizePx: 1024,
+  quality: 'minimal',
+  enhancer: { provider: 'openai', modelId: 'gpt-6-luna' },
+  ...patch,
+});
+
+function harness(patch: { engine?: Partial<GenerateDeps['engine']>; store?: Partial<GenerateDeps['store']>; keys?: Partial<GenerateDeps['keys']>; image?: () => Promise<unknown>; enhance?: () => Promise<unknown>; signal?: AbortSignal } = {}) {
+  const log: string[] = [];
+  const saved = new Map<string, unknown>();
+  const blobs = new Map<string, Blob>();
+  const generateCalls: unknown[] = [];
+  const enhanceCalls: unknown[] = [];
+  const generatorKeys: string[] = [];
+  const session = { dispose: vi.fn() };
+  const bitmap = { close: vi.fn() };
+  const deps = {
+    renderer: {} as GenerateDeps['renderer'],
+    model: {} as GenerateDeps['model'],
+    engine: {
+      chooseCameras: vi.fn(() => { log.push('capture'); return { ok: true, value: selection }; }),
+      captureAtlas: vi.fn(async () => ({ ok: true, value: captured })),
+      validateReturned: vi.fn(async () => { log.push('validate'); return { ok: true, value: returnedRecord }; }),
+      createSession: vi.fn(async () => ({ ok: true, value: session })),
+      createDefaultLayerValues: () => ({ v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] }),
+      ...patch.engine,
+    },
+    createImageGenerator: vi.fn(() => ({
+      generate: async (request: unknown, ctx: { apiKey: string }) => {
+        log.push('generate');
+        generateCalls.push(request);
+        generatorKeys.push(ctx.apiKey);
+        return patch.image ? patch.image() : { ok: true, value: { blob: new Blob(['jpeg'], { type: 'image/jpeg' }), mimeType: 'image/jpeg' } };
+      },
+    })),
+    createPromptEnhancer: vi.fn(() => ({
+      enhance: async (request: unknown, ctx: { apiKey: string }) => {
+        log.push('enhance');
+        enhanceCalls.push({ request, key: ctx.apiKey });
+        return patch.enhance ? patch.enhance() : { ok: true, value: 'A scuffed steel plate.' };
+      },
+    })),
+    keys: { ensureUnlocked: vi.fn(async () => ({ ok: true, value: undefined })), getKey: (provider: 'gemini' | 'openai') => KEYS[provider], ...patch.keys },
+    store: {
+      saveSet: vi.fn(async (_projectId: string, set: { id: string }) => { log.push('saveSet'); saved.set(set.id, set); return { ok: true, value: undefined }; }),
+      writeBlob: vi.fn(async (_projectId: string, key: string, blob: Blob) => { log.push('writeBlob'); blobs.set(key, blob); return { ok: true, value: undefined }; }),
+      deleteSet: vi.fn(async (setId: string) => { log.push('deleteSet'); saved.delete(setId); return { ok: true, value: undefined }; }),
+      ...patch.store,
+    },
+    decodeImage: vi.fn(async () => bitmap),
+    report: vi.fn(),
+    onEnhancedPrompt: vi.fn(),
+    signal: patch.signal ?? new AbortController().signal,
+    newId: vi.fn(() => 'set-1'),
+    now: () => new Date('2026-10-19T10:00:00.000Z'),
+  };
+  return { deps: deps as unknown as GenerateDeps, raw: deps, log, saved, blobs, generateCalls, enhanceCalls, generatorKeys, session, bitmap };
+}
+
+describe('runGenerate: the order and what each step receives (R7)', () => {
+  it('R7 runs capture, enhance, generate, validate, then saves and creates the session', async () => {
+    const h = harness();
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result.ok).toBe(true);
+    expect(h.log).toEqual(['capture', 'enhance', 'generate', 'validate', 'saveSet', 'writeBlob']);
+    expect(h.raw.report.mock.calls.map((call) => call[0])).toEqual(expect.arrayContaining(['capture', 'enhance', 'generate', 'validate']));
+    const order = [...new Set(h.raw.report.mock.calls.map((call) => call[0]))];
+    expect(order).toEqual(['capture', 'enhance', 'generate', 'validate']);
+  });
+
+  it('R7 the enhancer gets the user prompt and the atlas; the image model gets the enhanced prompt, the atlas and the references', async () => {
+    const h = harness();
+    await runGenerate(inputs(), h.deps);
+    expect(h.enhanceCalls[0]).toMatchObject({ request: { model: 'gpt-6-luna', prompt: 'weathered steel', atlas: captured.png } });
+    expect(h.generateCalls[0]).toMatchObject({ model: 'nano-banana', prompt: 'A scuffed steel plate.', atlas: captured.png, resolutionKey: '1K', sizePx: 1024, quality: 'minimal' });
+    expect((h.generateCalls[0] as { references: Blob[] }).references).toHaveLength(1);
+  });
+
+  it('R7 the atlas is captured at the chosen size and the session is built from the saved set', async () => {
+    const h = harness();
+    const result = await runGenerate(inputs(), h.deps);
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[3]).toBe(1024);
+    expect(h.raw.engine.createSession).toHaveBeenCalledTimes(1);
+    expect(result.ok && result.value.session).toBe(h.session);
+  });
+
+  it('R7 the enhancer and the image model each use their own provider', async () => {
+    const h = harness();
+    await runGenerate(inputs(), h.deps);
+    expect(h.raw.createPromptEnhancer).toHaveBeenCalledWith('openai');
+    expect(h.raw.createImageGenerator).toHaveBeenCalledWith('gemini');
+  });
+});
+
+describe('runGenerate: the stored set (R11, R12)', () => {
+  it('R11 saves a new ready set with the returned image under the set\'s own key', async () => {
+    const h = harness();
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result.ok).toBe(true);
+    const set = h.saved.get('set-1') as Record<string, unknown>;
+    expect(set).toMatchObject({ id: 'set-1', status: 'ready', provider: 'gemini', modelId: 'nano-banana', prompt: 'weathered steel', createdAt: '2026-10-19T10:00:00.000Z' });
+    expect(set['returnedImage']).toMatchObject({ blobKey: 'sets/set-1/returned.png', sha256: 'hash', width: 1024, mime: 'image/jpeg' });
+    expect(set['layerValues']).toEqual({ v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] });
+    expect(h.blobs.has('sets/set-1/returned.png')).toBe(true);
+    expect(callsOf(h.raw.store.saveSet)[0]?.[0]).toBe('p1');
+  });
+
+  it('R11 each run takes a fresh id and never touches an older set', async () => {
+    const h = harness();
+    h.raw.newId.mockReturnValueOnce('set-1').mockReturnValueOnce('set-2');
+    await runGenerate(inputs(), h.deps);
+    await runGenerate(inputs(), h.deps);
+    expect([...h.saved.keys()]).toEqual(['set-1', 'set-2']);
+    expect(h.raw.store.deleteSet).not.toHaveBeenCalled();
+  });
+
+  it('R12 the enhanced prompt is stored with the set and reported as soon as it exists', async () => {
+    const h = harness();
+    h.raw.onEnhancedPrompt.mockImplementation(() => { h.log.push('shown'); });
+    await runGenerate(inputs(), h.deps);
+    expect((h.saved.get('set-1') as Record<string, unknown>)['enhancedPrompt']).toBe('A scuffed steel plate.');
+    expect(h.raw.onEnhancedPrompt).toHaveBeenCalledWith('A scuffed steel plate.');
+    expect(h.log.indexOf('shown')).toBeLessThan(h.log.indexOf('generate'));
+  });
+});
+
+describe('runGenerate: a failing step creates nothing (R9)', () => {
+  const noSet = (h: ReturnType<typeof harness>) => {
+    expect(h.saved.size).toBe(0);
+    expect(h.raw.engine.createSession).not.toHaveBeenCalled();
+  };
+
+  it('R9 a capture failure stops at capture with an engine error and no provider call', async () => {
+    const h = harness({ engine: { chooseCameras: vi.fn(() => ({ ok: false, error: engineError('out-of-memory') })) as never } });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, step: 'capture', error: { category: 'engine' }, checkpoint: {} });
+    expect(h.log).toEqual([]);
+    noSet(h);
+  });
+
+  it('R9 an enhancer failure keeps the atlas in the checkpoint and sends no image request', async () => {
+    const h = harness({ enhance: async () => ({ ok: false, error: providerError('server', true) }) });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, step: 'enhance', error: { category: 'server', retryable: true } });
+    expect(!result.ok && result.checkpoint.captured).toBeDefined();
+    expect(!result.ok && result.checkpoint.enhancedPrompt).toBeUndefined();
+    expect(h.log).not.toContain('generate');
+    noSet(h);
+  });
+
+  it('R9 an image failure keeps the atlas and the enhanced prompt, and carries the provider details', async () => {
+    const h = harness({ image: async () => ({ ok: false, error: providerError('moderation', false, { details: 'Blocked by safety' }) }) });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, step: 'generate', error: { category: 'moderation', retryable: false, details: 'Blocked by safety' } });
+    expect(!result.ok && result.checkpoint).toMatchObject({ enhancedPrompt: 'A scuffed steel plate.' });
+    expect(!result.ok && result.checkpoint.image).toBeUndefined();
+    noSet(h);
+  });
+
+  it('R9 a validation failure is a retryable validation error that drops the image', async () => {
+    const h = harness({ engine: { validateReturned: vi.fn(async () => ({ ok: false, error: engineError('aspect-mismatch') })) as never } });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, step: 'validate', error: { category: 'validation', retryable: true } });
+    expect(!result.ok && result.checkpoint.image).toBeUndefined();
+    noSet(h);
+  });
+
+  it('R9 a full disk while saving the set is a storage-failed error that keeps the image, and nothing is left', async () => {
+    const h = harness({ store: { saveSet: vi.fn(async () => ({ ok: false, error: { code: 'quota-exceeded', message: 'The disk is full.' } })) as never } });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, step: 'validate', error: { category: 'storage-failed', message: 'The disk is full.' } });
+    expect(!result.ok && result.checkpoint.image).toBeDefined();
+    expect(h.raw.store.writeBlob).not.toHaveBeenCalled();
+    noSet(h);
+  });
+
+  it('R9 a full disk while writing the image deletes the set again', async () => {
+    const h = harness({ store: { writeBlob: vi.fn(async () => ({ ok: false, error: { code: 'quota-exceeded', message: 'The disk is full.' } })) as never } });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, error: { category: 'storage-failed' } });
+    expect(h.raw.store.deleteSet).toHaveBeenCalledWith('set-1');
+    noSet(h);
+  });
+
+  it('R9 a failing session create deletes the saved set, closes the decoded image and keeps the image for Retry', async () => {
+    const h = harness({ engine: { createSession: vi.fn(async () => ({ ok: false, error: engineError('out-of-memory') })) as never } });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, step: 'validate', error: { category: 'engine' } });
+    expect(!result.ok && result.checkpoint.image).toBeDefined();
+    expect(h.raw.store.deleteSet).toHaveBeenCalledWith('set-1');
+    expect(h.bitmap.close).toHaveBeenCalled();
+    expect(h.saved.size).toBe(0);
+  });
+
+  it('R9 an image that cannot be decoded is a validation error and nothing is saved', async () => {
+    const h = harness();
+    h.raw.decodeImage.mockRejectedValueOnce(new Error('bad image'));
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, step: 'validate', error: { category: 'validation' } });
+    expect(h.saved.size).toBe(0);
+  });
+});
+
+describe('runGenerate: Retry reuses what was produced (R9)', () => {
+  it('R9 Retry after an enhancer failure captures nothing again and goes straight to the enhancer', async () => {
+    const first = harness({ enhance: async () => ({ ok: false, error: providerError('server', true) }) });
+    const failed = await runGenerate(inputs(), first.deps);
+    if (failed.ok) throw new Error('expected a failure');
+    const second = harness();
+    const result = await runGenerate(inputs({ resume: failed.checkpoint }), second.deps);
+    expect(result.ok).toBe(true);
+    expect(second.raw.engine.chooseCameras).not.toHaveBeenCalled();
+    expect(second.log.slice(0, 2)).toEqual(['enhance', 'generate']);
+  });
+
+  it('R9 Retry after an image failure does not enhance again', async () => {
+    const first = harness({ image: async () => ({ ok: false, error: providerError('timeout', true) }) });
+    const failed = await runGenerate(inputs(), first.deps);
+    if (failed.ok) throw new Error('expected a failure');
+    const second = harness();
+    await runGenerate(inputs({ resume: failed.checkpoint }), second.deps);
+    expect(second.log[0]).toBe('generate');
+    expect(second.generateCalls[0]).toMatchObject({ prompt: 'A scuffed steel plate.' });
+  });
+
+  it('R9 Retry after a failed save does not request the image again', async () => {
+    const first = harness({ store: { saveSet: vi.fn(async () => ({ ok: false, error: { code: 'quota-exceeded', message: 'full' } })) as never } });
+    const failed = await runGenerate(inputs(), first.deps);
+    if (failed.ok) throw new Error('expected a failure');
+    const second = harness();
+    const result = await runGenerate(inputs({ resume: failed.checkpoint }), second.deps);
+    expect(result.ok).toBe(true);
+    expect(second.log).toEqual(['validate', 'saveSet', 'writeBlob']);
+    expect(second.generateCalls).toHaveLength(0);
+  });
+
+  it('R9 Retry after a validation failure asks for a new image but reuses the enhanced prompt', async () => {
+    const first = harness({ engine: { validateReturned: vi.fn(async () => ({ ok: false, error: engineError('aspect-mismatch') })) as never } });
+    const failed = await runGenerate(inputs(), first.deps);
+    if (failed.ok) throw new Error('expected a failure');
+    const second = harness();
+    await runGenerate(inputs({ resume: failed.checkpoint }), second.deps);
+    expect(second.log.slice(0, 2)).toEqual(['generate', 'validate']);
+    expect(second.enhanceCalls).toHaveLength(0);
+  });
+
+  it('R9 a resumed run also reports the earlier steps\' product so the panel shows the enhanced prompt again', async () => {
+    const checkpoint: GenerateCheckpoint = { captured: { atlas: captured, selection: selection as never }, enhancedPrompt: 'Kept.' };
+    const h = harness();
+    await runGenerate(inputs({ resume: checkpoint }), h.deps);
+    expect(h.raw.onEnhancedPrompt).toHaveBeenCalledWith('Kept.');
+  });
+});
+
+describe('runGenerate: Cancel (R10)', () => {
+  it('R10 an already aborted signal ends as aborted with no step run and nothing saved', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const h = harness({ signal: controller.signal });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, error: { category: 'aborted' } });
+    expect(h.log).toEqual([]);
+    expect(h.saved.size).toBe(0);
+  });
+
+  it('R10 an abort during the enhancer ends the run before the image request', async () => {
+    const controller = new AbortController();
+    const h = harness({ signal: controller.signal, enhance: async () => { controller.abort(); return { ok: false, error: providerError('aborted', false) }; } });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, step: 'enhance', error: { category: 'aborted' } });
+    expect(h.log).not.toContain('generate');
+  });
+
+  it('R10 an abort that arrives after the image saves nothing', async () => {
+    const controller = new AbortController();
+    const h = harness({
+      signal: controller.signal,
+      image: async () => { controller.abort(); return { ok: true, value: { blob: new Blob(['jpeg'], { type: 'image/jpeg' }), mimeType: 'image/jpeg' } }; },
+    });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, error: { category: 'aborted' } });
+    expect(h.saved.size).toBe(0);
+    expect(h.raw.engine.createSession).not.toHaveBeenCalled();
+  });
+
+  it('R10 an abort during the capture is reported as aborted', async () => {
+    const h = harness({ engine: { chooseCameras: vi.fn(() => ({ ok: false, error: engineError('aborted') })) as never } });
+    expect(await runGenerate(inputs(), h.deps)).toMatchObject({ ok: false, step: 'capture', error: { category: 'aborted' } });
+  });
+
+  it('R10 the run\'s signal reaches the engine hooks', async () => {
+    const h = harness();
+    await runGenerate(inputs(), h.deps);
+    expect(callsOf(h.raw.engine.chooseCameras)[0]?.[3]).toMatchObject({ signal: h.raw.signal });
+  });
+});
+
+describe('runGenerate: keys (R14)', () => {
+  it('R14 asks to unlock once and reads each provider\'s key at call time', async () => {
+    const h = harness();
+    await runGenerate(inputs(), h.deps);
+    expect(h.raw.keys.ensureUnlocked).toHaveBeenCalledTimes(1);
+    expect(h.enhanceCalls[0]).toMatchObject({ key: KEYS.openai });
+    expect(h.generatorKeys).toEqual([KEYS.gemini]);
+  });
+
+  it('R14 a cancelled password prompt ends as aborted and sends no request', async () => {
+    const h = harness({ keys: { ensureUnlocked: vi.fn(async () => ({ ok: false, error: { code: 'password-cancelled', message: 'No password was entered.' } })) as never } });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, error: { category: 'aborted' } });
+    expect(h.log).toEqual([]);
+  });
+
+  it('R14 a wrong password is a retryable auth error and sends no request', async () => {
+    const h = harness({ keys: { ensureUnlocked: vi.fn(async () => ({ ok: false, error: { code: 'wrong-password', message: 'That password is not right.' } })) as never } });
+    expect(await runGenerate(inputs(), h.deps)).toMatchObject({ ok: false, error: { category: 'auth', retryable: true, message: 'That password is not right.' } });
+    expect(h.log).toEqual([]);
+  });
+
+  it('R14 a missing key is a non-retryable auth error that names the provider', async () => {
+    const h = harness({ keys: { getKey: (provider: 'gemini' | 'openai') => (provider === 'gemini' ? null : KEYS.openai) } as never });
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result).toMatchObject({ ok: false, step: 'generate', error: { category: 'auth', retryable: false } });
+    expect(!result.ok && result.error.message).toContain('Gemini');
+  });
+
+  it('R14 no key reaches the saved set or an error', async () => {
+    const ok = harness();
+    await runGenerate(inputs(), ok.deps);
+    expect(JSON.stringify(ok.saved.get('set-1'))).not.toContain('key-0123456789');
+    const bad = harness({ image: async () => ({ ok: false, error: providerError('server', true, { details: 'busy' }) }) });
+    const failed = await runGenerate(inputs(), bad.deps);
+    expect(JSON.stringify(failed)).not.toContain('key-0123456789');
+  });
+});

@@ -19,5 +19,6 @@ export { createSession, ProjectionSession } from './ProjectionSession';
 export type { BakeOptions, LayerDrag } from './ProjectionSession';
 export type { BakeResult } from './reproject/bakeTexture';
 export type { BrushStamp } from './weights/stampBrush';
+export { createDefaultLayerValues } from './weights/layerValues';
 export type { LayerValues } from './weights/layerValues';
 export type { BrushTileRecord, ExportedState, ProjectionSetRecord, SessionEventMap, SessionPhase, SessionSnapshot } from './session/sessionTypes';
