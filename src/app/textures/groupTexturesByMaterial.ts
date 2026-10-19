@@ -10,14 +10,13 @@ export interface MaterialGroup {
   entries: TextureEntry[];
 }
 
-// Pictures of one material sit next to each other in the list; a new group starts when the name changes or a channel repeats (two materials sharing a name).
+// One group per material, in the order the model lists them; two materials that share a name stay apart because they differ in `materialIndex`.
 export function groupTexturesByMaterial(textures: TextureInfo[]): MaterialGroup[] {
-  const groups: MaterialGroup[] = [];
+  const groups = new Map<number, MaterialGroup>();
   textures.forEach((info, index) => {
-    const last = groups[groups.length - 1];
-    const continues = last !== undefined && last.materialName === info.materialName && !last.entries.some((entry) => entry.info.channel === info.channel);
-    if (continues) last.entries.push({ info, index });
-    else groups.push({ materialName: info.materialName, entries: [{ info, index }] });
+    const group = groups.get(info.materialIndex);
+    if (group) group.entries.push({ info, index });
+    else groups.set(info.materialIndex, { materialName: info.materialName, entries: [{ info, index }] });
   });
-  return groups;
+  return [...groups.values()];
 }

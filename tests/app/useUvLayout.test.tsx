@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useUvLayout } from '../../src/app/uv/useUvLayout';
 import { CLEAN_OVERLAP, quadModel } from './uvLayoutFixtures';
@@ -68,10 +68,10 @@ describe('useUvLayout', () => {
   });
 
   it('R7 another project is read again, and a slow answer for the old one is ignored', async () => {
-    let releaseOld: (blob: Blob) => void = () => undefined;
+    let releaseOld: (blob: unknown) => void = () => undefined;
     const readBlob = vi
       .fn()
-      .mockImplementationOnce(() => new Promise<Blob>((resolve) => (releaseOld = resolve)))
+      .mockImplementationOnce(() => new Promise<unknown>((resolve) => (releaseOld = resolve)))
       .mockImplementation(async () => new Blob([new Uint8Array([9])]));
     const secondModel = quadModel(false);
     const loadModel = vi.fn(async (glb: ArrayBuffer) => ({ ok: true as const, value: glb.byteLength === 1 ? secondModel : quadModel() }));
@@ -79,11 +79,15 @@ describe('useUvLayout', () => {
     const { result, rerender } = renderHook((props: { id: string }) => useUvLayout({ ...deps, active: true, project: project(props.id) }), { initialProps: { id: 'old' } });
     await waitFor(() => expect(readBlob).toHaveBeenCalledTimes(1));
     rerender({ id: 'new' });
-    await waitFor(() => expect(result.current.status === 'ready' && result.current.layout.hasUvs).toBe(false));
-    releaseOld(new Blob([new Uint8Array([1, 2])]));
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.status === 'ready' && result.current.layout.hasUvs).toBe(false);
+    const oldBlob = { arrayBuffer: vi.fn(async () => new ArrayBuffer(2)) };
+    releaseOld(oldBlob);
+    await act(async () => {
+      for (let hop = 0; hop < 5; hop += 1) await Promise.resolve(); // the old answer arrives and is dropped
+    });
+    expect(oldBlob.arrayBuffer).not.toHaveBeenCalled();
+    expect(result.current.status).toBe('ready');
     expect(result.current.status === 'ready' && result.current.layout.hasUvs).toBe(false);
     expect(loadModel).toHaveBeenCalledTimes(1);
   });

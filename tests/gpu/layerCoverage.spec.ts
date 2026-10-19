@@ -20,6 +20,15 @@ test('mode R16 the layer coverage material shows what the layer sees at one brig
   expect(result.memoryUnchangedMiB).toBe(true);
 });
 
+test('mode R16 a layer coverage material asked for before a context loss shows the same coverage after the rebuild', async ({ page }) => {
+  test.setTimeout(180_000);
+  const result = await page.evaluate(() => window.harness.layerCoverageRebuildFixture());
+  expect(result.errorCode).toBeUndefined();
+  expect(result.whiteBefore).toBeGreaterThan(0);
+  expect(result.sameImageAfterRebuild).toBe(true);
+  expect(result.sameMaterialAfterRebuild).toBe(true);
+});
+
 test('mode R16 asking for a layer that does not exist, or after dispose, gives an error instead of a material', async ({ page }) => {
   test.setTimeout(180_000);
   const result = await page.evaluate(() => window.harness.layerCoverageFixture());

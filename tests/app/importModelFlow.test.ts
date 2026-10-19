@@ -61,9 +61,9 @@ describe('importModelFlow', () => {
       bounds: { center: {} as never, radius: 1 },
       dispose: vi.fn(),
       textures: [
-        { materialName: 'Body', channel: 'albedo', width: 512, height: 256, colorSpace: 'srgb', bytes: async () => png('a') },
-        { materialName: 'Body', channel: 'normal', width: 512, height: 256, colorSpace: 'srgb-linear', bytes: async () => png('n') },
-        { materialName: 'Body', channel: 'rough', width: 64, height: 64, colorSpace: '', bytes: async () => png('r') },
+        { materialName: 'Body', materialIndex: 0, channel: 'albedo', width: 512, height: 256, colorSpace: 'srgb', bytes: async () => png('a') },
+        { materialName: 'Body', materialIndex: 0, channel: 'normal', width: 512, height: 256, colorSpace: 'srgb-linear', bytes: async () => png('n') },
+        { materialName: 'Body', materialIndex: 0, channel: 'rough', width: 64, height: 64, colorSpace: '', bytes: async () => png('r') },
       ],
     };
     const result = await importModelFlow(fileOf('t.glb', buildGlb([QUAD])), depsWith(store, { loadModelAsset: async () => ({ ok: true, value: fakeAsset }) }));
@@ -84,7 +84,7 @@ describe('importModelFlow', () => {
       root: {} as ModelAsset['root'],
       bounds: { center: {} as never, radius: 1 },
       dispose,
-      textures: [{ materialName: 'Body', channel: 'albedo', width: 8, height: 8, colorSpace: 'srgb', bytes: async () => Promise.reject(new Error('encode failed')) }],
+      textures: [{ materialName: 'Body', materialIndex: 0, channel: 'albedo', width: 8, height: 8, colorSpace: 'srgb', bytes: async () => Promise.reject(new Error('encode failed')) }],
     };
     const result = await importModelFlow(fileOf('t.glb', buildGlb([QUAD])), depsWith(store, { loadModelAsset: async () => ({ ok: true, value: brokenAsset }) }));
     expect(result).toMatchObject({ ok: false, error: { code: 'invalid-model' } });

@@ -40,7 +40,7 @@ describe('useProjectModel', () => {
   });
 
   it('viewport-layout R6 the textures of the shown model are returned, and are null after a failure', async () => {
-    const textures = [{ materialName: 'Skin', channel: 'albedo', width: 4, height: 4, colorSpace: 'srgb', bytes: async () => new Blob() }];
+    const textures = [{ materialName: 'Skin', materialIndex: 0, channel: 'albedo', width: 4, height: 4, colorSpace: 'srgb', bytes: async () => new Blob() }];
     const { store, record } = fakeStore();
     const shown = fakeViewport({ ok: true, value: { textures } as never });
     const { result } = renderHook(() => useProjectModel(store, record.id, shown.viewport));

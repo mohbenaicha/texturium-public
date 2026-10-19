@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UvTab, type UvTabProps } from '../../src/app/uv/UvTab';
@@ -147,6 +147,24 @@ describe('UV wireframe', () => {
     const { container: crowded } = render(<UvTab state={{ status: 'ready', layout: quadLayout() }} zoom={800} onZoomChange={noop} overlay="none" onOverlayChange={noop} coverageAvailable={false} />);
     expect(crowded.querySelector('canvas')!.width).toBe(4096);
     window.devicePixelRatio = 1;
+  });
+
+  it('R7 the canvas follows a change of the screen pixel ratio without another render', () => {
+    const listeners: (() => void)[] = [];
+    const removed = vi.fn();
+    window.matchMedia = (() => ({
+      addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
+      removeEventListener: removed,
+    })) as never;
+    const { container, unmount } = tab({ zoom: 100 });
+    expect(container.querySelector('canvas')!.width).toBe(260);
+    window.devicePixelRatio = 2;
+    act(() => listeners.forEach((listener) => listener()));
+    expect(container.querySelector('canvas')!.width).toBe(520);
+    unmount();
+    expect(removed).toHaveBeenCalled();
+    window.devicePixelRatio = 1;
+    delete (window as { matchMedia?: unknown }).matchMedia;
   });
 
   it('R7 every triangle is outlined with v pointing up, in one stroke', () => {

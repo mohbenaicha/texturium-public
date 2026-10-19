@@ -11,6 +11,7 @@ const revokeObjectURL = vi.fn();
 
 beforeEach(() => {
   urlCount = 0;
+  materialIndexByName.clear();
   createObjectURL.mockClear();
   revokeObjectURL.mockClear();
   URL.createObjectURL = createObjectURL as never;
@@ -18,8 +19,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function texture(materialName: string, channel: TextureInfo['channel'], width = 64, height = 32, colorSpace = 'srgb'): TextureInfo & { bytes: ReturnType<typeof vi.fn> } {
-  return { materialName, channel, width, height, colorSpace, bytes: vi.fn(async () => new Blob(['png'])) };
+// Pictures given the same name are the same material unless an index is passed.
+const materialIndexByName = new Map<string, number>();
+function texture(materialName: string, channel: TextureInfo['channel'], width = 64, height = 32, colorSpace = 'srgb', materialIndex?: number): TextureInfo & { bytes: ReturnType<typeof vi.fn> } {
+  if (!materialIndexByName.has(materialName)) materialIndexByName.set(materialName, materialIndexByName.size);
+  return { materialName, materialIndex: materialIndex ?? materialIndexByName.get(materialName)!, channel, width, height, colorSpace, bytes: vi.fn(async () => new Blob(['png'])) };
 }
 
 const noop = (): void => undefined;
@@ -48,8 +52,11 @@ describe('Textures tab', () => {
     expect(captions).toEqual(['Albedo 64 x 32', 'Normal none', 'Rough 16 x 16', 'Metal 8 x 8']);
   });
 
-  it('R6 two materials that share a name are still two sections', () => {
-    tab([texture('Skin', 'albedo'), texture('Skin', 'albedo')]);
+  it('R6 two materials that share a name are still two sections, also when their pictures are of different channels', () => {
+    tab([texture('Skin', 'albedo', 64, 32, 'srgb', 100), texture('Skin', 'albedo', 64, 32, 'srgb', 101)]);
+    expect(screen.getAllByRole('button', { name: 'Skin' })).toHaveLength(2);
+    cleanup();
+    tab([texture('Skin', 'albedo', 64, 32, 'srgb', 200), texture('Skin', 'normal', 64, 32, 'srgb', 201)]);
     expect(screen.getAllByRole('button', { name: 'Skin' })).toHaveLength(2);
   });
 

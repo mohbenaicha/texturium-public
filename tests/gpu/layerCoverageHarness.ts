@@ -43,6 +43,52 @@ function renderRed(renderer: WebGLRenderer, model: LoadedModel, camera: RigCamer
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((value, i) => value === b[i]);
 
+export interface LayerCoverageRebuildSummary {
+  errorCode?: string;
+  whiteBefore: number;
+  whiteAfter: number;
+  sameImageAfterRebuild: boolean;
+  sameMaterialAfterRebuild: boolean;
+}
+
+// Mode R16: a material asked for before a context loss still shows the same coverage after rebuild().
+export async function layerCoverageRebuildFixture(): Promise<LayerCoverageRebuildSummary> {
+  const inputs = await prepareInputs();
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode } as LayerCoverageRebuildSummary;
+  const opened = await inputs.open();
+  if (!opened.ok) return { errorCode: opened.error.code } as LayerCoverageRebuildSummary;
+  const session = opened.value;
+  const camera = inputs.set.cameras[0]!;
+  const first = session.layerCoverageMaterial(0);
+  if (!first.ok) return { errorCode: first.error.code } as LayerCoverageRebuildSummary;
+  const before = renderRed(inputs.renderer, inputs.model, camera, first.value);
+
+  const canvas = inputs.renderer.domElement;
+  const lost = new Promise<void>((resolve) => canvas.addEventListener('webglcontextlost', () => resolve(), { once: true }));
+  const restored = new Promise<void>((resolve) => canvas.addEventListener('webglcontextrestored', () => resolve(), { once: true }));
+  const extension = inputs.renderer.getContext().getExtension('WEBGL_lose_context')!;
+  extension.loseContext();
+  await lost;
+  await new Promise<void>((resolve) => setTimeout(resolve, 0)); // the browser allows a restore only after the lost event has finished dispatching
+  extension.restoreContext();
+  await restored;
+  const rebuilt = await session.rebuild();
+  if (!rebuilt.ok) return { errorCode: rebuilt.error.code } as LayerCoverageRebuildSummary;
+
+  const again = session.layerCoverageMaterial(0);
+  const after = renderRed(inputs.renderer, inputs.model, camera, first.value);
+  const whiteOf = (pixels: Uint8Array): number => pixels.reduce((sum, value, i) => (i % 4 === 0 && value === 255 ? sum + 1 : sum), 0);
+  const summary = {
+    whiteBefore: whiteOf(before),
+    whiteAfter: whiteOf(after),
+    sameImageAfterRebuild: sameBytes(before, after),
+    sameMaterialAfterRebuild: again.ok && again.value === first.value,
+  };
+  session.dispose();
+  inputs.close();
+  return summary;
+}
+
 // Mode R16 / engine T13: the material that flashes one layer's coverage.
 export async function layerCoverageFixture(): Promise<LayerCoverageSummary> {
   const inputs = await prepareInputs();

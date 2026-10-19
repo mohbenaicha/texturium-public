@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { UvLayout } from './readUvLayout';
+import { useDevicePixelRatio } from './useDevicePixelRatio';
 
 export const UV_BASE_PX = 260; // the canvas's width at 100% zoom, in CSS pixels
 const MAX_CANVAS_PX = 4096;
@@ -8,7 +9,7 @@ const MAX_CANVAS_PX = 4096;
 export function UvWireframe({ layout, zoom }: { layout: UvLayout; zoom: number }): React.JSX.Element {
   const canvas = useRef<HTMLCanvasElement>(null);
   const cssSize = (UV_BASE_PX * zoom) / 100;
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = useDevicePixelRatio();
   const pixels = Math.min(MAX_CANVAS_PX, Math.round(cssSize * ratio));
 
   useEffect(() => {

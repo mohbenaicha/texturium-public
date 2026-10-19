@@ -30,7 +30,7 @@ import { computeFaceAreasAndNormals } from '../../src/projection/engine/rig/comp
 import { createSphereModel } from '../support/sphereModel';
 import { accumulateAuxFixture, createConstantAuxTexture } from './auxBaseHarness';
 import { brushBakeFixture, brushBlendFixture, brushScript, brushUndoFixture } from './brushHarness';
-import { layerCoverageFixture } from './layerCoverageHarness';
+import { layerCoverageFixture, layerCoverageRebuildFixture } from './layerCoverageHarness';
 import { sessionCacheFixture, sessionContextLossFixture, sessionEditFixture, sessionExportFixture, sessionLifecycleFixture, sessionMemoryFixture, sessionPresetFixture, sessionResetUndoFixture, sessionRobustnessFixture, sessionVramFixture } from './sessionHarness';
 import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, overlapFixture } from './bakeHarness';
 import { compareDepthStorage } from './depthStorageHarness';
@@ -523,6 +523,7 @@ declare global {
       sessionRobustnessFixture: typeof sessionRobustnessFixture;
       sessionVramFixture: typeof sessionVramFixture;
       layerCoverageFixture: typeof layerCoverageFixture;
+      layerCoverageRebuildFixture: typeof layerCoverageRebuildFixture;
     };
   }
 }
@@ -558,5 +559,6 @@ window.harness = {
   sessionResetUndoFixture,
   sessionRobustnessFixture,
   layerCoverageFixture,
+  layerCoverageRebuildFixture,
   sessionVramFixture,
 };
