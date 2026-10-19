@@ -16,12 +16,18 @@ function cosineBetween(a: Direction, b: Direction): number {
 
 /**
  * Layer indexes from the one whose camera looks most like the orbit camera to the least (mode R18, R27). `viewDirections[i]` is the
- * direction layer i's camera looks along. Layers within 1e-6 of each other in similarity are equal, and the lower layer number comes first.
+ * direction layer i's camera looks along. The next layer is always the lowest-numbered one among those within 1e-6 of the best similarity left
+ * (deciding pair by pair is not transitive and could pick a layer that is not within tolerance of the best).
  */
 export function rankClosestLayers(orbitViewDirection: Direction, viewDirections: readonly Direction[]): number[] {
-  const scored = viewDirections.map((direction, layer) => ({ layer, similarity: cosineBetween(orbitViewDirection, direction) }));
-  scored.sort((a, b) => (Math.abs(a.similarity - b.similarity) <= TIE_EPSILON ? a.layer - b.layer : b.similarity - a.similarity));
-  return scored.map((entry) => entry.layer);
+  const remaining = viewDirections.map((direction, layer) => ({ layer, similarity: cosineBetween(orbitViewDirection, direction) }));
+  const ranking: number[] = [];
+  while (remaining.length > 0) {
+    const best = Math.max(...remaining.map((entry) => entry.similarity));
+    const next = remaining.findIndex((entry) => best - entry.similarity <= TIE_EPSILON); // remaining stays in layer order, so this is the lowest number
+    ranking.push((remaining.splice(next, 1)[0] as { layer: number }).layer);
+  }
+  return ranking;
 }
 
 // R27: the layer whose camera is closest to the orbit camera, or null when there are no layers.

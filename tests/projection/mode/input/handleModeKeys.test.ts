@@ -197,6 +197,15 @@ describe('mode keys: 1-6', () => {
     expect(session.callsTo('setLayerActive').at(-1)?.args).toEqual([2, true]);
   });
 
+  it('R28 a double press while the session rebuilds changes nothing: the engine refuses and the store keeps its flag', () => {
+    const { store, session, press } = setup();
+    session.setSnapshot({ phase: 'rebuilding' });
+    press('3');
+    press('3');
+    expect(store.getState().activeLayers).toEqual([false, false, false, false, false, false]);
+    expect(session.getSnapshot().activeLayers[2]).toBe(false);
+  });
+
   it('R17 a pause longer than 300 ms, or a different key between, makes the second press a new first press', () => {
     const { store, flashMaterial, press } = setup();
     press('3');

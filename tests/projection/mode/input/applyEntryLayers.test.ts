@@ -45,13 +45,17 @@ describe('applyEntryLayers', () => {
     expect(store.getState().activeLayers).toEqual([false, false, false, false, false, true]);
   });
 
-  it('R27 orbiting afterwards changes nothing: the step adds no listener and the flags stay', () => {
+  it('R27 the step is one-shot: it adds no listener, and later session events make no further call and keep the flags', () => {
+    // The live orbit (the viewport reporting a new camera direction) is wired in M8; here the step itself must hold nothing that could follow it.
     const store = createModeStore();
     const session = createFakeProjectionSession();
     applyEntryLayers({ store, session, orbitViewDirection: { x: 0, y: 0, z: -1 }, viewDirections: CORE });
     expect(session.listenerCount('state-changed')).toBe(0);
     expect(session.listenerCount('progress')).toBe(0);
+    expect(session.listenerCount('error')).toBe(0);
     const before = session.callsTo('setLayerActive').length;
+    session.setSnapshot({ memoryMiB: 12 });
+    session.emit('progress', { phase: 'Loading', fraction: 0.5 });
     expect(store.getState().activeLayers).toEqual([true, false, false, false, false, false]);
     expect(session.callsTo('setLayerActive')).toHaveLength(before);
   });

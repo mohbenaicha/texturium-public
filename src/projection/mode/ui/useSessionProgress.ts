@@ -3,24 +3,31 @@ import type { ProgressUpdate } from '../../engine';
 import type { ModeSession } from '../modeSession';
 import { useSessionSnapshot } from '../useSessionSnapshot';
 
-// R28, R29: the engine's latest progress while it rebuilds after a lost context or bakes; nothing at other times, and nothing carried over to the next job.
-export function useSessionProgress(session: Pick<ModeSession, 'getSnapshot' | 'on'>): ProgressUpdate | null {
+type SessionLike = Pick<ModeSession, 'getSnapshot' | 'on'>;
+
+// R28, R29: the engine's latest progress while it rebuilds after a lost context or bakes; nothing at other times, nothing carried over to the next
+// job (a change of phase, or a different session, forgets it), and nothing from another session.
+export function useSessionProgress(session: SessionLike): ProgressUpdate | null {
   const phase = useSessionSnapshot(session).phase;
   const busy = phase === 'rebuilding' || phase === 'baking';
-  const [progress, setProgress] = useState<ProgressUpdate | null>(null);
+  const [latest, setLatest] = useState<{ session: SessionLike; update: ProgressUpdate } | null>(null);
 
   useEffect(() => {
-    if (!busy) setProgress(null);
-  }, [busy]);
+    let lastPhase = session.getSnapshot().phase;
+    const offProgress = session.on('progress', (update) => {
+      const now = session.getSnapshot().phase;
+      if (now === 'rebuilding' || now === 'baking') setLatest({ session, update });
+    });
+    const offState = session.on('state-changed', (snapshot) => {
+      if (snapshot.phase === lastPhase) return;
+      lastPhase = snapshot.phase;
+      setLatest(null);
+    });
+    return () => {
+      offProgress();
+      offState();
+    };
+  }, [session]);
 
-  useEffect(
-    () =>
-      session.on('progress', (update) => {
-        const now = session.getSnapshot().phase;
-        if (now === 'rebuilding' || now === 'baking') setProgress(update);
-      }),
-    [session],
-  );
-
-  return busy ? progress : null;
+  return busy && latest !== null && latest.session === session ? latest.update : null;
 }

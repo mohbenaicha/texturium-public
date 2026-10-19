@@ -140,7 +140,7 @@ describe('ProjectionToolbar: debug, exit, bake', () => {
   it('R29 Bake closes any open stroke, bakes at the given size and hands the result to the app', async () => {
     const { session, props, button } = setup();
     fireEvent.click(button('Bake'));
-    expect(props.closeOpenStroke).toHaveBeenCalledTimes(1);
+    expect(props.closeOpenStroke).toHaveBeenCalled();
     expect(session.callsTo('bake')[0]?.args).toEqual([{ sizePx: 2048 }]);
     const result = { ok: true as const, value: { textureKey: 'bake' } as unknown as BakeResult };
     await act(async () => session.finishBake(result));
@@ -166,6 +166,69 @@ describe('ProjectionToolbar: debug, exit, bake', () => {
     expect(screen.getByRole('switch', { name: 'Debug view' })).toHaveProperty('disabled', true);
     expect(screen.getByTestId('projection-blocker')).toBeTruthy();
     expect(props.closeOpenStroke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ProjectionToolbar: Exit and Bake stay locked until the app is done', () => {
+  const editControlsAreOff = (off: boolean): void => {
+    for (const name of ['Reset', 'Bake', 'Exit']) expect(screen.getByRole('button', { name })).toHaveProperty('disabled', off);
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveProperty('disabled', off);
+    for (const slider of screen.getAllByRole('slider')) expect(slider).toHaveProperty('disabled', off);
+    expect(screen.getByRole('switch', { name: 'Debug view' })).toHaveProperty('disabled', off);
+    expect(screen.queryByTestId('projection-blocker') !== null).toBe(off);
+  };
+
+  it('R30 while the app\'s exit is pending every control is off and the blocker is up; both come back when it settles', async () => {
+    let finish: () => void = () => undefined;
+    const { props, button } = setup();
+    props.onExit.mockImplementation(() => new Promise<undefined>((resolve) => void (finish = () => resolve(undefined))));
+    fireEvent.click(button('Exit'));
+    editControlsAreOff(true);
+    await act(async () => finish());
+    editControlsAreOff(false);
+  });
+
+  it('R30 after the bake is done the controls stay off until the app has handled the result', async () => {
+    let finish: () => void = () => undefined;
+    const { session, props, button } = setup();
+    props.onBake.mockImplementation(() => new Promise<void>((resolve) => void (finish = resolve)));
+    fireEvent.click(button('Bake'));
+    await act(async () => session.finishBake({ ok: true, value: { textureKey: 'bake' } as unknown as BakeResult }));
+    expect(session.getSnapshot().phase).toBe('ready');
+    editControlsAreOff(true);
+    await act(async () => finish());
+    editControlsAreOff(false);
+  });
+
+  it('R30 a bake that fails unlocks the controls again', async () => {
+    const { session, props, button } = setup();
+    session.failNext('bake', { code: 'internal', message: 'bake failed' });
+    fireEvent.click(button('Bake'));
+    await waitFor(() => expect(props.onError).toHaveBeenCalled());
+    editControlsAreOff(false);
+  });
+});
+
+describe('ProjectionToolbar: Reset and the stroke and the phase', () => {
+  it('R15 Reset ends an open tool stroke before it begins its own group', () => {
+    const { session, props, button } = setup();
+    const callsSeenWhenClosing: number[] = [];
+    props.closeOpenStroke.mockImplementation(() => void callsSeenWhenClosing.push(session.calls.length));
+    fireEvent.click(button('Reset'));
+    fireEvent.click(button('Reset all layers'));
+    expect(callsSeenWhenClosing).toEqual([0]);
+    expect(session.calls.map((call) => call.name)).toEqual(['beginStroke', 'resetAll', 'endStroke']);
+  });
+
+  it('R28 a Reset warning that is open when the session starts rebuilding closes, and no call is made', () => {
+    const { session, button } = setup();
+    fireEvent.click(button('Reset'));
+    expect(screen.getByRole('dialog', { name: 'Reset blend' })).toBeTruthy();
+    act(() => session.setSnapshot({ phase: 'rebuilding' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => session.setSnapshot({ phase: 'ready' }));
+    expect(screen.queryByRole('dialog')).toBeNull(); // it does not come back on its own
+    expect(session.callsTo('beginStroke')).toEqual([]);
   });
 });
 

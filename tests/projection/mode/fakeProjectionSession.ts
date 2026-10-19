@@ -108,7 +108,10 @@ export function createFakeProjectionSession(initial: Partial<SessionSnapshot> = 
     setSnapshot: change,
     emit,
     failNext: (name, error) => void failures.set(name, error),
-    finishBake: (result) => bakeDone?.(result),
+    finishBake: (result) => {
+      change({ phase: 'ready' });
+      bakeDone?.(result);
+    },
     listenerCount: (event) => listeners[event].size,
     setLayerActive(layer, active) {
       const result = record('setLayerActive', [layer, active], layer);
@@ -143,6 +146,7 @@ export function createFakeProjectionSession(initial: Partial<SessionSnapshot> = 
         failures.delete('bake');
         return Promise.resolve({ ok: false, error });
       }
+      change({ phase: 'baking' }); // like the real session: baking from the call until the result
       return new Promise((resolve) => {
         bakeDone = resolve;
       });

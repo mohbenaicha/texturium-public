@@ -45,5 +45,29 @@ describe('useSessionProgress', () => {
     expect(session.listenerCount('progress')).toBe(1);
     unmount();
     expect(session.listenerCount('progress')).toBe(0);
+    expect(session.listenerCount('state-changed')).toBe(0);
+  });
+
+  it('R28 a session that replaces another while busy does not show the old session\'s progress', () => {
+    const first = createFakeProjectionSession({ phase: 'rebuilding' });
+    const second = createFakeProjectionSession({ phase: 'rebuilding' });
+    const { result, rerender } = renderHook(({ session }) => useSessionProgress(session), { initialProps: { session: first } });
+    act(() => first.emit('progress', { phase: 'Rebuilding', fraction: 0.7 }));
+    expect(result.current?.fraction).toBe(0.7);
+    rerender({ session: second });
+    expect(result.current).toBeNull();
+    act(() => first.emit('progress', { phase: 'Rebuilding', fraction: 0.9 })); // the old session is no longer listened to
+    expect(result.current).toBeNull();
+    expect(first.listenerCount('progress')).toBe(0);
+  });
+
+  it('R29 a bake that follows a rebuild with no ready in between does not start with the rebuild\'s number', () => {
+    const session = createFakeProjectionSession({ phase: 'rebuilding' });
+    const { result } = renderHook(() => useSessionProgress(session));
+    act(() => session.emit('progress', { phase: 'Rebuilding', fraction: 0.8 }));
+    act(() => session.setSnapshot({ phase: 'baking' }));
+    expect(result.current).toBeNull();
+    act(() => session.emit('progress', { phase: 'Baking', fraction: 0.1 }));
+    expect(result.current?.fraction).toBe(0.1);
   });
 });

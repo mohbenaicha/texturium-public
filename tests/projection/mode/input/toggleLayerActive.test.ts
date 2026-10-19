@@ -27,9 +27,13 @@ describe('toggleLayerActive', () => {
     expect(session.callsTo('setLayerActive')).toHaveLength(0);
   });
 
-  it('R19 when the engine refuses, the failure comes back', () => {
+  it('R19 when the engine refuses, the failure comes back and the store keeps the flag it had', () => {
     const store = createModeStore();
     const session = createFakeProjectionSession({ phase: 'rebuilding' });
     expect(toggleLayerActive(store, session, 0).ok).toBe(false);
+    expect(store.getState().activeLayers).toEqual([false, false, false, false, false, false]);
+    store.getState().setActiveLayers([true, false, false, false, false, false]);
+    expect(toggleLayerActive(store, session, 0).ok).toBe(false);
+    expect(store.getState().activeLayers[0]).toBe(true);
   });
 });

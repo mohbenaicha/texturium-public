@@ -38,6 +38,14 @@ describe('rankClosestLayers', () => {
     expect(pickClosestLayer({ x: -0.7071069, y: 0, z: -0.7071067 }, CORE)).toBe(0);
   });
 
+  it('R27 a chain of near-ties cannot carry the pick outside the tolerance of the best layer', () => {
+    // Front, Right and Top are 0.75e-6 apart in a row; Front and Top are 1.5e-6 apart, so Front is not a tie with the best (Top).
+    const orbit = { x: -1.0000013, y: -1.0000026, z: -1 };
+    expect(pickClosestLayer(orbit, CORE)).toBe(1);
+    expect(rankClosestLayers(orbit, CORE).slice(0, 3)).toEqual([1, 4, 0]);
+    expect(pickClosestLayer({ x: -1, y: -1.0000026, z: -1.0000013 }, CORE)).toBe(0); // the mirror chain: Front and Top tie with the best
+  });
+
   it('R18 the three closest layers come first for an orbit camera looking from a corner', () => {
     expect(rankClosestLayers(unit(-1, -1, -1), CORE).slice(0, 3)).toEqual([0, 1, 4]); // Front, Right, Top
   });

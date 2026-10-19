@@ -39,7 +39,9 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
   const [baking, setBaking] = useState(false);
 
   const phase = snapshot.phase;
-  const editable = phase === 'ready';
+  // R30: from the click on Exit or Bake until the app has handled it, nothing may edit (the app is about to save and dispose the session).
+  const locked = exiting || baking || phase === 'baking';
+  const editable = phase === 'ready' && !locked;
   const working = phase === 'rebuilding' || phase === 'baking';
   const state = store.getState();
 
@@ -48,9 +50,14 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
   useEffect(() => {
     if (working) latestCloseOpenStroke.current(); // R28, R29: a stroke cannot go on while the session rebuilds or bakes
   }, [working]);
+  useEffect(() => {
+    if (!editable) setResetOpen(false); // R28: a warning left open while the session rebuilds must not act afterwards
+  }, [editable]);
 
   const reset = (layers: number[] | 'all'): void => {
     setResetOpen(false);
+    if (!editable) return;
+    closeOpenStroke(); // a drag still open must not become part of the Reset's undo entry
     const begun = session.beginStroke();
     if (!begun.ok) return onError(begun.error);
     const results: Result<void>[] = layers === 'all' ? [session.resetAll()] : layers.map((layer) => session.resetLayer(layer));
@@ -96,16 +103,16 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
 
   return (
     <>
-      {phase === 'baking' && <div className="projection-toolbar__blocker" data-testid="projection-blocker" />}
+      {locked && <div className="projection-toolbar__blocker" data-testid="projection-blocker" />}
       <div className="projection-toolbar" role="toolbar" aria-label="Projection tools">
-        <ModeIndicator mode={mode} onChange={() => state.toggleMode()} disabled={phase === 'baking'} />
+        <ModeIndicator mode={mode} onChange={() => state.toggleMode()} disabled={locked} />
         <OperationToggle mode={mode} operation={operation} onSelect={(next) => state.selectOperation(next)} disabled={!editable} />
         {mode === 'brush' && <BrushSliders brush={brush} onChange={(patch) => state.setBrush(patch)} disabled={!editable} />}
         <Toggle label="Debug view" checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} />
         <Button disabled={!editable} onClick={() => setResetOpen(true)}>
           Reset
         </Button>
-        <Button disabled={phase === 'baking'} loading={exiting} onClick={() => void exit()}>
+        <Button disabled={locked} loading={exiting} onClick={() => void exit()}>
           Exit
         </Button>
         <Button variant="primary" disabled={!editable} loading={baking} onClick={() => void bake()}>
