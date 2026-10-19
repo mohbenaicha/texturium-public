@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ImportModelResult } from '../../src/app/importModelFlow';
+import { NewProjectButton } from '../../src/app/NewProjectButton';
+import { sampleProjectRecord } from '../projects/projectFixtures';
+
+afterEach(() => {
+  cleanup();
+  window.location.hash = '';
+});
+
+const store = { createProject: vi.fn() };
+
+function pickFile(file: File): void {
+  fireEvent.change(screen.getByTestId('model-file-input'), { target: { files: [file] } });
+}
+
+describe('NewProjectButton', () => {
+  it('projects R9 the picker takes GLB files and the button is labelled New project', () => {
+    render(<NewProjectButton store={store} importFlow={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'New project' })).toBeTruthy();
+    expect(screen.getByTestId('model-file-input').getAttribute('accept')).toContain('.glb');
+  });
+
+  it('projects R9 a picked file is imported and the project opens', async () => {
+    const record = sampleProjectRecord({ id: 'new-1' });
+    const importFlow = vi.fn(async (): Promise<ImportModelResult> => ({ ok: true, value: record }));
+    render(<NewProjectButton store={store} importFlow={importFlow} />);
+    const file = new File([new Uint8Array(4)], 'helmet.glb');
+    pickFile(file);
+    await waitFor(() => expect(window.location.hash).toBe('#/p/new-1'));
+    expect(importFlow).toHaveBeenCalledWith(file, expect.objectContaining({ store }));
+  });
+
+  it('projects R9 a failed import shows its message and leaves the address alone', async () => {
+    const importFlow = vi.fn(async (): Promise<ImportModelResult> => ({ ok: false, error: { code: 'invalid-model', message: 'This is not a GLB file.' } }));
+    window.location.hash = '#/';
+    render(<NewProjectButton store={store} importFlow={importFlow} />);
+    pickFile(new File([new Uint8Array(4)], 'bad.glb'));
+    expect((await screen.findByRole('alert')).textContent).toContain('This is not a GLB file.');
+    expect(window.location.hash).toBe('#/');
+  });
+
+  it('projects R9 a later successful pick clears the earlier error', async () => {
+    const importFlow = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: { code: 'invalid-model', message: 'Nope.' } })
+      .mockResolvedValueOnce({ ok: true, value: sampleProjectRecord({ id: 'ok-1' }) });
+    render(<NewProjectButton store={store} importFlow={importFlow} />);
+    pickFile(new File([new Uint8Array(4)], 'a.glb'));
+    await screen.findByRole('alert');
+    pickFile(new File([new Uint8Array(4)], 'b.glb'));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+});

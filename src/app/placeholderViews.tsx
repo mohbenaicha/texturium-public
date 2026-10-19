@@ -1,7 +1,9 @@
+import type { ProjectStore } from '../projects/ProjectStore';
+import { NewProjectButton } from './NewProjectButton';
 import type { SettingsSection } from './router';
 
 // Stand-ins until the project list (projects P7) and the Settings pages (viewport-layout V10) exist.
-export function ProjectListPlaceholder({ notice, onDismissNotice }: { notice: string | null; onDismissNotice: () => void }): React.JSX.Element {
+export function ProjectListPlaceholder({ store, notice, onDismissNotice }: { store: Pick<ProjectStore, 'createProject'>; notice: string | null; onDismissNotice: () => void }): React.JSX.Element {
   return (
     <main data-testid="list-view">
       {notice !== null && (
@@ -10,6 +12,7 @@ export function ProjectListPlaceholder({ notice, onDismissNotice }: { notice: st
         </p>
       )}
       <h1>Projects</h1>
+      <NewProjectButton store={store} />
     </main>
   );
 }

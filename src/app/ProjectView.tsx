@@ -9,12 +9,13 @@ import { listHash } from './router';
 import { useShellStore } from './shellStore';
 import { StatusBar } from './StatusBar';
 import { TopBar } from './TopBar';
+import { useProjectModel } from './useProjectModel';
 import { useViewportSettings } from './useViewportSettings';
 import './ProjectView.css';
 
 const EMPTY_TAB = <p className="project-view__empty">Nothing to show yet.</p>;
 
-// An open project: the shell around the viewport. No model is loaded here yet (projects P8).
+// An open project: the shell around the viewport, with the project's stored model shown in it.
 export function ProjectView({ store, projectId }: { store: ProjectStore; projectId: string }): React.JSX.Element {
   const leftTab = useShellStore((state) => state.leftTab);
   const setLeftTab = useShellStore((state) => state.setLeftTab);
@@ -23,6 +24,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { settings, change } = useViewportSettings(store, viewport);
+  const { project, error } = useProjectModel(store, projectId, viewport);
 
   useEffect(() => {
     void rememberOpenProject(store, projectId);
@@ -54,8 +56,8 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
           )}
         />
       }
-      right={<RightPanel>{null}</RightPanel>}
-      status={<StatusBar triangleCount={null} vertexCount={null} uvStatus="none" debugLabel={null} />}
+      right={<RightPanel>{error !== null && <p role="alert">{error}</p>}</RightPanel>}
+      status={<StatusBar triangleCount={project?.mesh.triangleCount ?? null} vertexCount={project?.mesh.vertexCount ?? null} uvStatus={project?.mesh.uvSource ?? 'none'} debugLabel={null} />}
     />
   );
 }

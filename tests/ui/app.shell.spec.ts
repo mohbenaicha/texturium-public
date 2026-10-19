@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { buildGlb } from '../support/buildGlb';
 
 declare global {
   interface Window {
@@ -19,8 +20,18 @@ test('R4 R5 R9 R10 an open project shows the five regions with their content', a
   await expect(page.getByTestId('top-bar').getByText('Texture Lab')).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Shading mode' }).getByRole('radio')).toHaveText(['Shaded', 'Albedo', 'Normal', 'Rough', 'Metal']);
   await expect(page.getByRole('tablist', { name: 'Left panel' }).getByRole('tab')).toHaveText(['Textures', 'UV', 'Projections']);
-  await expect(page.getByTestId('status-bar')).toContainText('No model');
-  await expect(page.getByTestId('status-bar')).toContainText('UV: none');
+  await expect(page.getByTestId('status-bar')).toContainText('Triangles 2');
+  await expect(page.getByTestId('status-bar')).toContainText('UV: from file');
+});
+
+test('projects R9 a GLB picked on the list becomes a project that opens with its counts', async ({ page }) => {
+  await page.getByRole('button', { name: 'Open project' }).click();
+  await expect(page.getByTestId('list-view')).toBeVisible();
+  const quad = { name: 'Quad', positions: [0, 0, 0, 2, 0, 0, 2, 2, 0, 0, 2, 0], indices: [0, 1, 2, 0, 2, 3], uvs: [0, 0, 1, 0, 1, 1, 0, 1] };
+  await page.getByTestId('model-file-input').setInputFiles({ name: 'picked.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from(buildGlb([quad])) });
+  await expect(page.getByTestId('app-shell')).toBeVisible();
+  await expect(page.getByTestId('status-bar')).toContainText('Triangles 2');
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('R5 the left panel switches tabs', async ({ page }) => {

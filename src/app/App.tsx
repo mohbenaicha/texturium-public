@@ -31,7 +31,7 @@ export function App({ store, initial }: AppProps): React.JSX.Element {
     <RouteSwitch
       route={route}
       views={{
-        list: <ProjectListPlaceholder notice={notice === null ? null : NOTICE_TEXT[notice]} onDismissNotice={() => setNotice(null)} />,
+        list: <ProjectListPlaceholder store={store} notice={notice === null ? null : NOTICE_TEXT[notice]} onDismissNotice={() => setNotice(null)} />,
         project: (id) => <ProjectView key={id} store={store} projectId={id} />,
         settings: (section) => <SettingsPlaceholder section={section} />,
       }}
