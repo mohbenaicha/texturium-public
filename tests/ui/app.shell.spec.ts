@@ -159,6 +159,34 @@ test('R6 a textured model shows its material with the picture size, and a click 
   await expect(card).toHaveCount(0);
 });
 
+test('R7 the UV tab draws the layout, and the zoom slider makes it bigger', async ({ page }) => {
+  await expect(page.getByTestId('status-bar')).toContainText('Triangles');
+  await page.getByRole('tab', { name: 'UV' }).click();
+  const canvas = page.getByRole('img', { name: 'UV layout' });
+  await expect(canvas).toBeVisible();
+  const drawn = await canvas.evaluate((element) => {
+    const { width, height } = element as HTMLCanvasElement;
+    const data = (element as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, width, height).data;
+    return data.some((value, position) => position % 4 === 3 && value > 0);
+  });
+  expect(drawn).toBe(true);
+  const before = (await canvas.boundingBox())!.width;
+  await page.getByRole('slider', { name: 'Zoom' }).fill('200');
+  await expect.poll(async () => (await canvas.boundingBox())!.width).toBeGreaterThan(before * 1.9);
+  await expect(page.getByRole('button', { name: 'Re-unwrap' })).toBeDisabled();
+});
+
+test('R7 a model without UVs shows "No UVs yet" in the UV tab', async ({ page }) => {
+  await page.getByRole('button', { name: 'Open project' }).click();
+  await expect(page.getByTestId('list-view')).toBeVisible();
+  const quad = { name: 'Quad', positions: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], indices: [0, 1, 2, 0, 2, 3] };
+  await page.getByTestId('model-file-input').setInputFiles({ name: 'no-uvs.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from(buildGlb([quad])) });
+  await expect(page.getByTestId('status-bar')).toContainText('UV: none');
+  await page.getByRole('tab', { name: 'UV' }).click();
+  await expect(page.getByText('No UVs yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Generate UV' })).toBeDisabled();
+});
+
 test('R12 R14 changing a gear setting keeps the orthographic camera chosen with the camera icon', async ({ page }) => {
   await page.getByTestId('viewport-camera').click();
   await expect(page.getByTestId('viewport-camera')).toHaveAttribute('aria-label', /Orthographic camera/);

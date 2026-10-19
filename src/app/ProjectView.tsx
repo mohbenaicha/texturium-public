@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { checkUvOverlap, loadModel } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
 import { ViewportCanvas, ViewportCorner, ViewportSettingsPanel, type Viewport } from '../viewport';
 import { AppShell } from './AppShell';
@@ -13,6 +14,8 @@ import { TexturesTab } from './textures/TexturesTab';
 import { TopBar } from './TopBar';
 import { saveThumbnailFlow } from './saveThumbnailFlow';
 import { useProjectModel } from './useProjectModel';
+import { useUvLayout } from './uv/useUvLayout';
+import { UvTab } from './uv/UvTab';
 import { useViewportSettings } from './useViewportSettings';
 import './ProjectView.css';
 
@@ -31,6 +34,11 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const textureOverlay = useShellStore((state) => state.textureOverlay);
   const openTexture = useShellStore((state) => state.openTexture);
   const closeTexture = useShellStore((state) => state.closeTexture);
+  const uvZoom = useShellStore((state) => state.uvZoom);
+  const setUvZoom = useShellStore((state) => state.setUvZoom);
+  const uvOverlay = useShellStore((state) => state.uvOverlay);
+  const setUvOverlay = useShellStore((state) => state.setUvOverlay);
+  const uvLayout = useUvLayout({ active: leftTab === 'uv', store, project: error === null ? project : null, loadModel, checkUvOverlap });
 
   useEffect(() => {
     void rememberOpenProject(store, projectId);
@@ -70,7 +78,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   return (
     <AppShell
       topBar={<TopBar shadingMode={shadingMode} onShadingModeChange={setShadingMode} onResetView={() => viewport?.resetView()} onOpenProject={() => void openProjectList()} />}
-      left={<LeftPanel tab={leftTab} onTabChange={setLeftTab} content={{ textures: <TexturesTab key={projectId} textures={textures} openIndex={textureOverlay} onOpen={openTexture} onClose={closeTexture} />, uv: EMPTY_TAB, projections: EMPTY_TAB }} />}
+      left={<LeftPanel tab={leftTab} onTabChange={setLeftTab} content={{ textures: <TexturesTab key={projectId} textures={textures} openIndex={textureOverlay} onOpen={openTexture} onClose={closeTexture} />, uv: <UvTab key={projectId} state={uvLayout} zoom={uvZoom} onZoomChange={setUvZoom} overlay={uvOverlay} onOverlayChange={setUvOverlay} coverageAvailable={false} />, projections: EMPTY_TAB }} />}
       viewport={
         <ViewportCanvas
           onReady={setViewport}

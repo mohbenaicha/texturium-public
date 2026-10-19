@@ -30,6 +30,16 @@ describe('shell store', () => {
     expect(store.getState().textureOverlay).toBeNull();
   });
 
+  it('R7 the UV zoom starts at 100% with no overlay, and both can be changed', () => {
+    const store = createShellStore();
+    expect(store.getState().uvZoom).toBe(100);
+    expect(store.getState().uvOverlay).toBe('none');
+    store.getState().setUvZoom(300);
+    store.getState().setUvOverlay('coverage');
+    expect(store.getState().uvZoom).toBe(300);
+    expect(store.getState().uvOverlay).toBe('coverage');
+  });
+
   it('R4 two stores keep separate state', () => {
     const first = createShellStore();
     const second = createShellStore();
