@@ -34,6 +34,7 @@ import { layerCoverageFixture, layerCoverageRebuildFixture } from './layerCovera
 import { sessionCacheFixture, sessionContextLossFixture, sessionEditFixture, sessionExportFixture, sessionLifecycleFixture, sessionMemoryFixture, sessionPresetFixture, sessionResetUndoFixture, sessionRobustnessFixture, sessionVramFixture } from './sessionHarness';
 import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, overlapFixture } from './bakeHarness';
 import { compareDepthStorage } from './depthStorageHarness';
+import { exportAtlasFixture } from './atlasExportHarness';
 import { createSolidTileImage } from './solidTileImage';
 import { measureTexelVisibility } from './visibilityProbe';
 import { chooseCameras } from '../../src/projection/engine/rig/chooseCameras';
@@ -496,6 +497,7 @@ declare global {
       edgeProfileOnGpu: typeof edgeProfileOnGpu;
       measureVisibility: typeof measureVisibility;
       captureFixture: typeof captureFixture;
+      exportAtlasFixture: typeof exportAtlasFixture;
       chooseCamerasFixture: typeof chooseCamerasFixture;
       probeGpu: () => GpuProbe;
       checkRealRendererSupport: () => GpuSupport;
@@ -535,6 +537,7 @@ window.harness = {
   selectFixture,
   chooseCamerasFixture,
   captureFixture,
+  exportAtlasFixture,
   blendSphere,
   edgeProfileOnGpu,
   measureVisibility,
