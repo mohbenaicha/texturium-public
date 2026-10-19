@@ -1,0 +1,37 @@
+.projection-toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-4);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  max-width: calc(100% - var(--space-5) * 2);
+  padding: var(--space-3) var(--space-4);
+  transform: translateX(-50%);
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text);
+  font-size: var(--font-size-small);
+}
+
+.projection-toolbar .ui-slider {
+  min-width: 160px;
+}
+
+.projection-toolbar__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-dim);
+}
+
+.projection-toolbar__blocker {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  cursor: progress;
+}

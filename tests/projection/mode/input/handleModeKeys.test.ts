@@ -111,6 +111,27 @@ describe('mode keys: Tab and operations', () => {
   });
 });
 
+describe('mode keys: while blocked', () => {
+  it('R29 nothing happens and nothing is prevented while the blocked check says so (a bake is running)', () => {
+    const store = createModeStore();
+    const session = createFakeProjectionSession();
+    let blocked = true;
+    const flashMaterial = vi.fn(async () => undefined);
+    const handler = createModeKeyHandler({ store, session, viewport: { flashMaterial }, isBlocked: () => blocked });
+    const press = (key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { key, cancelable: true, ...init });
+      handler(event);
+      return event;
+    };
+    for (const [key, init] of [['Tab', {}], ['e', {}], ['2', {}], ['z', { ctrlKey: true }]] as const) expect(press(key, init).defaultPrevented).toBe(false);
+    expect(store.getState().mode).toBe('brush');
+    expect(session.calls).toEqual([]);
+    expect(flashMaterial).not.toHaveBeenCalled();
+    blocked = false;
+    expect(press('Tab').defaultPrevented).toBe(true);
+  });
+});
+
 describe('mode keys: undo and redo', () => {
   it('R15 Ctrl+Z and Cmd+Z undo; Ctrl+Shift+Z, Cmd+Shift+Z and Ctrl+Y redo; all default-prevented', () => {
     const { session, press } = setup();

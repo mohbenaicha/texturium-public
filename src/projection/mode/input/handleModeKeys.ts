@@ -8,6 +8,7 @@ export interface ModeKeyDeps {
   session: Pick<ModeSession, 'undo' | 'redo' | 'layerCoverageMaterial' | 'setLayerActive'>;
   viewport: Pick<Viewport, 'flashMaterial'>;
   now?: () => number; // milliseconds, for the double-press window; Date.now by default
+  isBlocked?: () => boolean; // true while input must do nothing (a bake is running, mode R29)
 }
 
 const DOUBLE_PRESS_MS = 300;
@@ -26,7 +27,7 @@ function isKeyboardClaimedBy(target: EventTarget | null): boolean {
  * The keyboard of projection mode (mode R5, R9, R15-R17): Tab flips Brush and Layer, A/S/E/R pick the operation, Ctrl/Cmd+Z and Ctrl+Shift+Z or Ctrl+Y
  * undo and redo, and 1-6 flash a layer's coverage, a second press within 300 ms switching that layer on or off. Returns the keydown listener.
  */
-export function createModeKeyHandler({ store, session, viewport, now = Date.now }: ModeKeyDeps): (event: KeyboardEvent) => void {
+export function createModeKeyHandler({ store, session, viewport, now = Date.now, isBlocked }: ModeKeyDeps): (event: KeyboardEvent) => void {
   let lastDigit: { key: string; at: number } | null = null;
 
   const pressLayerKey = (key: string): void => {
@@ -44,7 +45,7 @@ export function createModeKeyHandler({ store, session, viewport, now = Date.now 
   };
 
   return (event) => {
-    if (isKeyboardClaimedBy(event.target)) return;
+    if (isBlocked?.() === true || isKeyboardClaimedBy(event.target)) return;
     const key = event.key.toLowerCase();
     const shortcut = event.ctrlKey || event.metaKey;
 

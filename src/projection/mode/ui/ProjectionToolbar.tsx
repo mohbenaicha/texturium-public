@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from 'react';
+import type { StoreApi } from 'zustand';
+import type { BakeResult, EngineError, Result } from '../../engine';
+import { Button, Spinner, Toggle } from '../../../ui-kit';
+import type { ModeSession } from '../modeSession';
+import { modeStore, type ModeState } from '../modeStore';
+import { useSessionSnapshot } from '../useSessionSnapshot';
+import { BrushSliders } from './BrushSliders';
+import { ModeIndicator } from './ModeIndicator';
+import { OperationToggle } from './OperationToggle';
+import { ResetDialog } from './ResetDialog';
+import { useModeSelector } from './useModeSelector';
+import { useSessionProgress } from './useSessionProgress';
+import './ProjectionToolbar.css';
+
+export interface ProjectionToolbarProps {
+  session: ModeSession;
+  store?: StoreApi<ModeState>;
+  bakeSizePx: number;
+  closeOpenStroke: () => void; // ends a brush stroke or drag that is still open (the tools own it)
+  onEdited: () => void; // after a Reset, like after a stroke
+  onExit: () => Promise<void>;
+  onBake: (result: BakeResult) => Promise<void>;
+  onError: (error: EngineError) => void;
+}
+
+const PROGRESS_FALLBACK = { rebuilding: 'Rebuilding graphics', baking: 'Baking' } as const;
+
+// R6-R8, R13, R14, R26, R28, R29: the floating toolbar at the bottom centre of the viewport.
+export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, onBake, onError }: ProjectionToolbarProps): React.JSX.Element {
+  const mode = useModeSelector(store, (state) => state.mode);
+  const operation = useModeSelector(store, (state) => state.operation);
+  const brush = useModeSelector(store, (state) => state.brush);
+  const activeLayers = useModeSelector(store, (state) => state.activeLayers);
+  const snapshot = useSessionSnapshot(session);
+  const progress = useSessionProgress(session);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [exiting, setExiting] = useState(false);
+  const [baking, setBaking] = useState(false);
+
+  const phase = snapshot.phase;
+  const editable = phase === 'ready';
+  const working = phase === 'rebuilding' || phase === 'baking';
+  const state = store.getState();
+
+  const latestCloseOpenStroke = useRef(closeOpenStroke);
+  latestCloseOpenStroke.current = closeOpenStroke;
+  useEffect(() => {
+    if (working) latestCloseOpenStroke.current(); // R28, R29: a stroke cannot go on while the session rebuilds or bakes
+  }, [working]);
+
+  const reset = (layers: number[] | 'all'): void => {
+    setResetOpen(false);
+    const begun = session.beginStroke();
+    if (!begun.ok) return onError(begun.error);
+    const results: Result<void>[] = layers === 'all' ? [session.resetAll()] : layers.map((layer) => session.resetLayer(layer));
+    session.endStroke();
+    for (const result of results) {
+      if (!result.ok) {
+        onError(result.error);
+        break;
+      }
+    }
+    onEdited();
+  };
+
+  const activeIndexes = activeLayers.flatMap((active, index) => (active ? [index] : []));
+
+  const exit = async (): Promise<void> => {
+    closeOpenStroke();
+    setExiting(true);
+    try {
+      await onExit();
+    } finally {
+      setExiting(false);
+    }
+  };
+
+  const bake = async (): Promise<void> => {
+    closeOpenStroke();
+    setBaking(true);
+    try {
+      const result = await session.bake({ sizePx: bakeSizePx });
+      if (result.ok) await onBake(result.value);
+      else onError(result.error);
+    } finally {
+      setBaking(false);
+    }
+  };
+
+  const changeDebug = (on: boolean): void => {
+    const result = session.setDebugProjection(on);
+    if (result.ok) state.setDebugOn(on);
+    else onError(result.error);
+  };
+
+  return (
+    <>
+      {phase === 'baking' && <div className="projection-toolbar__blocker" data-testid="projection-blocker" />}
+      <div className="projection-toolbar" role="toolbar" aria-label="Projection tools">
+        <ModeIndicator mode={mode} onChange={() => state.toggleMode()} disabled={phase === 'baking'} />
+        <OperationToggle mode={mode} operation={operation} onSelect={(next) => state.selectOperation(next)} disabled={!editable} />
+        {mode === 'brush' && <BrushSliders brush={brush} onChange={(patch) => state.setBrush(patch)} disabled={!editable} />}
+        <Toggle label="Debug view" checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} />
+        <Button disabled={!editable} onClick={() => setResetOpen(true)}>
+          Reset
+        </Button>
+        <Button disabled={phase === 'baking'} loading={exiting} onClick={() => void exit()}>
+          Exit
+        </Button>
+        <Button variant="primary" disabled={!editable} loading={baking} onClick={() => void bake()}>
+          Bake
+        </Button>
+        {working && (
+          <div className="projection-toolbar__progress" role="status" data-testid="projection-progress">
+            <Spinner decorative />
+            <span>{progress === null ? `${PROGRESS_FALLBACK[phase]}...` : `${progress.phase} ${Math.round(progress.fraction * 100)}%`}</span>
+          </div>
+        )}
+      </div>
+      <ResetDialog open={resetOpen} activeLayerCount={activeIndexes.length} onResetActive={() => reset(activeIndexes)} onResetAll={() => reset('all')} onCancel={() => setResetOpen(false)} />
+    </>
+  );
+}

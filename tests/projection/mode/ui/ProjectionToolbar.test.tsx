@@ -1,0 +1,200 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BakeResult } from '../../../../src/projection/engine';
+import { createModeStore } from '../../../../src/projection/mode/modeStore';
+import { ProjectionToolbar } from '../../../../src/projection/mode/ui/ProjectionToolbar';
+import { createFakeProjectionSession } from '../fakeProjectionSession';
+
+afterEach(cleanup);
+
+function setup(initial: Parameters<typeof createFakeProjectionSession>[0] = {}) {
+  const store = createModeStore();
+  const session = createFakeProjectionSession(initial);
+  const props = {
+    closeOpenStroke: vi.fn(),
+    onEdited: vi.fn(),
+    onExit: vi.fn(async () => undefined),
+    onBake: vi.fn<(result: BakeResult) => Promise<void>>(async () => undefined),
+    onError: vi.fn(),
+  };
+  const view = render(<ProjectionToolbar session={session} store={store} bakeSizePx={2048} {...props} />);
+  const button = (name: string | RegExp): HTMLElement => screen.getByRole('button', { name });
+  return { store, session, props, button, ...view };
+}
+
+const radios = (group: string): string[] => within(screen.getByRole('radiogroup', { name: group })).getAllByRole('radio').map((radio) => radio.textContent ?? '');
+
+describe('ProjectionToolbar: modes and tools', () => {
+  it('R6 the mode indicator shows the store\'s mode, follows Tab and flips the store on a click', () => {
+    const { store } = setup();
+    expect(screen.getByRole('radio', { name: 'Brush' })).toHaveProperty('ariaChecked', 'true');
+    act(() => store.getState().toggleMode()); // what the Tab key does
+    expect(screen.getByRole('radio', { name: 'Layer' })).toHaveProperty('ariaChecked', 'true');
+    fireEvent.click(screen.getByRole('radio', { name: 'Brush' }));
+    expect(store.getState().mode).toBe('brush');
+  });
+
+  it('R7 both modes show the operation toggle, Reset, Exit and Bake; only the toggle\'s segments differ', () => {
+    const { store, button } = setup();
+    expect(radios('Operation')).toEqual(['Add', 'Remove', 'Equalize', 'Restore']);
+    for (const name of ['Reset', 'Exit', 'Bake']) expect(button(name)).toBeTruthy();
+    act(() => store.getState().toggleMode());
+    expect(radios('Operation')).toEqual(['Add/Remove', 'Equalize']);
+    for (const name of ['Reset', 'Exit', 'Bake']) expect(button(name)).toBeTruthy();
+  });
+
+  it('R9 choosing an operation sets it in the store at once', () => {
+    const { store } = setup();
+    fireEvent.click(screen.getByRole('radio', { name: 'Restore' }));
+    expect(store.getState().operation).toBe('restore');
+  });
+
+  it('R8 Brush mode has Size, Strength and Softness sliders that change the brush; Layer mode has none', () => {
+    const { store } = setup();
+    fireEvent.change(screen.getByRole('slider', { name: 'Size' }), { target: { value: '100' } });
+    fireEvent.change(screen.getByRole('slider', { name: 'Softness' }), { target: { value: '20' } });
+    expect(store.getState().brush).toMatchObject({ sizePx: 100, softness: 0.2 });
+    act(() => store.getState().toggleMode());
+    expect(screen.queryAllByRole('slider')).toEqual([]);
+  });
+
+  it('R13 there is no Select tool, global blend slider or pair slider in either mode', () => {
+    const { store } = setup();
+    for (const mode of ['brush', 'layer']) {
+      if (store.getState().mode !== mode) act(() => store.getState().toggleMode());
+      expect(screen.queryByText(/select|global|pair/i)).toBeNull();
+      expect(screen.queryAllByRole('slider').map((slider) => slider.getAttribute('aria-label'))).toEqual(mode === 'brush' ? ['Size', 'Strength', 'Softness'] : []);
+    }
+  });
+});
+
+describe('ProjectionToolbar: Reset', () => {
+  it('R14 Reset only opens a warning; Cancel leaves the blend alone', () => {
+    const { session, props, button } = setup();
+    fireEvent.click(button('Reset'));
+    expect(screen.getByRole('dialog', { name: 'Reset blend' })).toBeTruthy();
+    expect(session.calls).toEqual([]);
+    fireEvent.click(button('Cancel'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(session.calls).toEqual([]);
+    expect(props.onEdited).not.toHaveBeenCalled();
+  });
+
+  it('R14 resetting the active layers resets each active layer once, none of the others, inside one stroke group', () => {
+    const { store, session, props, button } = setup();
+    act(() => store.getState().setActiveLayers([true, false, true, false, false, false]));
+    fireEvent.click(button('Reset'));
+    fireEvent.click(button('Reset active layers (2)'));
+    expect(session.calls.map((call) => [call.name, ...call.args])).toEqual([['beginStroke'], ['resetLayer', 0], ['resetLayer', 2], ['endStroke']]);
+    expect(props.onEdited).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('R14 resetting all layers calls resetAll once inside one stroke group', () => {
+    const { session, props, button } = setup();
+    fireEvent.click(button('Reset'));
+    fireEvent.click(button('Reset all layers'));
+    expect(session.calls.map((call) => call.name)).toEqual(['beginStroke', 'resetAll', 'endStroke']);
+    expect(props.onEdited).toHaveBeenCalledTimes(1);
+  });
+
+  it('R14 a reset that fails reports the error and still ends the stroke', () => {
+    const { session, props, button } = setup();
+    session.failNext('resetAll', { code: 'internal', message: 'no' });
+    fireEvent.click(button('Reset'));
+    fireEvent.click(button('Reset all layers'));
+    expect(props.onError).toHaveBeenCalledWith({ code: 'internal', message: 'no' });
+    expect(session.callsTo('endStroke')).toHaveLength(1);
+  });
+
+  it('R14 Reset is available in Layer mode as well', () => {
+    const { store, button } = setup();
+    act(() => store.getState().toggleMode());
+    expect(button('Reset')).toHaveProperty('disabled', false);
+  });
+});
+
+describe('ProjectionToolbar: debug, exit, bake', () => {
+  it('R26 the debug switch turns the reach view on with the first press and off with the second', () => {
+    const { store, session } = setup();
+    const toggle = screen.getByRole('switch', { name: 'Debug view' });
+    fireEvent.click(toggle);
+    expect(session.callsTo('setDebugProjection').at(-1)?.args).toEqual([true]);
+    expect(store.getState().debugOn).toBe(true);
+    expect(toggle).toHaveProperty('checked', true);
+    fireEvent.click(toggle);
+    expect(session.callsTo('setDebugProjection').at(-1)?.args).toEqual([false]);
+    expect(store.getState().debugOn).toBe(false);
+  });
+
+  it('R30 Exit closes any open stroke first and then waits for the app\'s exit', async () => {
+    const order: string[] = [];
+    const { props, button } = setup();
+    props.closeOpenStroke.mockImplementation(() => void order.push('closed'));
+    props.onExit.mockImplementation(async () => void order.push('exit'));
+    fireEvent.click(button('Exit'));
+    await waitFor(() => expect(order).toEqual(['closed', 'exit']));
+  });
+
+  it('R29 Bake closes any open stroke, bakes at the given size and hands the result to the app', async () => {
+    const { session, props, button } = setup();
+    fireEvent.click(button('Bake'));
+    expect(props.closeOpenStroke).toHaveBeenCalledTimes(1);
+    expect(session.callsTo('bake')[0]?.args).toEqual([{ sizePx: 2048 }]);
+    const result = { ok: true as const, value: { textureKey: 'bake' } as unknown as BakeResult };
+    await act(async () => session.finishBake(result));
+    expect(props.onBake).toHaveBeenCalledWith(result.value);
+    expect(props.onError).not.toHaveBeenCalled();
+  });
+
+  it('R29 a bake that fails goes to onError and not to onBake', async () => {
+    const { session, props, button } = setup();
+    session.failNext('bake', { code: 'internal', message: 'bake failed' });
+    fireEvent.click(button('Bake'));
+    await waitFor(() => expect(props.onError).toHaveBeenCalledWith({ code: 'internal', message: 'bake failed' }));
+    expect(props.onBake).not.toHaveBeenCalled();
+  });
+
+  it('R29 while baking the progress shows, every control is off, a blocker covers the page and the stroke is closed once', () => {
+    const { session, props, button } = setup();
+    act(() => session.setSnapshot({ phase: 'baking' }));
+    act(() => session.emit('progress', { phase: 'Baking', fraction: 0.5 }));
+    expect(screen.getByTestId('projection-progress').textContent).toMatch(/Baking.*50%/);
+    for (const name of ['Reset', 'Exit', 'Bake']) expect(button(name)).toHaveProperty('disabled', true);
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveProperty('disabled', true);
+    expect(screen.getByRole('switch', { name: 'Debug view' })).toHaveProperty('disabled', true);
+    expect(screen.getByTestId('projection-blocker')).toBeTruthy();
+    expect(props.closeOpenStroke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ProjectionToolbar: rebuilding after a lost context', () => {
+  it('R28 tools and Reset are off, the open stroke is closed once, the progress shows, and no edit call is made', () => {
+    const { session, props, button } = setup({ phase: 'rebuilding' });
+    act(() => session.emit('progress', { phase: 'Rebuilding', fraction: 0.4 }));
+    expect(screen.getByTestId('projection-progress').textContent).toMatch(/Rebuilding.*40%/);
+    for (const name of ['Reset', 'Bake']) expect(button(name)).toHaveProperty('disabled', true);
+    for (const radio of within(screen.getByRole('radiogroup', { name: 'Operation' })).getAllByRole('radio')) expect(radio).toHaveProperty('disabled', true);
+    for (const slider of screen.getAllByRole('slider')) expect(slider).toHaveProperty('disabled', true);
+    expect(screen.getByRole('switch', { name: 'Debug view' })).toHaveProperty('disabled', true);
+    expect(props.closeOpenStroke).toHaveBeenCalledTimes(1);
+    fireEvent.click(button('Reset'));
+    expect(session.callsTo('resetAll')).toEqual([]);
+    expect(screen.queryByTestId('projection-blocker')).toBeNull(); // input is blocked only while baking
+  });
+
+  it('R28 editing works again when the rebuild is over and the progress goes away', () => {
+    const { session, button } = setup({ phase: 'rebuilding' });
+    act(() => session.emit('progress', { phase: 'Rebuilding', fraction: 0.9 }));
+    act(() => session.setSnapshot({ phase: 'ready' }));
+    expect(button('Reset')).toHaveProperty('disabled', false);
+    expect(screen.queryByTestId('projection-progress')).toBeNull();
+    for (const slider of screen.getAllByRole('slider')) expect(slider).toHaveProperty('disabled', false);
+  });
+
+  it('R28 Exit stays available while rebuilding so the user can leave', () => {
+    const { button } = setup({ phase: 'rebuilding' });
+    expect(button('Exit')).toHaveProperty('disabled', false);
+  });
+});
