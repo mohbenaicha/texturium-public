@@ -108,9 +108,9 @@ export async function accumulateAuxFixture(fileName: string, auxCount: number): 
     const colours = cameras.map((_, i) => (i < 6 ? [128, 128, 128] : AUX_COLOUR));
     const returned = await createSolidTileImage(ATLAS_PX, cameras, colours);
     const ledger = new AllocationLedger();
-    const core = await buildCoreResources(renderer, model.geometry, cameras, returned, ATLAS_PX, ledger);
+    const core = await buildCoreResources(renderer, model.geometry, cameras, returned, captured.value.atlas, ledger);
     if (!core.ok) return { ok: false, errorCode: core.error.code };
-    const aux = await accumulateAuxBase(renderer, model.geometry, core.value, cameras.slice(6), returned, ledger);
+    const aux = await accumulateAuxBase(renderer, model.geometry, core.value, cameras.slice(6), captured.value.atlas, returned, ledger);
     if (!aux.ok) return { ok: false, errorCode: aux.error.code };
 
     const sizePx = aux.value.sizePx;

@@ -22,6 +22,7 @@ function fakeCore(): CoreResources {
     depth: new DataArrayTexture(),
     reach: new DataArrayTexture(),
     mapSizePx: MAP_SIZE,
+    colorSizePx: MAP_SIZE,
     cameras: Array.from({ length: 6 }, (_, i) => createCameraRecord(`core-${i}`)),
     dispose: () => undefined,
   };

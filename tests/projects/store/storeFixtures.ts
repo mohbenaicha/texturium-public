@@ -57,6 +57,7 @@ export function sampleNewSet(id: string, overrides: Partial<NewSetInput> = {}): 
     position: [0, 0, 5] as [number, number, number],
     target: [0, 0, 0] as [number, number, number],
     cropRect: { x: 0, y: 0, w: 0.4, h: 0.4 },
+    trimRect: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 },
   });
   return {
     id,
@@ -64,7 +65,7 @@ export function sampleNewSet(id: string, overrides: Partial<NewSetInput> = {}): 
     prompt: 'green armour',
     provider: 'gemini',
     modelId: 'gemini-3-pro-image',
-    atlas: { sizePx: 2048, cameraIds: ['c0', 'c1'], tilePx: { core: [820, 820, 820, 820, 820, 820], aux: 400 } },
+    atlas: { sizePx: 2048, cameraIds: ['c0', 'c1'], squarePx: [820, 820], layout: 'trimmed', shrinkShare: 0.25, droppedAuxIds: [] },
     cameras: [camera('c0', 0), camera('c1', 1)],
     selection: {
       options: { stopRule: 'goal', goalPct: 98, minGainPct: 1, maxAux: 30, extraCandidates: false },

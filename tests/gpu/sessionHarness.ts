@@ -84,7 +84,7 @@ function paintStroke(session: ProjectionSession, point: [number, number, number]
 // The first surface point on the line through a layer camera's centre (a point that layer sees head on). With a second camera,
 // the line runs between the two cameras (a point both layers see, so changing its weights changes the blend).
 function findSurfacePoint(model: LoadedModel, camera: RigCameraRecord, other?: RigCameraRecord): [number, number, number] {
-  const views = [camera, ...(other ? [other] : [])].map(orthographicCameraFromRecord);
+  const views = [camera, ...(other ? [other] : [])].map((record) => orthographicCameraFromRecord(record));
   const origin = views.reduce((sum, view) => sum.add(view.position), new Vector3()).divideScalar(views.length);
   const direction = views.reduce((sum, view) => sum.add(new Vector3().setFromMatrixColumn(view.matrixWorld, 2).normalize().negate()), new Vector3()).normalize();
   const mesh = new Mesh(model.geometry, new MeshBasicMaterial({ side: DoubleSide }));

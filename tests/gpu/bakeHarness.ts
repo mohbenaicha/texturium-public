@@ -93,9 +93,9 @@ export async function prepareFixture(fileName: string, auxCount: number): Promis
   // Decode the returned image once and hand the bitmap to both entry-time steps.
   const returned = await createImageBitmap(await createSolidTileImage(ATLAS_PX, cameras, cameras.map((_, i) => PALETTE[i] ?? AUX_COLOUR)));
   const ledger = new WatchedLedger();
-  const core = await buildCoreResources(renderer, model.geometry, cameras, returned, ATLAS_PX, ledger);
+  const core = await buildCoreResources(renderer, model.geometry, cameras, returned, captured.value.atlas, ledger);
   if (!core.ok) return { errorCode: core.error.code };
-  const aux = await accumulateAuxBase(renderer, model.geometry, core.value, cameras.slice(6), returned, ledger);
+  const aux = await accumulateAuxBase(renderer, model.geometry, core.value, cameras.slice(6), captured.value.atlas, returned, ledger);
   if (!aux.ok) return { errorCode: aux.error.code };
   return {
     renderer,

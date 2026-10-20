@@ -10,7 +10,7 @@ const engineError = (code: EngineError['code']): EngineError => ({ code, message
 
 const captured: CapturedAtlas = {
   png: new Blob(['atlas-bytes'], { type: 'image/png' }),
-  atlas: { sizePx: 1024, cameraIds: ['c0', 'c1'], tilePx: { core: [300, 300, 300, 300, 300, 300], aux: 100 } },
+  atlas: { sizePx: 1024, cameraIds: ['c0', 'c1'], squarePx: [300, 300], layout: 'trimmed', shrinkShare: 0, droppedAuxIds: [] },
   cameras: [{ id: 'c0' }, { id: 'c1' }] as unknown as CapturedAtlas['cameras'],
 };
 const selection = { selection: { options: {} }, cameras: [], curve: [], diagnostics: {} };
@@ -113,6 +113,38 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
     await runGenerate(inputs(), h.deps);
     expect(h.raw.createPromptEnhancer).toHaveBeenCalledWith('openai');
     expect(h.raw.createImageGenerator).toHaveBeenCalledWith('gemini');
+  });
+});
+
+describe('runGenerate: aux views the layout dropped (R49)', () => {
+  const withDrops = (): ReturnType<typeof harness> => {
+    const droppedCapture: CapturedAtlas = {
+      ...captured,
+      atlas: { ...captured.atlas, cameraIds: ['c0', 'c1', 'a1', 'a2'], squarePx: [300, 300, 150, 150], droppedAuxIds: ['a3', 'a4'] },
+      cameras: [{ id: 'c0' }, { id: 'c1' }, { id: 'a1' }, { id: 'a2' }] as unknown as CapturedAtlas['cameras'],
+    };
+    const picked = { ...selection, selection: { options: {}, auxCameraIds: ['a1', 'a2', 'a3', 'a4'], finalCoveragePct: 91 } };
+    return harness({ engine: { chooseCameras: vi.fn(() => ({ ok: true, value: picked })) as never, captureAtlas: vi.fn(async () => ({ ok: true, value: droppedCapture })) as never } });
+  };
+
+  it('R49 the saved selection lists only the kept aux views and keeps the coverage reached by selection', async () => {
+    const h = withDrops();
+    await runGenerate(inputs(), h.deps);
+    const set = h.saved.get('set-1') as { selection: { auxCameraIds: string[]; finalCoveragePct: number }; cameras: { id: string }[] };
+    expect(set.selection.auxCameraIds).toEqual(['a1', 'a2']);
+    for (const id of set.selection.auxCameraIds) expect(set.cameras.map((camera) => camera.id)).toContain(id);
+    expect(set.selection.finalCoveragePct).toBe(91);
+  });
+
+  it('R49 the outcome names the dropped views so the user can be told', async () => {
+    const h = withDrops();
+    const result = await runGenerate(inputs(), h.deps);
+    expect(result.ok && result.value.droppedAuxIds).toEqual(['a3', 'a4']);
+  });
+
+  it('R49 a run without drops reports none', async () => {
+    const result = await runGenerate(inputs(), harness().deps);
+    expect(result.ok && result.value.droppedAuxIds).toEqual([]);
   });
 });
 

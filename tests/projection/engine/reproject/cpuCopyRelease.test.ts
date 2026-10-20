@@ -5,6 +5,7 @@ import { buildDepthMaps } from '../../../../src/projection/engine/reproject/buil
 import { buildReachMaps } from '../../../../src/projection/engine/reproject/buildReachMaps';
 import { releaseDataAfterUpload } from '../../../../src/projection/engine/reproject/releaseDataAfterUpload';
 import { uploadCoreAtlas } from '../../../../src/projection/engine/reproject/uploadCoreAtlas';
+import { createAtlasRecord } from '../../../support/atlasFixture';
 import { createCameraRecord, createFakeRenderer } from '../../../support/fakeRenderer';
 import type { CameraRecord } from '../../../../src/projection/engine/capture/captureTypes';
 
@@ -66,7 +67,8 @@ describe('CPU copies of the core resources', () => {
 });
 
 describe('uploadCoreAtlas', () => {
-  const cameras = Array.from({ length: 6 }, (_, i) => ({ ...createCameraRecord(`core-${i}`), cropRect: { x: 0, y: 0, w: 0.5, h: 0.5 } })) as CameraRecord[];
+  const cameras = Array.from({ length: 6 }, (_, i) => ({ ...createCameraRecord(`core-${i}`), cropRect: { x: 0, y: 0, w: 0.5, h: 0.5 }, trimRect: { x: 0, y: 0, w: 0.5, h: 0.5 } })) as CameraRecord[];
+  const atlas = createAtlasRecord([32, 32, 32, 32, 32, 32]);
   const closeBitmap = vi.fn();
 
   beforeEach(() => {
@@ -77,7 +79,7 @@ describe('uploadCoreAtlas', () => {
       class {
         getContext() {
           return {
-            clearRect: () => undefined,
+            fillRect: () => undefined,
             drawImage: () => undefined,
             getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
           };
@@ -91,7 +93,7 @@ describe('uploadCoreAtlas', () => {
   });
 
   it('R35 given an image file it decodes it once, closes the bitmap and releases the pixels after upload', async () => {
-    const result = await uploadCoreAtlas(new Blob(['image']), cameras, SIZE, new AllocationLedger());
+    const result = await uploadCoreAtlas(new Blob(['image']), cameras, atlas, new AllocationLedger());
     expect(result.ok).toBe(true);
     expect(createImageBitmap).toHaveBeenCalledTimes(1);
     expect(closeBitmap).toHaveBeenCalledTimes(1);
@@ -102,7 +104,7 @@ describe('uploadCoreAtlas', () => {
 
   it('R35 given an already decoded bitmap it does not decode again and leaves the bitmap open for its owner', async () => {
     const bitmap = { width: 64, height: 64, close: closeBitmap } as unknown as ImageBitmap;
-    const result = await uploadCoreAtlas(bitmap, cameras, SIZE, new AllocationLedger());
+    const result = await uploadCoreAtlas(bitmap, cameras, atlas, new AllocationLedger());
     expect(result.ok).toBe(true);
     expect(createImageBitmap).not.toHaveBeenCalled();
     expect(closeBitmap).not.toHaveBeenCalled();

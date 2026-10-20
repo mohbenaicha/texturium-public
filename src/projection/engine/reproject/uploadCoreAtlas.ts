@@ -1,21 +1,26 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, SRGBColorSpace, UnsignedByteType } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
-import type { CameraRecord } from '../capture/captureTypes';
+import type { AtlasRecord, CameraRecord } from '../capture/captureTypes';
 import type { Result } from '../errors';
+import { computeTileDestination } from './computeTileDestination';
 import { openReturnedImage, type ReturnedImage } from './openReturnedImage';
 import { readTileBottomUp } from './readTileBottomUp';
 import { releaseDataAfterUpload } from './releaseDataAfterUpload';
+import { computeColorSizePx } from './reprojectParams';
 
 const CORE_LAYER_COUNT = 6;
 
-// R49 and architecture: each core tile is cropped by its crop rect and resampled (bilinear) into its own sizePx x sizePx
-// layer, so the layers are equal in size although the atlas tiles are not. Rows are stored bottom-up, like a GL texture.
+// R49 and architecture: each core tile is cropped by its crop rect and drawn (bilinear) at its trim offset into its own L x L
+// layer, L = the largest core square side, so the layers are equal in size and the camera's uv covers the whole layer; the part
+// outside the trim stays transparent. Rows are stored bottom-up, like a GL texture.
 export async function uploadCoreAtlas(
   image: ReturnedImage,
   cameras: CameraRecord[],
-  sizePx: number,
+  atlas: AtlasRecord,
   ledger: AllocationLedger,
 ): Promise<Result<DataArrayTexture>> {
+  const sizePx = computeColorSizePx(atlas.squarePx);
+  const spec = { width: sizePx, height: sizePx, layers: CORE_LAYER_COUNT, format: 'RGBA8', mips: true } as const;
   const opened = await openReturnedImage(image);
   if (!opened.ok) return opened;
   const { bitmap } = opened.value;
@@ -27,7 +32,8 @@ export async function uploadCoreAtlas(
   const data = new Uint8Array(CORE_LAYER_COUNT * layerBytes);
   try {
     for (let layer = 0; layer < CORE_LAYER_COUNT; layer += 1) {
-      readTileBottomUp(context, bitmap, cameras[layer]!.cropRect, sizePx, data, layer * layerBytes);
+      const camera = cameras[layer]!;
+      readTileBottomUp(context, bitmap, camera.cropRect, computeTileDestination(camera.trimRect, atlas.squarePx[layer]!, sizePx), sizePx, data, layer * layerBytes);
     }
   } finally {
     opened.value.release();
@@ -42,6 +48,6 @@ export async function uploadCoreAtlas(
   texture.magFilter = LinearFilter;
   releaseDataAfterUpload(texture);
   texture.needsUpdate = true;
-  ledger.track('core atlas', { width: sizePx, height: sizePx, layers: CORE_LAYER_COUNT, format: 'RGBA8', mips: true });
+  ledger.track('core atlas', spec);
   return { ok: true, value: texture };
 }

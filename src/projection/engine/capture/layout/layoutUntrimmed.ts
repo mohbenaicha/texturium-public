@@ -1,8 +1,8 @@
-import type { Result } from '../errors';
-import type { AtlasLayout, PixelSquare, TilePlacement } from './captureTypes';
+import type { Result } from '../../errors';
+import type { AtlasLayout, FractionRect, TilePlacement } from './layoutTypes';
 
-// R49, all in fractions of the atlas side with the origin at the top-left: [x, y, side].
-// Layer order: Front, Right, Back, Left, Top, Bottom.
+// R49 fallback, the layout of 2026-10-17: every tile is the full square, with the gap inside the tile. All in fractions of the
+// atlas side with the origin at the top-left: [x, y, side]. Layer order: Front, Right, Back, Left, Top, Bottom.
 const CORE_TILES: ReadonlyArray<readonly [number, number, number]> = [
   [0, 0, 0.54],
   [0.32, 0.54, 0.32],
@@ -17,9 +17,17 @@ const AUX_STRIPS: ReadonlyArray<readonly [number, number, number, number]> = [
   [0.86, 0.54, 0.14, 0.46],
   [0, 0.86, 0.64, 0.14],
 ];
+const CORE_COUNT = 6;
 const LARGEST_AUX_SHARE = 0.14;
 const SMALLEST_AUX_SHARE = 0.07;
 const EPSILON = 1e-9;
+const FULL_SQUARE: FractionRect = { x: 0, y: 0, w: 1, h: 1 };
+
+interface PixelSquare {
+  x: number;
+  y: number;
+  size: number;
+}
 
 interface PixelStrip {
   x: number;
@@ -56,19 +64,22 @@ function auxCapacity(sidePx: number, strips: PixelStrip[]): number {
   return strips.reduce((sum, strip) => sum + Math.floor(strip.width / sidePx) * Math.floor(strip.height / sidePx), 0);
 }
 
+// squarePx is the camera's square side as recorded: a core view's weight square n_i (the gap sits inside it), an aux view's content.
 function place(cameraIndex: number, tile: PixelSquare, gap: number, atlasPx: number): TilePlacement {
-  const content = { x: tile.x + gap, y: tile.y + gap, size: tile.size - 2 * gap };
+  const content = { x: tile.x + gap, y: tile.y + gap, w: tile.size - 2 * gap, h: tile.size - 2 * gap };
   return {
     cameraIndex,
-    tile,
     content,
-    cropRect: { x: content.x / atlasPx, y: content.y / atlasPx, w: content.size / atlasPx, h: content.size / atlasPx },
+    cropRect: { x: content.x / atlasPx, y: content.y / atlasPx, w: content.w / atlasPx, h: content.h / atlasPx },
+    trimRect: FULL_SQUARE,
+    window: FULL_SQUARE,
+    squarePx: cameraIndex < CORE_COUNT ? tile.size : content.w,
   };
 }
 
-// R9, R49: where each camera's square snapshot goes in an atlasPx x atlasPx atlas. The aux tiles are the largest whole-pixel
-// square, at most 0.14 of the atlas side, that holds all of them in the leftover strips.
-export function layoutAtlas(atlasPx: number, auxCount: number): Result<AtlasLayout> {
+// R49 fallback: where each camera's full square snapshot goes in an atlasPx x atlasPx atlas. The aux tiles are the largest
+// whole-pixel square, at most 0.14 of the atlas side, that holds all of them in the leftover strips.
+export function layoutUntrimmed(atlasPx: number, auxCount: number): Result<AtlasLayout> {
   const strips = toPixelStrips(atlasPx);
   const smallest = Math.floor(SMALLEST_AUX_SHARE * atlasPx + EPSILON);
   let sidePx = Math.floor(LARGEST_AUX_SHARE * atlasPx + EPSILON);
@@ -92,5 +103,5 @@ export function layoutAtlas(atlasPx: number, auxCount: number): Result<AtlasLayo
       }
     }
   }
-  return { ok: true, value: { tiles, auxTilePx: auxCount === 0 ? 0 : sidePx } };
+  return { ok: true, value: { tiles, layout: 'square', shrinkShare: 0, auxSidePx: auxCount === 0 ? 0 : sidePx - 2 * gap, droppedAuxIndices: [] } };
 }

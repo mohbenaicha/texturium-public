@@ -54,7 +54,7 @@ export async function prepareSphere(tileColour = [200, 60, 60], occluder = false
   if (!captured.ok) return { errorCode: captured.error.code };
   const returned = await createSolidTileImage(2048, captured.value.cameras, captured.value.cameras.map(() => tileColour));
   const ledger = new AllocationLedger();
-  const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, returned, 2048, ledger);
+  const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, returned, captured.value.atlas, ledger);
   if (!core.ok) return { errorCode: core.error.code };
   const brush = createBrushMaps(renderer, core.value.mapSizePx, ledger);
   if (!brush.ok) return { errorCode: brush.error.code };

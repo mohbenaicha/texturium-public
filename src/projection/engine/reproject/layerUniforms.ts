@@ -16,7 +16,7 @@ export function createCameraUniforms(
 ): Record<string, IUniform> {
   // The shader declares six slots; a shorter list repeats its last camera, which the shader never indexes past.
   const records = Array.from({ length: LAYER_SLOTS }, (_, i) => cameraRecords[Math.min(i, cameraRecords.length - 1)]!);
-  const cameras = records.map(orthographicCameraFromRecord);
+  const cameras = records.map((record) => orthographicCameraFromRecord(record));
   const axis = (column: number): Vector3[] =>
     cameras.map((camera) => new Vector3().setFromMatrixColumn(camera.matrixWorld, column).normalize());
   return {

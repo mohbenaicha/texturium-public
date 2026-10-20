@@ -17,13 +17,14 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
-import type { CameraRecord } from '../capture/captureTypes';
+import type { AtlasRecord, CameraRecord } from '../capture/captureTypes';
 import type { EngineError, Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import { decideAuxSkip, markUsableAsCovered } from './auxSkipRule';
 import { buildDepthMaps } from './buildDepthMaps';
 import type { CoreResources } from './buildCoreResources';
 import { buildReachMaps } from './buildReachMaps';
+import { computeTileDestination } from './computeTileDestination';
 import { createCameraUniforms, createLayerUniforms } from './layerUniforms';
 import { openReturnedImage, type ReturnedImage } from './openReturnedImage';
 import { readTileBottomUp } from './readTileBottomUp';
@@ -51,6 +52,7 @@ export interface AuxBaseOptions {
   sizePx?: number; // T, default 2048
 }
 
+const CORE_COUNT = 6;
 const FLAGS_LEDGER_NAME = 'aux flags (transient)';
 const VIEW_LEDGER_NAMES = ['aux tile (transient)', 'aux depth (transient)', 'aux reach (transient)'];
 
@@ -63,12 +65,14 @@ function failedWith(error: unknown): Result<never> {
 
 // R16, R17, R42: accumulates the aux views into one UV-space base, one view at a time. Each view's depth map, reach map and
 // tile are freed before the next. A view is skipped when more than 99% of its usable texels are already covered by the core
-// layers or an earlier aux view. `returned` is the returned image; `auxCameras` are the cameras after the six core ones.
+// layers or an earlier aux view. `returned` is the returned image; `auxCameras` are the cameras after the six core ones and
+// `atlas` says the square side each tile was captured at.
 export async function accumulateAuxBase(
   renderer: WebGLRenderer,
   geometry: BufferGeometry,
   core: CoreResources,
   auxCameras: CameraRecord[],
+  atlas: AtlasRecord,
   returned: ReturnedImage,
   ledger: AllocationLedger,
   options: AuxBaseOptions = {},
@@ -155,9 +159,12 @@ export async function accumulateAuxBase(
         const reach = buildReachMaps(depth.value.layers, core.mapSizePx, ledger, 'aux reach (transient)');
         owned.push(reach);
 
-        const tilePx = Math.max(1, Math.round(record.cropRect.w * bitmap.width));
+        // The tile is padded back to the camera's full square (n_a, scaled to the returned image) so its uv covers the whole tile.
+        const squarePx = atlas.squarePx[CORE_COUNT + k]!;
+        const tilePx = Math.max(1, Math.round((squarePx * bitmap.width) / atlas.sizePx));
         const tileBytes = new Uint8Array(tilePx * tilePx * 4);
-        readTileBottomUp(new OffscreenCanvas(tilePx, tilePx).getContext('2d', { willReadFrequently: true })!, bitmap, record.cropRect, tilePx, tileBytes, 0);
+        const tileContext = new OffscreenCanvas(tilePx, tilePx).getContext('2d', { willReadFrequently: true })!;
+        readTileBottomUp(tileContext, bitmap, record.cropRect, computeTileDestination(record.trimRect, squarePx, tilePx), tilePx, tileBytes, 0);
         const tile = new DataTexture(tileBytes, tilePx, tilePx, RGBAFormat, UnsignedByteType);
         tile.colorSpace = SRGBColorSpace;
         tile.minFilter = LinearFilter;

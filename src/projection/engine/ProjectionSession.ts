@@ -1,6 +1,6 @@
 import type { BufferGeometry, ShaderMaterial, WebGLRenderer } from 'three';
 import { AllocationLedger } from './budget/allocationLedger';
-import type { CameraRecord } from './capture/captureTypes';
+import type { AtlasRecord, CameraRecord } from './capture/captureTypes';
 import type { EngineError, Result } from './errors';
 import type { ProgressHooks } from './hooks';
 import type { LoadedModel } from './model/modelTypes';
@@ -65,7 +65,7 @@ export class ProjectionSession {
   private readonly returned: ImageBitmap;
   private readonly ledger: AllocationLedger;
   private readonly cameras: CameraRecord[];
-  private readonly atlasSizePx: number;
+  private readonly atlas: AtlasRecord;
   private readonly releaseSlot: () => void;
   private readonly events: SessionEvents;
   private readonly mirror: BrushTileMirror;
@@ -92,7 +92,7 @@ export class ProjectionSession {
     this.releaseSlot = parts.releaseSlot;
     this.cameras = parts.set.cameras;
     this.auxCameras = parts.set.cameras.slice(LAYER_COUNT);
-    this.atlasSizePx = parts.set.atlas.sizePx;
+    this.atlas = parts.set.atlas;
     this.values = clampLayerValues(parts.set.layerValues);
     this.mirror = new BrushTileMirror(parts.gpu.brush.mapSizePx);
     this.mirror.seed(parts.brushTiles);
@@ -283,7 +283,7 @@ export class ProjectionSession {
     this.discardGpu();
     const built = await buildSessionGpu(
       this.renderer,
-      { geometry: this.geometry, cameras: this.cameras, returned: this.returned, atlasSizePx: this.atlasSizePx, brushTiles: this.mirror.listTiles(), overlap: this.gpu.overlap },
+      { geometry: this.geometry, cameras: this.cameras, returned: this.returned, atlas: this.atlas, brushTiles: this.mirror.listTiles(), overlap: this.gpu.overlap },
       this.ledger,
       { ...hooks, onProgress: (update) => { hooks.onProgress?.(update); this.events.emitProgress(update); } },
     );
@@ -483,7 +483,7 @@ export async function createSession(
 
   const ledger = new AllocationLedger();
   try {
-    const gpu = await buildSessionGpu(renderer, { geometry: model.geometry, cameras: set.cameras, returned, atlasSizePx: set.atlas.sizePx, brushTiles }, ledger, hooks);
+    const gpu = await buildSessionGpu(renderer, { geometry: model.geometry, cameras: set.cameras, returned, atlas: set.atlas, brushTiles }, ledger, hooks);
     if (!gpu.ok) return refuse(gpu.error);
     return { ok: true, value: new ProjectionSession({ renderer, geometry: model.geometry, set, returned, gpu: gpu.value, ledger, brushTiles, releaseSlot }) };
   } catch (error) {

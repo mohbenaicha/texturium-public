@@ -12,6 +12,7 @@ import {
 } from 'three';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
+import { readSilhouetteBounds } from './readSilhouetteBounds';
 import type { CandidateCamera, PixelBounds } from './rigTypes';
 import { toOrthographicCamera } from './toOrthographicCamera';
 
@@ -110,17 +111,10 @@ export function renderTriangleIds(
 
 function readVisibleTriangles(pixels: Uint8Array, sizePx: number, faceCount: number): TriangleIdRender {
   const visible = new Uint8Array(faceCount);
-  const bounds: PixelBounds = { minX: sizePx, minY: sizePx, maxX: -1, maxY: -1 };
   for (let i = 0; i < sizePx * sizePx; i += 1) {
     if (pixels[i * 4 + 3] === 0) continue;
     const id = (pixels[i * 4]! | (pixels[i * 4 + 1]! << 8) | (pixels[i * 4 + 2]! << 16)) - 1;
     if (id >= 0 && id < faceCount) visible[id] = 1;
-    const x = i % sizePx;
-    const y = (i / sizePx) | 0;
-    if (x < bounds.minX) bounds.minX = x;
-    if (x > bounds.maxX) bounds.maxX = x;
-    if (y < bounds.minY) bounds.minY = y;
-    if (y > bounds.maxY) bounds.maxY = y;
   }
-  return { visible, bounds: bounds.maxX < 0 ? null : bounds };
+  return { visible, bounds: readSilhouetteBounds(pixels, sizePx) };
 }

@@ -67,7 +67,7 @@ export interface GenerateDeps {
 }
 
 export type GenerateOutcome =
-  | { ok: true; value: { set: SavedSetRecord; session: ProjectionSession; enhancedPrompt: string } }
+  | { ok: true; value: { set: SavedSetRecord; session: ProjectionSession; enhancedPrompt: string; droppedAuxIds: string[] } }
   | { ok: false; error: RunError; step: RunStep; checkpoint: GenerateCheckpoint };
 
 type StepFailure = { ok: false; error: RunError };
@@ -114,7 +114,7 @@ export async function runGenerate(inputs: GenerateInputs, deps: GenerateDeps): P
   if (interrupted) return stop(interrupted.error);
   const saved = await validateAndKeep(inputs, deps, captured, enhancedPrompt, image, checkpoint);
   if (!saved.ok) return stop(saved.error);
-  return { ok: true, value: { ...saved.value, enhancedPrompt } };
+  return { ok: true, value: { ...saved.value, enhancedPrompt, droppedAuxIds: captured.atlas.atlas.droppedAuxIds } };
 }
 
 async function capture(inputs: GenerateInputs, deps: GenerateDeps, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
@@ -154,7 +154,13 @@ async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Bl
   return null;
 }
 
-type KeepResult = { ok: true; value: { set: SavedSetRecord; session: ProjectionSession } } | StepFailure;
+// R49: the saved selection lists only the aux views the atlas kept; the coverage reached by selection stays as it was.
+function keepOnlyLaidOutAuxViews(selection: SelectionResult['selection'], droppedAuxIds: string[]): SelectionResult['selection'] {
+  if (droppedAuxIds.length === 0) return selection;
+  return { ...selection, auxCameraIds: selection.auxCameraIds.filter((id) => !droppedAuxIds.includes(id)) };
+}
+
+type KeepResult ={ ok: true; value: { set: SavedSetRecord; session: ProjectionSession } } | StepFailure;
 
 // R9, R11, R12: validate the image, decode it, save the record, then the file, then create the session. Every failure after the record
 // was saved deletes the set again; a failed validation drops the image from the checkpoint so Retry asks for a new one.
@@ -194,7 +200,7 @@ async function validateAndKeep(
     modelId: inputs.modelId,
     atlas: captured.atlas.atlas,
     cameras: captured.atlas.cameras,
-    selection: captured.selection.selection,
+    selection: keepOnlyLaidOutAuxViews(captured.selection.selection, captured.atlas.atlas.droppedAuxIds),
     returnedImage: { ...returned.value, blobKey: returnedImageBlobKey(setId) },
     layerValues: deps.engine.createDefaultLayerValues(),
     status: 'ready' as const,

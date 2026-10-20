@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AtlasRecord } from '../../../../src/projection/engine/capture/captureTypes';
 import { validateReturned } from '../../../../src/projection/engine/capture/validateReturned';
 
-const atlas: AtlasRecord = { sizePx: 2048, cameraIds: [], tilePx: { core: [], aux: 0 } };
+const atlas: AtlasRecord = { sizePx: 2048, cameraIds: [], squarePx: [], layout: 'trimmed', shrinkShare: 0, droppedAuxIds: [] };
 const sizeOf = (width: number, height: number) => () => Promise.resolve({ width, height });
 const blobOf = (...bytes: number[]) => new Blob([Uint8Array.from(bytes)], { type: 'image/png' });
 const expectedHashOfEmpty = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';

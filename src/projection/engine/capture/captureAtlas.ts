@@ -5,11 +5,14 @@ import type { LoadedModel } from '../model/modelTypes';
 import { requireUvs } from '../model/requireUvs';
 import type { SelectionResult } from '../rig/rigTypes';
 import type { CameraRecord, CapturedAtlas } from './captureTypes';
-import { layoutAtlas } from './layoutAtlas';
+import { layoutAtlas } from './layout/layoutAtlas';
+import { DEFAULT_LAYOUT_POLICY } from './layout/layoutPolicy';
+import { measureTrimRects } from './measureTrimRects';
 import { renderGreySnapshots } from './renderGreySnapshots';
 
 const MIN_ATLAS_PX = 1024;
 const MAX_ATLAS_PX = 4096;
+const CORE_COUNT = 6;
 
 async function encodePng(pixels: Uint8ClampedArray, atlasPx: number): Promise<Blob> {
   const canvas = new OffscreenCanvas(atlasPx, atlasPx);
@@ -17,7 +20,8 @@ async function encodePng(pixels: Uint8ClampedArray, atlasPx: number): Promise<Bl
   return canvas.convertToBlob({ type: 'image/png' });
 }
 
-// R9, R10, R45, R49: renders the grey snapshots of the chosen cameras into one square atlas PNG.
+// R4, R9, R10, R45, R49: renders the grey snapshots of the chosen cameras, each trimmed to its silhouette and scaled up, into
+// one square atlas PNG.
 export async function captureAtlas(
   renderer: WebGLRenderer,
   model: LoadedModel,
@@ -35,9 +39,15 @@ export async function captureAtlas(
     };
   }
 
-  const layout = layoutAtlas(atlasSizePx, selection.selection.auxCameraIds.length);
+  const silhouettes = measureTrimRects(renderer, model.geometry, selection.cameras, hooks);
+  if (!silhouettes.ok) return silhouettes;
+  const layout = layoutAtlas(
+    { atlasPx: atlasSizePx, coreSilhouettes: silhouettes.value.slice(0, CORE_COUNT), auxSilhouettes: silhouettes.value.slice(CORE_COUNT) },
+    DEFAULT_LAYOUT_POLICY,
+  );
   if (!layout.ok) return layout;
-  const pixels = renderGreySnapshots(renderer, model.geometry, selection.cameras, layout.value.tiles, atlasSizePx, hooks);
+  const { tiles, layout: kind, shrinkShare, droppedAuxIndices } = layout.value;
+  const pixels = renderGreySnapshots(renderer, model.geometry, selection.cameras, tiles, atlasSizePx, hooks);
   if (!pixels.ok) return pixels;
   let png: Blob;
   try {
@@ -49,9 +59,10 @@ export async function captureAtlas(
     };
   }
 
-  const cameras: CameraRecord[] = layout.value.tiles.map((placement) => ({
+  const cameras: CameraRecord[] = tiles.map((placement) => ({
     ...selection.cameras[placement.cameraIndex]!,
     cropRect: placement.cropRect,
+    trimRect: placement.trimRect,
   }));
   return {
     ok: true,
@@ -61,7 +72,10 @@ export async function captureAtlas(
       atlas: {
         sizePx: atlasSizePx,
         cameraIds: cameras.map((camera) => camera.id),
-        tilePx: { core: layout.value.tiles.slice(0, 6).map((placement) => placement.tile.size), aux: layout.value.auxTilePx },
+        squarePx: tiles.map((placement) => placement.squarePx),
+        layout: kind,
+        shrinkShare,
+        droppedAuxIds: droppedAuxIndices.map((index) => selection.cameras[CORE_COUNT + index]!.id),
       },
     },
   };

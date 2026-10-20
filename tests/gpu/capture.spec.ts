@@ -10,7 +10,7 @@ test('R9 the atlas PNG of T is square at the requested size with one crop rect p
   expect(summary.ok).toBe(true);
   expect(summary.pngWidth).toBe(2048);
   expect(summary.pngHeight).toBe(2048);
-  expect(summary.cameraCount).toBe(6 + (summary.auxCount ?? 0));
+  expect(summary.cameraCount).toBe(6 + (summary.auxCount ?? 0) - (summary.droppedAuxCount ?? 0));
   expect(summary.cropRectsInsideAtlas).toBe(true);
 });
 
@@ -18,10 +18,37 @@ test('R49 the returned layout puts the model in every tile and leaves tile gaps 
   const summary = await page.evaluate(() => window.harness.captureFixture('T-skarrik-21k.glb', 2048));
   expect(summary.tileModelFractions?.filter((fraction) => fraction <= 0.02)).toEqual([]);
   expect(summary.nonBackgroundOutsideTiles).toBe(0);
-  expect(summary.coreTilePx?.[0]).toBeGreaterThan(summary.coreTilePx?.[2] ?? 0);
-  expect(summary.coreTilePx?.[2]).toBeGreaterThan(summary.coreTilePx?.[1] ?? 0);
-  expect(summary.coreTilePx?.[1]).toBeGreaterThan(summary.coreTilePx?.[4] ?? 0);
+  // Every core square ends no smaller than its weight square less its tolerance (Front/Back/Top 10%, Right/Left/Bottom 15%).
+  const tolerance = [0.1, 0.15, 0.1, 0.15, 0.1, 0.15];
+  summary.coreScaleRatios?.forEach((ratio, layer) => expect(ratio).toBeGreaterThanOrEqual(1 - (tolerance[layer] ?? 0) - 0.005));
+  expect(summary.coreScaleRatios).toHaveLength(6);
 });
+
+test('R4 the trim never cuts the silhouette: no model pixel on the outer ring of any tile', async ({ page }) => {
+  const summary = await page.evaluate(() => window.harness.captureFixture('T-skarrik-21k.glb', 2048));
+  expect(summary.tileEdgeModelPixels).toBe(0);
+});
+
+test('R49 the layout is trimmed, or the untrimmed fallback with every core square at its weight', async ({ page }) => {
+  const summary = await page.evaluate(() => window.harness.captureFixture('T-skarrik-21k.glb', 2048));
+  expect(['trimmed', 'square']).toContain(summary.layout);
+  if (summary.layout === 'square') summary.coreScaleRatios?.forEach((ratio) => expect(ratio).toBe(1));
+});
+
+for (const fileName of ['T-skarrik-21k.glb', 'kroot_elder_1model.glb']) {
+  test(`R49 on ${fileName} every core tile equals the crop of the full square render and the square holds nothing outside the tile`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const summary = await page.evaluate((name) => window.harness.subWindowFixture(name), fileName);
+    expect(summary.ok).toBe(true);
+    expect(summary.tiles).toHaveLength(6);
+    for (const tile of summary.tiles ?? []) {
+      expect(tile.cropWidthPx).toBe(tile.tileWidth);
+      expect(tile.cropHeightPx).toBe(tile.tileHeight);
+      expect(tile.mismatchPct).toBeLessThan(0.5);
+      expect(tile.modelPixelsOutsideTile).toBe(0);
+    }
+  });
+}
 
 test('R10 snapshots are untextured grey on a uniform opaque background', async ({ page }) => {
   const summary = await page.evaluate(() => window.harness.captureFixture('T-skarrik-21k.glb', 2048));

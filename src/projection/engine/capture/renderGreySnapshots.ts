@@ -15,7 +15,8 @@ import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../rig/rigTypes';
-import { SNAPSHOT_BACKGROUND, type TilePlacement } from './captureTypes';
+import { SNAPSHOT_BACKGROUND } from './captureTypes';
+import type { TilePlacement } from './layout/layoutTypes';
 
 const MODEL_GREY = 0xb8b8b8;
 
@@ -54,20 +55,21 @@ export function renderGreySnapshots(
     renderer.setClearColor(SNAPSHOT_BACKGROUND, 1);
     renderer.clear();
     target.scissorTest = true;
-    for (const placement of placements) {
+    for (let position = 0; position < placements.length; position += 1) {
       if (hooks.signal?.aborted) {
         aborted = true;
         break;
       }
+      const placement = placements[position]!;
       const record = cameras[placement.cameraIndex]!;
-      const { x, y, size } = placement.content;
-      target.viewport.set(x, atlasPx - y - size, size, size);
+      const { x, y, w, h } = placement.content;
+      target.viewport.set(x, atlasPx - y - h, w, h);
       target.scissor.copy(target.viewport);
       renderer.setRenderTarget(target); // three reads the target's viewport and scissor only when the target is set
       light.position.fromArray(record.position);
       light.target.position.copy(new Vector3().fromArray(record.target));
-      renderer.render(scene, orthographicCameraFromRecord(record));
-      hooks.onProgress?.({ phase: 'Rendering snapshots', fraction: (placement.cameraIndex + 1) / placements.length });
+      renderer.render(scene, orthographicCameraFromRecord(record, placement.window));
+      hooks.onProgress?.({ phase: 'Rendering snapshots', fraction: (position + 1) / placements.length });
     }
     if (!aborted) renderer.readRenderTargetPixels(target, 0, 0, atlasPx, atlasPx, bottomUp);
   } finally {

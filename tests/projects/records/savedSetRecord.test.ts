@@ -27,6 +27,52 @@ describe('stored projection set records', () => {
     }
   });
 
+  it('R49 the atlas keeps the square side of every camera, the layout kind, the shrink share and the dropped aux views', () => {
+    const atlas = { sizePx: 2048, cameraIds: ['c0', 'c1'], squarePx: [900, 700], layout: 'square', shrinkShare: 0.5, droppedAuxIds: ['aux-3'] };
+    const result = migrateSavedSetRecord(stored({ atlas }));
+    expect(result.ok && result.value.atlas).toEqual(atlas);
+  });
+
+  it('R49 the shrink share is pulled back into 0..1 on load', () => {
+    const base = { sizePx: 2048, cameraIds: ['c0', 'c1'], squarePx: [900, 700], layout: 'trimmed', droppedAuxIds: [] };
+    const result = migrateSavedSetRecord(stored({ atlas: { ...base, shrinkShare: 3 } }));
+    expect(result.ok && result.value.atlas.shrinkShare).toBe(1);
+  });
+
+  it('R49 a set saved with the earlier atlas shape (tile sizes, no trim rectangles) is corrupt, not loaded', () => {
+    const legacyAtlas = { sizePx: 2048, cameraIds: ['c0'], tilePx: { core: [820], aux: 400 } };
+    const result = migrateSavedSetRecord(stored({ atlas: legacyAtlas }));
+    expect(!result.ok && result.error.code).toBe('corrupt');
+    const withoutTrim = (roundTripped(sampleNewSet('set-1')) as { cameras: Record<string, unknown>[] }).cameras.map((camera) => omit(camera, 'trimRect'));
+    const second = migrateSavedSetRecord(stored({ cameras: withoutTrim }));
+    expect(!second.ok && second.error.message).toContain('trimRect');
+  });
+
+  it('R49 an atlas with no cameras, or with a different number of square sides than cameras, is corrupt', () => {
+    const base = { sizePx: 2048, layout: 'trimmed', shrinkShare: 0, droppedAuxIds: [] };
+    const empty = migrateSavedSetRecord(stored({ atlas: { ...base, cameraIds: [], squarePx: [] } }));
+    expect(!empty.ok && empty.error.code).toBe('corrupt');
+    const mismatched = migrateSavedSetRecord(stored({ atlas: { ...base, cameraIds: ['c0', 'c1'], squarePx: [900] } }));
+    expect(!mismatched.ok && mismatched.error.code).toBe('corrupt');
+  });
+
+  it('R49 an atlas that lists a different number of cameras than the set holds is corrupt', () => {
+    const cameras = (roundTripped(sampleNewSet('set-1')) as { cameras: Record<string, unknown>[] }).cameras;
+    const atlas = { sizePx: 2048, cameraIds: ['c0'], squarePx: [900], layout: 'trimmed', shrinkShare: 0, droppedAuxIds: [] };
+    expect(cameras.length).toBeGreaterThan(1);
+    const result = migrateSavedSetRecord(stored({ atlas }));
+    expect(!result.ok && result.error.code).toBe('corrupt');
+  });
+
+  it('R49 a camera whose trim or crop rectangle is empty, outside the atlas or not numbers is corrupt', () => {
+    const cameras = (roundTripped(sampleNewSet('set-1')) as { cameras: Record<string, unknown>[] }).cameras;
+    const withCamera = (patch: Record<string, unknown>) => stored({ cameras: [{ ...cameras[0], ...patch }, ...cameras.slice(1)] });
+    for (const bad of [{}, { x: 0, y: 0, w: 0, h: 1 }, { x: 0.5, y: 0, w: 0.9, h: 1 }, { x: -0.1, y: 0, w: 1, h: 1 }, { x: 0, y: 0, w: 'wide', h: 1 }]) {
+      expect(migrateSavedSetRecord(withCamera({ trimRect: bad })).ok).toBe(false);
+      expect(migrateSavedSetRecord(withCamera({ cropRect: bad })).ok).toBe(false);
+    }
+  });
+
   it('R4 layer values are clamped to 0..1 on load', () => {
     const result = migrateSavedSetRecord(stored({ layerValues: { v: [-1, 2, 0.5, 0.5, 0.5, 0.5] } }));
     expect(result.ok && result.value.layerValues.v).toEqual([0, 1, 0.5, 0.5, 0.5, 0.5]);

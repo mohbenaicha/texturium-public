@@ -4,9 +4,11 @@ import { AllocationLedger } from '../../../../src/projection/engine/budget/alloc
 import type { CameraRecord } from '../../../../src/projection/engine/capture/captureTypes';
 import { accumulateAuxBase } from '../../../../src/projection/engine/reproject/accumulateAuxBase';
 import type { CoreResources } from '../../../../src/projection/engine/reproject/buildCoreResources';
+import { createAtlasRecord } from '../../../support/atlasFixture';
 import { createCameraRecord, createFakeRenderer } from '../../../support/fakeRenderer';
 
 const MAP_SIZE = 8;
+const ATLAS = createAtlasRecord([32, 32, 32, 32, 32, 32, 32]);
 const BASE_SIZE = 16;
 
 function geometry(): BufferGeometry {
@@ -23,26 +25,29 @@ function fakeCore(): CoreResources {
     depth: new DataArrayTexture(),
     reach: new DataArrayTexture(),
     mapSizePx: MAP_SIZE,
+    colorSizePx: MAP_SIZE,
     cameras: Array.from({ length: 6 }, (_, i) => createCameraRecord(`core-${i}`)),
     dispose: () => undefined,
   };
 }
 
 function auxCamera(index: number): CameraRecord {
-  return { ...createCameraRecord(`aux-${index}`, 'aux'), cropRect: { x: 0, y: 0, w: 0.5, h: 0.5 } };
+  return { ...createCameraRecord(`aux-${index}`, 'aux'), cropRect: { x: 0, y: 0, w: 0.5, h: 0.5 }, trimRect: { x: 0, y: 0, w: 1, h: 1 } };
 }
 
 const blob = new Blob(['image']);
+const drawImage = vi.fn();
 
 beforeEach(() => {
+  drawImage.mockClear();
   vi.stubGlobal('createImageBitmap', vi.fn(() => Promise.resolve({ width: 64, height: 64, close: vi.fn() })));
   vi.stubGlobal(
     'OffscreenCanvas',
     class {
       getContext() {
         return {
-          clearRect: () => undefined,
-          drawImage: () => undefined,
+          fillRect: () => undefined,
+          drawImage,
           getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
         };
       }
@@ -59,7 +64,7 @@ describe('accumulateAuxBase', () => {
   it('R16 with no aux views it still returns one aux base and tracks exactly that', async () => {
     const { renderer } = createFakeRenderer();
     const ledger = new AllocationLedger();
-    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [], blob, ledger, { sizePx: BASE_SIZE });
+    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [], ATLAS, blob, ledger, { sizePx: BASE_SIZE });
     expect(result.ok).toBe(true);
     expect(ledger.entries().map((entry) => [entry.name, entry.bytes])).toEqual([['aux base', BASE_SIZE * BASE_SIZE * 8]]);
     if (result.ok) result.value.dispose();
@@ -70,7 +75,7 @@ describe('accumulateAuxBase', () => {
     const close = vi.fn();
     const bitmap = { width: 64, height: 64, close } as unknown as ImageBitmap;
     const { renderer } = createFakeRenderer();
-    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [auxCamera(0)], bitmap, new AllocationLedger(), { sizePx: BASE_SIZE });
+    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [auxCamera(0)], ATLAS, bitmap, new AllocationLedger(), { sizePx: BASE_SIZE });
     expect(result.ok).toBe(true);
     expect(createImageBitmap).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
@@ -79,9 +84,30 @@ describe('accumulateAuxBase', () => {
 
   it('R16 given an image file it decodes it once and closes the bitmap', async () => {
     const { renderer } = createFakeRenderer();
-    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [auxCamera(0)], blob, new AllocationLedger(), { sizePx: BASE_SIZE });
+    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [auxCamera(0)], ATLAS, blob, new AllocationLedger(), { sizePx: BASE_SIZE });
     expect(result.ok).toBe(true);
     expect(createImageBitmap).toHaveBeenCalledTimes(1);
+    if (result.ok) result.value.dispose();
+  });
+
+  it('R49 a trimmed aux tile is padded back to its trim offset in the camera square, so it matches the untrimmed tile', async () => {
+    const trimmed: CameraRecord = { ...auxCamera(0), cropRect: { x: 0.1, y: 0.2, w: 0.25, h: 0.25 }, trimRect: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 } };
+    const bitmap = { width: 64, height: 64, close: vi.fn() } as unknown as ImageBitmap;
+    const { renderer } = createFakeRenderer();
+    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [trimmed], ATLAS, bitmap, new AllocationLedger(), { sizePx: BASE_SIZE });
+    expect(result.ok).toBe(true);
+    // Square 32 on a 64 atlas read from a 64 image: tile side 32, trim at (8, 8) of size 16.
+    expect(drawImage.mock.calls[0]!.slice(1)).toEqual([6.4, 12.8, 16, 16, 8, 8, 16, 16]);
+    if (result.ok) result.value.dispose();
+  });
+
+  it('R49 a returned image of another size scales the aux tile side and its trim offset together', async () => {
+    const trimmed: CameraRecord = { ...auxCamera(0), cropRect: { x: 0.1, y: 0.2, w: 0.25, h: 0.25 }, trimRect: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 } };
+    const bitmap = { width: 128, height: 128, close: vi.fn() } as unknown as ImageBitmap;
+    const { renderer } = createFakeRenderer();
+    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [trimmed], ATLAS, bitmap, new AllocationLedger(), { sizePx: BASE_SIZE });
+    expect(result.ok).toBe(true);
+    expect(drawImage.mock.calls[0]!.slice(5)).toEqual([16, 16, 32, 32]);
     if (result.ok) result.value.dispose();
   });
 
@@ -90,7 +116,7 @@ describe('accumulateAuxBase', () => {
     const ledger = new AllocationLedger();
     const controller = new AbortController();
     controller.abort();
-    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [], blob, ledger, { sizePx: BASE_SIZE }, { signal: controller.signal });
+    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [], ATLAS, blob, ledger, { sizePx: BASE_SIZE }, { signal: controller.signal });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('aborted');
     expect(ledger.entries()).toHaveLength(0);
@@ -103,7 +129,7 @@ describe('accumulateAuxBase', () => {
     // Render calls: 1 core coverage, 2 aux depth, 3 aux usable flags (throws).
     const { renderer } = createFakeRenderer({ throwOnRender: 3 });
     const ledger = new AllocationLedger();
-    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [auxCamera(0)], blob, ledger, { sizePx: BASE_SIZE });
+    const result = await accumulateAuxBase(renderer, geometry(), fakeCore(), [auxCamera(0)], ATLAS, blob, ledger, { sizePx: BASE_SIZE });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('internal');
     expect(ledger.entries()).toHaveLength(0);

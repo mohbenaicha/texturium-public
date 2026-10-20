@@ -22,6 +22,7 @@ import {
 } from '../../src/projection/engine/index';
 import { AllocationLedger } from '../../src/projection/engine/budget/allocationLedger';
 import { captureAtlas } from '../../src/projection/engine/capture/captureAtlas';
+import { DEFAULT_LAYOUT_POLICY } from '../../src/projection/engine/capture/layout/layoutPolicy';
 import { buildCoreResources } from '../../src/projection/engine/reproject/buildCoreResources';
 import { createLiveBlendMaterial, setLayerValue } from '../../src/projection/engine/reproject/liveBlendMaterial';
 import edgeMultiplierGlsl from '../../src/projection/engine/reproject/shaders/edgeMultiplier.glsl?raw';
@@ -36,6 +37,7 @@ import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, over
 import { compareDepthStorage } from './depthStorageHarness';
 import { exportAtlasFixture } from './atlasExportHarness';
 import { createSolidTileImage } from './solidTileImage';
+import { subWindowFixture } from './subWindowHarness';
 import { runScaleUpExperiment } from './scaleUpExperimentHarness';
 import { runTrimExperiment } from './trimExperimentHarness';
 import { measureTexelVisibility } from './visibilityProbe';
@@ -255,6 +257,10 @@ export interface CaptureSummary {
   backgroundPixel?: number[];
   minAlpha?: number;
   coreTilePx?: number[];
+  layout?: 'trimmed' | 'square';
+  coreScaleRatios?: number[]; // square side of each core view over its weight square
+  droppedAuxCount?: number;
+  tileEdgeModelPixels?: number; // model pixels on the outer ring of any tile: 0 when the trim never cuts the silhouette
 }
 
 // R9, R10, R49: unwraps T, chooses cameras, captures the atlas and inspects the decoded PNG.
@@ -281,6 +287,7 @@ async function captureFixture(fileName: string, atlasPx: number, abortImmediatel
     const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
     const inside = new Uint8Array(bitmap.width * bitmap.height);
     let tilesWithModel = 0;
+    let tileEdgeModelPixels = 0;
     const tileModelFractions: number[] = [];
     let cropRectsInsideAtlas = true;
     for (const camera of captured.value.cameras) {
@@ -288,17 +295,21 @@ async function captureFixture(fileName: string, atlasPx: number, abortImmediatel
       if (x < 0 || y < 0 || x + w > 1 || y + h > 1) cropRectsInsideAtlas = false;
       const x0 = Math.round(x * atlasPx);
       const y0 = Math.round(y * atlasPx);
-      const size = Math.round(w * atlasPx);
+      const width = Math.round(w * atlasPx);
+      const height = Math.round(h * atlasPx);
       let modelPixels = 0;
-      for (let row = y0; row < y0 + size; row += 1) {
-        for (let column = x0; column < x0 + size; column += 1) {
+      for (let row = y0; row < y0 + height; row += 1) {
+        for (let column = x0; column < x0 + width; column += 1) {
           const i = row * bitmap.width + column;
           inside[i] = 1;
-          if (pixels[i * 4] !== 0x30) modelPixels += 1;
+          if (pixels[i * 4] !== 0x30) {
+            modelPixels += 1;
+            if (row === y0 || row === y0 + height - 1 || column === x0 || column === x0 + width - 1) tileEdgeModelPixels += 1;
+          }
         }
       }
-      tileModelFractions.push(Math.round((modelPixels / (size * size)) * 1000) / 1000);
-      if (modelPixels > size * size * 0.02) tilesWithModel += 1;
+      tileModelFractions.push(Math.round((modelPixels / (width * height)) * 1000) / 1000);
+      if (modelPixels > width * height * 0.02) tilesWithModel += 1;
     }
     let nonGreyPixels = 0;
     let nonBackgroundOutsideTiles = 0;
@@ -310,6 +321,7 @@ async function captureFixture(fileName: string, atlasPx: number, abortImmediatel
       if (inside[i] === 0 && r !== 0x30) nonBackgroundOutsideTiles += 1;
     }
     const ids = captured.value.atlas.cameraIds;
+    const auxNumbers = ids.slice(6).map((id) => Number(id.slice(4)));
     return {
       ok: true,
       pngWidth: bitmap.width,
@@ -317,14 +329,19 @@ async function captureFixture(fileName: string, atlasPx: number, abortImmediatel
       cameraCount: captured.value.cameras.length,
       auxCount: chosen.value.selection.auxCameraIds.length,
       cropRectsInsideAtlas,
-      cameraIdsInOrder: ids.every((id, i) => id === (i < 6 ? `core-${i}` : `aux-${i - 6}`)),
+      // Core 0-5 in layer order, then the kept aux views in pick order (a dropped aux view leaves a gap in the numbers).
+      cameraIdsInOrder: ids.slice(0, 6).every((id, i) => id === `core-${i}`) && auxNumbers.every((number, i) => i === 0 || number > auxNumbers[i - 1]!),
+      layout: captured.value.atlas.layout,
+      coreScaleRatios: captured.value.atlas.squarePx.slice(0, 6).map((side, i) => Math.round((side / Math.floor(DEFAULT_LAYOUT_POLICY.coreWeights[i]! * atlasPx)) * 1000) / 1000),
+      droppedAuxCount: captured.value.atlas.droppedAuxIds.length,
+      tileEdgeModelPixels,
       tilesWithModel,
       tileModelFractions,
       nonBackgroundOutsideTiles,
       nonGreyPixels,
       backgroundPixel: Array.from(pixels.slice(0, 4)), // pixel (0, 0) lies in the gap of the Front tile
       minAlpha,
-      coreTilePx: captured.value.atlas.tilePx.core,
+      coreTilePx: captured.value.atlas.squarePx.slice(0, 6),
     };
   } finally {
     renderer.dispose();
@@ -357,7 +374,7 @@ async function blendSphere(request: BlendSphereRequest): Promise<BlendSphereSumm
     const captured = await captureAtlas(renderer, model, chosen.value, 2048);
     if (!captured.ok) return { ok: false, errorCode: captured.error.code };
     const returned = await createSolidTileImage(2048, captured.value.cameras, request.tileColours);
-    const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, returned, 2048, new AllocationLedger());
+    const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, returned, captured.value.atlas, new AllocationLedger());
     if (!core.ok) return { ok: false, errorCode: core.error.code };
     const auxTexture = createConstantAuxTexture(request.auxColour);
     const material = createLiveBlendMaterial(core.value, auxTexture);
@@ -475,7 +492,7 @@ async function measureVisibility(fileName: string): Promise<VisibilitySummary> {
     const captured = await captureAtlas(renderer, model, chosen.value, 2048);
     if (!captured.ok) return { ok: false, errorCode: captured.error.code };
     const ledger = new AllocationLedger();
-    const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, captured.value.png, 2048, ledger);
+    const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, captured.value.png, captured.value.atlas, ledger);
     if (!core.ok) return { ok: false, errorCode: core.error.code };
     const summary: VisibilitySummary = {
       ok: true,
@@ -499,6 +516,7 @@ declare global {
       edgeProfileOnGpu: typeof edgeProfileOnGpu;
       measureVisibility: typeof measureVisibility;
       captureFixture: typeof captureFixture;
+      subWindowFixture: typeof subWindowFixture;
       exportAtlasFixture: typeof exportAtlasFixture;
       runTrimExperiment: typeof runTrimExperiment;
       runScaleUpExperiment: typeof runScaleUpExperiment;
@@ -541,6 +559,7 @@ window.harness = {
   selectFixture,
   chooseCamerasFixture,
   captureFixture,
+  subWindowFixture,
   exportAtlasFixture,
   runTrimExperiment,
   runScaleUpExperiment,

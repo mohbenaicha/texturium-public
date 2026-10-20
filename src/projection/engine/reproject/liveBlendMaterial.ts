@@ -39,6 +39,7 @@ export function createLiveBlendMaterial(resources: CoreResources, auxBase: Textu
     uniforms: {
       ...createLayerUniforms(resources),
       uCoreAtlas: { value: resources.coreAtlas },
+      uColorSize: { value: resources.colorSizePx },
       uAuxBase: { value: auxBase },
       uBrush: { value: options.brush?.texture ?? getNeutralBrushTexture() },
       uLayerValue: { value: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE) },

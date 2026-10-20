@@ -10,6 +10,7 @@ uniform sampler2DArray uBrush; // brush gain b per layer in the layer's image sp
 uniform sampler2D uAuxBase; // rgb = sum of weight * colour, a = sum of weight, already including the 0.01 weight
 uniform float uLayerValue[6];
 uniform float uRmax;
+uniform float uColorSize; // L, the side of a colour layer of uCoreAtlas; uMapSize is the side of the depth, reach and brush maps
 uniform float uSharp;
 uniform vec3 uBg;
 uniform float uUnlit;
@@ -23,8 +24,8 @@ void main() {
   for (int i = 0; i < 6; i++) {
     // The mip level comes from derivatives, taken before any branch so they stay defined.
     vec2 imageUv = vec2(dot(vWorld - uPos[i], uRight[i]), dot(vWorld - uPos[i], uUp[i])) / uHalf[i] * 0.5 + 0.5;
-    vec2 dx = dFdx(imageUv * uMapSize);
-    vec2 dy = dFdy(imageUv * uMapSize);
+    vec2 dx = dFdx(imageUv * uColorSize);
+    vec2 dy = dFdy(imageUv * uColorSize);
     float lod = clamp(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6)), 0.0, 8.0);
 
     vec2 uv;
@@ -33,10 +34,10 @@ void main() {
     if (!layerSees(i, vWorld, N, uv, cosine, reach)) continue;
     float g = pow(cosine, uSharp);
     float gm = g * edgeMultiplier(uLayerValue[i], reach, uRmax);
-    vec2 inset = vec2(0.5 / uMapSize);
-    vec2 clamped = clamp(uv, inset, 1.0 - inset);
-    float w = gm * texture(uBrush, vec3(clamped, float(i))).r;
-    acc += textureLod(uCoreAtlas, vec3(clamped, float(i)), lod).rgb * w;
+    vec2 brushInset = vec2(0.5 / uMapSize);
+    vec2 colorInset = vec2(0.5 / uColorSize);
+    float w = gm * texture(uBrush, vec3(clamp(uv, brushInset, 1.0 - brushInset), float(i))).r;
+    acc += textureLod(uCoreAtlas, vec3(clamp(uv, colorInset, 1.0 - colorInset), float(i)), lod).rgb * w;
     wsum += w;
     gsum += g;
     gmsum += gm;

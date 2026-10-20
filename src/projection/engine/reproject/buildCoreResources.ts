@@ -1,13 +1,13 @@
 import type { BufferGeometry, DataArrayTexture, WebGLRenderer } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
-import type { CameraRecord } from '../capture/captureTypes';
+import type { AtlasRecord, CameraRecord } from '../capture/captureTypes';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import type { RigCameraRecord } from '../rig/rigTypes';
 import { buildDepthMaps } from './buildDepthMaps';
 import { buildReachMaps } from './buildReachMaps';
 import type { ReturnedImage } from './openReturnedImage';
-import { computeMapSizePx } from './reprojectParams';
+import { computeColorSizePx, computeMapSizePx } from './reprojectParams';
 import { uploadCoreAtlas } from './uploadCoreAtlas';
 
 // The resident GPU data of the six core layers (R35, R44). One t x t layer per core camera in each array.
@@ -15,7 +15,8 @@ export interface CoreResources {
   coreAtlas: DataArrayTexture; // RGBA8 sRGB with mips
   depth: DataArrayTexture; // R32F normalised depth, 1 = background
   reach: DataArrayTexture; // R8 reach, 0 = invalid
-  mapSizePx: number; // t
+  mapSizePx: number; // t, the side of the depth, reach and brush maps
+  colorSizePx: number; // L, the side of each colour layer of the core atlas
   cameras: RigCameraRecord[]; // the six core cameras, in layer order
   dispose(): void;
 }
@@ -28,14 +29,14 @@ export async function buildCoreResources(
   geometry: BufferGeometry,
   cameras: CameraRecord[],
   returned: ReturnedImage,
-  atlasSizePx: number,
+  atlas: AtlasRecord,
   ledger: AllocationLedger,
   hooks: ProgressHooks = {},
 ): Promise<Result<CoreResources>> {
-  const mapSizePx = computeMapSizePx(atlasSizePx);
+  const mapSizePx = computeMapSizePx(atlas.sizePx);
   const core = cameras.slice(0, 6);
 
-  const coreAtlas = await uploadCoreAtlas(returned, core, mapSizePx, ledger);
+  const coreAtlas = await uploadCoreAtlas(returned, core, atlas, ledger);
   if (!coreAtlas.ok) return coreAtlas;
   hooks.onProgress?.({ phase: 'Uploading the core atlas', fraction: 1 });
 
@@ -55,6 +56,7 @@ export async function buildCoreResources(
       depth: depth.value.texture,
       reach,
       mapSizePx,
+      colorSizePx: computeColorSizePx(atlas.squarePx),
       cameras: core,
       dispose() {
         coreAtlas.value.dispose();
