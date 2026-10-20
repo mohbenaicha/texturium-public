@@ -52,6 +52,18 @@ describe('selectViews', () => {
     expect(result.stopReason).toBe('goal');
   });
 
+  it('TestR7_default_rule_is_hunyuan_and_stops_when_the_best_next_view_adds_one_percent_or_less', () => {
+    expect(DEFAULT_SELECTION_OPTIONS.stopRule).toBe('hunyuan');
+    expect(DEFAULT_SELECTION_OPTIONS.minGainPct).toBe(1);
+    // Faces 0-8 are 1.0 each, face 9 is 0.05 (0.55% of the area): the second aux view is not worth taking.
+    const faceAreas = new Float32Array(10).fill(1);
+    faceAreas[9] = 0.05;
+    const coverage = candidates([[4, 5, 6], [9]]);
+    const result = selectViews({ coverage, faceAreas, coreCount: 6, labels: labels(coverage.length), options: DEFAULT_SELECTION_OPTIONS });
+    expect(result.auxIndices).toEqual([6]);
+    expect(result.stopReason).toBe('min-gain');
+  });
+
   it('R7 the count rule yields exactly N aux views and records count', () => {
     const result = run([[4], [5], [6], [7]], withRule({ stopRule: 'count', count: 2 }));
     expect(result.auxIndices).toHaveLength(2);

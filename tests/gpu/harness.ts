@@ -36,6 +36,7 @@ import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, over
 import { compareDepthStorage } from './depthStorageHarness';
 import { exportAtlasFixture } from './atlasExportHarness';
 import { createSolidTileImage } from './solidTileImage';
+import { runScaleUpExperiment } from './scaleUpExperimentHarness';
 import { runTrimExperiment } from './trimExperimentHarness';
 import { measureTexelVisibility } from './visibilityProbe';
 import { chooseCameras } from '../../src/projection/engine/rig/chooseCameras';
@@ -500,6 +501,7 @@ declare global {
       captureFixture: typeof captureFixture;
       exportAtlasFixture: typeof exportAtlasFixture;
       runTrimExperiment: typeof runTrimExperiment;
+      runScaleUpExperiment: typeof runScaleUpExperiment;
       chooseCamerasFixture: typeof chooseCamerasFixture;
       probeGpu: () => GpuProbe;
       checkRealRendererSupport: () => GpuSupport;
@@ -541,6 +543,7 @@ window.harness = {
   captureFixture,
   exportAtlasFixture,
   runTrimExperiment,
+  runScaleUpExperiment,
   blendSphere,
   edgeProfileOnGpu,
   measureVisibility,

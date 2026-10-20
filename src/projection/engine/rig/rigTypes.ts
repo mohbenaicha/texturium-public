@@ -35,7 +35,7 @@ export interface SelectionOptions {
 }
 
 export const DEFAULT_SELECTION_OPTIONS: SelectionOptions = {
-  stopRule: 'goal',
+  stopRule: 'hunyuan',
   goalPct: 98,
   minGainPct: 1,
   maxAux: 30,

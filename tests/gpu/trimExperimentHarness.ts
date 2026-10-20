@@ -31,14 +31,14 @@ import { createDefaultLayerValues } from '../../src/projection/engine/weights/la
 // on a real model and the real GPU, before any engine code changes.
 
 // Layer order: Front, Right, Back, Left, Top, Bottom (the weights of R49).
-const WEIGHTS = [0.54, 0.32, 0.43, 0.32, 0.22, 0.22];
+export const WEIGHTS = [0.54, 0.32, 0.43, 0.32, 0.22, 0.22];
 const COLOUR_LAYER_SHARE = 0.54;
 const MAP_SHARE = 0.4;
-const BACKGROUND = 0x30;
-const TRIM_GROWTH = 0.01;
-const PATTERN_PERIODS = [0.032, 0.016, 0.008]; // world units
-const FACING_MIN = 0.6;
-const ERODE_PX = 4;
+export const BACKGROUND = 0x30;
+export const TRIM_GROWTH = 0.01;
+export const PATTERN_PERIODS = [0.032, 0.016, 0.008]; // world units
+export const FACING_MIN = 0.6;
+export const ERODE_PX = 4;
 
 interface View01 {
   x: number;
@@ -50,7 +50,7 @@ type RenderKind = 'grey' | 'facing' | 'textured' | 'pattern';
 
 // Top-down RGBA bytes of one view. `view` is the sub-window of the camera's square frustum, in fractions with the origin at
 // the top-left; the frustum itself is not changed, only its window.
-function renderView(
+export function renderView(
   renderer: WebGLRenderer,
   geometry: BufferGeometry,
   record: RigCameraRecord,
@@ -175,7 +175,7 @@ export interface DiffStats {
 }
 
 // Red-channel difference of two same-size images over the pixels where mask is 1.
-function diffStats(a: Uint8Array, b: Uint8Array, mask: Uint8Array | null): DiffStats {
+export function diffStats(a: Uint8Array, b: Uint8Array, mask: Uint8Array | null): DiffStats {
   const histogram = new Uint32Array(256);
   let count = 0;
   let sum = 0;
@@ -204,7 +204,7 @@ function diffStats(a: Uint8Array, b: Uint8Array, mask: Uint8Array | null): DiffS
 }
 
 // 1 where the model is drawn (any channel above the clear colour) and every pixel within `radius` also is.
-function erodedModelMask(facing: Uint8Array, sizePx: number, radius: number): Uint8Array {
+export function erodedModelMask(facing: Uint8Array, sizePx: number, radius: number): Uint8Array {
   const model = new Uint8Array(sizePx * sizePx);
   for (let i = 0; i < model.length; i += 1) model[i] = facing[i * 4]! > 0 ? 1 : 0;
   const out = new Uint8Array(model.length);
@@ -247,7 +247,7 @@ export interface RoundTripReport {
 }
 
 // Mean absolute deviation of the red channel from its mean, over the mask: the pattern's own contrast.
-function contrastOf(a: Uint8Array, mask: Uint8Array): number {
+export function contrastOf(a: Uint8Array, mask: Uint8Array): number {
   let sum = 0;
   let count = 0;
   for (let i = 0; i < mask.length; i += 1) {
@@ -278,9 +278,9 @@ export interface TrimExperimentReport {
   roundTrips?: RoundTripReport[];
 }
 
-const VIEW_NAMES = ['front', 'right', 'back', 'left', 'top', 'bottom'];
+export const VIEW_NAMES =['front', 'right', 'back', 'left', 'top', 'bottom'];
 
-function silhouetteBounds(grey: Uint8Array, sizePx: number): { minX: number; minY: number; maxX: number; maxY: number } {
+export function silhouetteBounds(grey: Uint8Array, sizePx: number): { minX: number; minY: number; maxX: number; maxY: number } {
   let minX = sizePx;
   let minY = sizePx;
   let maxX = -1;
