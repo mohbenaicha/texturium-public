@@ -22,6 +22,7 @@ export interface FillExperimentReport {
   fillCandidates?: number;
   fillPlaced?: number;
   fillSides?: number[];
+  layoutMs?: number;
   auxSharedSide?: number;
   tileAreaBeforePct?: number;
   tileAreaAfterPct?: number;
@@ -50,6 +51,7 @@ export interface FillLayout {
   requiredAux: number;
   fillSides: number[];
   auxSharedSide: number;
+  layoutMs: number; // time of the layoutAtlas call with the fill pass (recorded, not asserted)
 }
 
 // The engine path (T15): chooseCameras returns the required views and the fill views, layoutAtlas lays out the required ones and
@@ -67,11 +69,13 @@ export function buildFillLayout(renderer: WebGLRenderer, model: LoadedModel, atl
   const base = layoutAtlas({ atlasPx, coreSilhouettes, auxSilhouettes: sil.slice(CORE_COUNT, CORE_COUNT + requiredAux) }, POLICY);
   if (!base.ok) return base;
   if (base.value.layout !== 'trimmed') return { ok: false, error: { code: 'internal', message: 'the base layout fell back to the square layout' } };
+  const startedAt = performance.now();
   const filled = layoutAtlas({ atlasPx, coreSilhouettes, auxSilhouettes: sil.slice(CORE_COUNT), requiredAuxCount: requiredAux }, POLICY);
+  const layoutMs = performance.now() - startedAt;
   if (!filled.ok) return filled;
 
   const fillSides = filled.value.tiles.filter((tile) => tile.cameraIndex >= CORE_COUNT + requiredAux).map((tile) => tile.squarePx);
-  return { ok: true, value: { cameras, placements: filled.value.tiles, baseTiles: base.value.tiles, requiredAux, fillSides, auxSharedSide: base.value.auxSidePx } };
+  return { ok: true, value: { cameras, placements: filled.value.tiles, baseTiles: base.value.tiles, requiredAux, fillSides, auxSharedSide: base.value.auxSidePx, layoutMs } };
 }
 
 export async function runFillExperiment(fileName: string, atlasPx: number, requiredGainPct: number): Promise<FillExperimentReport> {
@@ -84,7 +88,7 @@ export async function runFillExperiment(fileName: string, atlasPx: number, requi
   try {
     const built = buildFillLayout(renderer, withUvs.value, atlasPx, requiredGainPct);
     if (!built.ok) return { ok: false, errorMessage: built.error.message };
-    const { cameras, placements, baseTiles, requiredAux, fillSides } = built.value;
+    const { cameras, placements, baseTiles, requiredAux, fillSides, layoutMs } = built.value;
     const gapPx = POLICY.gapPx(atlasPx);
     const base = { value: { tiles: baseTiles, auxSidePx: built.value.auxSharedSide } };
 
@@ -125,6 +129,7 @@ export async function runFillExperiment(fileName: string, atlasPx: number, requi
       fillCandidates: cameras.length - CORE_COUNT - requiredAux,
       fillPlaced: fillSides.length,
       fillSides,
+      layoutMs: Math.round(layoutMs),
       auxSharedSide: base.value.auxSidePx,
       tileAreaBeforePct: areaPct(base.value.tiles, atlasPx),
       tileAreaAfterPct: areaPct(placements, atlasPx),
