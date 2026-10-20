@@ -37,7 +37,7 @@ describe('importModelFlow', () => {
     expect(input.name).toBe('Orc helmet');
     expect(input.model.size).toBe(glb.byteLength);
     expect(input.mesh).toMatchObject({ vertexCount: 4, triangleCount: 2, uvSource: 'file' });
-    expect(input.generate).toEqual({ prompt: '', referenceImages: [], channel: 'albedo', provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', quality: 'medium' });
+    expect(input.generate).toEqual({ prompt: '', referenceImages: [], channel: 'albedo', provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', atlasKey: '2K', quality: 'medium' });
     expect(input.textures).toEqual([]);
   });
 

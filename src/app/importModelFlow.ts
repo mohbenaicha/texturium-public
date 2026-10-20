@@ -31,6 +31,7 @@ const NEW_PROJECT_GENERATE_SETTINGS: GenerateSettingsRecord = {
   provider: 'gemini',
   modelId: 'gemini-3-pro-image',
   resolutionKey: '2K',
+  atlasKey: '2K',
   quality: 'medium',
 };
 

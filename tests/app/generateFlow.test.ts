@@ -25,6 +25,7 @@ const inputs = (patch: Partial<GenerateInputs> = {}): GenerateInputs => ({
   modelId: 'nano-banana',
   resolutionKey: '1K',
   sizePx: 1024,
+  atlasSizePx: 2048,
   quality: 'minimal',
   enhancer: { provider: 'openai', modelId: 'gpt-6-luna' },
   ...patch,
@@ -101,10 +102,16 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
     expect((h.generateCalls[0] as { references: Blob[] }).references).toHaveLength(1);
   });
 
-  it('R7 the atlas is captured at the chosen size and the session is built from the saved set', async () => {
+  it('R16 the atlas is captured at the atlas size while the image request asks for the output size', async () => {
+    const h = harness();
+    await runGenerate(inputs({ atlasSizePx: 2048, sizePx: 1024 }), h.deps);
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[3]).toBe(2048);
+    expect(h.generateCalls[0]).toMatchObject({ resolutionKey: '1K', sizePx: 1024 });
+  });
+
+  it('R7 the session is built from the saved set', async () => {
     const h = harness();
     const result = await runGenerate(inputs(), h.deps);
-    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[3]).toBe(1024);
     expect(h.raw.engine.createSession).toHaveBeenCalledTimes(1);
     expect(result.ok && result.value.session).toBe(h.session);
   });

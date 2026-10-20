@@ -34,6 +34,16 @@ describe('migrateProjectRecord', () => {
     expect(migrateProjectRecord(roundTripped(record))).toEqual({ ok: true, value: record });
   });
 
+  it('R16 a project stored before the atlas size existed reads as 2K, and a stored atlas size is kept', () => {
+    const raw = roundTripped(sampleProjectRecord()) as { generate: Record<string, unknown> };
+    raw.generate['atlasKey'] = '4K';
+    const kept = migrateProjectRecord(raw);
+    expect(kept.ok && kept.value.generate.atlasKey).toBe('4K');
+    delete raw.generate['atlasKey'];
+    const legacy = migrateProjectRecord(raw);
+    expect(legacy.ok && legacy.value.generate.atlasKey).toBe('2K');
+  });
+
   it('R3 a stored name is trimmed when read, and a name of exactly 120 characters is kept', () => {
     const padded = migrateProjectRecord({ ...(roundTripped(sampleProjectRecord()) as object), name: '  Helmet  ' });
     expect(padded.ok && padded.value.name).toBe('Helmet');
@@ -94,6 +104,8 @@ describe('migrateProjectRecord', () => {
     ['generate', ['generate'], REMOVE],
     ['generate.provider', ['generate', 'provider'], 'stability'],
     ['generate.resolutionKey', ['generate', 'resolutionKey'], '8K'],
+    ['generate.atlasKey', ['generate', 'atlasKey'], '8K'],
+    ['generate.atlasKey', ['generate', 'atlasKey'], '2.8K'], // an output size only (generate R16)
     ['generate.quality', ['generate', 'quality'], ''],
     ['generate.quality', ['generate', 'quality'], 3],
     ['generate.quality', ['generate', 'quality'], REMOVE],

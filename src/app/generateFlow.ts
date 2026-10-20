@@ -30,7 +30,8 @@ export interface GenerateInputs {
   provider: Provider;
   modelId: string;
   resolutionKey: GenerateRequestResolution;
-  sizePx: number; // the atlas size and the size asked of the image model (R4)
+  sizePx: number; // the output size asked of the image model (R4)
+  atlasSizePx: number; // the side of the atlas sent in (R16)
   quality: string | null;
   enhancer: EnhancerChoice;
   resume?: GenerateCheckpoint;
@@ -123,7 +124,7 @@ async function capture(inputs: GenerateInputs, deps: GenerateDeps, checkpoint: G
     onProgress: (update) => deps.report('capture', update.fraction * CHOOSE_SHARE),
   });
   if (!chosen.ok) return failure(runErrorFromEngine(chosen.error));
-  const atlas = await deps.engine.captureAtlas(deps.renderer, deps.model, chosen.value, inputs.sizePx, {
+  const atlas = await deps.engine.captureAtlas(deps.renderer, deps.model, chosen.value, inputs.atlasSizePx, {
     signal: deps.signal,
     onProgress: (update) => deps.report('capture', CHOOSE_SHARE + update.fraction * (1 - CHOOSE_SHARE)),
   });

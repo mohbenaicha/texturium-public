@@ -40,7 +40,7 @@ export function sampleNewProject(overrides: Partial<NewProjectInput> = {}): NewP
       { materialName: 'Body', channel: 'albedo', width: 1024, height: 1024, colorSpace: 'srgb', blob: bytes(10) },
       { materialName: 'Body', channel: 'normal', width: 1024, height: 1024, colorSpace: 'linear', blob: bytes(11) },
     ],
-    generate: { prompt: '', referenceImages: [], channel: 'albedo', provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', quality: 'medium' },
+    generate: { prompt: '', referenceImages: [], channel: 'albedo', provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', atlasKey: '2K', quality: 'medium' },
     ...overrides,
   };
 }
