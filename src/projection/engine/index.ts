@@ -5,6 +5,7 @@ export type { EngineError, EngineErrorCode, Result } from './errors';
 export type { ProgressHooks, ProgressUpdate } from './hooks';
 export { loadModel } from './model/loadModel';
 export { ensureUvs } from './model/ensureUvs';
+export { exportModelGlb } from './model/exportModelGlb';
 export { captureAtlas } from './capture/captureAtlas';
 export { validateReturned } from './capture/validateReturned';
 export type { AtlasRecord, CameraRecord, CapturedAtlas, CropRect, ReturnedImageRecord } from './capture/captureTypes';

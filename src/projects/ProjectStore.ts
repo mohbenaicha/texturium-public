@@ -38,8 +38,10 @@ export interface ProjectStore {
   listProjects(): Promise<StoreResult<ProjectSummary[]>>; // newest change first
   createProject(input: NewProjectInput): Promise<StoreResult<ProjectRecord>>;
   loadProject(id: string): Promise<StoreResult<ProjectRecord>>; // metadata only
-  /** Writes the editable parts; set ids, baked textures and the thumbnail marker stay as stored. */
+  /** Writes the editable parts; set ids, baked textures, the thumbnail marker and the model fields (`modelBlobKey`, `mesh`, file textures) stay as stored. */
   saveProject(record: ProjectRecord): Promise<StoreResult<void>>;
+  /** Points the project at a model file already written with `writeBlob`, with its mesh record, and drops the file textures of the old model (generate R17). */
+  replaceProjectModel(projectId: string, model: { modelBlobKey: string; mesh: MeshRecord }): Promise<StoreResult<void>>;
   renameProject(id: string, name: string): Promise<StoreResult<void>>;
   /** Irreversible. Unknown ids are skipped; stops at the first failure. */
   deleteProjects(ids: string[], onProgress?: (done: number, total: number) => void): Promise<StoreResult<void>>;

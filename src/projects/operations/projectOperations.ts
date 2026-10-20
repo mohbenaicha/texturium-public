@@ -8,7 +8,7 @@ import { readProjectOrAbort, storeSucceeded, timestampOf, type StoreContext } fr
 
 type ProjectMethods = Pick<
   ProjectStore,
-  'listProjects' | 'createProject' | 'loadProject' | 'saveProject' | 'renameProject' | 'deleteProjects' | 'saveThumbnail' | 'loadThumbnail' | 'readBlob' | 'writeBlob'
+  'listProjects' | 'createProject' | 'loadProject' | 'saveProject' | 'replaceProjectModel' | 'renameProject' | 'deleteProjects' | 'saveThumbnail' | 'loadThumbnail' | 'readBlob' | 'writeBlob'
 >;
 
 const badNameFailure = () => storeFailure('corrupt', 'A project name needs 1 to 120 characters.');
@@ -93,12 +93,27 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
           name,
           schemaVersion: CURRENT_SCHEMA_VERSION,
           setIds: stored.setIds,
-          textures: [...record.textures.filter((texture) => texture.source === 'file'), ...stored.textures.filter((texture) => texture.source === 'baked')],
+          // The model, its mesh record and its file textures belong to the store (`replaceProjectModel`), like the set ids and the bakes.
+          modelBlobKey: stored.modelBlobKey,
+          mesh: stored.mesh,
+          textures: stored.textures,
           updatedAt: timestampOf(context),
         };
         if (stored.thumbnailKey === undefined) delete next.thumbnailKey;
         else next.thumbnailKey = stored.thumbnailKey;
         await tx.put('projects', next);
+      }),
+
+    replaceProjectModel: (id, model) =>
+      database.run(['projects'], 'readwrite', async (tx) => {
+        const stored = await readProjectOrAbort(tx, id);
+        await tx.put('projects', {
+          ...stored,
+          modelBlobKey: model.modelBlobKey,
+          mesh: model.mesh,
+          textures: stored.textures.filter((texture) => texture.source === 'baked'), // the file textures belong to the old model
+          updatedAt: timestampOf(context),
+        });
       }),
 
     renameProject: (id, newName) =>

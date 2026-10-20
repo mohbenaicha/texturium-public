@@ -162,6 +162,67 @@ describe('changing projects', () => {
   });
 });
 
+describe('replacing the model of a project (generate R17)', () => {
+  const generatedMesh = { id: 'mesh-1', name: 'helmet', vertexCount: 150, triangleCount: 200, uvSource: 'generated' as const, unwrap: { options: { resolution: 1024 as const, paddingTexels: 3 }, vertsBefore: 120, vertsAfter: 150, ms: 5, library: 'xatlasjs', libraryVersion: '0.2.0' } };
+
+  async function projectWithSetAndBake() {
+    const fixture = await createTestStore();
+    const created = await fixture.store.createProject(sampleNewProject());
+    if (!created.ok) throw new Error('create failed');
+    await fixture.store.saveSet('id-1', sampleNewSet('set-1'));
+    await fixture.store.saveBake('set-1', bytes(7), 1024);
+    await fixture.store.saveThumbnail('id-1', bytes(1));
+    await fixture.store.writeBlob('id-1', 'model-new.glb', bytes(9, 9));
+    return { ...fixture, stale: created.value };
+  }
+
+  it('R17 sets the model key and mesh, drops the file textures and keeps settings, set ids, bakes and the thumbnail', async () => {
+    const { store, advance } = await projectWithSetAndBake();
+    advance(10);
+    expect(await store.replaceProjectModel('id-1', { modelBlobKey: 'model-new.glb', mesh: generatedMesh })).toEqual({ ok: true, value: undefined });
+    const loaded = await store.loadProject('id-1');
+    if (!loaded.ok) throw new Error('load failed');
+    expect(loaded.value).toMatchObject({ modelBlobKey: 'model-new.glb', mesh: generatedMesh, setIds: ['set-1'], thumbnailKey: 'thumbnail.jpg', updatedAt: '2026-10-18T10:00:10.000Z' });
+    expect(loaded.value.textures.filter((texture) => texture.source === 'file')).toEqual([]);
+    expect(loaded.value.textures.filter((texture) => texture.source === 'baked')).toHaveLength(1);
+    expect(loaded.value.generate).toEqual(sampleNewProject().generate);
+  });
+
+  it('R17 the old model and texture files stay in storage', async () => {
+    const { store, blobs } = await projectWithSetAndBake();
+    await store.replaceProjectModel('id-1', { modelBlobKey: 'model-new.glb', mesh: generatedMesh });
+    expect(await blobBytes(await blobs.get('id-1', 'model.glb'))).toEqual([1, 2, 3, 4]);
+    expect(await blobBytes(await blobs.get('id-1', 'textures/Body-albedo.png'))).toEqual([10]);
+  });
+
+  it('R17 an unknown project is not-found and nothing is created', async () => {
+    const { store } = await createTestStore();
+    const result = await store.replaceProjectModel('nope', { modelBlobKey: 'model-new.glb', mesh: generatedMesh });
+    expect(!result.ok && result.error.code).toBe('not-found');
+    expect(await store.listProjects()).toEqual({ ok: true, value: [] });
+  });
+
+  it('R17 a stale save, held from before the replace, keeps the new model fields and still saves the settings it edited', async () => {
+    const { store, stale } = await projectWithSetAndBake();
+    await store.replaceProjectModel('id-1', { modelBlobKey: 'model-new.glb', mesh: generatedMesh });
+    const edit = { ...stale, generate: { ...stale.generate, prompt: 'rusty metal' } };
+    expect((await store.saveProject(edit)).ok).toBe(true);
+    const loaded = await store.loadProject('id-1');
+    if (!loaded.ok) throw new Error('load failed');
+    expect(loaded.value).toMatchObject({ modelBlobKey: 'model-new.glb', mesh: generatedMesh });
+    expect(loaded.value.textures.filter((texture) => texture.source === 'file')).toEqual([]);
+    expect(loaded.value.generate.prompt).toBe('rusty metal');
+  });
+
+  it('R17 a save without any replace still keeps the stored file textures', async () => {
+    const { store, stale } = await projectWithSetAndBake();
+    expect((await store.saveProject({ ...stale, textures: [] })).ok).toBe(true);
+    const loaded = await store.loadProject('id-1');
+    if (!loaded.ok) throw new Error('load failed');
+    expect(loaded.value.textures.filter((texture) => texture.source === 'file')).toHaveLength(2);
+  });
+});
+
 describe('thumbnails and blobs', () => {
   it('R7 a thumbnail is stored per project, sets the marker, and does not change the order of the list', async () => {
     const { store, advance } = await createTestStore();

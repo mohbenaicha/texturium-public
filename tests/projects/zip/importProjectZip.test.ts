@@ -95,6 +95,22 @@ describe('importProjectZip', () => {
     expect((await importing(target, out.bytes(), 777)).ok).toBe(true);
   });
 
+  it('R17 export then import of a project whose model was replaced restores the new model file under its key', async () => {
+    const source = await storeWithFullProject();
+    const stored = await source.store.loadProject(source.projectId);
+    if (!stored.ok) throw new Error('load failed');
+    await source.store.writeBlob(source.projectId, 'model-new.glb', new Blob([new Uint8Array([9, 9])]));
+    const replaced = await source.store.replaceProjectModel(source.projectId, { modelBlobKey: 'model-new.glb', mesh: { ...stored.value.mesh, uvSource: 'generated' } });
+    expect(replaced.ok).toBe(true);
+    const out = collectingSink();
+    await exportProjectZip(source.store, source.projectId, out.sink);
+    const target = await createTestStore();
+    const result = await importing(target, out.bytes());
+    if (!result.ok) throw new Error('import failed');
+    expect(result.value).toMatchObject({ modelBlobKey: 'model-new.glb', mesh: { uvSource: 'generated' } });
+    expect(await blobBytes(await target.store.readBlob(result.value.id, 'model-new.glb'))).toEqual([9, 9]);
+  });
+
   it('R2 importing into the store the project came from gives fresh ids, and the set paths and tiles follow', async () => {
     const { entries, source } = await exportedEntries();
     const result = await importProjectZip(source.store, streamOf(zipWithManifest(entries)), undefined, { newId: (() => { let n = 0; return () => `fresh-${++n}`; })() });
