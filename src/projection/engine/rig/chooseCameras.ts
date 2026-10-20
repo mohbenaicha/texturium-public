@@ -55,7 +55,7 @@ export function chooseCameras(
     options,
   });
 
-  const used = [...Array.from({ length: CORE_COUNT }, (_, i) => i), ...selection.auxIndices];
+  const used = [...Array.from({ length: CORE_COUNT }, (_, i) => i), ...selection.auxIndices, ...selection.extraIndices];
   const cameras = used.map((candidateIndex, position) => {
     const candidate = candidates[candidateIndex]!;
     const silhouette = silhouettes[candidateIndex];
@@ -69,6 +69,7 @@ export function chooseCameras(
       selection: {
         options,
         auxCameraIds: cameras.slice(CORE_COUNT).map((camera) => camera.id),
+        requiredAuxCount: selection.auxIndices.length,
         baseCoveragePct: selection.baseCoveragePct,
         finalCoveragePct: selection.finalCoveragePct,
         stopReason: selection.stopReason,

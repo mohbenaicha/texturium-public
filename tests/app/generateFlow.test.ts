@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { runGenerate, type GenerateCheckpoint, type GenerateDeps, type GenerateInputs } from '../../src/app/generateFlow';
 import type { ProviderError } from '../../src/generation';
+import { migrateSavedSetRecord } from '../../src/projects/records/savedSetRecord';
 import type { CapturedAtlas, EngineError } from '../../src/projection/engine';
 
 const callsOf = (fn: unknown): unknown[][] => (fn as Mock).mock.calls;
@@ -123,7 +124,7 @@ describe('runGenerate: aux views the layout dropped (R49)', () => {
       atlas: { ...captured.atlas, cameraIds: ['c0', 'c1', 'a1', 'a2'], squarePx: [300, 300, 150, 150], droppedAuxIds: ['a3', 'a4'] },
       cameras: [{ id: 'c0' }, { id: 'c1' }, { id: 'a1' }, { id: 'a2' }] as unknown as CapturedAtlas['cameras'],
     };
-    const picked = { ...selection, selection: { options: {}, auxCameraIds: ['a1', 'a2', 'a3', 'a4'], finalCoveragePct: 91 } };
+    const picked = { ...selection, selection: { options: {}, auxCameraIds: ['a1', 'a2', 'a3', 'a4'], requiredAuxCount: 4, finalCoveragePct: 91 } };
     return harness({ engine: { chooseCameras: vi.fn(() => ({ ok: true, value: picked })) as never, captureAtlas: vi.fn(async () => ({ ok: true, value: droppedCapture })) as never } });
   };
 
@@ -140,6 +141,50 @@ describe('runGenerate: aux views the layout dropped (R49)', () => {
     const h = withDrops();
     const result = await runGenerate(inputs(), h.deps);
     expect(result.ok && result.value.droppedAuxIds).toEqual(['a3', 'a4']);
+  });
+
+  describe('fill views (R50)', () => {
+    // Consistent captures as the layout produces them: the kept cameras in order, one square side each, the dropped ids listed.
+    // a1, a2 are required views, a3, a4 are fill views.
+    const fullRect = { x: 0, y: 0, w: 1, h: 1 };
+    const withCapture = (keptAux: string[], droppedAux: string[]): ReturnType<typeof harness> => {
+      const ids = ['c0', 'c1', ...keptAux];
+      const atlasCapture: CapturedAtlas = {
+        ...captured,
+        atlas: { ...captured.atlas, cameraIds: ids, squarePx: ids.map(() => 200), droppedAuxIds: droppedAux },
+        cameras: ids.map((id) => ({ id, trimRect: fullRect, cropRect: fullRect })) as unknown as CapturedAtlas['cameras'],
+      };
+      const picked = { ...selection, selection: { options: {}, auxCameraIds: ['a1', 'a2', 'a3', 'a4'], requiredAuxCount: 2, finalCoveragePct: 91 } };
+      return harness({ engine: { chooseCameras: vi.fn(() => ({ ok: true, value: picked })) as never, captureAtlas: vi.fn(async () => ({ ok: true, value: atlasCapture })) as never } });
+    };
+    type SavedSelection = { selection: { auxCameraIds: string[]; requiredAuxCount: number } };
+
+    it('TestR50_a_required_drop_drops_every_fill_view_and_only_the_required_one_is_reported', async () => {
+      const h = withCapture(['a1'], ['a2', 'a3', 'a4']);
+      const result = await runGenerate(inputs(), h.deps);
+      expect(result.ok && result.value.droppedAuxIds).toEqual(['a2']);
+      const set = h.saved.get('set-1') as SavedSelection;
+      expect(set.selection.auxCameraIds).toEqual(['a1']);
+      expect(set.selection.requiredAuxCount).toBe(1);
+    });
+
+    it('TestR50_dropping_only_fill_views_reports_nothing_and_keeps_the_required_count', async () => {
+      const h = withCapture(['a1', 'a2', 'a3'], ['a4']);
+      const result = await runGenerate(inputs(), h.deps);
+      expect(result.ok && result.value.droppedAuxIds).toEqual([]);
+      const set = h.saved.get('set-1') as SavedSelection;
+      expect(set.selection.auxCameraIds).toEqual(['a1', 'a2', 'a3']);
+      expect(set.selection.requiredAuxCount).toBe(2);
+    });
+
+    it('TestR50_the_saved_set_reads_back_through_the_store_reader', async () => {
+      for (const [kept, dropped] of [[['a1'], ['a2', 'a3', 'a4']], [['a1', 'a2', 'a3'], ['a4']]] as const) {
+        const h = withCapture([...kept], [...dropped]);
+        await runGenerate(inputs(), h.deps);
+        const reloaded = migrateSavedSetRecord(JSON.parse(JSON.stringify({ schemaVersion: 1, projectId: 'p1', ...(h.saved.get('set-1') as object) })));
+        expect(reloaded.ok, JSON.stringify(reloaded)).toBe(true);
+      }
+    });
   });
 
   it('R49 a run without drops reports none', async () => {

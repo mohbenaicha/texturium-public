@@ -114,7 +114,7 @@ export async function runGenerate(inputs: GenerateInputs, deps: GenerateDeps): P
   if (interrupted) return stop(interrupted.error);
   const saved = await validateAndKeep(inputs, deps, captured, enhancedPrompt, image, checkpoint);
   if (!saved.ok) return stop(saved.error);
-  return { ok: true, value: { ...saved.value, enhancedPrompt, droppedAuxIds: captured.atlas.atlas.droppedAuxIds } };
+  return { ok: true, value: { ...saved.value, enhancedPrompt, droppedAuxIds: listDroppedRequiredViews(captured.selection.selection,captured.atlas.atlas.droppedAuxIds) } };
 }
 
 async function capture(inputs: GenerateInputs, deps: GenerateDeps, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
@@ -157,7 +157,15 @@ async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Bl
 // R49: the saved selection lists only the aux views the atlas kept; the coverage reached by selection stays as it was.
 function keepOnlyLaidOutAuxViews(selection: SelectionResult['selection'], droppedAuxIds: string[]): SelectionResult['selection'] {
   if (droppedAuxIds.length === 0) return selection;
-  return { ...selection, auxCameraIds: selection.auxCameraIds.filter((id) => !droppedAuxIds.includes(id)) };
+  const keptRequired = selection.auxCameraIds.slice(0, selection.requiredAuxCount).filter((id) => !droppedAuxIds.includes(id));
+  return { ...selection, auxCameraIds: selection.auxCameraIds.filter((id) => !droppedAuxIds.includes(id)), requiredAuxCount: keptRequired.length };
+}
+
+// R50: only a dropped required view is worth telling the user about; a dropped fill view is not.
+function listDroppedRequiredViews(selection: SelectionResult['selection'], droppedAuxIds: string[]): string[] {
+  if (droppedAuxIds.length === 0) return droppedAuxIds;
+  const required = selection.auxCameraIds.slice(0, selection.requiredAuxCount);
+  return droppedAuxIds.filter((id) => required.includes(id));
 }
 
 type KeepResult ={ ok: true; value: { set: SavedSetRecord; session: ProjectionSession } } | StepFailure;

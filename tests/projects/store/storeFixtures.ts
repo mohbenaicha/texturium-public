@@ -70,6 +70,7 @@ export function sampleNewSet(id: string, overrides: Partial<NewSetInput> = {}): 
     selection: {
       options: { stopRule: 'goal', goalPct: 98, minGainPct: 1, maxAux: 30, extraCandidates: false },
       auxCameraIds: [],
+      requiredAuxCount: 0,
       baseCoveragePct: 80,
       finalCoveragePct: 98,
       stopReason: 'goal',

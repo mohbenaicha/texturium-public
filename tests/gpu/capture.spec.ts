@@ -14,6 +14,20 @@ test('R9 the atlas PNG of T is square at the requested size with one crop rect p
   expect(summary.cropRectsInsideAtlas).toBe(true);
 });
 
+test('TestR50_fill_views_that_did_not_fit_leave_the_cameras_the_square_sides_and_the_atlas_ids_and_are_listed_as_dropped', async ({ page }) => {
+  const summary = await page.evaluate(() => window.harness.captureFillFixture('kroot_elder_1model.glb', 1024));
+  expect(summary.ok).toBe(true);
+  const dropped = summary.droppedAuxIds ?? [];
+  const selected = summary.selectedAuxIds ?? [];
+  expect(dropped.length).toBeGreaterThan(0); // at 1K not every fill view of the elder fits
+  expect(dropped.length).toBeLessThan(selected.length);
+  expect(dropped.every((id) => selected.indexOf(id) >= (summary.requiredAuxCount ?? 0))).toBe(true); // only fill views were dropped
+  const kept = ['core-0', 'core-1', 'core-2', 'core-3', 'core-4', 'core-5', ...selected.filter((id) => !dropped.includes(id))];
+  expect(summary.atlasCameraIds).toEqual(kept);
+  expect(summary.capturedCameraIds).toEqual(kept);
+  expect(summary.atlasSquareCount).toBe(kept.length);
+});
+
 test('R49 the returned layout puts the model in every tile and leaves tile gaps untouched', async ({ page }) => {
   const summary = await page.evaluate(() => window.harness.captureFixture('T-skarrik-21k.glb', 2048));
   expect(summary.tileModelFractions?.filter((fraction) => fraction <= 0.02)).toEqual([]);

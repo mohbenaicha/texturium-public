@@ -15,6 +15,7 @@ import {
 } from 'three';
 import {
   checkGpuSupport,
+  DEFAULT_SELECTION_OPTIONS,
   ensureUvs,
   loadModel,
   type GpuSupport,
@@ -38,6 +39,8 @@ import { compareDepthStorage } from './depthStorageHarness';
 import { exportAtlasFixture } from './atlasExportHarness';
 import { createSolidTileImage } from './solidTileImage';
 import { subWindowFixture } from './subWindowHarness';
+import { runFillExperiment } from './fillExperimentHarness';
+import { runFillRoundTrip } from './fillRoundTripHarness';
 import { runScaleUpExperiment } from './scaleUpExperimentHarness';
 import { runTrimExperiment } from './trimExperimentHarness';
 import { measureTexelVisibility } from './visibilityProbe';
@@ -190,6 +193,7 @@ export interface ChooseCamerasSummary {
   errorCode?: string;
   cameras?: { id: string; role: string; layerIndex?: number; half: number; initialHalf: number; frustumSymmetric: boolean }[];
   auxCameraIds?: string[];
+  requiredAuxCount?: number;
   candidateCount?: number;
   idRenderSizePx?: number;
   baseCoveragePct?: number;
@@ -229,6 +233,7 @@ async function chooseCamerasFixture(
           camera.frustum.top === camera.frustum.right,
       })),
       auxCameraIds: selection.auxCameraIds,
+      requiredAuxCount: selection.requiredAuxCount,
       candidateCount: selection.candidateCount,
       idRenderSizePx: selection.idRenderSizePx,
       baseCoveragePct: selection.baseCoveragePct,
@@ -261,6 +266,43 @@ export interface CaptureSummary {
   coreScaleRatios?: number[]; // square side of each core view over its weight square
   droppedAuxCount?: number;
   tileEdgeModelPixels?: number; // model pixels on the outer ring of any tile: 0 when the trim never cuts the silhouette
+}
+
+export interface FillCaptureSummary {
+  ok: boolean;
+  errorCode?: string;
+  selectedAuxIds?: string[];
+  requiredAuxCount?: number;
+  atlasCameraIds?: string[];
+  atlasSquareCount?: number;
+  capturedCameraIds?: string[];
+  droppedAuxIds?: string[];
+}
+
+// R50: the default (Hunyuan) selection of the elder with its fill views, captured; reports how the three captured lists and the dropped ids agree.
+async function captureFillFixture(fileName: string, atlasPx: number): Promise<FillCaptureSummary> {
+  const bytes = await (await fetch(`/tests/fixtures/models/${fileName}`)).arrayBuffer();
+  const loaded = await loadModel(bytes);
+  if (!loaded.ok) return { ok: false, errorCode: loaded.error.code };
+  const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
+  try {
+    const chosen = chooseCameras(renderer, loaded.value, DEFAULT_SELECTION_OPTIONS);
+    if (!chosen.ok) return { ok: false, errorCode: chosen.error.code };
+    const captured = await captureAtlas(renderer, loaded.value, chosen.value, atlasPx);
+    if (!captured.ok) return { ok: false, errorCode: captured.error.code };
+    const { atlas, cameras } = captured.value;
+    return {
+      ok: true,
+      selectedAuxIds: chosen.value.selection.auxCameraIds,
+      requiredAuxCount: chosen.value.selection.requiredAuxCount,
+      atlasCameraIds: atlas.cameraIds,
+      atlasSquareCount: atlas.squarePx.length,
+      capturedCameraIds: cameras.map((camera) => camera.id),
+      droppedAuxIds: atlas.droppedAuxIds,
+    };
+  } finally {
+    renderer.dispose();
+  }
 }
 
 // R9, R10, R49: unwraps T, chooses cameras, captures the atlas and inspects the decoded PNG.
@@ -516,10 +558,13 @@ declare global {
       edgeProfileOnGpu: typeof edgeProfileOnGpu;
       measureVisibility: typeof measureVisibility;
       captureFixture: typeof captureFixture;
+      captureFillFixture: typeof captureFillFixture;
       subWindowFixture: typeof subWindowFixture;
       exportAtlasFixture: typeof exportAtlasFixture;
       runTrimExperiment: typeof runTrimExperiment;
       runScaleUpExperiment: typeof runScaleUpExperiment;
+      runFillExperiment: typeof runFillExperiment;
+      runFillRoundTrip: typeof runFillRoundTrip;
       chooseCamerasFixture: typeof chooseCamerasFixture;
       probeGpu: () => GpuProbe;
       checkRealRendererSupport: () => GpuSupport;
@@ -559,10 +604,13 @@ window.harness = {
   selectFixture,
   chooseCamerasFixture,
   captureFixture,
+  captureFillFixture,
   subWindowFixture,
   exportAtlasFixture,
   runTrimExperiment,
   runScaleUpExperiment,
+  runFillExperiment,
+  runFillRoundTrip,
   blendSphere,
   edgeProfileOnGpu,
   measureVisibility,

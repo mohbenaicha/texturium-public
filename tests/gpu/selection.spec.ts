@@ -45,7 +45,15 @@ test('R7 count rule on T gives exactly 4 aux views at 96.88%', async ({ page }) 
   expect(Math.abs((summary.finalCoveragePct ?? 0) - 96.88)).toBeLessThan(0.5);
 });
 
-test('R7 Hunyuan rule on K stops after 2 to 3 aux views because the next gain is 1% or less', async ({ page }) => {
+test('R7 Hunyuan rule on K at the default 0.5% minimum gain requires 4 aux views and reaches about 92.4%', async ({ page }) => {
+  const options = { stopRule: 'hunyuan', minGainPct: 0.5, maxAux: 30, extraCandidates: false } as const;
+  const summary = await page.evaluate((o) => window.harness.selectFixture('kroot_elder_1model.glb', o), options);
+  expect(summary.stopReason).toBe('min-gain');
+  expect(summary.auxCount).toBe(4);
+  expect(Math.abs((summary.finalCoveragePct ?? 0) - 92.36)).toBeLessThan(0.5);
+});
+
+test('R7 Hunyuan rule on K with a 1% minimum gain stops after 2 to 3 aux views because the next gain is 1% or less', async ({ page }) => {
   const options = { stopRule: 'hunyuan', minGainPct: 1, maxAux: 30, extraCandidates: false } as const;
   const summary = await page.evaluate((o) => window.harness.selectFixture('kroot_elder_1model.glb', o), options);
   expect(summary.stopReason).toBe('min-gain');
@@ -94,6 +102,23 @@ test('R8 chooseCameras returns six core cameras with layers 0-5, then aux camera
   expect(cameras.length - 6).toBe(summary.auxCameraIds?.length);
   expect(new Set(cameras.map((c) => c.id)).size).toBe(cameras.length);
   expect(summary.auxCameraIds).toEqual(cameras.slice(6).map((c) => c.id));
+});
+
+test('TestR50_chooseCameras_returns_the_required_views_then_the_fill_views_and_the_count_that_splits_them', async ({ page }) => {
+  const hunyuan = { stopRule: 'hunyuan', minGainPct: 0.5, maxAux: 30, extraCandidates: false } as const;
+  const summary = await page.evaluate((o) => window.harness.chooseCamerasFixture('kroot_elder_1model.glb', o), hunyuan);
+  expect(summary.ok).toBe(true);
+  const cameras = summary.cameras ?? [];
+  expect(summary.requiredAuxCount).toBe(4);
+  expect(summary.auxCameraIds?.length).toBeGreaterThan(4); // fill views follow the required ones
+  expect(summary.auxCameraIds).toEqual(cameras.slice(6).map((c) => c.id));
+  expect(summary.stopReason).toBe('min-gain');
+  expect(Math.abs((summary.finalCoveragePct ?? 0) - 92.36)).toBeLessThan(0.5); // describes the 4 required views only
+  const counted = await page.evaluate((o) => window.harness.chooseCamerasFixture('kroot_elder_1model.glb', o), { stopRule: 'count', count: 4, maxAux: 30, extraCandidates: false } as const);
+  expect(counted.requiredAuxCount).toBe(4);
+  expect(counted.auxCameraIds).toEqual(summary.auxCameraIds?.slice(0, 4)); // the required views are the first picks
+  const goal = await page.evaluate((o) => window.harness.chooseCamerasFixture('kroot_elder_1model.glb', o), goal98);
+  expect(goal.requiredAuxCount).toBe(goal.auxCameraIds?.length); // the goal rule has no fill views
 });
 
 test('R4 chooseCameras fits every returned frustum to the silhouette, symmetric and square', async ({ page }) => {

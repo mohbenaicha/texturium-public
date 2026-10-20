@@ -16,6 +16,7 @@ export interface ViewSelectionInput {
 
 export interface ViewSelection {
   auxIndices: number[]; // indices into the candidate list, in pick order
+  extraIndices: number[]; // R50: the further picks after the Hunyuan stop, same loop and order; empty under every other rule
   baseCoveragePct: number;
   finalCoveragePct: number;
   stopReason: SelectionStopReason;
@@ -59,6 +60,18 @@ export function selectViews(input: ViewSelectionInput): ViewSelection {
 
   const remaining = new Set<number>();
   for (let i = coreCount; i < coverage.length; i += 1) remaining.add(i);
+  const pickBest = (): { best: number; bestGain: number } => {
+    let best = -1;
+    let bestGain = 0;
+    for (const candidate of remaining) {
+      const gain = gainOf(coverage[candidate]!);
+      if (gain > bestGain) {
+        bestGain = gain;
+        best = candidate;
+      }
+    }
+    return { best, bestGain };
+  };
   const auxIndices: number[] = [];
   let stopReason: SelectionStopReason = 'goal';
 
@@ -75,15 +88,7 @@ export function selectViews(input: ViewSelectionInput): ViewSelection {
       stopReason = forcedCount !== null && auxIndices.length >= forcedCount ? 'count' : 'cap';
       break;
     }
-    let best = -1;
-    let bestGain = 0;
-    for (const candidate of remaining) {
-      const gain = gainOf(coverage[candidate]!);
-      if (gain > bestGain) {
-        bestGain = gain;
-        best = candidate;
-      }
-    }
+    const { best, bestGain } = pickBest();
     if (best < 0 || bestGain <= 0) {
       stopReason = 'no-gain';
       break;
@@ -103,5 +108,18 @@ export function selectViews(input: ViewSelectionInput): ViewSelection {
     });
   }
 
-  return { auxIndices, baseCoveragePct, finalCoveragePct: percent(coveredArea), stopReason, curve };
+  const finalCoveragePct = percent(coveredArea);
+
+  // R50: past the Hunyuan stop the same greedy loop goes on for the fill views; the reported coverage and curve stay those of the required views.
+  const extraIndices: number[] = [];
+  if (stopReason === 'min-gain') {
+    while (auxIndices.length + extraIndices.length < cap) {
+      const { best, bestGain } = pickBest();
+      if (best < 0 || bestGain <= 0) break;
+      remaining.delete(best);
+      extraIndices.push(best);
+      addCoverage(coverage[best]!);
+    }
+  }
+  return { auxIndices, extraIndices, baseCoveragePct, finalCoveragePct, stopReason, curve };
 }

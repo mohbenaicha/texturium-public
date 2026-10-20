@@ -65,6 +65,9 @@ function readCamera(value: unknown, path: string): CameraRecord {
 function readSelection(value: unknown, path: string): SelectionRecord {
   const raw = readObject(value, path);
   readObject(raw['options'], `${path}.options`);
+  // R50: the aux ids are the required views then the fill views, and the required count says where they split.
+  const auxCameraIds = readList(raw['auxCameraIds'], `${path}.auxCameraIds`, readNonEmptyText);
+  if (readCount(raw['requiredAuxCount'], `${path}.requiredAuxCount`) > auxCameraIds.length) throw new FieldProblem(`${path}.requiredAuxCount`);
   return raw as unknown as SelectionRecord;
 }
 

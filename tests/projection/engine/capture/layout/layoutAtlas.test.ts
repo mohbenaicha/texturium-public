@@ -18,8 +18,8 @@ function boxSilhouettes(x: number, y: number, z: number): FractionRect[] {
   return [centred(x, y), centred(z, y), centred(x, y), centred(z, y), centred(x, z), centred(x, z)];
 }
 
-function run(cores: FractionRect[], aux: FractionRect[], atlasPx = 2048, policy: LayoutPolicy = DEFAULT_LAYOUT_POLICY): AtlasLayout {
-  const result = layoutAtlas({ atlasPx, coreSilhouettes: cores, auxSilhouettes: aux }, policy);
+function run(cores: FractionRect[], aux: FractionRect[], atlasPx = 2048, policy: LayoutPolicy = DEFAULT_LAYOUT_POLICY, requiredAuxCount?: number): AtlasLayout {
+  const result = layoutAtlas({ atlasPx, coreSilhouettes: cores, auxSilhouettes: aux, ...(requiredAuxCount === undefined ? {} : { requiredAuxCount }) }, policy);
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
 }
@@ -191,5 +191,79 @@ describe('layoutAtlas', () => {
     const large = run(Array(6).fill(FULL), [], 4096).tiles[0]!.squarePx / 4096;
     expect(Math.abs(small - large)).toBeLessThan(0.002);
     expect(GAP_2K).toBe(8);
+  });
+});
+
+describe('layoutAtlas fill views (R50)', () => {
+  const AUX: FractionRect = { x: 0.1, y: 0.05, w: 0.8, h: 0.9 };
+  const CORES = boxSilhouettes(3, 8, 2);
+  const runFill = (aux: FractionRect[], requiredAuxCount: number | undefined, atlasPx = 2048) => run(CORES, aux, atlasPx, DEFAULT_LAYOUT_POLICY, requiredAuxCount);
+  const sideOf = (layout: AtlasLayout, cameraIndex: number) => layout.tiles.find((tile) => tile.cameraIndex === cameraIndex)?.squarePx;
+
+  it('TestR50_required_views_are_laid_out_exactly_as_without_extra_views', () => {
+    const required = Array(4).fill(AUX);
+    const alone = runFill(required, undefined);
+    const filled = runFill([...required, ...Array(8).fill(AUX)], 4);
+    expect(filled.shrinkShare).toBe(alone.shrinkShare);
+    expect(filled.auxSidePx).toBe(alone.auxSidePx);
+    expect(filled.droppedAuxIndices.filter((index) => index < 4)).toEqual(alone.droppedAuxIndices);
+    for (const camera of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) expect(sideOf(filled, camera)).toBe(sideOf(alone, camera));
+  });
+
+  it('TestR50_extra_views_are_placed_no_larger_than_the_shared_side_and_the_layout_stays_valid', () => {
+    const layout = runFill(Array(14).fill(AUX), 4);
+    const extras = layout.tiles.filter((tile) => tile.cameraIndex >= 10);
+    expect(extras.length).toBeGreaterThan(0);
+    for (const tile of extras) {
+      expect(tile.squarePx).toBeLessThanOrEqual(layout.auxSidePx);
+      expect(tile.squarePx).toBeGreaterThanOrEqual(Math.floor(DEFAULT_LAYOUT_POLICY.auxSideRange.minShare * 2048));
+    }
+    expectValidTrimmedLayout(layout, 2048);
+  });
+
+  it('TestR50_extra_views_that_do_not_fit_are_dropped_and_never_displace_a_required_view', () => {
+    const layout = runFill(Array(30).fill(FULL), 2, 1024);
+    expect(layout.droppedAuxIndices.length).toBeGreaterThan(0);
+    const placedExtras = layout.tiles.filter((tile) => tile.cameraIndex >= 8).length;
+    expect(placedExtras + layout.droppedAuxIndices.length).toBe(28);
+    expect(layout.droppedAuxIndices.every((index) => index >= 2)).toBe(true);
+    expect(layout.tiles.filter((tile) => tile.cameraIndex === 6 || tile.cameraIndex === 7)).toHaveLength(2);
+  });
+
+  it('TestR50_when_a_required_view_was_dropped_every_extra_view_is_dropped', () => {
+    const layout = runFill(Array(30).fill(FULL), 28);
+    const droppedRequired = layout.droppedAuxIndices.filter((index) => index < 28);
+    expect(droppedRequired.length).toBeGreaterThan(0); // precondition: 28 full-square aux views do not all fit at 2K
+    expect(layout.droppedAuxIndices).toEqual(expect.arrayContaining([28, 29]));
+    expect(layout.tiles.some((tile) => tile.cameraIndex >= 6 + 28)).toBe(false);
+  });
+
+  it('TestR50_core_sizes_and_the_shrink_share_do_not_change_when_extra_views_are_added', () => {
+    const alone = runFill(Array(4).fill(AUX), undefined);
+    const filled = runFill(Array(14).fill(AUX), 4);
+    expect(filled.tiles.slice(0, 6).map((tile) => [tile.squarePx, tile.content.w, tile.content.h])).toEqual(alone.tiles.slice(0, 6).map((tile) => [tile.squarePx, tile.content.w, tile.content.h]));
+  });
+
+  it('TestR50_the_same_input_gives_the_same_layout', () => {
+    const aux = Array(14).fill(AUX);
+    expect(runFill(aux, 4)).toEqual(runFill(aux, 4));
+  });
+
+  it('TestR50_without_a_required_count_every_aux_view_is_required', () => {
+    const aux = Array(6).fill(AUX);
+    expect(runFill(aux, undefined)).toEqual(runFill(aux, 6));
+  });
+
+  it('TestR50_extra_views_are_tried_when_no_required_view_was_placed', () => {
+    const layout = runFill(Array(5).fill(AUX), 0);
+    expect(layout.tiles.length).toBeGreaterThan(6);
+    for (const tile of layout.tiles.slice(6)) expect(tile.squarePx).toBeLessThanOrEqual(Math.floor(DEFAULT_LAYOUT_POLICY.auxSideRange.maxShare * 2048));
+  });
+
+  it('TestR50_the_untrimmed_fallback_lays_out_the_required_views_only_and_drops_the_extra_ones', () => {
+    const layout = run(boxSilhouettes(6, 7.97, 1.41), Array(7).fill(FULL), 2048, DEFAULT_LAYOUT_POLICY, 5);
+    expect(layout.layout).toBe('square');
+    expect(layout.tiles).toHaveLength(11);
+    expect(layout.droppedAuxIndices).toEqual([5, 6]);
   });
 });

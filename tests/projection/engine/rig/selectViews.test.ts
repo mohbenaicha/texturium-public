@@ -52,12 +52,12 @@ describe('selectViews', () => {
     expect(result.stopReason).toBe('goal');
   });
 
-  it('TestR7_default_rule_is_hunyuan_and_stops_when_the_best_next_view_adds_one_percent_or_less', () => {
+  it('TestR7_default_rule_is_hunyuan_and_stops_when_the_best_next_view_adds_half_a_percent_or_less', () => {
     expect(DEFAULT_SELECTION_OPTIONS.stopRule).toBe('hunyuan');
-    expect(DEFAULT_SELECTION_OPTIONS.minGainPct).toBe(1);
-    // Faces 0-8 are 1.0 each, face 9 is 0.05 (0.55% of the area): the second aux view is not worth taking.
+    expect(DEFAULT_SELECTION_OPTIONS.minGainPct).toBe(0.5);
+    // Faces 0-8 are 1.0 each, face 9 is 0.04 (0.44% of the area): the second aux view is not worth taking.
     const faceAreas = new Float32Array(10).fill(1);
-    faceAreas[9] = 0.05;
+    faceAreas[9] = 0.04;
     const coverage = candidates([[4, 5, 6], [9]]);
     const result = selectViews({ coverage, faceAreas, coreCount: 6, labels: labels(coverage.length), options: DEFAULT_SELECTION_OPTIONS });
     expect(result.auxIndices).toEqual([6]);
@@ -89,18 +89,61 @@ describe('selectViews', () => {
     expect(result.stopReason).toBe('min-gain');
   });
 
-  it('R7 the Hunyuan rule defaults to a 1% minimum gain', () => {
-    const wide = new Float32Array(200).fill(1);
-    const cover = [flags([], 200), flags([], 200), flags([], 200), flags([], 200), flags([], 200), flags([], 200), flags([0, 1, 2], 200), flags([3], 200)];
-    const result = selectViews({
-      coverage: cover,
-      faceAreas: wide,
-      coreCount: 6,
-      labels: labels(cover.length),
-      options: withRule({ stopRule: 'hunyuan' }),
+  it('R7 the Hunyuan rule defaults to a 0.5% minimum gain: 0.6% is taken, 0.4% and exactly 0.5% are not', () => {
+    const faces = 500;
+    const selectWith = (gainFaces: number) => {
+      const cover = [...Array.from({ length: 6 }, () => flags([], faces)), flags([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], faces), flags(Array.from({ length: gainFaces }, (_, k) => 10 + k), faces)];
+      return selectViews({ coverage: cover, faceAreas: new Float32Array(faces).fill(1), coreCount: 6, labels: labels(cover.length), options: withRule({ stopRule: 'hunyuan' }) });
+    };
+    expect(selectWith(3).auxIndices).toEqual([6, 7]); // 3/500 = 0.6% is above 0.5%
+    expect(selectWith(2).auxIndices).toEqual([6]); // 2/500 = 0.4%
+    expect(selectWith(2).stopReason).toBe('min-gain');
+    const exact = [...Array.from({ length: 6 }, () => flags([], 200)), flags([0, 1, 2], 200), flags([3], 200)];
+    const atBoundary = selectViews({ coverage: exact, faceAreas: new Float32Array(200).fill(1), coreCount: 6, labels: labels(exact.length), options: withRule({ stopRule: 'hunyuan' }) });
+    expect(atBoundary.auxIndices).toEqual([6]); // 1/200 = exactly 0.5% is not above the minimum
+  });
+
+  describe('R50 extra views', () => {
+    // Gains 30%, 10%, 10%, 10% (faces 4-6, 7, 8, 9). A 10% minimum gain stops at 10% (not above), so one view is required.
+    const aux = [[4, 5, 6], [7], [8], [9]];
+    const hunyuan = withRule({ stopRule: 'hunyuan', minGainPct: 10 });
+
+    it('TestR50_hunyuan_continues_the_same_greedy_order_after_the_stop_and_returns_the_rest_as_extra_views', () => {
+      const result = run(aux, hunyuan);
+      expect(result.auxIndices).toEqual([6]);
+      expect(result.extraIndices).toEqual([7, 8, 9]);
+      const everything = run(aux, withRule({ stopRule: 'count', count: 4 }));
+      expect([...result.auxIndices, ...result.extraIndices]).toEqual(everything.auxIndices); // the required views are a prefix
     });
-    expect(result.auxIndices).toEqual([6]); // 3/200 = 1.5% passes, then 1/200 = 0.5% is under the 1% default
-    expect(result.stopReason).toBe('min-gain');
+
+    it('TestR50_stop_reason_final_coverage_and_curve_describe_the_required_views_only', () => {
+      const result = run(aux, hunyuan);
+      expect(result.stopReason).toBe('min-gain');
+      expect(result.finalCoveragePct).toBe(70);
+      expect(result.curve.map((point) => point.count)).toEqual([0, 1]);
+    });
+
+    it('TestR50_extra_views_stop_at_the_cap_counting_the_required_views', () => {
+      const result = run(aux, withRule({ stopRule: 'hunyuan', minGainPct: 10, maxAux: 3 }));
+      expect(result.auxIndices).toEqual([6]);
+      expect(result.extraIndices).toEqual([7, 8]);
+    });
+
+    it('TestR50_extra_views_stop_when_no_candidate_adds_area', () => {
+      const result = run([[4, 5, 6], [7], [7]], hunyuan);
+      expect(result.extraIndices).toEqual([7]);
+    });
+
+    it('TestR50_there_are_no_extra_views_when_the_cap_is_reached_by_the_required_views', () => {
+      const result = run(aux, withRule({ stopRule: 'hunyuan', minGainPct: 5, maxAux: 2 }));
+      expect(result.auxIndices).toHaveLength(2);
+      expect(result.extraIndices).toEqual([]);
+    });
+
+    it('TestR50_the_goal_and_count_rules_return_no_extra_views', () => {
+      expect(run(aux, withRule({ stopRule: 'count', count: 1 })).extraIndices).toEqual([]);
+      expect(run(aux, withRule({ stopRule: 'goal', goalPct: 60 })).extraIndices).toEqual([]);
+    });
   });
 
   it('R7 the hard cap stops the goal rule at maxAux and records cap', () => {

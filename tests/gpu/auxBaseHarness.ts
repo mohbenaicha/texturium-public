@@ -45,7 +45,7 @@ export function createConstantAuxTexture(colour?: number[]): DataTexture {
 }
 
 // Copies a texture into a float target and reads it back (RGBA, bottom row first).
-function readTextureAsFloats(renderer: WebGLRenderer, texture: Texture, sizePx: number): Float32Array {
+export function readTextureAsFloats(renderer: WebGLRenderer, texture: Texture, sizePx: number): Float32Array {
   const target = new WebGLRenderTarget(sizePx, sizePx, {
     type: FloatType,
     format: RGBAFormat,

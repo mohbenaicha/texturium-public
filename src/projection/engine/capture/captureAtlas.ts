@@ -42,7 +42,7 @@ export async function captureAtlas(
   const silhouettes = measureTrimRects(renderer, model.geometry, selection.cameras, hooks);
   if (!silhouettes.ok) return silhouettes;
   const layout = layoutAtlas(
-    { atlasPx: atlasSizePx, coreSilhouettes: silhouettes.value.slice(0, CORE_COUNT), auxSilhouettes: silhouettes.value.slice(CORE_COUNT) },
+    { atlasPx: atlasSizePx, coreSilhouettes: silhouettes.value.slice(0, CORE_COUNT), auxSilhouettes: silhouettes.value.slice(CORE_COUNT), requiredAuxCount: selection.selection.requiredAuxCount },
     DEFAULT_LAYOUT_POLICY,
   );
   if (!layout.ok) return layout;

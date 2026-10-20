@@ -73,6 +73,24 @@ describe('stored projection set records', () => {
     }
   });
 
+  it('TestR50_the_selection_keeps_its_aux_ids_and_required_count', () => {
+    const selection = { ...sampleNewSet('set-1').selection, auxCameraIds: ['aux-0', 'aux-1', 'aux-2'], requiredAuxCount: 2 };
+    const result = migrateSavedSetRecord(stored({ selection }));
+    expect(result.ok && result.value.selection).toEqual(selection);
+  });
+
+  it('TestR50_a_selection_with_a_missing_or_impossible_required_count_is_corrupt_and_names_the_field', () => {
+    const base = roundTripped(sampleNewSet('set-1')) as { selection: Record<string, unknown> };
+    const withSelection = (patch: Record<string, unknown>) => stored({ selection: { ...base.selection, auxCameraIds: ['aux-0', 'aux-1'], ...patch } });
+    for (const bad of [undefined, -1, 0.5, 3, Number.NaN, '2']) {
+      const result = migrateSavedSetRecord(withSelection({ requiredAuxCount: bad }));
+      expect(result.ok, String(bad)).toBe(false);
+      if (!result.ok) expect(result.error.message, String(bad)).toContain('selection.requiredAuxCount');
+    }
+    const notAList = migrateSavedSetRecord(withSelection({ auxCameraIds: 'aux-0', requiredAuxCount: 0 }));
+    expect(!notAList.ok && notAList.error.message).toContain('selection.auxCameraIds');
+  });
+
   it('R4 layer values are clamped to 0..1 on load', () => {
     const result = migrateSavedSetRecord(stored({ layerValues: { v: [-1, 2, 0.5, 0.5, 0.5, 0.5] } }));
     expect(result.ok && result.value.layerValues.v).toEqual([0, 1, 0.5, 0.5, 0.5, 0.5]);

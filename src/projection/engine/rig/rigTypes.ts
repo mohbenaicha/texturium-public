@@ -37,7 +37,7 @@ export interface SelectionOptions {
 export const DEFAULT_SELECTION_OPTIONS: SelectionOptions = {
   stopRule: 'hunyuan',
   goalPct: 98,
-  minGainPct: 1,
+  minGainPct: 0.5,
   maxAux: 30,
   extraCandidates: false,
 };
@@ -66,7 +66,8 @@ export interface RigCameraRecord {
 
 export interface SelectionRecord {
   options: SelectionOptions;
-  auxCameraIds: string[];
+  auxCameraIds: string[]; // the required aux views, then the fill views (R50)
+  requiredAuxCount: number; // how many of auxCameraIds are required; the rest are fill views
   baseCoveragePct: number;
   finalCoveragePct: number;
   stopReason: SelectionStopReason;
