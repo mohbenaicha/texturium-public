@@ -12,9 +12,8 @@ describe('DEFAULT_LAYOUT_POLICY', () => {
     expect(DEFAULT_LAYOUT_POLICY.coreTolerances).toEqual([0.1, 0.15, 0.1, 0.15, 0.1, 0.15]);
   });
 
-  it('TestR49_gap_is_atlas_over_256_and_at_least_one', () => {
-    expect([1024, 2048, 4096].map((px) => DEFAULT_LAYOUT_POLICY.gapPx(px))).toEqual([4, 8, 16]);
-    expect(DEFAULT_LAYOUT_POLICY.gapPx(100)).toBe(1);
+  it('TestR49_gap_is_one_pixel_at_every_atlas_size', () => {
+    expect([100, 1024, 2048, 4096].map((px) => DEFAULT_LAYOUT_POLICY.gapPx(px))).toEqual([1, 1, 1, 1]);
   });
 
   it('TestR49_aux_side_range_is_seven_to_twenty_two_percent_of_the_atlas', () => {

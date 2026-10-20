@@ -27,7 +27,7 @@ export const DEFAULT_LAYOUT_POLICY: LayoutPolicy = {
   coreWeights: [0.54, 0.32, 0.43, 0.32, 0.22, 0.22],
   coreTolerances: [0.1, 0.15, 0.1, 0.15, 0.1, 0.15],
   trimGrowthShare: 0.01,
-  gapPx: (atlasPx) => Math.max(1, Math.round(atlasPx / 256)),
+  gapPx: () => 1,
   auxSideRange: { minShare: 0.07, maxShare: 0.22 },
   shrinkSearchSteps: 8,
   auxSearchSteps: 10,

@@ -21,7 +21,7 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 // Fixture export: the atlas PNG the image model would be sent for a fixture model, with the camera and selection records it came from.
-export async function exportAtlasFixture(fileName: string, atlasPx: number): Promise<AtlasExport> {
+export async function exportAtlasFixture(fileName: string, atlasPx: number, minGainPct?: number): Promise<AtlasExport> {
   const bytes = await (await fetch(`/tests/fixtures/models/${fileName}`)).arrayBuffer();
   const loaded = await loadModel(bytes);
   if (!loaded.ok) return { ok: false, errorCode: loaded.error.code, errorMessage: loaded.error.message };
@@ -29,7 +29,7 @@ export async function exportAtlasFixture(fileName: string, atlasPx: number): Pro
   if (!withUvs.ok) return { ok: false, errorCode: withUvs.error.code, errorMessage: withUvs.error.message };
   const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
   try {
-    const chosen = chooseCameras(renderer, withUvs.value, DEFAULT_SELECTION_OPTIONS);
+    const chosen = chooseCameras(renderer, withUvs.value, minGainPct === undefined ? DEFAULT_SELECTION_OPTIONS : { ...DEFAULT_SELECTION_OPTIONS, minGainPct });
     if (!chosen.ok) return { ok: false, errorCode: chosen.error.code, errorMessage: chosen.error.message };
     const captured = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx);
     if (!captured.ok) return { ok: false, errorCode: captured.error.code, errorMessage: captured.error.message };

@@ -14,3 +14,6 @@ coverage/
 
 # Validation models kept in the project root; the committed copies live in tests/fixtures/models/
 /*.glb
+
+# Live image-model results (large PNGs/JPGs); kept locally only
+/tests/fixtures/generation/

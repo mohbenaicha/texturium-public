@@ -136,7 +136,7 @@ describe('layoutAtlas', () => {
   });
 
   it('TestR49_a_flat_slab_whose_cores_do_not_pack_at_full_tolerance_uses_the_square_layout', () => {
-    const layout = run(boxSilhouettes(5.72, 7.97, 1.41), Array.from({ length: 5 }, () => FULL));
+    const layout = run(boxSilhouettes(6, 7.97, 1.41), Array.from({ length: 5 }, () => FULL));
     expect(layout.layout).toBe('square');
     expect(layout.shrinkShare).toBe(0);
     expect(layout.tiles).toHaveLength(11);
