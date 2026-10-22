@@ -40,6 +40,7 @@ type GenerateRequestResolution = Parameters<ImageGenerator['generate']>[0]['reso
 
 // What a failed run produced so far; a Retry passes it back as `resume` so no step is repeated (R9).
 export interface GenerateCheckpoint {
+  used?: { prompt: string; references: Blob[] }; // the prompt and references the first attempt ran with: Retry ignores later edits to them (R9, R19)
   captured?: { atlas: CapturedAtlas; selection: SelectionResult };
   enhancedPrompt?: string;
   image?: GeneratedImage;
@@ -62,6 +63,7 @@ export interface GenerateDeps {
   decodeImage: (image: Blob) => Promise<ImageBitmap>;
   report: (step: RunStep, fraction: number) => void;
   onEnhancedPrompt: (text: string) => void;
+  onAtlasCaptured: (atlasPng: Blob) => void; // the composite atlas, once captured (also after a Retry that reuses it): the panel docks it in the viewport (R10)
   signal: AbortSignal;
   newId: () => string;
   now: () => Date;
@@ -78,8 +80,10 @@ const keyMissing = (provider: Provider): StepFailure => failure({ category: 'aut
 
 // R7, R9, R10, R11, R12, R14: one Generate run. Steps: capture views, enhance the prompt, generate the image, then validate, store the set
 // and create the session. Any failure ends the run with no set kept and the checkpoint of what was produced; a cancel is an `aborted` failure.
-export async function runGenerate(inputs: GenerateInputs, deps: GenerateDeps): Promise<GenerateOutcome> {
-  const checkpoint: GenerateCheckpoint = { ...inputs.resume };
+export async function runGenerate(given: GenerateInputs, deps: GenerateDeps): Promise<GenerateOutcome> {
+  const checkpoint: GenerateCheckpoint = { ...given.resume };
+  checkpoint.used ??= { prompt: given.prompt, references: given.references };
+  const inputs: GenerateInputs = { ...given, prompt: checkpoint.used.prompt, references: checkpoint.used.references };
   let step: RunStep = 'capture';
   const stop = (error: RunError): GenerateOutcome => ({ ok: false, error, step, checkpoint: { ...checkpoint } });
   const begin = (next: RunStep): StepFailure | null => {
@@ -98,6 +102,7 @@ export async function runGenerate(inputs: GenerateInputs, deps: GenerateDeps): P
   const captureFailure = begin('capture') ?? (checkpoint.captured === undefined ? await capture(inputs, deps, checkpoint) : null);
   if (captureFailure) return stop(captureFailure.error);
   const captured = checkpoint.captured!;
+  deps.onAtlasCaptured(captured.atlas.png);
 
   if (checkpoint.enhancedPrompt === undefined) {
     const failed = begin('enhance') ?? (await enhance(inputs, deps, captured.atlas.png, checkpoint));

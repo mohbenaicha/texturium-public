@@ -1,11 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
+import { useStore } from 'zustand';
+import { AtlasPreview, GeneratePanel, generateStore } from '../generation';
 import { checkUvOverlap, loadModel } from '../projection/engine';
+import { ProjectionModeView, ProjectionsTab } from '../projection/mode';
 import type { ProjectStore } from '../projects/ProjectStore';
 import { QuotaWarning } from '../projects/ui/QuotaWarning';
 import { ViewportCanvas, ViewportCorner, ViewportSettingsPanel, type Viewport } from '../viewport';
 import { AppShell } from './AppShell';
-import { closeProject } from './closeProject';
+import { useAppBackends } from './backends/AppBackendsProvider';
+import { describeSetLayers } from './host/describeSetLayers';
+import { HostMessage } from './host/HostMessage';
+import { SavedSetsList } from './host/SavedSetsList';
+import { useEngineModel } from './host/useEngineModel';
+import { useGenerateHost } from './host/useGenerateHost';
+import { useGeneratePanelFeed } from './host/useGeneratePanelFeed';
+import { useGenerateSettingsSync } from './host/useGenerateSettingsSync';
+import { useProjectionHost } from './host/useProjectionHost';
 import { LeftPanel } from './LeftPanel';
+import { openProjectList } from './openProjectList';
 import { forgetOpenProject, rememberOpenProject } from './openProjectMemory';
 import { RightPanel } from './RightPanel';
 import { ReadOnlyBanner } from './ReadOnlyBanner';
@@ -24,8 +36,6 @@ import { UvTab } from './uv/UvTab';
 import { useViewportSettings } from './useViewportSettings';
 import './ProjectView.css';
 
-const EMPTY_TAB = <p className="project-view__empty">Nothing to show yet.</p>;
-
 // An open project: the shell around the viewport, with the project's stored model shown in it.
 export function ProjectView({ store, projectId }: { store: ProjectStore; projectId: string }): React.JSX.Element {
   const leftTab = useShellStore((state) => state.leftTab);
@@ -35,7 +45,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { settings, change } = useViewportSettings(store, viewport);
-  const { project, error, textures } = useProjectModel(store, projectId, viewport);
+  const { project, error, textures, reload: reloadModel } = useProjectModel(store, projectId, viewport);
   const textureOverlay = useShellStore((state) => state.textureOverlay);
   const openTexture = useShellStore((state) => state.openTexture);
   const closeTexture = useShellStore((state) => state.closeTexture);
@@ -60,6 +70,17 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const modelShown = project !== null && error === null;
   const storage = useStorageWarning(store);
   const { check: checkStorage } = storage;
+  const engine = useEngineModel({ store, project: modelShown ? project : null, loadModel });
+  const atlasPreview = useStore(generateStore, (state) => state.atlasPreview);
+  const taskRunning = useStore(generateStore, (state) => state.status === 'running' || state.unwrap.status === 'running');
+  const host = useProjectionHost({ store, projectId, viewport, engineModel: engine.model, canWrite, taskRunning, reportFull: storage.reportFull, reloadModel });
+  const backends = useAppBackends();
+  const feed = useGeneratePanelFeed({ keys: backends.keys, keysLoaded: backends.keysLoaded, panel: generateStore, maxTextureSize: viewport?.renderer.capabilities.maxTextureSize ?? null });
+  const settingsSync = useGenerateSettingsSync({ store, projectId, panel: generateStore, ready: feed.ready, canWrite, onFull: storage.reportFull });
+  const generateHost = useGenerateHost({ store, projectId, panel: generateStore, backends, viewport, engineModel: engine.model, project: modelShown ? project : null, host, canWrite, reloadModel });
+  useEffect(() => {
+    if (host.open !== null) setLeftTab('projections');
+  }, [host.open, setLeftTab]);
   useEffect(() => {
     if (viewport === null || !modelShown || !canWrite) return;
     let live = true; // a capture that finishes after the view closed or lost its lock must not write over another tab's thumbnail
@@ -80,40 +101,81 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
     };
   }, []);
 
-  const openProjectList = (): Promise<void> =>
-    closeProject({
-      saveThumbnail: async () => {
-        if (viewport !== null && modelShown && canWrite) await saveThumbnailFlow(projectId, { viewport, store });
+  const [leavingForList, setLeavingForList] = useState(false); // the open set is being saved: the mode takes no edits meanwhile
+  const showProjectList = async (): Promise<void> => {
+    setLeavingForList(true);
+    try {
+      await runOpenProjectList();
+    } finally {
+      if (mounted.current) setLeavingForList(false);
+    }
+  };
+  const runOpenProjectList = (): Promise<void> =>
+    openProjectList({
+      isSetOpen: host.open !== null,
+      leaveSet: () => host.leave('exit'),
+      close: {
+        saveThumbnail: async () => {
+          if (viewport !== null && modelShown && canWrite) await saveThumbnailFlow(projectId, { viewport, store });
+        },
+        forgetOpenProject: () => forgetOpenProject(store),
+        showList: () => {
+          window.location.hash = listHash();
+        },
+        isStillOpen: () => mounted.current,
       },
-      forgetOpenProject: () => forgetOpenProject(store),
-      showList: () => {
-        window.location.hash = listHash();
-      },
-      isStillOpen: () => mounted.current,
     });
+
+  const layerViews = host.open === null ? null : describeSetLayers(host.open.set);
+  const projectionsTab =
+    host.open === null || layerViews === null ? (
+      <SavedSetsList rows={host.rows} disabledReason={host.disabledReason} enterError={host.enterError?.message ?? null} onEnter={(setId) => void host.enter(setId)} />
+    ) : (
+      <ProjectionsTab session={host.open.session} layers={layerViews.layers} auxCount={layerViews.auxCount} />
+    );
 
   return (
     <AppShell
-      topBar={<TopBar shadingMode={shadingMode} onShadingModeChange={setShadingMode} onResetView={() => viewport?.resetView()} onOpenProject={() => void openProjectList()} />}
-      left={<LeftPanel tab={leftTab} onTabChange={setLeftTab} content={{ textures: <TexturesTab key={projectId} textures={textures} openIndex={textureOverlay} onOpen={openTexture} onClose={closeTexture} />, uv: <UvTab key={projectId} state={uvLayout} zoom={uvZoom} onZoomChange={setUvZoom} overlay={uvOverlay} onOverlayChange={setUvOverlay} coverageAvailable={false} />, projections: EMPTY_TAB }} />}
+      topBar={<TopBar shadingMode={shadingMode} onShadingModeChange={setShadingMode} onResetView={() => viewport?.resetView()} onOpenProject={() => void showProjectList()} />}
+      left={<LeftPanel tab={leftTab} onTabChange={setLeftTab} content={{ textures: <TexturesTab key={projectId} textures={textures} openIndex={textureOverlay} onOpen={openTexture} onClose={closeTexture} />, uv: <UvTab key={projectId} state={uvLayout} zoom={uvZoom} onZoomChange={setUvZoom} overlay={uvOverlay} onOverlayChange={setUvOverlay} coverageAvailable={false} />, projections: projectionsTab }} />}
       viewport={
         <ViewportCanvas
           onReady={setViewport}
           overlay={(ready) => (
-            <ViewportCorner
-              viewport={ready}
-              settingsOpen={settingsOpen}
-              onSettingsOpenChange={setSettingsOpen}
-              settingsPanel={<ViewportSettingsPanel settings={settings} onChange={change} />}
-            />
+            <>
+              <ViewportCorner
+                viewport={ready}
+                settingsOpen={settingsOpen}
+                onSettingsOpenChange={setSettingsOpen}
+                settingsPanel={<ViewportSettingsPanel settings={settings} onChange={change} />}
+              />
+              <AtlasPreview atlas={atlasPreview} />
+              {host.open !== null && layerViews !== null && host.bakeSizePx !== null && (
+                <ProjectionModeView
+                  session={host.open.session}
+                  viewport={ready}
+                  layers={layerViews.layers}
+                  bakeSizePx={host.bakeSizePx}
+                  onEdited={host.noteEdited}
+                  onExit={async () => void (await host.leave('exit'))}
+                  onBake={async (result) => void (await host.leave('bake', result))}
+                  onError={host.reportModeError}
+                  inputLocked={leavingForList}
+                />
+              )}
+              <HostMessage failure={host.leaveFailure} onRetry={() => void host.retry()} onDiscard={host.discard} />
+            </>
           )}
         />
       }
       right={
         <RightPanel>
           {lock === 'read-only' && <ReadOnlyBanner />}
+          {settingsSync.seeded && <GeneratePanel {...generateHost} debugDisabled />}
           {storage.warn && project !== null && <QuotaWarning estimate={storage.estimate} full={storage.full} onExport={() => void projectExport.start()} exporting={projectExport.exporting} error={projectExport.error} />}
+          {settingsSync.failure !== null && <p role="alert">{settingsSync.failure}</p>}
           {error !== null && <p role="alert">{error}</p>}
+          {host.modeError !== null && <p role="alert">{host.modeError}</p>}
         </RightPanel>
       }
       status={<StatusBar triangleCount={project?.mesh.triangleCount ?? null} vertexCount={project?.mesh.vertexCount ?? null} uvStatus={project?.mesh.uvSource ?? 'none'} debugLabel={null} />}

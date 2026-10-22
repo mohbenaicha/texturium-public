@@ -1,0 +1,207 @@
+import { useCallback, useEffect, useReducer, useRef } from 'react';
+import type { RunError } from '../../generation';
+import { createSession, type BakeResult, type EngineError, type LoadedModel, type ProjectionSession } from '../../projection/engine';
+import { flushOnTabHide } from '../../projects/autosave/flushOnTabHide';
+import type { ProjectStore } from '../../projects/ProjectStore';
+import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
+import type { Viewport } from '../../viewport';
+import { encodeBakePng } from './encodeBakePng';
+import { runEnterSet } from './enterSetFlow';
+import { computeBakeSizePx, describeEnterAvailability, initialHostState, reduceHostState, type LeaveFailure, type OpenSet } from './hostState';
+import { runDiscardSet, runLeaveSet, runSwitchAway } from './leaveSetFlow';
+import { loadSavedSetRows, type SavedSetRow } from './loadSavedSetRows';
+import { createSetAutosave, type SetAutosave } from './setAutosave';
+
+export interface ProjectionHostDeps {
+  createSession: typeof createSession;
+  decodeImage: (blob: Blob) => Promise<ImageBitmap>;
+  encodePng: (result: BakeResult) => Promise<Blob>;
+}
+
+const defaultDeps: ProjectionHostDeps = { createSession, decodeImage: (blob) => createImageBitmap(blob), encodePng: encodeBakePng };
+
+export interface ProjectionHostOptions {
+  store: Pick<ProjectStore, 'loadProject' | 'loadSet' | 'readBlob' | 'loadBrushTiles' | 'saveLayerValues' | 'saveBrushTiles' | 'saveBake'>;
+  projectId: string;
+  viewport: Pick<Viewport, 'renderer'> | null;
+  engineModel: LoadedModel | null;
+  canWrite: boolean; // false while another tab holds the project (R33)
+  taskRunning: boolean; // Generate or Generate UV is running (R33)
+  reportFull: () => void; // the store is full or unavailable: the quota warning
+  reloadModel: () => void; // the project's bakes changed: the Textures tab re-reads them
+  deps?: ProjectionHostDeps;
+}
+
+export interface ProjectionHost {
+  rows: readonly SavedSetRow[];
+  open: OpenSet | null;
+  busy: boolean;
+  enterError: RunError | null;
+  leaveFailure: LeaveFailure | null;
+  modeError: string | null; // what the open mode reported through onError
+  disabledReason: string | null; // why Enter is off, or null
+  bakeSizePx: number | null; // the size the toolbar bakes at; null while no set is open
+  enter: (setId: string) => Promise<void>;
+  enterGenerated: (set: SavedSetRecord, session: ProjectionSession) => boolean; // false: refused, and the session is disposed
+  noteEdited: () => void; // ProjectionModeView.onEdited
+  reportModeError: (error: EngineError) => void; // ProjectionModeView.onError
+  leave: (kind: 'exit' | 'bake', bake?: BakeResult) => Promise<boolean>; // true: left
+  retry: () => Promise<void>;
+  discard: () => void; // "Leave without saving", after the person confirmed
+  refreshRows: () => Promise<void>;
+}
+
+interface LiveSet {
+  set: SavedSetRecord;
+  session: ProjectionSession;
+  autosave: SetAutosave;
+  stopTabHideFlush: () => void;
+}
+
+/**
+ * Mode R31-R34: the app side of projection mode for one open project: the saved-sets list, entering a set, autosaving it,
+ * leaving it (Exit or Bake) and giving it up when the project is left.
+ */
+export function useProjectionHost(options: ProjectionHostOptions): ProjectionHost {
+  const { store, projectId, viewport, engineModel, canWrite, taskRunning, reportFull, reloadModel, deps = defaultDeps } = options;
+  const [state, dispatch] = useReducer(reduceHostState, initialHostState);
+  const live = useRef<LiveSet | null>(null);
+  const working = useRef(false); // an Enter or a leave is running: a second one is refused at once
+  const alive = useRef(true);
+  const latest = useRef({ reportFull });
+  latest.current = { reportFull };
+
+  const refreshRows = useCallback(async (): Promise<void> => {
+    const rows = await loadSavedSetRows(store, projectId);
+    if (alive.current) dispatch({ type: 'rows-loaded', rows });
+  }, [store, projectId]);
+
+  useEffect(() => {
+    alive.current = true;
+    void refreshRows();
+    return () => {
+      alive.current = false;
+      const current = live.current;
+      if (current !== null && !working.current) {
+        // R34: an in-flight leave finishes (or gives up) the session itself
+        live.current = null;
+        current.stopTabHideFlush();
+        void runSwitchAway(current, () => latest.current.reportFull());
+      }
+      dispatch({ type: 'reset' });
+    };
+  }, [refreshRows]);
+
+  const openSet = useCallback(
+    (set: SavedSetRecord, session: ProjectionSession): void => {
+      const autosave = createSetAutosave({ store, onFull: () => latest.current.reportFull() });
+      live.current = { set, session, autosave, stopTabHideFlush: flushOnTabHide(autosave) };
+      dispatch({ type: 'entered', set, session });
+    },
+    [store],
+  );
+
+  const enter = useCallback(
+    async (setId: string): Promise<void> => {
+      if (!canWrite || taskRunning || working.current || live.current !== null) return;
+      if (viewport === null || engineModel === null) {
+        dispatch({ type: 'enter-failed', error: { category: 'engine', retryable: true, message: 'The model is not ready yet.' } });
+        return;
+      }
+      working.current = true;
+      dispatch({ type: 'entering' });
+      const outcome = await runEnterSet(projectId, setId, { store, engine: { createSession: deps.createSession }, renderer: viewport.renderer, model: engineModel, decodeImage: deps.decodeImage });
+      working.current = false;
+      if (!alive.current) {
+        if (outcome.ok) outcome.value.session.dispose(); // the project was left meanwhile
+        return;
+      }
+      if (outcome.ok) openSet(outcome.value.set, outcome.value.session);
+      else dispatch({ type: 'enter-failed', error: outcome.error });
+    },
+    [canWrite, taskRunning, viewport, engineModel, projectId, store, deps, openSet],
+  );
+
+  const enterGenerated = useCallback(
+    (set: SavedSetRecord, session: ProjectionSession): boolean => {
+      if (!alive.current || !canWrite || working.current || live.current !== null) {
+        session.dispose();
+        return false;
+      }
+      openSet(set, session);
+      void refreshRows();
+      return true;
+    },
+    [canWrite, openSet, refreshRows],
+  );
+
+  const noteEdited = useCallback((): void => {
+    const current = live.current;
+    if (current !== null) current.autosave.noteEdited(current.set.id, current.session); // a failed export surfaces when leaving
+  }, []);
+
+  const reportModeError = useCallback((error: EngineError): void => dispatch({ type: 'mode-error', message: error.message }), []);
+
+  const leave = useCallback(
+    async (kind: 'exit' | 'bake', bake?: BakeResult): Promise<boolean> => {
+      const current = live.current;
+      if (current === null || working.current) return false;
+      working.current = true;
+      dispatch({ type: 'leaving' });
+      const outcome = await runLeaveSet(kind, { ...current, ...(bake === undefined ? {} : { bake }) }, { store, encodePng: deps.encodePng });
+      working.current = false;
+      if (!outcome.ok) {
+        if (alive.current) dispatch({ type: 'leave-failed', kind, ...(bake === undefined ? {} : { bake }), error: outcome.error });
+        else {
+          live.current = null; // the view closed during the attempt: save what can be saved and let the session go
+          current.stopTabHideFlush();
+          void runSwitchAway(current, () => latest.current.reportFull());
+        }
+        return false;
+      }
+      live.current = null;
+      current.stopTabHideFlush();
+      if (!alive.current) return true;
+      dispatch({ type: 'left' });
+      void refreshRows();
+      if (kind === 'bake') reloadModel();
+      return true;
+    },
+    [store, deps, refreshRows, reloadModel],
+  );
+
+  const retry = useCallback(async (): Promise<void> => {
+    if (state.leaveFailure !== null) await leave(state.leaveFailure.kind, state.leaveFailure.bake);
+  }, [state.leaveFailure, leave]);
+
+  const discard = useCallback((): void => {
+    const current = live.current;
+    if (current === null || working.current) return;
+    live.current = null;
+    current.stopTabHideFlush();
+    runDiscardSet(current);
+    dispatch({ type: 'left' });
+    void refreshRows();
+  }, [refreshRows]);
+
+  const bakeSizePx = state.open === null || viewport === null ? null : computeBakeSizePx(state.open.set.atlas.sizePx, viewport.renderer.capabilities.maxTextureSize);
+
+  return {
+    rows: state.rows,
+    open: state.open,
+    busy: state.busy,
+    enterError: state.enterError,
+    leaveFailure: state.leaveFailure,
+    modeError: state.modeError,
+    disabledReason: describeEnterAvailability({ canWrite, busy: state.busy || taskRunning }),
+    bakeSizePx,
+    enter,
+    enterGenerated,
+    noteEdited,
+    reportModeError,
+    leave,
+    retry,
+    discard,
+    refreshRows,
+  };
+}

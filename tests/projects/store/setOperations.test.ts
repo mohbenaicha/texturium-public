@@ -64,6 +64,61 @@ describe('saving and loading sets', () => {
   });
 });
 
+describe('saving layer values only (P15)', () => {
+  const NEW_VALUES = { v: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4] };
+
+  it('R4 changes the layer values and keeps every other field of the set', async () => {
+    const { store } = await storeWithProject();
+    const input = sampleNewSet('set-1', { enhancedPrompt: 'richer' });
+    await store.saveSet('id-1', input);
+    expect(await store.saveLayerValues('set-1', NEW_VALUES)).toEqual({ ok: true, value: undefined });
+    const loaded = await store.loadSet('set-1');
+    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 1, projectId: 'id-1', layerValues: NEW_VALUES } });
+  });
+
+  it('R4 a layer write after a bake leaves the bake and the ready status intact', async () => {
+    const { store } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1', { status: 'needs-rebake' }));
+    await store.saveBake('set-1', bytes(4), 1024);
+    await store.saveLayerValues('set-1', NEW_VALUES);
+    const loaded = await store.loadSet('set-1');
+    expect(loaded.ok && loaded.value.status).toBe('ready');
+    expect(loaded.ok && loaded.value.baked).toMatchObject({ sizePx: 1024 });
+    expect(loaded.ok && loaded.value.layerValues).toEqual(NEW_VALUES);
+  });
+
+  it('R4 a layer write after a rebake mark keeps the needs-rebake status', async () => {
+    const { store } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    await store.markSetsNeedRebake('id-1');
+    await store.saveLayerValues('set-1', NEW_VALUES);
+    const loaded = await store.loadSet('set-1');
+    expect(loaded.ok && loaded.value.status).toBe('needs-rebake');
+  });
+
+  it('R4 leaves the brush tiles alone', async () => {
+    const { store } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    await store.saveBrushTiles('set-1', [brushTile(0, 1, 2, 0x3000)]);
+    await store.saveLayerValues('set-1', NEW_VALUES);
+    const tiles = await store.loadBrushTiles('set-1');
+    expect(tiles.ok && tiles.value).toHaveLength(1);
+  });
+
+  it('R4 an unknown set is not-found, and values that are not six numbers in 0 to 1 are corrupt and change nothing', async () => {
+    const { store } = await storeWithProject();
+    const unknown = await store.saveLayerValues('nope', NEW_VALUES);
+    expect(!unknown.ok && unknown.error.code).toBe('not-found');
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    for (const bad of [{ v: [0.5] }, { v: [0.1, 0.1, 0.1, 0.1, 0.1, 2] }, { v: [0.1, 0.1, 0.1, 0.1, 0.1, Number.NaN] }]) {
+      const refused = await store.saveLayerValues('set-1', bad);
+      expect(!refused.ok && refused.error.code).toBe('corrupt');
+    }
+    const loaded = await store.loadSet('set-1');
+    expect(loaded.ok && loaded.value.layerValues).toEqual(sampleNewSet('set-1').layerValues);
+  });
+});
+
 describe('brush tiles', () => {
   it('R4 tiles load back with the same half floats; saving only changed tiles keeps the others', async () => {
     const { store } = await storeWithProject();

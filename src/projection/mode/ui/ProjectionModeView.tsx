@@ -25,6 +25,7 @@ export interface ProjectionModeViewProps {
   onExit: () => Promise<void>; // the app saves and disposes the session
   onBake: (result: BakeResult) => Promise<void>;
   onError: (error: EngineError) => void;
+  inputLocked?: boolean; // the app is saving this set to leave for another view: nothing may edit meanwhile (R30)
   store?: StoreApi<ModeState>;
   clock?: Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'>;
 }
@@ -34,10 +35,10 @@ export interface ProjectionModeViewProps {
  * with the keys, the pointer router and the display material attached while it is mounted. Mounting runs the entry step; unmounting closes any
  * open stroke. The app places it where the canvas is and shows `ProjectionsTab` beside it.
  */
-export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEdited, onExit, onBake, onError, store = modeStore, clock = window }: ProjectionModeViewProps): React.JSX.Element {
+export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEdited, onExit, onBake, onError, inputLocked = false, store = modeStore, clock = window }: ProjectionModeViewProps): React.JSX.Element {
   const phase = useSessionSnapshot(session).phase;
   const [pending, setPending] = useState(0); // Exit or Bake handled by the app and not finished (R30)
-  const blocked = phase === 'baking' || pending > 0;
+  const blocked = phase === 'baking' || pending > 0 || inputLocked;
 
   // The tools and key handlers outlive a render: they read the latest callbacks and blocked flag from here.
   const latest = useRef({ session, onEdited, onError, blocked, layers });
@@ -106,6 +107,7 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
         onBake={onBake}
         onError={onError}
         onBusyChange={changeBusy}
+        locked={inputLocked}
       />
       <LayerBadges session={session} store={store} disabled={blocked} />
       <AccentOverlay handle={handle} viewDirections={viewDirections} store={store} />

@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useStorageWarning } from '../../src/app/useStorageWarning';
+import { clearReportedFull, useStorageWarning } from '../../src/app/useStorageWarning';
 import type { StorageEstimate } from '../../src/projects/storage/storageHealth';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearReportedFull();
+});
 
 const MIB = 1024 * 1024;
 const LOW: StorageEstimate = { usedBytes: 950 * MIB, quotaBytes: 1000 * MIB };
@@ -81,6 +84,17 @@ describe('useStorageWarning', () => {
     await act(async () => answers[0]!(ROOMY)); // the older answer comes late
     expect(result.current.estimate).toEqual(LOW);
     expect(result.current.warn).toBe(true);
+  });
+
+  it('R2 generate R22 a full-disk report that comes after the view was closed is shown by the next view', async () => {
+    const { store } = storeReturning(null);
+    const first = renderHook(() => useStorageWarning(store));
+    const report = first.result.current.reportFull;
+    first.unmount();
+    report(); // the flush of the last edits ends after the project was left
+    const next = renderHook(() => useStorageWarning(store));
+    expect(next.result.current.full).toBe(true);
+    expect(next.result.current.warn).toBe(true);
   });
 
   it('R2 an answer that arrives after the view is gone is dropped without an error', async () => {

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startApp } from '../../src/app/startApp';
 import { storeFailure } from '../../src/projects/storeError';
+import { createMemoryVaultStorage } from '../keys/memoryVaultStorage';
 import { createTestStore } from '../projects/store/storeFixtures';
 
 let root: HTMLElement;
@@ -74,6 +75,20 @@ describe('startApp', () => {
       stop = await startApp(root, { openStore: async () => ({ ok: true, value: slowStore }) });
     });
     expect(root.querySelector('[data-testid="settings-view"]')?.getAttribute('data-section')).toBe('models');
+  });
+
+  it('R21 the app is drawn inside the backends provider, with the injected vault storage read once', async () => {
+    const { store } = await createTestStore();
+    const vaultStorage = createMemoryVaultStorage();
+    const load = vi.spyOn(vaultStorage, 'load');
+    await act(async () => {
+      stop = await startApp(root, {
+        openStore: async () => ({ ok: true, value: store }),
+        backends: { createImageGenerator: vi.fn(), createPromptEnhancer: vi.fn(), vaultStorage, kdfIterations: 1000 },
+      });
+    });
+    expect(root.querySelector('[data-testid="list-view"]')).not.toBeNull();
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
   });
 
   it('R5 changing the address afterwards changes the view', async () => {

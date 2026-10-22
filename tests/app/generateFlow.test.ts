@@ -76,6 +76,7 @@ function harness(patch: { engine?: Partial<GenerateDeps['engine']>; store?: Part
     decodeImage: vi.fn(async () => bitmap),
     report: vi.fn(),
     onEnhancedPrompt: vi.fn(),
+    onAtlasCaptured: vi.fn(),
     signal: patch.signal ?? new AbortController().signal,
     newId: vi.fn(() => 'set-1'),
     now: () => new Date('2026-10-19T10:00:00.000Z'),
@@ -329,6 +330,32 @@ describe('runGenerate: Retry reuses what was produced (R9)', () => {
     await runGenerate(inputs({ resume: failed.checkpoint }), second.deps);
     expect(second.log[0]).toBe('generate');
     expect(second.generateCalls[0]).toMatchObject({ prompt: 'A scuffed steel plate.' });
+  });
+
+  it('R10 the captured atlas is handed to the panel once it exists, before the enhancer runs, and again when a Retry reuses it', async () => {
+    const first = harness({ enhance: async () => ({ ok: false, error: providerError('timeout', true) }) });
+    first.raw.onAtlasCaptured.mockImplementation(() => { first.log.push('atlas shown'); });
+    const failed = await runGenerate(inputs(), first.deps);
+    if (failed.ok) throw new Error('expected a failure');
+    expect(first.raw.onAtlasCaptured).toHaveBeenCalledWith(captured.png);
+    expect(first.log.indexOf('atlas shown')).toBeLessThan(first.log.indexOf('enhance'));
+    const second = harness();
+    await runGenerate(inputs({ resume: failed.checkpoint }), second.deps);
+    expect(second.raw.onAtlasCaptured).toHaveBeenCalledWith(captured.png);
+  });
+
+  it('R9 R19 Retry uses the prompt and references of the first attempt, not edits made since', async () => {
+    const first = harness({ enhance: async () => ({ ok: false, error: providerError('timeout', true) }) });
+    const original = inputs();
+    const failed = await runGenerate(original, first.deps);
+    if (failed.ok) throw new Error('expected a failure');
+    const edited = inputs({ prompt: 'edited after the failure', references: [new Blob(['other'])], resume: failed.checkpoint });
+    const second = harness();
+    const result = await runGenerate(edited, second.deps);
+    expect(result.ok).toBe(true);
+    expect((second.enhanceCalls[0] as { request: { prompt: string } }).request.prompt).toBe('weathered steel');
+    expect((second.generateCalls[0] as { references: Blob[] }).references).toBe(original.references);
+    expect([...second.saved.values()][0]).toMatchObject({ prompt: 'weathered steel' });
   });
 
   it('R9 Retry after a failed save does not request the image again', async () => {

@@ -269,6 +269,21 @@ describe('ProjectionModeView: after a rebuild or a bake', () => {
     expect(session.callsTo('undo')).toHaveLength(1);
   });
 
+  it('R30 while the app is leaving for another view (inputLocked) keys, presses, Reset and the toolbar do nothing, and they work again when it is unlocked', () => {
+    const { session, store, viewport, clock, key, press, button, rerender } = setup();
+    const locked = (inputLocked: boolean) =>
+      rerender(<ProjectionModeView session={session} viewport={viewport} layers={LAYERS} bakeSizePx={2048} store={store} clock={clock} inputLocked={inputLocked} onEdited={vi.fn()} onExit={vi.fn()} onBake={vi.fn()} onError={vi.fn()} />);
+    locked(true);
+    key({ key: 'z', ctrlKey: true });
+    press(100, 100);
+    expect(session.callsTo('undo')).toHaveLength(0);
+    expect(session.callsTo('beginStroke')).toHaveLength(0);
+    for (const name of ['Reset', 'Exit', 'Bake']) expect(button(name)).toHaveProperty('disabled', true);
+    locked(false);
+    key({ key: 'z', ctrlKey: true });
+    expect(session.callsTo('undo')).toHaveLength(1);
+  });
+
   it('R29 a failed bake unblocks input', async () => {
     const { session, key, button } = setup();
     session.failNext('bake', { code: 'internal', message: 'no' });

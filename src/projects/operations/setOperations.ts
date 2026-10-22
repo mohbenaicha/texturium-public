@@ -7,7 +7,7 @@ import { StoreAbort, type RecordTransaction, type StoredSetRecord } from '../sto
 import { storeFailure, type StoreResult } from '../storeError';
 import { abortNotFound, readProjectOrAbort, storeSucceeded, timestampOf, touchProject, valueOrAbort, type StoreContext } from './storeContext';
 
-type SetMethods = Pick<ProjectStore, 'saveSet' | 'loadSet' | 'deleteSet' | 'saveBrushTiles' | 'loadBrushTiles' | 'markSetsNeedRebake' | 'saveBake' | 'clearBakes'>;
+type SetMethods = Pick<ProjectStore, 'saveSet' | 'loadSet' | 'deleteSet' | 'saveLayerValues' | 'saveBrushTiles' | 'loadBrushTiles' | 'markSetsNeedRebake' | 'saveBake' | 'clearBakes'>;
 
 const TILE_SIZE = 64;
 const LAYER_COUNT = 6;
@@ -97,6 +97,16 @@ export function createSetOperations(context: StoreContext): SetMethods {
           if (next.activeSetId === setId) delete next.activeSetId;
           return next;
         });
+      });
+    },
+
+    async saveLayerValues(setId, layerValues) {
+      const sixInRange = layerValues.v.length === LAYER_COUNT && layerValues.v.every((value) => Number.isFinite(value) && value >= 0 && value <= 1);
+      if (!sixInRange) return storeFailure('corrupt', 'Layer values must be six numbers from 0 to 1.');
+      return database.run(['projects', 'sets'], 'readwrite', async (tx) => {
+        const set = await readRawSetOrAbort(tx, setId);
+        await tx.put('sets', { ...set, layerValues: { v: [...layerValues.v] } });
+        await touchProject(tx, context, set.projectId);
       });
     },
 

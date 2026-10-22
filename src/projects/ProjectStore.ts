@@ -1,4 +1,4 @@
-import type { BrushTileRecord, MeshRecord } from '../projection/engine';
+import type { BrushTileRecord, LayerValues, MeshRecord } from '../projection/engine';
 import type { AppSettingsRecord } from './records/appSettingsRecord';
 import type { GenerateSettingsRecord, ProjectRecord, ProjectSummary, TextureChannel, TextureRecord } from './records/projectRecords';
 import type { SavedSetRecord } from './records/savedSetRecord';
@@ -50,6 +50,8 @@ export interface ProjectStore {
   loadSet(setId: string): Promise<StoreResult<SavedSetRecord>>;
   deleteSet(setId: string): Promise<StoreResult<void>>;
   /** Changed tiles only; a neutral tile (all 1.0) removes the stored one. */
+  /** Patches `layerValues` only, so the store-owned `baked` and `status` stay as stored (the autosave of an open set). */
+  saveLayerValues(setId: string, layerValues: LayerValues): Promise<StoreResult<void>>;
   saveBrushTiles(setId: string, tiles: BrushTileRecord[]): Promise<StoreResult<void>>;
   loadBrushTiles(setId: string): Promise<StoreResult<BrushTileRecord[]>>;
   markSetsNeedRebake(projectId: string): Promise<StoreResult<void>>;

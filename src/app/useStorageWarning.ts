@@ -10,10 +10,16 @@ export interface StorageWarning {
   reportFull(): void;
 }
 
+// A save that ends after its view was closed (the flush on leaving a project) still reports: the next view that opens shows the warning.
+let reportedFull = false;
+export const clearReportedFull = (): void => {
+  reportedFull = false;
+};
+
 /** Reads the storage estimate when the view opens and on `check`; the warning is on while space is low or a save has reported the browser full. */
 export function useStorageWarning(store: Pick<ProjectStore, 'estimateStorage'>): StorageWarning {
   const [estimate, setEstimate] = useState<StorageEstimate | null>(null);
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useState(reportedFull);
   const mounted = useRef(true);
   const asked = useRef(0); // counts estimate requests so an older answer cannot replace a newer one
 
@@ -23,7 +29,10 @@ export function useStorageWarning(store: Pick<ProjectStore, 'estimateStorage'>):
     const read = await store.estimateStorage();
     if (!mounted.current || mine !== asked.current) return; // gone, or a newer estimate was asked for
     setEstimate(read);
-    if (read !== null && !isStorageLow(read)) setFull(false); // room again, e.g. after a delete
+    if (read !== null && !isStorageLow(read)) {
+      reportedFull = false; // room again, e.g. after a delete
+      setFull(false);
+    }
   }, [store]);
 
   useEffect(() => {
@@ -34,6 +43,9 @@ export function useStorageWarning(store: Pick<ProjectStore, 'estimateStorage'>):
     };
   }, [check]);
 
-  const reportFull = useCallback(() => setFull(true), []);
+  const reportFull = useCallback(() => {
+    reportedFull = true;
+    setFull(true);
+  }, []);
   return { estimate, full, warn: full || isStorageLow(estimate), check, reportFull };
 }

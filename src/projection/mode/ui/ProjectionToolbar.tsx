@@ -23,12 +23,13 @@ export interface ProjectionToolbarProps {
   onBake: (result: BakeResult) => Promise<void>;
   onError: (error: EngineError) => void;
   onBusyChange?: (busy: boolean) => void; // true from the click on Exit or Bake, false once the app has settled it (the view blocks input meanwhile)
+  locked?: boolean; // the app is leaving for another view: every button is off, like during Exit
 }
 
 const PROGRESS_FALLBACK = { rebuilding: 'Rebuilding graphics', baking: 'Baking' } as const;
 
 // R6-R8, R13, R14, R26, R28, R29: the floating toolbar at the bottom centre of the viewport.
-export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, onBake, onError, onBusyChange }: ProjectionToolbarProps): React.JSX.Element {
+export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, onBake, onError, onBusyChange, locked: appLocked = false }: ProjectionToolbarProps): React.JSX.Element {
   const mode = useModeSelector(store, (state) => state.mode);
   const operation = useModeSelector(store, (state) => state.operation);
   const brush = useModeSelector(store, (state) => state.brush);
@@ -41,7 +42,7 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
 
   const phase = snapshot.phase;
   // R30: from the click on Exit or Bake until the app has handled it, nothing may edit (the app is about to save and dispose the session).
-  const locked = exiting || baking || phase === 'baking';
+  const locked = appLocked || exiting || baking || phase === 'baking';
   const editable = phase === 'ready' && !locked;
   const working = phase === 'rebuilding' || phase === 'baking';
   const state = store.getState();
