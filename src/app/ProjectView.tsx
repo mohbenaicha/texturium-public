@@ -14,14 +14,16 @@ import { SavedSetsList } from './host/SavedSetsList';
 import { useEngineModel } from './host/useEngineModel';
 import { useGenerateHost } from './host/useGenerateHost';
 import { useGeneratePanelFeed } from './host/useGeneratePanelFeed';
+import { useSavedEnhancer } from './host/useSavedEnhancer';
 import { useGenerateSettingsSync } from './host/useGenerateSettingsSync';
 import { useProjectionHost } from './host/useProjectionHost';
 import { LeftPanel } from './LeftPanel';
 import { openProjectList } from './openProjectList';
+import { openSettings } from './openSettings';
 import { forgetOpenProject, rememberOpenProject } from './openProjectMemory';
 import { RightPanel } from './RightPanel';
 import { ReadOnlyBanner } from './ReadOnlyBanner';
-import { listHash } from './router';
+import { listHash, settingsHash } from './router';
 import { useShellStore } from './shellStore';
 import { StatusBar } from './StatusBar';
 import { TexturesTab } from './textures/TexturesTab';
@@ -75,7 +77,8 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const taskRunning = useStore(generateStore, (state) => state.status === 'running' || state.unwrap.status === 'running');
   const host = useProjectionHost({ store, projectId, viewport, engineModel: engine.model, canWrite, taskRunning, reportFull: storage.reportFull, reloadModel });
   const backends = useAppBackends();
-  const feed = useGeneratePanelFeed({ keys: backends.keys, keysLoaded: backends.keysLoaded, panel: generateStore, maxTextureSize: viewport?.renderer.capabilities.maxTextureSize ?? null });
+  const feed = useGeneratePanelFeed({ keys: backends.keys, keysLoaded: backends.keysLoaded, panel: generateStore, maxTextureSize: viewport?.renderer.capabilities.maxTextureSize ?? null, discover: backends.discoverModels });
+  const savedEnhancer = useSavedEnhancer(store, generateStore, feed.ready);
   const settingsSync = useGenerateSettingsSync({ store, projectId, panel: generateStore, ready: feed.ready, canWrite, onFull: storage.reportFull });
   const generateHost = useGenerateHost({ store, projectId, panel: generateStore, backends, viewport, engineModel: engine.model, project: modelShown ? project : null, host, canWrite, reloadModel });
   useEffect(() => {
@@ -126,6 +129,24 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
       },
     });
 
+  const showSettings = async (): Promise<void> => {
+    setLeavingForList(true);
+    try {
+      await openSettings({
+        isSetOpen: host.open !== null,
+        leaveSet: () => host.leave('exit'),
+        isStillOpen: () => mounted.current,
+        show: () => {
+          window.location.hash = settingsHash('api-keys');
+        },
+      });
+    } finally {
+      if (mounted.current) setLeavingForList(false);
+    }
+  };
+  const taskBlock = taskRunning ? 'Wait for the current task to finish.' : null; // leaving would cancel the run; an unwrap replaces the model mid-export
+  const exportBlock = host.open !== null ? 'Exit projection mode to export.' : taskBlock;
+
   const layerViews = host.open === null ? null : describeSetLayers(host.open.set);
   const projectionsTab =
     host.open === null || layerViews === null ? (
@@ -136,7 +157,19 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
 
   return (
     <AppShell
-      topBar={<TopBar shadingMode={shadingMode} onShadingModeChange={setShadingMode} onResetView={() => viewport?.resetView()} onOpenProject={() => void showProjectList()} />}
+      topBar={
+        <TopBar
+          shadingMode={shadingMode}
+          onShadingModeChange={setShadingMode}
+          onResetView={() => viewport?.resetView()}
+          onOpenProject={() => void showProjectList()}
+          onOpenSettings={() => void showSettings()}
+          settingsDisabledReason={taskBlock}
+          onExportProject={() => void projectExport.start()}
+          exporting={projectExport.exporting}
+          exportDisabledReason={exportBlock}
+        />
+      }
       left={<LeftPanel tab={leftTab} onTabChange={setLeftTab} content={{ textures: <TexturesTab key={projectId} textures={textures} openIndex={textureOverlay} onOpen={openTexture} onClose={closeTexture} />, uv: <UvTab key={projectId} state={uvLayout} zoom={uvZoom} onZoomChange={setUvZoom} overlay={uvOverlay} onOverlayChange={setUvOverlay} coverageAvailable={false} />, projections: projectionsTab }} />}
       viewport={
         <ViewportCanvas
@@ -171,8 +204,11 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
       right={
         <RightPanel>
           {lock === 'read-only' && <ReadOnlyBanner />}
-          {settingsSync.seeded && <GeneratePanel {...generateHost} debugDisabled />}
-          {storage.warn && project !== null && <QuotaWarning estimate={storage.estimate} full={storage.full} onExport={() => void projectExport.start()} exporting={projectExport.exporting} error={projectExport.error} />}
+          {settingsSync.seeded && savedEnhancer.applied && <GeneratePanel {...generateHost} debugDisabled />}
+          {storage.warn && project !== null && (
+            <QuotaWarning estimate={storage.estimate} full={storage.full} onExport={() => void projectExport.start()} exporting={projectExport.exporting} error={projectExport.error} exportDisabledReason={exportBlock} />
+          )}
+          {!(storage.warn && project !== null) && projectExport.error !== null && <p role="alert">{projectExport.error}</p>}
           {settingsSync.failure !== null && <p role="alert">{settingsSync.failure}</p>}
           {error !== null && <p role="alert">{error}</p>}
           {host.modeError !== null && <p role="alert">{host.modeError}</p>}

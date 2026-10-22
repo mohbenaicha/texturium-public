@@ -21,6 +21,15 @@ function harness(patch: { store?: Record<string, unknown>; options?: Partial<Pro
   const session = {
     exportState: vi.fn(() => ({ ok: true as const, value: { layerValues: { v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] }, changedBrushTiles: [] } })),
     dispose: vi.fn(),
+    rebuild: vi.fn<() => Promise<{ ok: true; value: undefined } | { ok: false; error: { code: string; message: string } }>>(async () => ok),
+  };
+  const restoreListeners = new Set<() => void>();
+  const viewport = {
+    renderer: { capabilities: { maxTextureSize: 1024 } },
+    on: (event: string, listener: () => void) => {
+      if (event === 'context-restored') restoreListeners.add(listener);
+      return () => restoreListeners.delete(listener);
+    },
   };
   const store = {
     loadProject: vi.fn(async () => ({ ok: true as const, value: { ...sampleProjectRecord(), setIds: ['set-1'] } })),
@@ -40,7 +49,7 @@ function harness(patch: { store?: Record<string, unknown>; options?: Partial<Pro
   const options = {
     store,
     projectId: 'p1',
-    viewport: { renderer: { capabilities: { maxTextureSize: 1024 } } },
+    viewport,
     engineModel: MODEL,
     canWrite: true,
     taskRunning: false,
@@ -49,7 +58,7 @@ function harness(patch: { store?: Record<string, unknown>; options?: Partial<Pro
     deps,
     ...patch.options,
   } as unknown as ProjectionHostOptions;
-  return { store, deps, session, options };
+  return { store, deps, session, options, restoreContext: () => restoreListeners.forEach((listener) => listener()) };
 }
 
 async function openSet(h: ReturnType<typeof harness>) {
@@ -74,6 +83,36 @@ describe('useProjectionHost with the real store (projects R10)', () => {
     });
     expect(hook.result.current.open?.set.id).toBe('set-1');
     expect(get.mock.calls.map(([, key]) => key)).toEqual(['sets/set-1/returned.png']);
+  });
+});
+
+describe('useProjectionHost context loss (viewport R23)', () => {
+  it('viewport R23 a restored context rebuilds the open set\'s session, and a restore with no set open rebuilds nothing', async () => {
+    const h = harness();
+    const hook = renderHook(() => useProjectionHost(h.options));
+    await waitFor(() => expect(hook.result.current.rows).toHaveLength(1));
+    act(() => h.restoreContext());
+    expect(h.session.rebuild).not.toHaveBeenCalled();
+    await act(async () => {
+      await hook.result.current.enter('set-1');
+    });
+    await act(async () => h.restoreContext());
+    expect(h.session.rebuild).toHaveBeenCalledOnce();
+    expect(hook.result.current.modeError).toBeNull();
+  });
+
+  it('viewport R23 a failed rebuild shows its message as the mode error and the set can still be left', async () => {
+    const h = harness();
+    h.session.rebuild.mockResolvedValue({ ok: false, error: { code: 'out-of-memory', message: 'Not enough graphics memory.' } });
+    const hook = await openSet(h);
+    await act(async () => h.restoreContext());
+    await waitFor(() => expect(hook.result.current.modeError).toBe('Not enough graphics memory.'));
+    let left = false;
+    await act(async () => {
+      left = await hook.result.current.leave('exit');
+    });
+    expect(left).toBe(true);
+    expect(hook.result.current.open).toBeNull();
   });
 });
 

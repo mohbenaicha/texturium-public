@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { discoverModels } from '../../generation';
 import { KeyPasswordPrompts, KeyVault, usePasswordPrompt } from '../../keys';
 import type { AppBackends, ResolvedBackends } from './appBackends';
 
@@ -34,9 +35,11 @@ export function AppBackendsProvider({ backends, children }: AppBackendsProviderP
     };
   }, [keys]);
 
+  const discover = backends.discoverModels ?? discoverModels;
+  const { answer, refuseRequests } = prompt;
   const value = useMemo<ResolvedBackends>(
-    () => ({ createImageGenerator: backends.createImageGenerator, createPromptEnhancer: backends.createPromptEnhancer, keys, keysLoaded }),
-    [backends.createImageGenerator, backends.createPromptEnhancer, keys, keysLoaded],
+    () => ({ createImageGenerator: backends.createImageGenerator, createPromptEnhancer: backends.createPromptEnhancer, discoverModels: discover, keys, passwordPrompt: { answer, refuseRequests }, keysLoaded }),
+    [backends.createImageGenerator, backends.createPromptEnhancer, discover, keys, answer, refuseRequests, keysLoaded],
   );
   return (
     <BackendsContext.Provider value={value}>

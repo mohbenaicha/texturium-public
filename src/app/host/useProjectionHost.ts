@@ -8,6 +8,7 @@ import type { Viewport } from '../../viewport';
 import { encodeBakePng } from './encodeBakePng';
 import { runEnterSet } from './enterSetFlow';
 import { computeBakeSizePx, describeEnterAvailability, initialHostState, reduceHostState, type LeaveFailure, type OpenSet } from './hostState';
+import { useContextRebuild } from './useContextRebuild';
 import { runDiscardSet, runLeaveSet, runSwitchAway } from './leaveSetFlow';
 import { loadSavedSetRows, type SavedSetRow } from './loadSavedSetRows';
 import { createSetAutosave, type SetAutosave } from './setAutosave';
@@ -23,7 +24,7 @@ const defaultDeps: ProjectionHostDeps = { createSession, decodeImage: (blob) => 
 export interface ProjectionHostOptions {
   store: Pick<ProjectStore, 'loadProject' | 'loadSet' | 'readBlob' | 'loadBrushTiles' | 'saveLayerValues' | 'saveBrushTiles' | 'saveBake'>;
   projectId: string;
-  viewport: Pick<Viewport, 'renderer'> | null;
+  viewport: Pick<Viewport, 'renderer' | 'on'> | null;
   engineModel: LoadedModel | null;
   canWrite: boolean; // false while another tab holds the project (R33)
   taskRunning: boolean; // Generate or Generate UV is running (R33)
@@ -141,6 +142,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
   }, []);
 
   const reportModeError = useCallback((error: EngineError): void => dispatch({ type: 'mode-error', message: error.message }), []);
+  useContextRebuild({ viewport, session: state.open?.session ?? null, onError: (message) => dispatch({ type: 'mode-error', message }) });
 
   const leave = useCallback(
     async (kind: 'exit' | 'bake', bake?: BakeResult): Promise<boolean> => {

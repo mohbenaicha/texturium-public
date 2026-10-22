@@ -22,7 +22,7 @@ export interface Snapshot {
   uvSource: string;
   modelHasUvs: boolean; // the stored model file itself carries UVs
   generate: { prompt: string; referenceImages: { name: string }[] };
-  providerCalls: { kind: string; prompt: string; referenceCount: number }[];
+  providerCalls: { kind: string; prompt: string; referenceCount: number; model?: string }[];
 }
 
 declare global {

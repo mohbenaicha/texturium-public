@@ -13,7 +13,20 @@ afterEach(cleanup);
 
 describe('top bar', () => {
   const topBar = (overrides: Partial<Parameters<typeof TopBar>[0]> = {}) =>
-    render(<TopBar shadingMode="lit" onShadingModeChange={() => undefined} onResetView={() => undefined} onOpenProject={() => undefined} {...overrides} />);
+    render(
+      <TopBar
+        shadingMode="lit"
+        onShadingModeChange={() => undefined}
+        onResetView={() => undefined}
+        onOpenProject={() => undefined}
+        onOpenSettings={() => undefined}
+        settingsDisabledReason={null}
+        onExportProject={() => undefined}
+        exporting={false}
+        exportDisabledReason={null}
+        {...overrides}
+      />,
+    );
 
   it('R4 shows the app name on the left, the five shading modes in the middle, and Reset view and Open project on the right', () => {
     topBar();

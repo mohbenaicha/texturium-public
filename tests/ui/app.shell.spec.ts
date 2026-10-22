@@ -163,7 +163,7 @@ test('projects R2 a new project asks the browser to keep storage, and low space 
   expect(await page.evaluate(() => (window as unknown as { persistCalls: number }).persistCalls)).toBe(1);
   await expect(warning).toBeVisible();
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export project' }).click();
+  await page.getByTestId('right-panel').getByRole('button', { name: 'Export project' }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toBe('low space.texturelab.zip');
   const zipPath = await download.path();
@@ -251,7 +251,7 @@ test('R7 a model without UVs shows "No UVs yet" in the UV tab', async ({ page })
   await expect(page.getByTestId('status-bar')).toContainText('UV: none');
   await page.getByRole('tab', { name: 'UV' }).click();
   await expect(page.getByText('No UVs yet')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Generate UV' })).toBeDisabled();
+  await expect(page.getByTestId('left-panel').getByRole('button', { name: 'Generate UV' })).toBeDisabled();
 });
 
 test('R12 R14 changing a gear setting keeps the orthographic camera chosen with the camera icon', async ({ page }) => {

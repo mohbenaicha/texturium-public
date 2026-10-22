@@ -3,7 +3,9 @@ import { importModelFlow } from '../../src/app/importModelFlow';
 import { projectHash } from '../../src/app/router';
 import { startApp } from '../../src/app/startApp';
 import type { AppBackends } from '../../src/app/backends/appBackends';
+import { KNOWN_MODELS } from '../../src/generation';
 import { loadModel } from '../../src/projection/engine';
+import { ProjectionSession } from '../../src/projection/engine/ProjectionSession';
 import { openBrowserProjectStore } from '../../src/projects/createBrowserProjectStore';
 import type { ProjectStore } from '../../src/projects/ProjectStore';
 import { storeFailure } from '../../src/projects/storeError';
@@ -19,6 +21,7 @@ interface ProviderCall {
   kind: 'enhance' | 'generate';
   prompt: string;
   referenceCount: number;
+  model?: string; // the enhancer model the call was asked to use
 }
 const providerCalls: ProviderCall[] = [];
 
@@ -38,9 +41,21 @@ function buildSphereGlb(withUvs: boolean): ArrayBuffer {
 // `?fault=` switches one failure on for the whole page: the enhancer fails, the image call fails (always, or only the first time), the image comes back
 // non-square, the image call waits until it is cancelled, or the disk fills while the returned image is written.
 // `disk` fills after the returned image was written (the set record exists and must be removed); `disk-record` fills at the set record itself.
-type Fault = 'none' | 'enhance' | 'generate' | 'generate-once' | 'validate' | 'stall' | 'disk' | 'disk-record';
+// `key-rejected`: the provider answers every model-list request with an authentication failure (settings R4). `rebuild-failed`: the projection
+// session's rebuild after a context loss answers a failure (viewport R23).
+type Fault = 'none' | 'enhance' | 'generate' | 'generate-once' | 'validate' | 'stall' | 'disk' | 'disk-record' | 'key-rejected' | 'rebuild-failed';
 const FAULT_PARAM = new URLSearchParams(window.location.search).get('fault');
-const fault: Fault = (['enhance', 'generate', 'generate-once', 'validate', 'stall', 'disk', 'disk-record'] as const).find((name) => name === FAULT_PARAM) ?? 'none';
+const fault: Fault = (['enhance', 'generate', 'generate-once', 'validate', 'stall', 'disk', 'disk-record', 'key-rejected', 'rebuild-failed'] as const).find((name) => name === FAULT_PARAM) ?? 'none';
+
+if (fault === 'rebuild-failed') {
+  ProjectionSession.prototype.rebuild = async () => ({ ok: false, error: { code: 'out-of-memory', message: 'The fake rebuild failed.' } });
+}
+
+// The fake model list: the shipped table, so the offline harness shows the same models; a refused key under `?fault=key-rejected`.
+const discoverFakeModels: NonNullable<AppBackends['discoverModels']> = async (provider) =>
+  fault === 'key-rejected'
+    ? { ok: false, error: { category: 'auth', retryable: false, message: 'The provider rejected the API key.' } }
+    : { ok: true, value: KNOWN_MODELS.filter((model) => model.provider === provider) };
 
 const providerFailure = (message: string) => ({ ok: false as const, error: { category: 'server' as const, retryable: true, message } });
 let imageCalls = 0;
@@ -55,9 +70,10 @@ async function buildNonSquarePng(): Promise<Blob> {
 const backends = (): AppBackends => ({
   vaultStorage: createIndexedDbVaultStorage(),
   kdfIterations: KDF_ITERATIONS,
+  discoverModels: discoverFakeModels,
   createPromptEnhancer: () => ({
     enhance: async (request) => {
-      providerCalls.push({ kind: 'enhance', prompt: request.prompt, referenceCount: 0 });
+      providerCalls.push({ kind: 'enhance', prompt: request.prompt, referenceCount: 0, model: request.model });
       if (fault === 'enhance') return providerFailure('The fake enhancer failed.');
       return { ok: true, value: `enhanced: ${request.prompt}` };
     },

@@ -54,6 +54,17 @@ describe('AppBackendsProvider', () => {
     expect(value?.keys).toBeInstanceOf(KeyVault);
   });
 
+  it('settings R4 settings R6 the injected model discovery reaches the children, the real one is the default, and the password prompt is exposed', () => {
+    const discoverModels = vi.fn();
+    const injected = renderProbe({ ...makeBackends(), discoverModels });
+    expect(injected.seen[injected.seen.length - 1]?.discoverModels).toBe(discoverModels);
+    const defaulted = renderProbe(makeBackends());
+    const value = defaulted.seen[defaulted.seen.length - 1];
+    expect(typeof value?.discoverModels).toBe('function');
+    expect(typeof value?.passwordPrompt.answer).toBe('function');
+    expect(typeof value?.passwordPrompt.refuseRequests).toBe('function');
+  });
+
   it('R21 useAppBackends without a provider throws', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     function Probe(): null {

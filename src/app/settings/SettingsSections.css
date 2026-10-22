@@ -1,0 +1,56 @@
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.settings-group__heading {
+  margin: 0;
+  font-size: var(--font-size);
+  font-weight: 600;
+}
+
+.settings-group__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcut-row {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.shortcut-row__keys {
+  justify-self: start;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--bg-button);
+  font-family: var(--font);
+  font-size: var(--font-size-small);
+}
+
+.settings-note {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--font-size-small);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.settings-problems {
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--error);
+  font-size: var(--font-size-small);
+}
