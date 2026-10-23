@@ -28,6 +28,7 @@ const inputs = (patch: Partial<GenerateInputs> = {}): GenerateInputs => ({
   atlasSizePx: 2048,
   quality: 'minimal',
   enhancer: { provider: 'openai', modelId: 'gpt-6-luna' },
+  enhancerLevel: 'none',
   ...patch,
 });
 
@@ -101,6 +102,15 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
     expect(h.enhanceCalls[0]).toMatchObject({ request: { model: 'gpt-6-luna', prompt: 'weathered steel', atlas: captured.png } });
     expect(h.generateCalls[0]).toMatchObject({ model: 'nano-banana', prompt: 'A scuffed steel plate.', atlas: captured.png, resolutionKey: '1K', sizePx: 1024, quality: 'minimal' });
     expect((h.generateCalls[0] as { references: Blob[] }).references).toHaveLength(1);
+  });
+
+  it('R8 the enhancer request carries the level of the inputs, and null when there is none', async () => {
+    const withLevel = harness();
+    await runGenerate(inputs(), withLevel.deps);
+    expect(withLevel.enhanceCalls[0]).toMatchObject({ request: { level: 'none' } });
+    const without = harness();
+    await runGenerate(inputs({ enhancerLevel: null }), without.deps);
+    expect(without.enhanceCalls[0]).toMatchObject({ request: { level: null } });
   });
 
   it('R16 the atlas is captured at the atlas size while the image request asks for the output size', async () => {

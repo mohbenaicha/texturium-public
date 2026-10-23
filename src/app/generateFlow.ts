@@ -34,6 +34,7 @@ export interface GenerateInputs {
   atlasSizePx: number; // the side of the atlas sent in (R16)
   quality: string | null;
   enhancer: EnhancerChoice;
+  enhancerLevel: string | null; // the enhancer model's table level (R8), null when it has none
   resume?: GenerateCheckpoint;
 }
 type GenerateRequestResolution = Parameters<ImageGenerator['generate']>[0]['resolutionKey'];
@@ -141,7 +142,7 @@ async function capture(inputs: GenerateInputs, deps: GenerateDeps, checkpoint: G
 async function enhance(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
   const apiKey = deps.keys.getKey(inputs.enhancer.provider);
   if (apiKey === null) return keyMissing(inputs.enhancer.provider);
-  const answer = await deps.createPromptEnhancer(inputs.enhancer.provider).enhance({ model: inputs.enhancer.modelId, prompt: inputs.prompt, atlas: atlasPng }, { apiKey, signal: deps.signal });
+  const answer = await deps.createPromptEnhancer(inputs.enhancer.provider).enhance({ model: inputs.enhancer.modelId, prompt: inputs.prompt, atlas: atlasPng, level: inputs.enhancerLevel }, { apiKey, signal: deps.signal });
   if (!answer.ok) return failure(runErrorFromProvider(answer.error));
   checkpoint.enhancedPrompt = answer.value;
   deps.onEnhancedPrompt(answer.value);

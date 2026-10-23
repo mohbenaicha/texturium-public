@@ -10,6 +10,7 @@ export function buildGenerateInputs(projectId: string, state: GenerateState, res
   const output = optionsForModel(model, state.maxTextureSize).resolutions.find((option) => option.key === resolutionKey);
   const atlas = listAtlasSizes(state.maxTextureSize).find((option) => option.key === state.atlasKey);
   if (output === undefined || atlas === undefined) return null;
+  const enhancerLevel = findCatalogModel(state.catalog, enhancer.provider, enhancer.modelId)?.enhancerLevel ?? null;
   return {
     projectId,
     prompt: state.prompt,
@@ -21,6 +22,7 @@ export function buildGenerateInputs(projectId: string, state: GenerateState, res
     atlasSizePx: atlas.sizePx,
     quality: state.quality,
     enhancer,
+    enhancerLevel,
     ...(resume === undefined ? {} : { resume }),
   };
 }

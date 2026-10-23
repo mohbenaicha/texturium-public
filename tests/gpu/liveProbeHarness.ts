@@ -129,7 +129,7 @@ export async function runEnhanceProbe(args: { provider: Provider; apiKey: string
   const withExtras = (body: string): string => (args.bodyExtras === undefined ? body : JSON.stringify({ ...(JSON.parse(body) as Record<string, unknown>), ...args.bodyExtras }));
   const rewrite = args.instruction === undefined && args.bodyExtras === undefined ? undefined : (body: string): string => withExtras(reworded(body));
   // The adapter is made inside the recorder: it may bind window.fetch when it is created.
-  const { value, http } = await withRecordedFetch(() => createBrowserBackends().createPromptEnhancer(args.provider).enhance({ model: args.model, prompt: args.prompt, atlas: base64ToBlob(args.atlasBase64) }, { apiKey: args.apiKey, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) }), rewrite);
+  const { value, http } = await withRecordedFetch(() => createBrowserBackends().createPromptEnhancer(args.provider).enhance({ model: args.model, prompt: args.prompt, atlas: base64ToBlob(args.atlasBase64), level: null }, { apiKey: args.apiKey, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) }), rewrite);
   return value.ok ? { ok: true, text: value.value, http } : { ok: false, error: { category: value.error.category, message: value.error.message }, http };
 }
 

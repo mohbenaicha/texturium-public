@@ -45,6 +45,22 @@ describe('buildGenerateInputs (R19)', () => {
     expect(buildGenerateInputs('p1', panel.getState())?.enhancer).toEqual({ provider: 'openai', modelId: 'gpt-6-astra' });
   });
 
+  it('R8 R19 the enhancer model\'s table level goes with the inputs: none for gpt-6-luna, low for the Gemini fallback', () => {
+    const panel = readyPanel();
+    expect(buildGenerateInputs('p1', panel.getState())?.enhancerLevel).toBe('low'); // fallback: the first verified vision-text model of Gemini, gemini-3.8-flash
+    panel.getState().setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai') });
+    panel.getState().setEnhancer({ provider: 'openai', modelId: 'gpt-6-luna' });
+    expect(buildGenerateInputs('p1', panel.getState())?.enhancerLevel).toBe('none');
+  });
+
+  it('R8 R19 an enhancer model with no table level, or not in the list, gives null', () => {
+    const panel = readyPanel();
+    panel.getState().setEnhancer({ provider: 'gemini', modelId: 'gemini-3.5-flash-lite' });
+    expect(buildGenerateInputs('p1', panel.getState())?.enhancerLevel).toBeNull();
+    panel.getState().setEnhancer({ provider: 'openai', modelId: 'gpt-6-astra' }); // the openai catalog is empty here
+    expect(buildGenerateInputs('p1', panel.getState())?.enhancerLevel).toBeNull();
+  });
+
   it('R19 is null when no model is chosen or the chosen one is not in the list', () => {
     expect(buildGenerateInputs('p1', createGenerateStore().getState())).toBeNull();
     const panel = readyPanel();

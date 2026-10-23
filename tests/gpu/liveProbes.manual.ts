@@ -105,6 +105,9 @@ test('live probes through the browser adapters', async ({ page }) => {
       { provider: 'openai' as const, model: 'gpt-6-luna', label: 'effort-low', extras: { reasoning: { effort: 'low' } } },
       { provider: 'openai' as const, model: 'gpt-6-luna', label: 'effort-none', extras: { reasoning: { effort: 'none' } } }, // 'minimal' is refused by gpt-6-luna (400: it takes none, low, medium, high, xhigh, max)
       { provider: 'gemini' as const, model: 'gemini-3.8-flash', label: 'thinking-low', extras: { generation_config: { thinking_level: 'low' } } }, // 'minimal' is refused by gemini-3.8-flash (400)
+      { provider: 'openai' as const, model: 'gpt-6-astra', label: 'effort-none', extras: { reasoning: { effort: 'none' } } },
+      { provider: 'openai' as const, model: 'gpt-5.6-luna', label: 'effort-none', extras: { reasoning: { effort: 'none' } } },
+      { provider: 'gemini' as const, model: 'gemini-3.5-flash-lite', label: 'thinking-low', extras: { generation_config: { thinking_level: 'low' } } },
     ];
     summary.push('## Enhancer thinking level (candidate wording, real atlas)', '', '| model | setting | description | ok | ms | out tokens | thinking tokens | layout | staff | text |', '|---|---|---|---|---|---|---|---|---|---|');
     for (const setting of settings) {
