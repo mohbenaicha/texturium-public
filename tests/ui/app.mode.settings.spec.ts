@@ -13,7 +13,7 @@ async function chooseEnhancer(page: Page, label: string): Promise<void> {
   await expect(dropdown).toContainText(label);
 }
 
-test('settings R5 R7 generate R8 the enhancer chosen under Settings is the one a run uses, and Automatic restores the default', async ({ page }) => {
+test('settings R5 R7 api-keys R8 generate R8 the enhancer chosen under Settings is the one a run uses, and Automatic restores the default', async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   await chooseEnhancer(page, 'Gemini · Gemini 3.5 Flash Lite');

@@ -282,6 +282,17 @@ test('projects R7 R8 a stored project can be renamed and deleted from the list',
   await expect(page.getByTestId('project-card')).toHaveCount(0);
 });
 
+test('projects R6 the open project is in the address, and a refresh reopens the same project in normal mode', async ({ page }) => {
+  const hash = await page.evaluate(() => window.location.hash);
+  expect(hash).toMatch(/^#\/p\/.+/);
+  await page.reload();
+  await page.waitForFunction(() => window.appStarted === true);
+  expect(await page.evaluate(() => window.location.hash)).toBe(hash);
+  await expect(page.getByTestId('app-shell')).toBeVisible();
+  await expect(page.getByTestId('status-bar')).toContainText('Triangles 2');
+  await expect(page.getByRole('toolbar', { name: 'Projection tools' })).toHaveCount(0);
+});
+
 test('projects R5 Open project goes to the list and the next start lands on the list', async ({ page }) => {
   await page.getByRole('button', { name: 'Open project' }).click();
   await expect(page.getByTestId('list-view')).toBeVisible();

@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TexturesTab } from '../../src/app/textures/TexturesTab';
-import type { TextureInfo } from '../../src/viewport';
+import type { ModelTextureRecord } from '../../src/viewport';
 
 let urlCount = 0;
 const createObjectURL = vi.fn(() => `blob:picture-${++urlCount}`);
@@ -21,13 +21,13 @@ afterEach(cleanup);
 
 // Pictures given the same name are the same material unless an index is passed.
 const materialIndexByName = new Map<string, number>();
-function texture(materialName: string, channel: TextureInfo['channel'], width = 64, height = 32, colorSpace = 'srgb', materialIndex?: number): TextureInfo & { bytes: ReturnType<typeof vi.fn> } {
+function texture(materialName: string, channel: ModelTextureRecord['channel'], width = 64, height = 32, colorSpace = 'srgb', materialIndex?: number): ModelTextureRecord & { bytes: ReturnType<typeof vi.fn> } {
   if (!materialIndexByName.has(materialName)) materialIndexByName.set(materialName, materialIndexByName.size);
   return { materialName, materialIndex: materialIndex ?? materialIndexByName.get(materialName)!, channel, width, height, colorSpace, bytes: vi.fn(async () => new Blob(['png'])) };
 }
 
 const noop = (): void => undefined;
-const tab = (textures: TextureInfo[] | null, extra: Partial<Parameters<typeof TexturesTab>[0]> = {}) =>
+const tab = (textures: ModelTextureRecord[] | null, extra: Partial<Parameters<typeof TexturesTab>[0]> = {}) =>
   render(<TexturesTab textures={textures} openIndex={null} onOpen={noop} onClose={noop} {...extra} />);
 
 describe('Textures tab', () => {

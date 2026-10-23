@@ -12,7 +12,7 @@ import { useModeSelector } from './useModeSelector';
 import './ProjectionsTab.css';
 
 // What the engine session cannot tell mode about a core layer; the app reads it from the set's camera and image records.
-export interface LayerViewInfo {
+export interface LayerViewSnapshot {
   thumbnailUrl: string | null;
   viewDirection: Direction; // the way that camera looks: target minus position
 }
@@ -20,7 +20,7 @@ export interface LayerViewInfo {
 export interface ProjectionsTabProps {
   session: Pick<ModeSession, 'getSnapshot' | 'on' | 'setLayerActive'>;
   store?: StoreApi<ModeState>;
-  layers: readonly LayerViewInfo[];
+  layers: readonly LayerViewSnapshot[];
   auxCount: number;
 }
 

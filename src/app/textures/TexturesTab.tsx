@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import type { TextureInfo } from '../../viewport';
+import type { ModelTextureRecord } from '../../viewport';
 import { groupTexturesByMaterial } from './groupTexturesByMaterial';
 import { MaterialSection } from './MaterialSection';
 import { TextureOverlayCard } from './TextureOverlayCard';
 import './TexturesTab.css';
 
 export interface TexturesTabProps {
-  textures: TextureInfo[] | null; // null: no model is shown
+  textures: ModelTextureRecord[] | null; // null: no model is shown
   openIndex: number | null; // the picture shown large, as an index into `textures`
   onOpen: (index: number) => void;
   onClose: () => void;

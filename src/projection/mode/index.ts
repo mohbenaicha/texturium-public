@@ -2,5 +2,5 @@
 // panel, and the shortcut list for the help dialog.
 export { shortcutEntries, type ShortcutEntry, type ShortcutScope } from './shortcutMap';
 export { ProjectionModeView, type ProjectionModeViewProps } from './ui/ProjectionModeView';
-export { ProjectionsTab, type LayerViewInfo } from './ui/ProjectionsTab';
+export { ProjectionsTab, type LayerViewSnapshot } from './ui/ProjectionsTab';
 export { createModeStore, modeStore, type ModeState } from './modeStore';

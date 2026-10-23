@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { TextureInfo } from '../../viewport';
+import type { ModelTextureRecord } from '../../viewport';
 
 export interface TextureUrlState {
   url: string | null;
@@ -7,7 +7,7 @@ export interface TextureUrlState {
 }
 
 // Decodes one picture into an address an <img> can show. Nothing is decoded until a picture is given; the address is released when it changes or the caller goes away.
-export function useTextureUrl(info: TextureInfo | undefined): TextureUrlState {
+export function useTextureUrl(info: ModelTextureRecord | undefined): TextureUrlState {
   const [state, setState] = useState<TextureUrlState>({ url: null, failed: false });
 
   useEffect(() => {

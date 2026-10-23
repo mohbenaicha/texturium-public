@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildEnhancerOptions } from '../../../src/app/settings/buildEnhancerOptions';
-import type { ModelCatalog, ModelInfo } from '../../../src/generation';
+import type { ModelCatalog, ProviderModelRecord } from '../../../src/generation';
 
-const model = (provider: 'gemini' | 'openai', id: string, role: ModelInfo['role'] = 'vision-text', verified = true): ModelInfo => ({ provider, id, role, displayName: `Name ${id}`, verified, resolutions: [], qualityLevels: [] });
+const model = (provider: 'gemini' | 'openai', id: string, role: ProviderModelRecord['role'] = 'vision-text', verified = true): ProviderModelRecord => ({ provider, id, role, displayName: `Name ${id}`, verified, resolutions: [], qualityLevels: [] });
 
 const catalog: ModelCatalog = {
   gemini: [model('gemini', 'g-img', 'image'), model('gemini', 'g-text'), model('gemini', 'g-new', 'vision-text', false)],

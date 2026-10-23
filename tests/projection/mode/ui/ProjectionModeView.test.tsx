@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BakeResult } from '../../../../src/projection/engine';
 import { createModeStore } from '../../../../src/projection/mode/modeStore';
 import { ProjectionModeView } from '../../../../src/projection/mode/ui/ProjectionModeView';
-import type { LayerViewInfo } from '../../../../src/projection/mode/ui/ProjectionsTab';
+import type { LayerViewSnapshot } from '../../../../src/projection/mode/ui/ProjectionsTab';
 import { createFakeProjectionSession } from '../fakeProjectionSession';
 import { createFakeViewport } from '../fakeViewport';
 import { createManualClock } from '../manualClock';
@@ -19,7 +19,7 @@ const CORE = [
   { x: 0, y: -1, z: 0 },
   { x: 0, y: 1, z: 0 },
 ];
-const LAYERS: LayerViewInfo[] = CORE.map((viewDirection) => ({ thumbnailUrl: null, viewDirection }));
+const LAYERS: LayerViewSnapshot[] = CORE.map((viewDirection) => ({ thumbnailUrl: null, viewDirection }));
 const BAKED = { ok: true, value: {} as BakeResult } as const;
 
 function setup() {

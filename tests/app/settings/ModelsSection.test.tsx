@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ModelsSection, type ModelsSectionProps } from '../../../src/app/settings/ModelsSection';
 import { useModelListRefresh } from '../../../src/app/settings/useModelListRefresh';
-import type { ModelInfo, ProviderError, Result } from '../../../src/generation';
+import type { ProviderError, ProviderModelRecord, Result } from '../../../src/generation';
 import type { KeyResult, Provider } from '../../../src/keys';
 import type { ProjectStore } from '../../../src/projects/ProjectStore';
 import { createTestStore } from '../../projects/store/storeFixtures';
@@ -12,7 +12,7 @@ type SaveResult = Awaited<ReturnType<ProjectStore['saveAppSettings']>>;
 
 afterEach(cleanup);
 
-const model = (provider: Provider, id: string, displayName = id): ModelInfo => ({ provider, id, role: 'vision-text', displayName, verified: true, resolutions: [], qualityLevels: [] });
+const model = (provider: Provider, id: string, displayName = id): ProviderModelRecord => ({ provider, id, role: 'vision-text', displayName, verified: true, resolutions: [], qualityLevels: [] });
 const unlocked: KeyResult<void> = { ok: true, value: undefined };
 
 function fakeVault(keyed: Provider[], unlock: () => Promise<KeyResult<void>> = async () => unlocked) {
@@ -34,8 +34,8 @@ function fakeVault(keyed: Provider[], unlock: () => Promise<KeyResult<void>> = a
   };
 }
 
-type Discover = (provider: Provider, key: string, signal: AbortSignal) => Promise<Result<ModelInfo[], ProviderError>>;
-const answers = (lists: Partial<Record<Provider, ModelInfo[]>>): Discover => async (provider) => ({ ok: true, value: lists[provider] ?? [] });
+type Discover = (provider: Provider, key: string, signal: AbortSignal) => Promise<Result<ProviderModelRecord[], ProviderError>>;
+const answers = (lists: Partial<Record<Provider, ProviderModelRecord[]>>): Discover => async (provider) => ({ ok: true, value: lists[provider] ?? [] });
 const noDiscover: Discover = async () => ({ ok: true, value: [] });
 
 type HostProps = Omit<ModelsSectionProps, 'refresh' | 'vault'> & { vault: ReturnType<typeof fakeVault>; discover: Discover; hidden?: boolean };
@@ -182,7 +182,7 @@ describe('ModelsSection', () => {
   });
 
   it('settings R6 Refresh is busy while it runs and a second press is ignored', async () => {
-    let finish: (value: Result<ModelInfo[], ProviderError>) => void = () => undefined;
+    let finish: (value: Result<ProviderModelRecord[], ProviderError>) => void = () => undefined;
     const { discover } = await show({ discover: () => new Promise((resolve) => void (finish = resolve)) });
     await waitFor(() => expect(dropdown().disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -194,7 +194,7 @@ describe('ModelsSection', () => {
   });
 
   it('settings R6 a refresh that ends after the section was left is still stored', async () => {
-    let finish: (value: Result<ModelInfo[], ProviderError>) => void = () => undefined;
+    let finish: (value: Result<ProviderModelRecord[], ProviderError>) => void = () => undefined;
     const { store, view } = await show({ discover: () => new Promise((resolve) => void (finish = resolve)) });
     await waitFor(() => expect(dropdown().disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -205,7 +205,7 @@ describe('ModelsSection', () => {
   });
 
   it('settings R6 a refresh keeps running when the user goes to another section and back, and the section then shows its result', async () => {
-    let finish: (value: Result<ModelInfo[], ProviderError>) => void = () => undefined;
+    let finish: (value: Result<ProviderModelRecord[], ProviderError>) => void = () => undefined;
     const test = await createTestStore();
     const props = { store: test.store, vault: fakeVault(['gemini']), keysLoaded: true, discover: vi.fn<Discover>(() => new Promise((resolve) => void (finish = resolve))) };
     const view = render(<Host {...props} />);

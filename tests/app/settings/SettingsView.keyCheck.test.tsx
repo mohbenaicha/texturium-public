@@ -6,7 +6,7 @@ import type { AppBackends } from '../../../src/app/backends/appBackends';
 import { AppBackendsProvider } from '../../../src/app/backends/AppBackendsProvider';
 import type { SettingsSection } from '../../../src/app/router';
 import { SettingsView } from '../../../src/app/settings/SettingsView';
-import type { ModelInfo, ProviderError, Result } from '../../../src/generation';
+import type { ProviderError, ProviderModelRecord, Result } from '../../../src/generation';
 import type { ProjectImportState } from '../../../src/projects/ui/ImportProjectButton';
 import { GEMINI, PASSWORD } from '../../keys/ui/keysHarness';
 import { createMemoryVaultStorage } from '../../keys/memoryVaultStorage';
@@ -19,7 +19,7 @@ beforeEach(() => {
 
 const idleImport: ProjectImportState = { importing: false, progress: null, message: null, error: null, start: vi.fn(async () => undefined) };
 const REFUSED = 'Gemini refused this key. Check it and replace it.';
-type Answer = Result<ModelInfo[], ProviderError>;
+type Answer = Result<ProviderModelRecord[], ProviderError>;
 
 async function openSettings(answer: Answer) {
   const { store } = await createTestStore();

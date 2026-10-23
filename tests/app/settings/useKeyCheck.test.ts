@@ -2,10 +2,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useKeyCheck } from '../../../src/app/settings/useKeyCheck';
-import type { ModelInfo, ProviderError, Result } from '../../../src/generation';
+import type { ProviderError, ProviderModelRecord, Result } from '../../../src/generation';
 import type { Provider } from '../../../src/keys';
 
-type Answer = Result<ModelInfo[], ProviderError>;
+type Answer = Result<ProviderModelRecord[], ProviderError>;
 const refused: Answer = { ok: false, error: { category: 'auth', retryable: false, message: 'Rejected.' } };
 const offline: Answer = { ok: false, error: { category: 'network-or-blocked', retryable: true, message: 'Offline.' } };
 const good: Answer = { ok: true, value: [] };

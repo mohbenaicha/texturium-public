@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { StoreApi } from 'zustand';
-import { discoverModels, type GenerateState, type ModelInfo } from '../../generation';
+import { discoverModels, type GenerateState, type ProviderModelRecord } from '../../generation';
 import { PROVIDERS, type KeyVault, type Provider } from '../../keys';
 import { buildModelCatalog } from './buildModelCatalog';
 
@@ -27,7 +27,7 @@ export function useGeneratePanelFeed({ keys, keysLoaded, panel, maxTextureSize, 
 
   useEffect(() => {
     if (!keysLoaded) return;
-    const discovered: Partial<Record<Provider, ModelInfo[]>> = {};
+    const discovered: Partial<Record<Provider, ProviderModelRecord[]>> = {};
     let inFlight: AbortController | null = null;
 
     const publish = (): Provider[] => {

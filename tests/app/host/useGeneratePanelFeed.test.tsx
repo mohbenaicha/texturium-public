@@ -3,7 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useGeneratePanelFeed, type PanelFeedVault } from '../../../src/app/host/useGeneratePanelFeed';
 import { createGenerateStore, KNOWN_MODELS, pickEnhancerModel } from '../../../src/generation';
-import type { ModelInfo } from '../../../src/generation';
+import type { ProviderModelRecord } from '../../../src/generation';
 import type { Provider } from '../../../src/keys';
 
 afterEach(cleanup);
@@ -31,8 +31,8 @@ function fakeVault(initial: VaultState) {
   };
 }
 
-const shipped = (provider: Provider): ModelInfo[] => KNOWN_MODELS.filter((model) => model.provider === provider);
-const found: ModelInfo = { provider: 'gemini', id: 'gemini-found-1', role: 'image', displayName: 'Found', verified: false, resolutions: [], qualityLevels: [] };
+const shipped = (provider: Provider): ProviderModelRecord[] => KNOWN_MODELS.filter((model) => model.provider === provider);
+const found: ProviderModelRecord = { provider: 'gemini', id: 'gemini-found-1', role: 'image', displayName: 'Found', verified: false, resolutions: [], qualityLevels: [] };
 const LOCKED: VaultState = { status: 'locked', stored: ['gemini'], keys: {} };
 const UNLOCKED: VaultState = { status: 'unlocked', stored: ['gemini'], keys: { gemini: 'AIza-secret' } };
 
@@ -98,11 +98,11 @@ describe('useGeneratePanelFeed', () => {
   });
 
   it('R20 an answer that arrives after the vault status changed is dropped', async () => {
-    let finish: (value: { ok: true; value: ModelInfo[] }) => void = () => undefined;
+    let finish: (value: { ok: true; value: ProviderModelRecord[] }) => void = () => undefined;
     let seenSignal: AbortSignal | undefined;
     const discover = vi.fn((_provider: Provider, _key: string, signal: AbortSignal) => {
       seenSignal = signal;
-      return new Promise<{ ok: true; value: ModelInfo[] }>((resolve) => {
+      return new Promise<{ ok: true; value: ProviderModelRecord[] }>((resolve) => {
         finish = resolve;
       });
     });

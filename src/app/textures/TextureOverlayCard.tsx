@@ -1,10 +1,10 @@
 import { Button, Dialog } from '../../ui-kit';
-import type { TextureInfo } from '../../viewport';
+import type { ModelTextureRecord } from '../../viewport';
 import { channelLabel } from './channelLabels';
 import { useTextureUrl } from './useTextureUrl';
 
 export interface TextureOverlayCardProps {
-  info: TextureInfo;
+  info: ModelTextureRecord;
   onClose: () => void;
 }
 

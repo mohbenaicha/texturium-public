@@ -296,6 +296,22 @@ describe('useProjectionHost (mode R30, R32)', () => {
     expect(h.options.reloadModel).not.toHaveBeenCalled();
   });
 
+  it('engine R39 Exit keeps the set: it stays in the list with its record unchanged and can be entered again', async () => {
+    const h = harness();
+    const { result } = await openSet(h);
+    const before = result.current.rows;
+    await act(async () => {
+      expect(await result.current.leave('exit')).toBe(true);
+    });
+    expect(result.current.open).toBeNull();
+    expect(result.current.rows).toEqual(before);
+    expect(result.current.rows).toEqual([{ ok: true, set: SET }]);
+    await act(async () => {
+      await result.current.enter('set-1');
+    });
+    expect(result.current.open?.set).toEqual(SET);
+  });
+
   it('R32 Bake stores the encoded picture with the set, disposes, and has the model reloaded for the Textures tab', async () => {
     const h = harness();
     const { result } = await openSet(h);

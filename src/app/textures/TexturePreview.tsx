@@ -1,11 +1,11 @@
-import type { TextureChannel, TextureInfo } from '../../viewport';
+import type { ModelTextureRecord, TextureChannel } from '../../viewport';
 import { channelLabel } from './channelLabels';
 import { useTextureUrl } from './useTextureUrl';
 
 export interface TexturePreviewProps {
   channel: TextureChannel;
   materialName: string;
-  info: TextureInfo | undefined; // undefined: the material has no picture for this channel
+  info: ModelTextureRecord | undefined; // undefined: the material has no picture for this channel
   onOpen: () => void;
 }
 

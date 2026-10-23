@@ -1,7 +1,7 @@
-import type { TextureInfo } from '../../viewport';
+import type { ModelTextureRecord } from '../../viewport';
 
 export interface TextureEntry {
-  info: TextureInfo;
+  info: ModelTextureRecord;
   index: number; // position in the model's texture list
 }
 
@@ -11,7 +11,7 @@ export interface MaterialGroup {
 }
 
 // One group per material, in the order the model lists them; two materials that share a name stay apart because they differ in `materialIndex`.
-export function groupTexturesByMaterial(textures: TextureInfo[]): MaterialGroup[] {
+export function groupTexturesByMaterial(textures: ModelTextureRecord[]): MaterialGroup[] {
   const groups = new Map<number, MaterialGroup>();
   textures.forEach((info, index) => {
     const group = groups.get(info.materialIndex);

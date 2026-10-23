@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { refreshModelLists } from '../../../src/app/settings/refreshModelLists';
-import type { ModelInfo, ProviderError, Result } from '../../../src/generation';
+import type { ProviderError, ProviderModelRecord, Result } from '../../../src/generation';
 import type { Provider } from '../../../src/keys';
 
-const model = (provider: Provider, id: string): ModelInfo => ({ provider, id, role: 'vision-text', displayName: id, verified: true, resolutions: [], qualityLevels: [] });
+const model = (provider: Provider, id: string): ProviderModelRecord => ({ provider, id, role: 'vision-text', displayName: id, verified: true, resolutions: [], qualityLevels: [] });
 const NOW = '2026-10-21T12:00:00.000Z';
-const failure = (category: ProviderError['category'], message = 'It failed.'): Result<ModelInfo[], ProviderError> => ({ ok: false, error: { category, retryable: false, message } });
+const failure = (category: ProviderError['category'], message = 'It failed.'): Result<ProviderModelRecord[], ProviderError> => ({ ok: false, error: { category, retryable: false, message } });
 const unlocked = { ok: true as const, value: undefined };
 
-type Discover = (provider: Provider, key: string, signal: AbortSignal) => Promise<Result<ModelInfo[], ProviderError>>;
+type Discover = (provider: Provider, key: string, signal: AbortSignal) => Promise<Result<ProviderModelRecord[], ProviderError>>;
 
 function run(options: { keyed?: Provider[]; unlock?: unknown; keys?: Partial<Record<Provider, string | null>>; discover?: Discover; previous?: Parameters<typeof refreshModelLists>[0]['previous'] } = {}) {
   const discover = vi.fn(options.discover ?? (async (provider: Provider) => ({ ok: true as const, value: [model(provider, `${provider}-new`)] })));

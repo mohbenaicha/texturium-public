@@ -2,7 +2,7 @@ import type { loadModel as loadModelGeometry, MeshRecord } from '../projection/e
 import type { NewProjectInput, NewTextureInput, ProjectStore } from '../projects/ProjectStore';
 import type { GenerateSettingsRecord, ProjectRecord } from '../projects/records/projectRecords';
 import type { loadModelAsset as loadModelTextures } from '../viewport/loadModelAsset';
-import type { TextureInfo } from '../viewport/modelTextures';
+import type { ModelTextureRecord } from '../viewport/modelTextures';
 
 export type ImportModelErrorCode = 'unreadable' | 'invalid-model' | 'store-failed';
 
@@ -69,7 +69,7 @@ export async function importModelFlow(file: ModelFile, deps: ImportModelDeps): P
   }
 }
 
-async function storeProject(fileName: string, bytes: ArrayBuffer, mesh: MeshRecord, infos: TextureInfo[], store: ImportModelDeps['store']): Promise<ImportModelResult> {
+async function storeProject(fileName: string, bytes: ArrayBuffer, mesh: MeshRecord, infos: ModelTextureRecord[], store: ImportModelDeps['store']): Promise<ImportModelResult> {
   const textures: NewTextureInput[] = [];
   try {
     for (const info of infos) {

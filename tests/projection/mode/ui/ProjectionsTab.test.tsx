@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it } from 'vitest';
 import { createModeStore } from '../../../../src/projection/mode/modeStore';
 import { ProjectionsTab } from '../../../../src/projection/mode/ui/ProjectionsTab';
-import type { LayerViewInfo } from '../../../../src/projection/mode/ui/ProjectionsTab';
+import type { LayerViewSnapshot } from '../../../../src/projection/mode/ui/ProjectionsTab';
 import { createFakeProjectionSession } from '../fakeProjectionSession';
 
 afterEach(cleanup);
@@ -17,7 +17,7 @@ const DIRECTIONS = [
   { x: 0, y: 1, z: 0 },
 ];
 
-const layersWith = (pictures: (string | null)[]): LayerViewInfo[] => DIRECTIONS.map((viewDirection, i) => ({ thumbnailUrl: pictures[i] ?? null, viewDirection }));
+const layersWith = (pictures: (string | null)[]): LayerViewSnapshot[] => DIRECTIONS.map((viewDirection, i) => ({ thumbnailUrl: pictures[i] ?? null, viewDirection }));
 
 function setup(options: { initial?: Parameters<typeof createFakeProjectionSession>[0]; pictures?: (string | null)[]; auxCount?: number } = {}) {
   const store = createModeStore();

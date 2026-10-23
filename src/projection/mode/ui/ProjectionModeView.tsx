@@ -13,13 +13,13 @@ import { AccentOverlay } from './AccentOverlay';
 import { BrushCursor } from './BrushCursor';
 import { LayerBadges } from './LayerBadges';
 import { ProjectionToolbar } from './ProjectionToolbar';
-import type { LayerViewInfo } from './ProjectionsTab';
+import type { LayerViewSnapshot } from './ProjectionsTab';
 import { useDisplayMaterial } from './useDisplayMaterial';
 
 export interface ProjectionModeViewProps {
   session: ModeSession;
   viewport: ModeViewport;
-  layers: readonly LayerViewInfo[]; // the six core cameras, in layer order
+  layers: readonly LayerViewSnapshot[]; // the six core cameras, in layer order
   bakeSizePx: number;
   onEdited: () => void; // after a closed stroke, layer drag or Reset (the app autosaves)
   onExit: () => Promise<void>; // the app saves and disposes the session

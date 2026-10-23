@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProjectStore } from '../projects/ProjectStore';
 import type { ProjectRecord } from '../projects/records/projectRecords';
-import type { TextureInfo, Viewport } from '../viewport';
+import type { ModelTextureRecord, Viewport } from '../viewport';
 import { listBakedTextures } from './textures/listBakedTextures';
 
 export type ModelViewport = Pick<Viewport, 'loadModelAsset'>;
@@ -9,7 +9,7 @@ export type ModelViewport = Pick<Viewport, 'loadModelAsset'>;
 export interface ProjectModelState {
   project: ProjectRecord | null;
   error: string | null;
-  textures: TextureInfo[] | null; // the shown model's pictures, then the project's baked textures; null until the model is shown
+  textures: ModelTextureRecord[] | null; // the shown model's pictures, then the project's baked textures; null until the model is shown
 }
 
 export interface ProjectModel extends ProjectModelState {
