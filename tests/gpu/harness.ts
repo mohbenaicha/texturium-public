@@ -37,6 +37,8 @@ import { sessionCacheFixture, sessionContextLossFixture, sessionEditFixture, ses
 import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, overlapFixture } from './bakeHarness';
 import { compareDepthStorage } from './depthStorageHarness';
 import { exportAtlasFixture } from './atlasExportHarness';
+import { bakeSavedImage } from './savedImageBakeHarness';
+import { makeProbePictures, runEnhanceProbe, runImageProbe } from './liveProbeHarness';
 import { createSolidTileImage } from './solidTileImage';
 import { subWindowFixture } from './subWindowHarness';
 import { silhouetteFitFixture } from './silhouetteFitHarness';
@@ -562,6 +564,10 @@ declare global {
       captureFillFixture: typeof captureFillFixture;
       subWindowFixture: typeof subWindowFixture;
       exportAtlasFixture: typeof exportAtlasFixture;
+      bakeSavedImage: typeof bakeSavedImage;
+      makeProbePictures: typeof makeProbePictures;
+      runEnhanceProbe: typeof runEnhanceProbe;
+      runImageProbe: typeof runImageProbe;
       runTrimExperiment: typeof runTrimExperiment;
       runScaleUpExperiment: typeof runScaleUpExperiment;
       runFillExperiment: typeof runFillExperiment;
@@ -611,6 +617,10 @@ window.harness = {
   captureFillFixture,
   subWindowFixture,
   exportAtlasFixture,
+  bakeSavedImage,
+  makeProbePictures,
+  runEnhanceProbe,
+  runImageProbe,
   runTrimExperiment,
   runScaleUpExperiment,
   runFillExperiment,
