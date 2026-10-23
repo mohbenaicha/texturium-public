@@ -138,7 +138,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
       right={
         <RightPanel>
           {lock === 'read-only' && <ReadOnlyBanner />}
-          {generate.ready && <GeneratePanel {...generate.panel} debugDisabled />}
+          {generate.ready && <GeneratePanel {...generate.panel} />}
           {storage.warn && project !== null && (
             <QuotaWarning estimate={storage.estimate} full={storage.full} onExport={() => void projectExport.start()} exporting={projectExport.exporting} error={projectExport.error} exportDisabledReason={exportBlock} />
           )}

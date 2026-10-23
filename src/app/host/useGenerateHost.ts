@@ -67,7 +67,6 @@ export interface GenerateHost {
   onRetry: () => void;
   onCancel: () => void;
   onGenerateUv: (options: UvOptions) => void;
-  onDebugProjection: () => void;
 }
 
 /**
@@ -155,6 +154,5 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
     });
   }, []);
 
-  const onDebugProjection = useCallback(() => undefined, []);
-  return { onGenerate, onRetry, onCancel, onGenerateUv, onDebugProjection };
+  return { onGenerate, onRetry, onCancel, onGenerateUv };
 }
