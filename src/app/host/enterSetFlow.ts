@@ -12,7 +12,7 @@ export interface EnterSetDeps {
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
 }
 
-export type EnterOutcome = { ok: true; value: { set: SavedSetRecord; session: ProjectionSession } } | { ok: false; error: RunError };
+type EnterOutcome ={ ok: true; value: { set: SavedSetRecord; session: ProjectionSession } } | { ok: false; error: RunError };
 
 const failure = (error: RunError): EnterOutcome => ({ ok: false, error });
 const storageFailure = (message: string): EnterOutcome => failure({ category: 'storage-failed', retryable: false, message });

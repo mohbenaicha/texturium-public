@@ -6,12 +6,12 @@ import { useGeneratePanelFeed } from './useGeneratePanelFeed';
 import { useGenerateSettingsSync } from './useGenerateSettingsSync';
 import { useSavedEnhancer } from './useSavedEnhancer';
 
-export interface GenerateWiringOptions extends Omit<GenerateHostOptions, 'store' | 'panel' | 'backends'> {
+interface GenerateWiringOptions extends Omit<GenerateHostOptions, 'store' | 'panel' | 'backends'> {
   store: ProjectStore;
   reportFull: Parameters<typeof useGenerateSettingsSync>[0]['onFull'];
 }
 
-export interface GenerateWiring {
+interface GenerateWiring {
   panel: GenerateHost; // the props of the Generate panel
   ready: boolean; // the project's Generate settings are seeded and the saved enhancer is applied: the panel may be shown
   settingsFailure: string | null;

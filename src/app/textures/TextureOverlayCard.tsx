@@ -3,7 +3,7 @@ import type { ModelTextureRecord } from '../../viewport';
 import { channelLabel } from './channelLabels';
 import { useTextureUrl } from './useTextureUrl';
 
-export interface TextureOverlayCardProps {
+interface TextureOverlayCardProps {
   info: ModelTextureRecord;
   onClose: () => void;
 }

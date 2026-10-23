@@ -3,7 +3,7 @@ import { PROVIDERS, type KeyVault, type Provider } from '../../keys';
 import type { CatalogCacheRecord } from '../../projects/records/appSettingsRecord';
 import { PROVIDER_NAMES } from './providerNames';
 
-export interface RefreshDeps {
+interface RefreshDeps {
   keyed: Provider[];
   vault: Pick<KeyVault, 'ensureUnlocked' | 'getKey'>;
   discover: typeof discoverModels;
@@ -11,7 +11,7 @@ export interface RefreshDeps {
   now(): string;
 }
 
-export type RefreshOutcome =
+type RefreshOutcome =
   | { status: 'cancelled' }
   | { status: 'unlock-failed'; message: string }
   | { status: 'done'; patch: CatalogCacheRecord | null; problems: string[] };

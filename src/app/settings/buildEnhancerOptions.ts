@@ -3,10 +3,10 @@ import { PROVIDERS, type Provider } from '../../keys';
 import type { SelectOption } from '../../ui-kit';
 import { PROVIDER_NAMES } from './providerNames';
 
-export const AUTOMATIC_ENHANCER: SelectOption = { value: '', label: 'Automatic' };
+const AUTOMATIC_ENHANCER: SelectOption = { value: '', label: 'Automatic' };
 
 /** The option value of an enhancer choice: '<provider>:<modelId>'. */
-export const enhancerValue = (choice: EnhancerChoice): string => `${choice.provider}:${choice.modelId}`;
+const enhancerValue =(choice: EnhancerChoice): string => `${choice.provider}:${choice.modelId}`;
 
 export function parseEnhancerValue(value: string): EnhancerChoice | null {
   const separator = value.indexOf(':');

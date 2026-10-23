@@ -5,7 +5,7 @@ import type { AppBackends, ResolvedBackends } from './appBackends';
 
 const BackendsContext = createContext<ResolvedBackends | null>(null);
 
-export interface AppBackendsProviderProps {
+interface AppBackendsProviderProps {
   backends: AppBackends;
   children: React.ReactNode;
 }

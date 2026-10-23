@@ -1,18 +1,18 @@
 import type { EngineError } from '../errors';
 
 // Only the parts of the WebGL context and renderer the check reads, so it can be tested without a GPU.
-export interface GpuContextProbe {
+interface GpuContextProbe {
   readonly VERSION: number;
   readonly MAX_TEXTURE_SIZE: number;
   getParameter(pname: number): unknown;
   getExtension(name: string): unknown;
 }
 
-export interface GpuContextSource {
+interface GpuContextSource {
   getContext(): GpuContextProbe | null;
 }
 
-export type FloatTargets = 'ext' | 'depth-fallback' | 'none';
+type FloatTargets ='ext' | 'depth-fallback' | 'none';
 
 export interface GpuSupport {
   ok: boolean;

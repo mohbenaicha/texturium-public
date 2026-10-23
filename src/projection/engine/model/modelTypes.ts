@@ -1,7 +1,7 @@
 import type { BufferGeometry, Vector3 } from 'three';
 
 // 'none' = the mesh has no UVs yet (generation is blocked until ensureUvs runs, engine R45).
-export type UvSource = 'file' | 'generated' | 'none';
+type UvSource ='file' | 'generated' | 'none';
 
 export interface UnwrapOptions {
   resolution: 1024 | 2048 | 4096;

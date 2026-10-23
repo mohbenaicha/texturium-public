@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ModelTextureRecord } from '../../viewport';
 
-export interface TextureUrlState {
+interface TextureUrlState {
   url: string | null;
   failed: boolean;
 }

@@ -2,7 +2,7 @@ import { Button } from '../../ui-kit';
 import type { SavedSetRow } from './loadSavedSetRows';
 import './HostPanels.css';
 
-export interface SavedSetsListProps {
+interface SavedSetsListProps {
   rows: readonly SavedSetRow[];
   disabledReason: string | null; // why Enter is off (read-only, a task running); null when it is on
   enterError: string | null; // the message of the last failed entry

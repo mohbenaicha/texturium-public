@@ -6,7 +6,7 @@ import { loadModelAsset } from '../viewport/loadModelAsset';
 import { importModelFlow } from './importModelFlow';
 import { projectHash } from './router';
 
-export interface NewProjectButtonProps {
+interface NewProjectButtonProps {
   store: Pick<ProjectStore, 'createProject' | 'requestPersistence'>;
   importFlow?: typeof importModelFlow;
 }

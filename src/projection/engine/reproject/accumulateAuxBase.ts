@@ -48,7 +48,7 @@ export interface AuxBaseResources {
   dispose(): void;
 }
 
-export interface AuxBaseOptions {
+interface AuxBaseOptions {
   sizePx?: number; // T, default 2048
 }
 

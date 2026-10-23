@@ -6,7 +6,7 @@ const OPTIONS: { value: Mode; label: string }[] = [
   { value: 'layer', label: 'Layer' },
 ];
 
-export interface ModeIndicatorProps {
+interface ModeIndicatorProps {
   mode: Mode;
   onChange: (mode: Mode) => void;
   disabled?: boolean;

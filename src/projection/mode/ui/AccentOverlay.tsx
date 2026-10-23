@@ -7,7 +7,7 @@ import { modeStore, type ModeState } from '../modeStore';
 import { useModeSelector } from './useModeSelector';
 import './AccentOverlay.css';
 
-export interface AccentOverlayProps {
+interface AccentOverlayProps {
   handle: Pick<ViewportHandle, 'canvasElement' | 'onCameraChange'>;
   viewDirections: readonly Direction[]; // the six core cameras, in layer order
   store?: StoreApi<ModeState>;

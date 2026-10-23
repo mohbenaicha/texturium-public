@@ -13,7 +13,7 @@ import { useProjectImport } from './useProjectImport';
 
 const NOTICE_TEXT = { 'project-not-found': 'That project no longer exists.' } as const;
 
-export interface AppProps {
+interface AppProps {
   store: ProjectStore;
   initial: StartupDecision;
 }

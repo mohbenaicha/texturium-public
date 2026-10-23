@@ -1,6 +1,6 @@
 import { AUX_SKIP_COVERED_FRACTION } from './reprojectParams';
 
-export interface AuxSkipDecision {
+interface AuxSkipDecision {
   usableTexels: number; // texels the aux view could contribute to
   coveredTexels: number; // of those, already covered by the core layers or an earlier aux view
   alreadyCoveredPct: number;

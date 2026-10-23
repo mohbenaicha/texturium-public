@@ -21,7 +21,7 @@ export interface SessionGpu {
   dispose(): void;
 }
 
-export interface SessionGpuInputs {
+interface SessionGpuInputs {
   geometry: BufferGeometry;
   cameras: CameraRecord[]; // core 0-5 in layer order, then aux
   returned: ImageBitmap;

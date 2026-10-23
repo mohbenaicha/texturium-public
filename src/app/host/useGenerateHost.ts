@@ -21,7 +21,7 @@ import { runGenerate, type GenerateCheckpoint } from '../generateFlow';
 import { runGenerateUvAction } from '../generateUvAction';
 import type { ProjectionHost } from './useProjectionHost';
 
-export interface GenerateHostDeps {
+interface GenerateHostDeps {
   run: typeof runGenerate;
   runUv: typeof runGenerateUvAction;
   engine: {

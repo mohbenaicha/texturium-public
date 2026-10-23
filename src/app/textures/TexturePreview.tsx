@@ -2,7 +2,7 @@ import type { ModelTextureRecord, TextureChannel } from '../../viewport';
 import { channelLabel } from './channelLabels';
 import { useTextureUrl } from './useTextureUrl';
 
-export interface TexturePreviewProps {
+interface TexturePreviewProps {
   channel: TextureChannel;
   materialName: string;
   info: ModelTextureRecord | undefined; // undefined: the material has no picture for this channel

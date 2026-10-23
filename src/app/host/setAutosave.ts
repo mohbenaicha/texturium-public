@@ -5,7 +5,7 @@ import type { StoreResult } from '../../projects/storeError';
 
 type Edit = { kind: 'layers'; setId: string; layerValues: LayerValues } | { kind: 'tile'; setId: string; tile: BrushTileRecord };
 
-export interface SetAutosaveDeps {
+interface SetAutosaveDeps {
   store: Pick<ProjectStore, 'saveLayerValues' | 'saveBrushTiles'>;
   onFull: () => void; // the disk is full or unavailable: the app shows the quota warning
   delayMs?: number;

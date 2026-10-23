@@ -17,7 +17,7 @@ export interface LayerViewSnapshot {
   viewDirection: Direction; // the way that camera looks: target minus position
 }
 
-export interface ProjectionsTabProps {
+interface ProjectionsTabProps {
   session: Pick<ModeSession, 'getSnapshot' | 'on' | 'setLayerActive'>;
   store?: StoreApi<ModeState>;
   layers: readonly LayerViewSnapshot[];

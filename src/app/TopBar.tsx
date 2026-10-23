@@ -10,7 +10,7 @@ const SHADING_OPTIONS: SegmentOption<ShadingMode>[] = [
   { value: 'metal', label: 'Metal' },
 ];
 
-export interface TopBarProps {
+interface TopBarProps {
   shadingMode: ShadingMode;
   onShadingModeChange: (mode: ShadingMode) => void;
   onResetView: () => void;

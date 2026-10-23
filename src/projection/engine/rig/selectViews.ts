@@ -6,7 +6,7 @@ import {
   type SelectionStopReason,
 } from './rigTypes';
 
-export interface ViewSelectionInput {
+interface ViewSelectionInput {
   coverage: Uint8Array[]; // per candidate: 1 where the triangle is covered by that candidate (visible and facing)
   faceAreas: Float32Array;
   coreCount: number; // the first coreCount candidates are core views and always kept
@@ -14,7 +14,7 @@ export interface ViewSelectionInput {
   options: SelectionOptions;
 }
 
-export interface ViewSelection {
+interface ViewSelection {
   auxIndices: number[]; // indices into the candidate list, in pick order
   extraIndices: number[]; // R50: the further picks after the Hunyuan stop, same loop and order; empty under every other rule
   baseCoveragePct: number;

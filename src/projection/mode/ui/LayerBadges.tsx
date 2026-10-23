@@ -7,7 +7,7 @@ import { useSessionSnapshot } from '../useSessionSnapshot';
 import { useModeSelector } from './useModeSelector';
 import './LayerBadges.css';
 
-export interface LayerBadgesProps {
+interface LayerBadgesProps {
   session: Pick<ModeSession, 'getSnapshot' | 'on' | 'setLayerActive'>;
   store?: StoreApi<ModeState>;
   disabled?: boolean;

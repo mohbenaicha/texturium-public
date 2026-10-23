@@ -24,7 +24,7 @@ export interface HostState {
   modeError: string | null; // an engine error the open mode reported (a failed stroke or bake)
 }
 
-export type HostAction =
+type HostAction =
   | { type: 'rows-loaded'; rows: SavedSetRow[] }
   | { type: 'entering' }
   | { type: 'entered'; set: SavedSetRecord; session: ProjectionSession }

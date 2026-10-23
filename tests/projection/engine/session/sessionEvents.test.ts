@@ -26,7 +26,7 @@ function createManualFrames(): { schedule: (callback: () => void) => void; runFr
   };
 }
 
-describe('session snapshot', () => {
+describe('session snapshot (A8)', () => {
   it('contract the snapshot is the same object until a value changes', () => {
     const events = createSessionEvents(initial, createManualFrames().schedule);
     const first = events.getSnapshot();
@@ -60,7 +60,7 @@ describe('session snapshot', () => {
   });
 });
 
-describe('session events', () => {
+describe('session events (A8)', () => {
   it('contract state-changed is delivered at most once per animation frame, with the latest snapshot', () => {
     const frames = createManualFrames();
     const events = createSessionEvents(initial, frames.schedule);

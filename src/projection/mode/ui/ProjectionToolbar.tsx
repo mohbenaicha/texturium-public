@@ -13,7 +13,7 @@ import { useModeSelector } from './useModeSelector';
 import { useSessionProgress } from './useSessionProgress';
 import './ProjectionToolbar.css';
 
-export interface ProjectionToolbarProps {
+interface ProjectionToolbarProps {
   session: ModeSession;
   store?: StoreApi<ModeState>;
   bakeSizePx: number;

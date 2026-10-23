@@ -5,7 +5,7 @@ import { loadViewportSettings, saveViewportSettings } from './viewportSettingsPe
 
 export type SettingsViewport = Pick<Viewport, 'setSettings' | 'on'>;
 
-export interface ViewportSettingsOptions {
+interface ViewportSettingsOptions {
   saveDelayMs?: number; // quiet time before a change is written; one write per burst of slider moves
 }
 

@@ -7,8 +7,8 @@ import type { CoreResources } from './buildCoreResources';
 import { dilateIslandBorders } from './dilateIslandBorders';
 import { createLiveBlendMaterial, setLayerValue } from './liveBlendMaterial';
 
-export const MIN_BAKE_SIZE_PX = 1024;
-export const MAX_BAKE_SIZE_PX = 4096;
+const MIN_BAKE_SIZE_PX =1024;
+const MAX_BAKE_SIZE_PX =4096;
 
 // The finished bake: sRGB-encoded RGBA bytes, row 0 is v = 0 (the order a GL readback and a three.js DataTexture use).
 export interface BakeResult {

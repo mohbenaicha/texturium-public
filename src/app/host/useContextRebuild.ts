@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { ProjectionSession } from '../../projection/engine';
 import type { Viewport } from '../../viewport';
 
-export interface ContextRebuildInput {
+interface ContextRebuildInput {
   viewport: Pick<Viewport, 'on'> | null;
   session: Pick<ProjectionSession, 'rebuild'> | null; // the open set's session; null with no set open
   paused: boolean; // the set is being left: a restore is remembered, and acted on only if the set is still open when this ends

@@ -27,13 +27,13 @@ import coreCoverageFragment from './shaders/coreCoverage.frag.glsl?raw';
 import { createUvMaterial } from './uvPassMaterial';
 
 // UV-space coverage: red = 1 where any camera can see the texel's surface point.
-export interface ViewCoverage {
+interface ViewCoverage {
   target: WebGLRenderTarget;
   sizePx: number;
   dispose(): void;
 }
 
-export interface ViewCoverageOptions {
+interface ViewCoverageOptions {
   ledgerName: string; // the entry that holds the coverage target
   format: 'R8' | 'RGBA8'; // R8 when the target is only sampled, RGBA8 when it is read back
 }

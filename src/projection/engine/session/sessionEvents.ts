@@ -2,7 +2,7 @@ import type { EngineError } from '../errors';
 import type { ProgressUpdate } from '../hooks';
 import type { SessionEventMap, SessionEventName, SessionSnapshot } from './sessionTypes';
 
-export type FrameScheduler = (callback: () => void) => void;
+type FrameScheduler =(callback: () => void) => void;
 
 export interface SessionEvents {
   getSnapshot(): SessionSnapshot;

@@ -6,7 +6,7 @@ import { findChecksumProblem, hasEndRecord } from './verifyZipChecksums';
 
 export type { ImportTarget } from './processZipEntry';
 
-export interface ImportOptions {
+interface ImportOptions {
   newId?: () => string; // for the fresh ids of the project and its sets; a uuid by default
 }
 

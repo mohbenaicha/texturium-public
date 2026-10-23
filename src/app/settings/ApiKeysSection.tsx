@@ -2,7 +2,7 @@ import { KeySettingsSection, type Provider } from '../../keys';
 import { useAppBackends } from '../backends/AppBackendsProvider';
 import type { RejectedKeyFlags } from './useKeyCheck';
 
-export interface ApiKeysSectionProps {
+interface ApiKeysSectionProps {
   rejectedKeys: RejectedKeyFlags; // settings R4: keys a provider refused after they were saved
   onKeySaved: (provider: Provider) => void;
 }

@@ -3,7 +3,7 @@ import { Button, Dialog } from '../../ui-kit';
 import type { LeaveFailure } from './hostState';
 import './HostPanels.css';
 
-export interface HostMessageProps {
+interface HostMessageProps {
   failure: LeaveFailure | null;
   onRetry: () => void;
   onDiscard: () => void;

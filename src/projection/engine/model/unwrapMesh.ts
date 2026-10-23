@@ -6,7 +6,7 @@ export const XATLAS_LIBRARY_VERSION = '0.2.0';
 // xatlas stores indices as 16-bit values on both sides of the WASM boundary.
 const MAX_VERTICES = 65535;
 
-export interface XAtlasMeshResult {
+interface XAtlasMeshResult {
   index: ArrayLike<number>;
   oldIndexes: ArrayLike<number>;
   vertex: { vertices: Float32Array; coords1: Float32Array };

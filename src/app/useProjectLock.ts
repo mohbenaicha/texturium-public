@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { acquireProjectLock, type ProjectLock } from '../projects/lock/acquireProjectLock';
 
-export type ProjectLockState = 'checking' | 'held' | 'read-only';
+type ProjectLockState ='checking' | 'held' | 'read-only';
 
 /**
  * Holds the project's lock while its view is open: `held` means this tab may write, `read-only` means another tab has the project.

@@ -4,7 +4,7 @@ import type { ViewportHandle } from '../../../viewport';
 import type { ModeSession } from '../modeSession';
 import type { ModeState } from '../modeStore';
 
-export interface BrushStrokeDeps {
+interface BrushStrokeDeps {
   store: Pick<StoreApi<ModeState>, 'getState'>;
   session: Pick<ModeSession, 'getSnapshot' | 'beginStroke' | 'endStroke' | 'stamp'>;
   handle: Pick<ViewportHandle, 'pickSurfacePoint' | 'worldRadiusAt'>;
@@ -12,7 +12,7 @@ export interface BrushStrokeDeps {
   onError: (error: EngineError) => void;
 }
 
-export interface BrushStroke {
+interface BrushStroke {
   start(clientX: number, clientY: number): void; // left press in Brush mode
   move(clientX: number, clientY: number): void; // the pointer, once per animation frame
   end(): void; // release, blur, Escape or unmount: closes any open stroke, safe to call at any time

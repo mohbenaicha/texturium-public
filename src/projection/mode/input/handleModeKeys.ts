@@ -5,7 +5,7 @@ import type { ModeState, Operation } from '../modeStore';
 import { isKeyboardClaimedBy } from './isKeyboardClaimedBy';
 import { toggleLayerActive } from './toggleLayerActive';
 
-export interface ModeKeyDeps {
+interface ModeKeyDeps {
   store: Pick<StoreApi<ModeState>, 'getState'>;
   session: Pick<ModeSession, 'undo' | 'redo' | 'layerCoverageMaterial' | 'setLayerActive'>;
   viewport: Pick<Viewport, 'flashMaterial'>;

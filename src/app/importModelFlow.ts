@@ -4,9 +4,9 @@ import type { GenerateSettingsRecord, ProjectRecord } from '../projects/records/
 import type { loadModelAsset as loadModelTextures } from '../viewport/loadModelAsset';
 import type { ModelTextureRecord } from '../viewport/modelTextures';
 
-export type ImportModelErrorCode = 'unreadable' | 'invalid-model' | 'store-failed';
+type ImportModelErrorCode ='unreadable' | 'invalid-model' | 'store-failed';
 
-export interface ImportModelError {
+interface ImportModelError {
   code: ImportModelErrorCode;
   message: string;
 }
@@ -19,7 +19,7 @@ export interface ImportModelDeps {
   loadModelAsset: typeof loadModelTextures;
 }
 
-export interface ModelFile {
+interface ModelFile {
   name: string;
   arrayBuffer(): Promise<ArrayBuffer>;
 }

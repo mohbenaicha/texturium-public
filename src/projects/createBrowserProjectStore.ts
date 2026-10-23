@@ -9,7 +9,7 @@ import { openProjectsDatabase } from './storage/indexedDbRecords';
 import { createStorageOperations, type StorageManagerLike } from './storage/storageHealth';
 import { storeFailure, type StoreResult } from './storeError';
 
-export interface ProjectStoreParts {
+interface ProjectStoreParts {
   database: StoreContext['database'];
   blobs: StoreContext['blobs'];
   newId?: StoreContext['newId'];

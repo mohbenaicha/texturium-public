@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Route, SettingsSection } from './router';
 
-export interface RouteViews {
+interface RouteViews {
   list: ReactNode;
   project: (id: string) => ReactNode;
   settings: (section: SettingsSection) => ReactNode;

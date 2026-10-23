@@ -7,7 +7,7 @@ import { openSettings } from './openSettings';
 import { listHash, settingsHash } from './router';
 import { saveThumbnailFlow } from './saveThumbnailFlow';
 
-export interface LeaveProjectOptions {
+interface LeaveProjectOptions {
   store: ProjectStore;
   projectId: string;
   viewport: Viewport | null;
@@ -16,7 +16,7 @@ export interface LeaveProjectOptions {
   leaveSet(): Promise<boolean>;
 }
 
-export interface LeaveProject {
+interface LeaveProject {
   leavingForList: boolean; // the open set is being saved: the mode takes no edits meanwhile
   showProjectList(): Promise<void>;
   showSettings(): Promise<void>;

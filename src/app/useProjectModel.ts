@@ -6,13 +6,13 @@ import { listBakedTextures } from './textures/listBakedTextures';
 
 export type ModelViewport = Pick<Viewport, 'loadModelAsset'>;
 
-export interface ProjectModelState {
+interface ProjectModelState {
   project: ProjectRecord | null;
   error: string | null;
   textures: ModelTextureRecord[] | null; // the shown model's pictures, then the project's baked textures; null until the model is shown
 }
 
-export interface ProjectModel extends ProjectModelState {
+interface ProjectModel extends ProjectModelState {
   reload: () => Promise<string | null>; // reads the project and its model again (after a bake or a model swap); settles when the model is shown (null) or could not be (the message)
 }
 

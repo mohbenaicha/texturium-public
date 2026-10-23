@@ -7,7 +7,7 @@ import layerProjectionGlsl from './shaders/layerProjection.glsl?raw';
 import liveBlendFragment from './shaders/liveBlend.frag.glsl?raw';
 import liveBlendVertex from './shaders/liveBlend.vert.glsl?raw';
 
-export interface LiveBlendOptions {
+interface LiveBlendOptions {
   uvSpace?: boolean; // draw the mesh into its UV square instead of the viewport (the bake, R30)
   brush?: { texture: Texture } | undefined; // the brush maps (R24); without them every gain is 1
 }

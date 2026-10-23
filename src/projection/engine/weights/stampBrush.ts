@@ -15,7 +15,7 @@ import type { TileKey } from './undoStack';
 const LAYER_COUNT = 6;
 const OPS = { add: 0, remove: 1, restore: 2, equalize: 3 } as const;
 
-export type BrushOp = keyof typeof OPS;
+type BrushOp =keyof typeof OPS;
 
 // R24: a stamp is a surface point, a radius in world units, hardness (0-1: how much of the radius is full strength), strength
 // and an operation. It acts on every active layer that sees the point.

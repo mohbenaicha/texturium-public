@@ -7,7 +7,7 @@ import { buildModelCatalog } from '../host/buildModelCatalog';
 import { buildEnhancerOptions, parseEnhancerValue } from './buildEnhancerOptions';
 import { readCachedModelLists } from './cachedModelLists';
 
-export interface ModelSettingsState {
+interface ModelSettingsState {
   loaded: boolean; // the stored vault and the saved settings have both been read
   keyed: Provider[];
   options: SelectOption[];

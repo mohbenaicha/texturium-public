@@ -11,7 +11,7 @@ export interface DragPoint {
   y: number;
 }
 
-export type DragKind = 'brush-size' | 'brush-strength' | 'brush-softness' | 'layer-amount';
+type DragKind ='brush-size' | 'brush-strength' | 'brush-softness' | 'layer-amount';
 
 // delta: pixels moved along the axis since the previous event; right and up are positive.
 export interface DragEvent {

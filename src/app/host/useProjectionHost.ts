@@ -13,7 +13,7 @@ import { runDiscardSet, runLeaveSet, runSwitchAway } from './leaveSetFlow';
 import { loadSavedSetRows, type SavedSetRow } from './loadSavedSetRows';
 import { createSetAutosave, type SetAutosave } from './setAutosave';
 
-export interface ProjectionHostDeps {
+interface ProjectionHostDeps {
   createSession: typeof createSession;
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
   encodePng: (result: BakeResult) => Promise<Blob>;

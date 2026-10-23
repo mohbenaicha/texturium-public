@@ -3,7 +3,7 @@ import { Button } from '../../ui-kit';
 import { DEFAULT_VIEWPORT_SETTINGS, ViewportSettingsPanel } from '../../viewport';
 import { useViewportSettings } from '../useViewportSettings';
 
-export interface ViewportSectionProps {
+interface ViewportSectionProps {
   store: Pick<ProjectStore, 'loadAppSettings' | 'saveAppSettings'>;
   saveDelayMs?: number; // quiet time before a change is written (the gear popover's rule); tests shorten it
 }

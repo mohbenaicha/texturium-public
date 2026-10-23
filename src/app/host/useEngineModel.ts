@@ -9,7 +9,7 @@ export interface EngineModelOptions {
   loadModel: (glb: ArrayBuffer) => Promise<Result<LoadedModel>>;
 }
 
-export interface EngineModel {
+interface EngineModel {
   model: LoadedModel | null; // null while loading, or when the stored model cannot be read (the viewport shows that error)
   swap: (next: LoadedModel) => void; // Generate UV hands over the model it exported; the old one is freed
 }

@@ -14,7 +14,7 @@ import { ViewportSection } from './ViewportSection';
 import './SettingsSections.css';
 import './SettingsView.css';
 
-export interface SettingsViewProps {
+interface SettingsViewProps {
   store: Pick<ProjectStore, 'loadAppSettings' | 'saveAppSettings' | 'loadProject' | 'estimateStorage' | 'requestPersistence'>;
   section: SettingsSection;
   projectImport: ProjectImportState; // the app's single import, shared with the project list (settings R11)

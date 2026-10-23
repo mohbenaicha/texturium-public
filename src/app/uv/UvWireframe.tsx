@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { UvLayout } from './readUvLayout';
 import { useDevicePixelRatio } from './useDevicePixelRatio';
 
-export const UV_BASE_PX = 260; // the canvas's width at 100% zoom, in CSS pixels
+const UV_BASE_PX =260; // the canvas's width at 100% zoom, in CSS pixels
 const MAX_CANVAS_PX = 4096;
 
 // The unit square of the UV layout with every triangle outlined (v points up). Line and background colours come from the CSS.

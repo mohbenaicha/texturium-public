@@ -7,7 +7,7 @@ import { layerOperation, type ModeState } from '../modeStore';
 // How many pixels of drag are the full 0-1 range; tuned in the app, not fixed by the spec (mode tasks, risks).
 export const PX_PER_FULL_RANGE = 400;
 
-export interface LayerDragDeps {
+interface LayerDragDeps {
   store: Pick<StoreApi<ModeState>, 'getState'>;
   session: Pick<ModeSession, 'getSnapshot' | 'beginStroke' | 'endStroke' | 'applyLayerDrag'>;
   onEdited: () => void; // after a closed drag (the app autosaves)

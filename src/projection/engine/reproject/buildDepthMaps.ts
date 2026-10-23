@@ -27,14 +27,14 @@ import packedDepthFragmentShader from './shaders/depthPacked.frag.glsl?raw';
 
 // How depth is rendered and read back: straight into a float target, or (GPUs without float render targets, R37) packed
 // into the bytes of an RGBA8 target and unpacked on the CPU. Both end as the same R32F texture.
-export type DepthStorage = 'float-target' | 'packed-bytes';
+type DepthStorage ='float-target' | 'packed-bytes';
 const PACKED_MAX = 16777215; // 24 bits
 
 // The render target that depth is drawn into while the maps are built; freed before the function returns.
 const TRANSIENT_TARGET_NAME = 'depth render target (transient)';
 const TRANSIENT_DEPTH_NAME = 'depth render buffer (transient)';
 
-export interface DepthMaps {
+interface DepthMaps {
   texture: DataArrayTexture; // R32F, one layer per camera, nearest filtering
   layers: Float32Array[]; // the same values on the CPU, for building the reach maps; the caller drops them afterwards
 }

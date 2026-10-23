@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProjectStore } from '../projects/ProjectStore';
 import { isStorageLow, type StorageEstimate } from '../projects/storage/storageHealth';
 
-export interface StorageWarning {
+interface StorageWarning {
   estimate: StorageEstimate | null;
   full: boolean; // a save failed for lack of space
   warn: boolean; // space is low or a save failed

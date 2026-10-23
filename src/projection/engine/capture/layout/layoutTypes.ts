@@ -64,7 +64,7 @@ export interface AtlasLayout {
   droppedAuxIndices: number[]; // aux positions (0-based in the aux list given) that did not fit, in the order they were given up
 }
 
-export interface AuxSideRange {
+interface AuxSideRange {
   minShare: number; // of the atlas side
   maxShare: number;
 }

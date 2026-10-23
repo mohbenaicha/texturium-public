@@ -5,7 +5,7 @@ import { computeFaceAreasAndNormals, keepFacesWithinCutoff, type FaceAreasAndNor
 import { renderTriangleIds } from './renderTriangleIds';
 import { FACING_CUTOFF_DEGREES, type CandidateCamera, type PixelBounds } from './rigTypes';
 
-export interface CandidateCoverage {
+interface CandidateCoverage {
   faces: FaceAreasAndNormals;
   coverage: Uint8Array[]; // per candidate: visible and facing within the cutoff (R6)
   visibleAnyAngle: Uint8Array[]; // per candidate: visible at any angle (diagnostic)

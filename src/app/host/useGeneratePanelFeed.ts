@@ -6,7 +6,7 @@ import { buildModelCatalog } from './buildModelCatalog';
 
 export type PanelFeedVault = Pick<KeyVault, 'status' | 'hasKey' | 'getKey' | 'on'>;
 
-export interface PanelFeedInputs {
+interface PanelFeedInputs {
   keys: PanelFeedVault;
   keysLoaded: boolean; // the stored vault has been read, so `hasKey` is true to the stored keys
   panel: StoreApi<GenerateState>;

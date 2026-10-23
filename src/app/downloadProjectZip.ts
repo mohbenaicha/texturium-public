@@ -1,7 +1,7 @@
 import { storeFailure, type StoreResult } from '../projects/storeError';
 import { exportProjectZip, type ExportSource } from '../projects/zip/exportProjectZip';
 
-export interface SaveFileHandle {
+interface SaveFileHandle {
   createWritable(): Promise<WritableStream<Uint8Array>>;
 }
 

@@ -6,7 +6,7 @@ import { readUvLayout, type UvLayout } from './readUvLayout';
 
 export type UvLayoutState = { status: 'idle' } | { status: 'loading' } | { status: 'ready'; layout: UvLayout } | { status: 'failed'; message: string };
 
-export interface UseUvLayoutOptions {
+interface UseUvLayoutOptions {
   active: boolean; // the UV tab is the one shown
   store: Pick<ProjectStore, 'readBlob'>;
   project: Pick<ProjectRecord, 'id' | 'modelBlobKey'> | null;

@@ -1,6 +1,6 @@
 import { Button, Dialog } from '../../../ui-kit';
 
-export interface ResetDialogProps {
+interface ResetDialogProps {
   open: boolean;
   activeLayerCount: number;
   onResetActive: () => void;

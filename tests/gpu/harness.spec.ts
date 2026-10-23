@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('T0 harness page loads and reports WebGL2 with float render targets', async ({ page }) => {
+test('A7 harness page loads and reports WebGL2 with float render targets', async ({ page }) => {
   await page.goto('/tests/gpu/harness.html');
   await page.waitForFunction(() => 'harness' in window);
   const probe = await page.evaluate(() => window.harness.probeGpu());

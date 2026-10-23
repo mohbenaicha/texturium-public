@@ -1,14 +1,14 @@
 import { LAYER_COUNT } from '../modeStore';
 import { rankClosestLayers, type Direction } from './pickClosestLayer';
 
-export interface AccentInput {
+interface AccentInput {
   activeLayers: readonly boolean[];
   orbiting: boolean;
   orbitViewDirection: Direction | null; // null until the viewport has reported one
   viewDirections: readonly Direction[];
 }
 
-export interface Accents {
+interface Accents {
   channel: 'background' | 'border';
   lit: boolean[]; // one flag per layer
 }

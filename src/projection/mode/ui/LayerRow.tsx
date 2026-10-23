@@ -1,6 +1,6 @@
 import './ProjectionsTab.css';
 
-export interface LayerRowProps {
+interface LayerRowProps {
   layer: number;
   name: string;
   thumbnailUrl: string | null;

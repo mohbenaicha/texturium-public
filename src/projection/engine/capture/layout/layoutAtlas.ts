@@ -10,7 +10,7 @@ import { searchShrinkShare } from './searchShrinkShare';
 const CORE_COUNT = 6;
 
 // The silhouette bounds of every camera, each in fractions of that camera's own fitted square (R4).
-export interface LayoutInput {
+interface LayoutInput {
   atlasPx: number;
   coreSilhouettes: readonly FractionRect[]; // layer order Front, Right, Back, Left, Top, Bottom
   auxSilhouettes: readonly FractionRect[]; // pick order: the required views, then the fill views (R50)

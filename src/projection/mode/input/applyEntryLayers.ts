@@ -4,7 +4,7 @@ import type { ModeSession } from '../modeSession';
 import { LAYER_COUNT, type ModeState } from '../modeStore';
 import { pickClosestLayer, type Direction } from './pickClosestLayer';
 
-export interface EntryLayersDeps {
+interface EntryLayersDeps {
   store: StoreApi<ModeState>;
   session: Pick<ModeSession, 'setLayerActive'>;
   orbitViewDirection: Direction;

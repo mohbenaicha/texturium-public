@@ -5,7 +5,7 @@ import { ImportProjectButton, type ProjectImportState } from '../../projects/ui/
 import { Button } from '../../ui-kit';
 import { useStorageWarning } from '../useStorageWarning';
 
-export interface StorageSectionProps {
+interface StorageSectionProps {
   store: Pick<ProjectStore, 'estimateStorage' | 'requestPersistence'>;
   projectImport: ProjectImportState; // the app's single import, shared with the project list
 }

@@ -1,6 +1,6 @@
 import type { ModelTextureRecord } from '../../viewport';
 
-export interface TextureEntry {
+interface TextureEntry {
   info: ModelTextureRecord;
   index: number; // position in the model's texture list
 }

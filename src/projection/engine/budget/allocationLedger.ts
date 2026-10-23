@@ -1,8 +1,8 @@
 // Exact GPU allocation ledger (port of research/poc/memory.js). The browser has no VRAM query,
 // so every texture and buffer the engine creates is recorded here with its byte size.
-export type TextureFormat = 'R8' | 'R16F' | 'R32F' | 'RGBA8' | 'RGBA16F' | 'RGBA32F' | 'D24' | 'D32F';
+type TextureFormat ='R8' | 'R16F' | 'R32F' | 'RGBA8' | 'RGBA16F' | 'RGBA32F' | 'D24' | 'D32F';
 
-export interface TextureSpec {
+interface TextureSpec {
   width: number;
   height: number;
   layers?: number;
@@ -10,7 +10,7 @@ export interface TextureSpec {
   mips?: boolean;
 }
 
-export interface LedgerEntry {
+interface LedgerEntry {
   name: string;
   bytes: number;
   format: TextureFormat | 'raw';

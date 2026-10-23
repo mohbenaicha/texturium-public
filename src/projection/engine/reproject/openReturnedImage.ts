@@ -3,7 +3,7 @@ import type { Result } from '../errors';
 // The returned image as the entry-time steps receive it: the file, or a bitmap the caller has already decoded and keeps.
 export type ReturnedImage = Blob | ImageBitmap;
 
-export interface OpenedImage {
+interface OpenedImage {
   bitmap: ImageBitmap;
   release(): void; // closes the bitmap only if this call decoded it; a caller-owned bitmap stays open
 }

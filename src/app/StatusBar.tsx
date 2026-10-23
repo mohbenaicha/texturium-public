@@ -1,8 +1,8 @@
 import './StatusBar.css';
 
-export type UvStatus = 'file' | 'generated' | 'none';
+type UvStatus ='file' | 'generated' | 'none';
 
-export interface StatusBarProps {
+interface StatusBarProps {
   triangleCount: number | null; // null when no model is loaded
   vertexCount: number | null;
   uvStatus: UvStatus;

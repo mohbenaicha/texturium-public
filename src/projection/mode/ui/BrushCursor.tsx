@@ -6,7 +6,7 @@ import { modeStore, type ModeState } from '../modeStore';
 import { useModeSelector } from './useModeSelector';
 import './BrushCursor.css';
 
-export interface BrushCursorProps {
+interface BrushCursorProps {
   handle: Pick<ViewportHandle, 'canvasElement' | 'pickSurfacePoint' | 'worldRadiusAt' | 'pixelsAt' | 'onCameraChange'>;
   store?: StoreApi<ModeState>;
   strokeRadiusWorld: () => number | null; // the radius fixed at stroke start while a stroke is open (the brush tool owns it)

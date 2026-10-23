@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExportSource } from '../projects/zip/exportProjectZip';
 import { downloadProjectZip } from './downloadProjectZip';
 
-export interface ProjectExport {
+interface ProjectExport {
   exporting: boolean;
   error: string | null;
   start(): Promise<void>;

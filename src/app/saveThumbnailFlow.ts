@@ -1,7 +1,7 @@
 import type { ProjectStore } from '../projects/ProjectStore';
 import type { Viewport } from '../viewport';
 
-export interface SaveThumbnailDeps {
+interface SaveThumbnailDeps {
   viewport: Pick<Viewport, 'captureThumbnail'>;
   store: Pick<ProjectStore, 'saveThumbnail'>;
   shouldSave?: () => boolean; // asked after the capture and before the write; false skips the write (the view closed or lost its lock meanwhile)

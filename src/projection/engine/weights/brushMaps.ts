@@ -20,7 +20,7 @@ import brushTileWriteFragment from './shaders/brushTileWrite.frag.glsl?raw';
 import type { TileKey } from './undoStack';
 
 export const BRUSH_TILE_PX = 64;
-export const NEUTRAL_GAIN = 1;
+const NEUTRAL_GAIN = 1;
 export const MIN_GAIN = 0;
 export const MAX_GAIN = 2;
 

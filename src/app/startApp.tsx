@@ -11,7 +11,7 @@ import '../ui-kit';
 
 const MAX_RETRIES = 3;
 
-export interface StartDeps {
+interface StartDeps {
   openStore?: () => Promise<StoreResult<ProjectStore>>;
   backends?: AppBackends;
 }

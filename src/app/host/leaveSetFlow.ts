@@ -12,12 +12,12 @@ export interface LeaveContext {
   bake?: BakeResult; // the toolbar's bake, for a Bake
 }
 
-export interface LeaveDeps {
+interface LeaveDeps {
   store: Pick<ProjectStore, 'saveBake'>;
   encodePng: (result: BakeResult) => Promise<Blob>;
 }
 
-export type LeaveOutcome = { ok: true } | { ok: false; error: RunError };
+type LeaveOutcome ={ ok: true } | { ok: false; error: RunError };
 
 const failure = (error: RunError): LeaveOutcome => ({ ok: false, error });
 

@@ -8,7 +8,7 @@ import { createLayerDrag } from '../tools/dragLayerWeights';
 import { createBrushStroke } from '../tools/paintBrush';
 import { advanceDrag, beginDrag, type DragPoint, type DragState } from './recogniseDrag';
 
-export interface ModePointerDeps {
+interface ModePointerDeps {
   store: Pick<StoreApi<ModeState>, 'getState'>;
   session: Pick<ModeSession, 'getSnapshot' | 'beginStroke' | 'endStroke' | 'stamp' | 'applyLayerDrag'>;
   handle: Pick<ViewportHandle, 'pickSurfacePoint' | 'worldRadiusAt'>;
@@ -18,7 +18,7 @@ export interface ModePointerDeps {
   isBlocked?: () => boolean; // Exit, Bake or a bake in progress (R29, R30)
 }
 
-export interface ModePointer {
+interface ModePointer {
   attach(canvas: HTMLCanvasElement): () => void; // returns detach, which also closes any open gesture
   closeOpenStroke(): void; // for Reset and the like: ends any open gesture, safe at any time
   strokeRadiusWorld(): number | null; // the world radius fixed at the start of the open stroke (R22), for the cursor

@@ -1,6 +1,6 @@
 import { closeProject, type CloseProjectSteps } from './closeProject';
 
-export interface OpenProjectListSteps {
+interface OpenProjectListSteps {
   isSetOpen: boolean;
   leaveSet(): Promise<boolean>; // Exit: saves, then true once left; false when the save failed
   close: CloseProjectSteps;

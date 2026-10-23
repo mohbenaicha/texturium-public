@@ -12,7 +12,7 @@ export interface UnwrapDeps {
   report: (fraction: number) => void; // 0-1 over the whole run
 }
 
-export type UnwrapOutcome = { ok: true; value: ProjectRecord } | { ok: false; error: RunError };
+type UnwrapOutcome ={ ok: true; value: ProjectRecord } | { ok: false; error: RunError };
 
 const UNWRAP_SHARE = 0.9; // the unwrap is nearly all of the time; the rest is loading, exporting and saving
 const MODEL_MIME = 'model/gltf-binary';

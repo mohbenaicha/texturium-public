@@ -28,7 +28,7 @@ export interface LayerDrag {
   amount: number; // -1 to 1, positive = right
 }
 
-export interface BakeOptions {
+interface BakeOptions {
   sizePx: number;
   signal?: AbortSignal;
 }
@@ -45,7 +45,7 @@ function closeCachedMask(cache: { bitmap: Promise<Result<ImageBitmap>> } | undef
 }
 
 // Everything createSession has built; the session takes ownership.
-export interface SessionParts {
+interface SessionParts {
   renderer: WebGLRenderer;
   geometry: BufferGeometry;
   set: ProjectionSetRecord;

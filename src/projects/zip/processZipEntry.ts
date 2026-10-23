@@ -20,7 +20,7 @@ interface ImportPlan {
   projectId: string;
 }
 
-export interface ZipEntryProcessor {
+interface ZipEntryProcessor {
   process(entry: ZipEntry): Promise<void>; // entries one at a time, in zip order
   hasManifest(): boolean;
   isComplete(): boolean; // every entry the manifest lists was processed, and the tiles file was seen

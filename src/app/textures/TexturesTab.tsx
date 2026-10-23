@@ -5,7 +5,7 @@ import { MaterialSection } from './MaterialSection';
 import { TextureOverlayCard } from './TextureOverlayCard';
 import './TexturesTab.css';
 
-export interface TexturesTabProps {
+interface TexturesTabProps {
   textures: ModelTextureRecord[] | null; // null: no model is shown
   openIndex: number | null; // the picture shown large, as an index into `textures`
   onOpen: (index: number) => void;

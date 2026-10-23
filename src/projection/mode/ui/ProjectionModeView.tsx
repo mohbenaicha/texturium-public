@@ -16,7 +16,7 @@ import { ProjectionToolbar } from './ProjectionToolbar';
 import type { LayerViewSnapshot } from './ProjectionsTab';
 import { useDisplayMaterial } from './useDisplayMaterial';
 
-export interface ProjectionModeViewProps {
+interface ProjectionModeViewProps {
   session: ModeSession;
   viewport: ModeViewport;
   layers: readonly LayerViewSnapshot[]; // the six core cameras, in layer order

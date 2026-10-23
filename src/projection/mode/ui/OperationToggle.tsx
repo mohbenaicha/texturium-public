@@ -12,7 +12,7 @@ const LAYER_OPTIONS: { value: Operation; label: string }[] = [
   { value: 'equalize', label: 'Equalize' },
 ];
 
-export interface OperationToggleProps {
+interface OperationToggleProps {
   mode: Mode;
   operation: Operation;
   onSelect: (operation: Operation) => void;

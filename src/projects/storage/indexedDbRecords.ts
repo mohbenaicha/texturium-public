@@ -2,15 +2,15 @@ import type { BrushTileRecord } from '../../projection/engine/session/sessionTyp
 import type { ProjectRecord } from '../records/projectRecords';
 import { storeFailure, type StoreError, type StoreResult } from '../storeError';
 
-export const DATABASE_NAME = 'projects';
-export const DATABASE_VERSION = 1;
+const DATABASE_NAME ='projects';
+const DATABASE_VERSION =1;
 
 /** A brush tile as stored: the engine's tile plus the set it belongs to. */
 export type StoredBrushTile = BrushTileRecord & { setId: string };
 /** The parts of a stored set record the database itself relies on; P3 types the rest. */
 export type StoredSetRecord = { id: string; projectId: string } & Record<string, unknown>;
 /** The one stored settings record; P6 types its fields. */
-export type StoredAppSettings = Record<string, unknown>;
+type StoredAppSettings =Record<string, unknown>;
 
 interface StoreShapes {
   projects: { key: string; value: ProjectRecord };
@@ -19,7 +19,7 @@ interface StoreShapes {
   thumbnails: { key: string; value: Blob };
   settings: { key: 'app'; value: StoredAppSettings };
 }
-export type StoreName = keyof StoreShapes;
+type StoreName =keyof StoreShapes;
 /** Stores whose records carry their own key. */
 type KeyedInRecord = 'projects' | 'sets' | 'brushTiles';
 /** Stores that hold bare values under a key given separately. */

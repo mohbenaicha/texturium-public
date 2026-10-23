@@ -1,7 +1,7 @@
 import type { Result } from '../errors';
 import type { AtlasRecord, ReturnedImageRecord } from './captureTypes';
 
-export type ReadImageSize = (image: Blob) => Promise<{ width: number; height: number }>;
+type ReadImageSize =(image: Blob) => Promise<{ width: number; height: number }>;
 
 const ASPECT_TOLERANCE = 0.01;
 

@@ -9,7 +9,7 @@ const TAB_OPTIONS: TabOption<LeftTab>[] = [
   { value: 'projections', label: 'Projections' },
 ];
 
-export interface LeftPanelProps {
+interface LeftPanelProps {
   tab: LeftTab;
   onTabChange: (tab: LeftTab) => void;
   content: Record<LeftTab, ReactNode>; // only the chosen tab's content is drawn

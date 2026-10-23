@@ -1,4 +1,4 @@
-import { createStore, useStore } from 'zustand';
+import { createStore } from 'zustand';
 
 export type Mode = 'brush' | 'layer';
 export type Operation = 'add' | 'remove' | 'equalize' | 'restore';
@@ -106,5 +106,3 @@ export const createModeStore = () =>
   }));
 
 export const modeStore = createModeStore();
-
-export const useModeStore = <T,>(select: (state: ModeState) => T): T => useStore(modeStore, select);

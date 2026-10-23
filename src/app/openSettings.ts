@@ -1,4 +1,4 @@
-export interface OpenSettingsSteps {
+interface OpenSettingsSteps {
   isSetOpen: boolean;
   leaveSet(): Promise<boolean>; // Exit: saves, then true once left; false when the save failed
   isStillOpen(): boolean;

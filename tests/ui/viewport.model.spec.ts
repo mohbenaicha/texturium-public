@@ -35,7 +35,7 @@ test.beforeEach(async ({ page }) => {
 const close = (actual: Pixel, expected: Pixel, tolerance = 3): boolean => expected.every((value, index) => Math.abs(actual[index]! - value) <= tolerance);
 const known = (page: import('@playwright/test').Page, options: Record<string, unknown>) => page.evaluate((o) => window.modelHarness.drawKnownMaterial(o), options);
 
-test.describe('model loading (additional tests)', () => {
+test.describe('model loading (projects R9, viewport-layout R6)', () => {
   for (const fileName of MODELS) {
     test(`Additional-tests ${fileName} loads, the camera frames it and it is on screen`, async ({ page }) => {
       const result = await page.evaluate((name) => window.modelHarness.loadFixture(name), fileName);

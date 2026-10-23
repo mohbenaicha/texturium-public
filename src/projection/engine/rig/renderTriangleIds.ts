@@ -31,7 +31,7 @@ void main() {
 }
 `;
 
-export interface TriangleIdRender {
+interface TriangleIdRender {
   visible: Uint8Array; // 1 for every triangle that owns at least one pixel from this camera
   bounds: PixelBounds | null; // null when nothing is visible
 }

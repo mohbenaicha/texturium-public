@@ -1,6 +1,6 @@
 import { Button, Dialog } from '../../ui-kit';
 
-export interface ConfirmReunwrapDialogProps {
+interface ConfirmReunwrapDialogProps {
   open: boolean;
   onCancel: () => void;
   onConfirm: () => void;

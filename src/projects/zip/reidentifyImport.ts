@@ -8,7 +8,7 @@ export interface ImportedParts {
   tiles: SetTile[];
 }
 
-export interface ImportIdentities {
+interface ImportIdentities {
   projectId: string;
   setIds: ReadonlyMap<string, string>; // the id in the zip -> the id to store it under
 }

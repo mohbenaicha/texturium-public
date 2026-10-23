@@ -1,6 +1,6 @@
 import type { ShortcutEntry, ShortcutScope } from '../../projection/mode';
 
-export interface ShortcutGroup {
+interface ShortcutGroup {
   heading: string;
   entries: ShortcutEntry[];
 }

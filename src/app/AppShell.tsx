@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import './AppShell.css';
 
-export interface AppShellProps {
+interface AppShellProps {
   topBar: ReactNode;
   left: ReactNode;
   viewport: ReactNode;

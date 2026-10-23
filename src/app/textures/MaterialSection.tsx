@@ -3,7 +3,7 @@ import { TEXTURE_CHANNELS } from './channelLabels';
 import type { MaterialGroup } from './groupTexturesByMaterial';
 import { TexturePreview } from './TexturePreview';
 
-export interface MaterialSectionProps {
+interface MaterialSectionProps {
   group: MaterialGroup;
   open: boolean;
   onOpenChange: (open: boolean) => void;

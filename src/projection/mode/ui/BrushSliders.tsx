@@ -1,7 +1,7 @@
 import { Slider } from '../../../ui-kit';
 import type { BrushSettings } from '../modeStore';
 
-export interface BrushSlidersProps {
+interface BrushSlidersProps {
   brush: BrushSettings;
   onChange: (patch: Partial<BrushSettings>) => void;
   disabled?: boolean;
