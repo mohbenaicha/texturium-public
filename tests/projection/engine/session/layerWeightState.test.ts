@@ -48,6 +48,33 @@ describe('LayerWeightState', () => {
     expect(state.values).toEqual(reference.values);
   });
 
+  it('engine R43 a positive equalize drag moves the active layers to the overlap-based target and leaves inactive layers alone', () => {
+    const table = createEmptyOverlapTable();
+    table.area[0]![1] = table.area[1]![0] = 1000;
+    table.meanG[0]![1] = 1; // layer 0 sees the shared texels head on, layer 1 at a slant
+    table.meanG[1]![0] = 0.5;
+    const both = new LayerWeightState({ v: new Array<number>(LAYER_COUNT).fill(0.5) });
+    both.setActive(0, true);
+    both.setActive(1, true);
+    both.applyDrag({ op: 'equalize', amount: 1 }, table);
+    expect(both.values.v[0]).toBeCloseTo(0.25, 12);
+    expect(both.values.v[1]).toBe(1);
+    const onlyFirst = new LayerWeightState({ v: new Array<number>(LAYER_COUNT).fill(0.5) });
+    onlyFirst.setActive(0, true);
+    onlyFirst.applyDrag({ op: 'equalize', amount: 1 }, table);
+    expect(onlyFirst.values.v[1]).toBe(0.5);
+  });
+
+  it('engine R43 a negative drag moves only the active layers part of the way back to 0.5', () => {
+    const state = new LayerWeightState({ v: [0.9, 0.1, 0.8, 0.5, 0.5, 0.5] });
+    state.setActive(0, true);
+    state.setActive(1, true);
+    state.applyDrag({ op: 'equalize', amount: -0.5 }, createEmptyOverlapTable());
+    expect(state.values.v[0]).toBeCloseTo(0.7, 12);
+    expect(state.values.v[1]).toBeCloseTo(0.3, 12);
+    expect(state.values.v[2]).toBe(0.8);
+  });
+
   it('engine R27 resetLayer sets one value back to 0.5 and resetAll sets every value back', () => {
     const state = new LayerWeightState({ v: [0.1, 0.9, 0.2, 0.3, 0.4, 0.6] });
     state.resetLayer(1);

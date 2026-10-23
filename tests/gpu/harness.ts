@@ -39,6 +39,7 @@ import { compareDepthStorage } from './depthStorageHarness';
 import { exportAtlasFixture } from './atlasExportHarness';
 import { createSolidTileImage } from './solidTileImage';
 import { subWindowFixture } from './subWindowHarness';
+import { silhouetteFitFixture } from './silhouetteFitHarness';
 import { runFillExperiment } from './fillExperimentHarness';
 import { runFillRoundTrip } from './fillRoundTripHarness';
 import { runScaleUpExperiment } from './scaleUpExperimentHarness';
@@ -566,6 +567,7 @@ declare global {
       runFillExperiment: typeof runFillExperiment;
       runFillRoundTrip: typeof runFillRoundTrip;
       chooseCamerasFixture: typeof chooseCamerasFixture;
+      silhouetteFitFixture: typeof silhouetteFitFixture;
       probeGpu: () => GpuProbe;
       checkRealRendererSupport: () => GpuSupport;
       unwrapFixture: typeof unwrapFixture;
@@ -603,6 +605,7 @@ window.harness = {
   unwrapFixture,
   selectFixture,
   chooseCamerasFixture,
+  silhouetteFitFixture,
   captureFixture,
   captureFillFixture,
   subWindowFixture,

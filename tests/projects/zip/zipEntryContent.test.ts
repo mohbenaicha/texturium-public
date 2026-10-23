@@ -44,7 +44,7 @@ describe('parseJsonEntry', () => {
 
   it('projects R12 reads UTF-8 text such as accents when a character is split between chunks', () => {
     const bytes = encode('{"name":"clé"}');
-    const cut = bytes.length - 4;
+    const cut = bytes.length - 3; // between the two bytes of é (0xC3, 0xA9)
     expect(parseJsonEntry(entryOf('project.json', bytes.slice(0, cut), bytes.slice(cut)))).toEqual({ name: 'clé' });
   });
 

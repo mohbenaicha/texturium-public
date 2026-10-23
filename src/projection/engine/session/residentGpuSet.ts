@@ -48,9 +48,11 @@ export class ResidentGpuSet {
   private debug: DebugProjection | undefined;
   private maskCache: { sizePx: number; bitmap: Promise<Result<ImageBitmap>> } | undefined;
   private readonly auxCameras: CameraRecord[];
+  private readonly inputs: Omit<ResidentGpuInputs, 'gpu'>; // what a rebuild needs; the first GPU set is not kept here, so a rebuild lets it go
 
-  constructor(private readonly inputs: ResidentGpuInputs) {
-    this.current = inputs.gpu;
+  constructor({ gpu, ...inputs }: ResidentGpuInputs) {
+    this.inputs = inputs;
+    this.current = gpu;
     this.live = createOrRefreshLiveMaterial(this.current);
     this.auxCameras = inputs.cameras.slice(LAYER_COUNT);
   }
@@ -149,6 +151,7 @@ export class ResidentGpuSet {
   }
 
   // Frees the GPU set and the debug view once; safe when the context is already gone. The ledger starts again from zero.
+  // `dispose` clears the ledger again, because a rebuild in flight may have recorded allocations after the set was freed.
   discard(): void {
     if (this.freed) return;
     this.freed = true;
@@ -163,6 +166,7 @@ export class ResidentGpuSet {
 
   dispose(): void {
     this.discard();
+    this.inputs.ledger.clear();
     this.debug = undefined;
     this.live.dispose();
     this.layerCoverage.dispose();

@@ -17,7 +17,7 @@ function resources(mapSizePx = 64): CoreResources {
 }
 
 describe('LayerCoverageMaterials', () => {
-  it('engine R13 makes one material per layer, naming the layer it shows', () => {
+  it('mode R16 makes one material per layer, naming the layer it shows', () => {
     const core = resources();
     const materials = new LayerCoverageMaterials();
     const layers = [0, 1, 5].map((layer) => materials.materialFor(core, layer));
@@ -26,14 +26,14 @@ describe('LayerCoverageMaterials', () => {
     materials.dispose();
   });
 
-  it('engine R13 hands back the same material every time one layer is asked for again', () => {
+  it('mode R16 hands back the same material every time one layer is asked for again', () => {
     const core = resources();
     const materials = new LayerCoverageMaterials();
     expect(materials.materialFor(core, 2)).toBe(materials.materialFor(core, 2));
     materials.dispose();
   });
 
-  it('engine R13 shows coverage at one brightness: the fragment shader reads no layer value or brush', () => {
+  it('mode R16 shows coverage at one brightness: the fragment shader reads no layer value or brush', () => {
     const core = resources();
     const materials = new LayerCoverageMaterials();
     const material = materials.materialFor(core, 0);
@@ -54,7 +54,7 @@ describe('LayerCoverageMaterials', () => {
     materials.dispose();
   });
 
-  it('engine R35 after a rebuild, refresh points every existing material at the new maps and keeps the material objects', () => {
+  it('engine R38 after a rebuild, refresh points every existing material at the new maps and keeps the material objects', () => {
     const materials = new LayerCoverageMaterials();
     const before = resources(64);
     const first = materials.materialFor(before, 0);
@@ -71,7 +71,7 @@ describe('LayerCoverageMaterials', () => {
     materials.dispose();
   });
 
-  it('engine R35 refresh keeps each material on its own layer', () => {
+  it('engine R38 refresh keeps each material on its own layer', () => {
     const materials = new LayerCoverageMaterials();
     const material = materials.materialFor(resources(), 4);
     materials.refresh(resources(96));
@@ -79,7 +79,7 @@ describe('LayerCoverageMaterials', () => {
     materials.dispose();
   });
 
-  it('engine R35 refresh with no material made yet does nothing and does not throw', () => {
+  it('engine R38 refresh with no material made yet does nothing and does not throw', () => {
     const materials = new LayerCoverageMaterials();
     expect(() => materials.refresh(resources())).not.toThrow();
     materials.dispose();
