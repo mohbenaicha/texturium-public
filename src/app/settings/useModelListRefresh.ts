@@ -9,19 +9,20 @@ export interface ModelListRefreshState {
   refreshing: boolean;
   problems: string[]; // providers that did not answer, with the reason
   error: string | null; // why the refresh could not run or its result could not be stored
+  stored: CatalogCacheRecord | null; // what the last refresh wrote; null before any
   start(): Promise<void>;
 }
 
-/** Settings R6: Refresh. The write happens even if the section was left meanwhile; `onStored` is only called while it is shown. */
+/** Settings R6: Refresh. Held by the Settings view, so a change of section does not stop it; the write happens even if the view was left meanwhile. */
 export function useModelListRefresh(
   store: Pick<ProjectStore, 'loadAppSettings' | 'saveAppSettings'>,
   vault: Pick<KeyVault, 'hasKey' | 'ensureUnlocked' | 'getKey'>,
   discover: typeof discoverModels,
-  onStored: (cache: CatalogCacheRecord) => void,
 ): ModelListRefreshState {
   const [refreshing, setRefreshing] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [stored, setStored] = useState<CatalogCacheRecord | null>(null);
   const running = useRef(false);
   const mounted = useRef(true);
 
@@ -50,14 +51,14 @@ export function useModelListRefresh(
           const saved = await store.saveAppSettings({ catalog: outcome.patch });
           if (!saved.ok) {
             if (mounted.current) setError(saved.error.message);
-          } else if (mounted.current) onStored(outcome.patch);
+          } else if (mounted.current) setStored(outcome.patch);
         }
       }
     } finally {
       running.current = false;
       if (mounted.current) setRefreshing(false);
     }
-  }, [store, vault, discover, onStored]);
+  }, [store, vault, discover]);
 
-  return { refreshing, problems, error, start };
+  return { refreshing, problems, error, stored, start };
 }

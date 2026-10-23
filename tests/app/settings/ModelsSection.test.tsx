@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ModelsSection } from '../../../src/app/settings/ModelsSection';
+import { ModelsSection, type ModelsSectionProps } from '../../../src/app/settings/ModelsSection';
+import { useModelListRefresh } from '../../../src/app/settings/useModelListRefresh';
 import type { ModelInfo, ProviderError, Result } from '../../../src/generation';
 import type { KeyResult, Provider } from '../../../src/keys';
+import type { ProjectStore } from '../../../src/projects/ProjectStore';
 import { createTestStore } from '../../projects/store/storeFixtures';
+
+type SaveResult = Awaited<ReturnType<ProjectStore['saveAppSettings']>>;
 
 afterEach(cleanup);
 
@@ -34,11 +38,19 @@ type Discover = (provider: Provider, key: string, signal: AbortSignal) => Promis
 const answers = (lists: Partial<Record<Provider, ModelInfo[]>>): Discover => async (provider) => ({ ok: true, value: lists[provider] ?? [] });
 const noDiscover: Discover = async () => ({ ok: true, value: [] });
 
+type HostProps = Omit<ModelsSectionProps, 'refresh' | 'vault'> & { vault: ReturnType<typeof fakeVault>; discover: Discover; hidden?: boolean };
+
+// What SettingsView does: the refresh lives above the section, which can be hidden (another section shown) and shown again.
+function Host({ hidden = false, discover, ...section }: HostProps): React.JSX.Element {
+  const refresh = useModelListRefresh(section.store, section.vault, discover);
+  return hidden ? <p>Another section</p> : <ModelsSection {...section} refresh={refresh} />;
+}
+
 async function show(options: { keyed?: Provider[]; discover?: Discover; keysLoaded?: boolean; unlock?: () => Promise<KeyResult<void>> } = {}) {
   const test = await createTestStore();
   const vault = fakeVault(options.keyed ?? ['gemini'], options.unlock);
   const discover = vi.fn(options.discover ?? noDiscover);
-  const view = render(<ModelsSection store={test.store} vault={vault} keysLoaded={options.keysLoaded ?? true} discover={discover} />);
+  const view = render(<Host store={test.store} vault={vault} keysLoaded={options.keysLoaded ?? true} discover={discover} />);
   return { ...test, vault, discover, view };
 }
 
@@ -56,7 +68,7 @@ describe('ModelsSection', () => {
     expect(screen.getByText('Loading…')).toBeTruthy();
     expect(screen.queryByText('Add a key under API keys first.')).toBeNull();
     expect(screen.queryByRole('combobox')).toBeNull();
-    view.rerender(<ModelsSection store={store} vault={vault} keysLoaded discover={discover} />);
+    view.rerender(<Host store={store} vault={vault} keysLoaded discover={discover} />);
     await waitFor(() => expect(dropdown().textContent).toContain('Automatic'));
   });
 
@@ -89,14 +101,14 @@ describe('ModelsSection', () => {
   it('settings R5 a stored choice that is not in the list stays selected as "(not in the list)"', async () => {
     const test = await createTestStore();
     await test.store.saveAppSettings({ enhancer: { provider: 'openai', modelId: 'gone-model' } });
-    render(<ModelsSection store={test.store} vault={fakeVault(['gemini'])} keysLoaded discover={noDiscover} />);
+    render(<Host store={test.store} vault={fakeVault(['gemini'])} keysLoaded discover={noDiscover} />);
     await waitFor(() => expect(dropdown().textContent).toBe('gone-model (not in the list)'));
   });
 
   it('settings R5 a failed save shows the reason and the dropdown shows the stored value again', async () => {
     const test = await createTestStore();
     vi.spyOn(test.store, 'saveAppSettings').mockResolvedValue({ ok: false, error: { code: 'quota-exceeded', message: 'Browser storage is full.' } });
-    render(<ModelsSection store={test.store} vault={fakeVault(['gemini'])} keysLoaded discover={noDiscover} />);
+    render(<Host store={test.store} vault={fakeVault(['gemini'])} keysLoaded discover={noDiscover} />);
     await waitFor(() => expect(dropdown().disabled).toBe(false));
     fireEvent.click(dropdown());
     fireEvent.click(screen.getByRole('option', { name: 'Gemini · Gemini 3.8 Flash' }));
@@ -192,10 +204,73 @@ describe('ModelsSection', () => {
     await waitFor(async () => expect((await store.loadAppSettings()).catalog?.gemini.map((entry) => entry['id'])).toEqual(['g-late']));
   });
 
+  it('settings R6 a refresh keeps running when the user goes to another section and back, and the section then shows its result', async () => {
+    let finish: (value: Result<ModelInfo[], ProviderError>) => void = () => undefined;
+    const test = await createTestStore();
+    const props = { store: test.store, vault: fakeVault(['gemini']), keysLoaded: true, discover: vi.fn<Discover>(() => new Promise((resolve) => void (finish = resolve))) };
+    const view = render(<Host {...props} />);
+    await waitFor(() => expect(dropdown().disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Refresh/ }).getAttribute('aria-busy')).toBe('true'));
+    view.rerender(<Host {...props} hidden />);
+    view.rerender(<Host {...props} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Refresh/ }).getAttribute('aria-busy')).toBe('true')); // still running, not startable again
+    finish({ ok: true, value: [model('gemini', 'g-late', 'Late Gemini')] });
+    await waitFor(() => expect(screen.getByText(/^Updated /)).toBeTruthy());
+    expect(optionLabels()).toEqual(['Automatic', 'Gemini · Late Gemini']);
+    expect(props.discover).toHaveBeenCalledTimes(1);
+  });
+
+  it('settings R6 a refresh that finished while another section was shown is shown when the section returns', async () => {
+    const test = await createTestStore();
+    const props = { store: test.store, vault: fakeVault(['gemini']), keysLoaded: true, discover: vi.fn<Discover>(answers({ gemini: [model('gemini', 'g-away', 'Away Gemini')] })) };
+    const view = render(<Host {...props} />);
+    await waitFor(() => expect(dropdown().disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    view.rerender(<Host {...props} hidden />);
+    await waitFor(async () => expect((await test.store.loadAppSettings()).catalog?.gemini.map((entry) => entry['id'])).toEqual(['g-away']));
+    view.rerender(<Host {...props} />);
+    await waitFor(() => expect(screen.getByText(/^Updated /)).toBeTruthy());
+    expect(optionLabels()).toEqual(['Automatic', 'Gemini · Away Gemini']);
+  });
+
+  it('settings R5 a failed earlier save does not undo a later choice that was stored', async () => {
+    const test = await createTestStore();
+    const saves: ((result: SaveResult) => void)[] = [];
+    vi.spyOn(test.store, 'saveAppSettings').mockImplementation(() => new Promise((resolve) => void saves.push(resolve)));
+    render(<Host store={test.store} vault={fakeVault(['gemini'])} keysLoaded discover={noDiscover} />);
+    await waitFor(() => expect(dropdown().disabled).toBe(false));
+    fireEvent.click(dropdown());
+    fireEvent.click(screen.getByRole('option', { name: 'Gemini · Gemini 3.8 Flash' }));
+    fireEvent.click(dropdown());
+    fireEvent.click(screen.getByRole('option', { name: 'Gemini · Gemini 3.5 Flash Lite' }));
+    saves[1]?.({ ok: true, value: undefined });
+    saves[0]?.({ ok: false, error: { code: 'quota-exceeded', message: 'Browser storage is full.' } });
+    await act(async () => undefined);
+    expect(dropdown().textContent).toContain('Gemini 3.5 Flash Lite');
+    expect(screen.queryByText('Browser storage is full.')).toBeNull();
+  });
+
+  it('settings R5 a failed latest save shows the last choice that was stored, not the one before it', async () => {
+    const test = await createTestStore();
+    const saves: ((result: SaveResult) => void)[] = [];
+    vi.spyOn(test.store, 'saveAppSettings').mockImplementation(() => new Promise((resolve) => void saves.push(resolve)));
+    render(<Host store={test.store} vault={fakeVault(['gemini'])} keysLoaded discover={noDiscover} />);
+    await waitFor(() => expect(dropdown().disabled).toBe(false));
+    fireEvent.click(dropdown());
+    fireEvent.click(screen.getByRole('option', { name: 'Gemini · Gemini 3.8 Flash' }));
+    fireEvent.click(dropdown());
+    fireEvent.click(screen.getByRole('option', { name: 'Gemini · Gemini 3.5 Flash Lite' }));
+    saves[0]?.({ ok: true, value: undefined });
+    saves[1]?.({ ok: false, error: { code: 'quota-exceeded', message: 'Browser storage is full.' } });
+    expect(await screen.findByText('Browser storage is full.')).toBeTruthy();
+    expect(dropdown().textContent).toContain('Gemini 3.8 Flash');
+  });
+
   it('settings R6 the cached list is shown instead of the shipped table when the section opens', async () => {
     const test = await createTestStore();
     await test.store.saveAppSettings({ catalog: { fetchedAt: '2026-10-20T09:30:00.000Z', gemini: [model('gemini', 'g-cached', 'Cached Gemini') as unknown as Record<string, unknown>], openai: [] } });
-    render(<ModelsSection store={test.store} vault={fakeVault(['gemini'])} keysLoaded discover={noDiscover} />);
+    render(<Host store={test.store} vault={fakeVault(['gemini'])} keysLoaded discover={noDiscover} />);
     await waitFor(() => expect(dropdown().disabled).toBe(false));
     expect(optionLabels()).toEqual(['Automatic', 'Gemini · Cached Gemini']);
     expect(screen.getByText(/^Updated /)).toBeTruthy();

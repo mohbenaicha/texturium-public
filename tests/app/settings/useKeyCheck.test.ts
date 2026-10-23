@@ -13,11 +13,16 @@ const good: Answer = { ok: true, value: [] };
 function fakeVault(keyed: Provider[]) {
   const listeners = new Set<() => void>();
   const have = new Set(keyed);
+  const texts: Partial<Record<Provider, string>> = {};
   let status: 'none' | 'locked' | 'unlocked' = 'unlocked';
   return {
     status: () => status,
     hasKey: (provider: Provider) => have.has(provider),
-    getKey: (provider: Provider) => (have.has(provider) && status === 'unlocked' ? `${provider}-key` : null),
+    getKey: (provider: Provider) => (have.has(provider) && status === 'unlocked' ? (texts[provider] ?? `${provider}-key`) : null),
+    replaceText(provider: Provider, text: string) {
+      texts[provider] = text; // another tab saved a different key: the vault announces it like any change
+      listeners.forEach((listener) => listener());
+    },
     on: (_event: 'status-changed', listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -124,6 +129,33 @@ describe('useKeyCheck', () => {
     const { result, discover, vault } = setup();
     act(() => vault.change({ status: 'locked' }));
     act(() => result.current.keySaved('gemini'));
+    expect(discover).not.toHaveBeenCalled();
+  });
+
+  it('settings R4 an answer for a key replaced from another tab meanwhile flags nothing', async () => {
+    let finish: (answer: Answer) => void = () => undefined;
+    const { result, vault } = setup({ discover: () => new Promise<Answer>((resolve) => void (finish = resolve)) });
+    act(() => result.current.keySaved('gemini'));
+    act(() => vault.replaceText('gemini', 'gemini-key-from-the-other-tab'));
+    finish(refused);
+    await act(async () => undefined);
+    expect(result.current.flags).toEqual({});
+  });
+
+  it('settings R4 a refusal still flags when the vault was locked meanwhile (the key cannot be compared)', async () => {
+    let finish: (answer: Answer) => void = () => undefined;
+    const { result, vault } = setup({ discover: () => new Promise<Answer>((resolve) => void (finish = resolve)) });
+    act(() => result.current.keySaved('gemini'));
+    act(() => vault.change({ status: 'locked' }));
+    finish(refused);
+    await waitFor(() => expect(result.current.flags.gemini).toBeDefined());
+  });
+
+  it('settings R4 a save that completes after the view was left starts no check', () => {
+    const { result, discover, unmount } = setup();
+    const keySaved = result.current.keySaved; // the key section still holds this callback when its save finishes later
+    unmount();
+    keySaved('gemini');
     expect(discover).not.toHaveBeenCalled();
   });
 

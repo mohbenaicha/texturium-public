@@ -26,8 +26,8 @@ function setup(rebuild: () => Promise<Result>, hasSession = true) {
   const viewport = fakeViewport();
   const session = { rebuild: vi.fn(rebuild) };
   const onError = vi.fn();
-  const hook = renderHook((props: { session: typeof session | null }) => useContextRebuild({ viewport: viewport as never, session: props.session as never, onError }), {
-    initialProps: { session: hasSession ? session : null },
+  const hook = renderHook((props: { session: typeof session | null; paused?: boolean }) => useContextRebuild({ viewport: viewport as never, session: props.session as never, paused: props.paused ?? false, onError }), {
+    initialProps: { session: hasSession ? session : null } as { session: typeof session | null; paused?: boolean },
   });
   return { viewport, session, onError, ...hook };
 }
@@ -69,6 +69,40 @@ describe('useContextRebuild', () => {
     await flush();
     expect(onError).toHaveBeenCalledOnce();
     expect(onError.mock.calls[0]?.[0]).toBe('The graphics could not be rebuilt.');
+  });
+
+  it('viewport R23 a rebuild that throws at once (not as a rejected promise) reports a plain message and breaks nothing', async () => {
+    const { viewport, onError } = setup(() => {
+      throw new Error('internal detail');
+    });
+    expect(() => viewport.emit('context-restored')).not.toThrow();
+    await flush();
+    expect(onError).toHaveBeenCalledWith('The graphics could not be rebuilt.');
+  });
+
+  it('viewport R23 a restore while paused rebuilds nothing, and a leave that failed (paused ends, set still open) rebuilds once', async () => {
+    const { viewport, session, rerender } = setup(async () => OK);
+    rerender({ session, paused: true });
+    viewport.emit('context-restored');
+    await flush();
+    expect(session.rebuild).not.toHaveBeenCalled();
+    rerender({ session, paused: false });
+    await flush();
+    expect(session.rebuild).toHaveBeenCalledOnce();
+    rerender({ session, paused: true });
+    rerender({ session, paused: false });
+    await flush();
+    expect(session.rebuild).toHaveBeenCalledOnce(); // nothing was missed the second time
+  });
+
+  it('viewport R23 a restore while paused is forgotten when the set is left (no session)', async () => {
+    const { viewport, session, rerender } = setup(async () => OK);
+    rerender({ session, paused: true });
+    viewport.emit('context-restored');
+    rerender({ session: null, paused: true });
+    rerender({ session: null, paused: false });
+    await flush();
+    expect(session.rebuild).not.toHaveBeenCalled();
   });
 
   it('viewport R23 two restores in a row call rebuild twice', async () => {

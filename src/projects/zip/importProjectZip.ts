@@ -7,6 +7,8 @@ import { migrateSavedSetRecord, type SavedSetRecord } from '../records/savedSetR
 import { isSafeProjectId } from '../storage/BlobStore';
 import { storeFailure, type StoreError, type StoreResult } from '../storeError';
 import { decodeBrushTiles, type SetTile } from './brushTilesFile';
+import { readCentralDirectoryChecksums } from './centralDirectory';
+import { updateCrc32 } from './crc32';
 import { reidentifyImport, type ImportedParts } from './reidentifyImport';
 import { APP_NAME, ZIP_LIMITS, classifyEntryPath, referencedBlobKeys, type EntryKind, type ExportManifest } from './zipFormat';
 
@@ -18,9 +20,11 @@ export interface ImportOptions {
 
 const SLICE_BYTES = 16 * 1024; // how much is given to the unzipper at a time, which bounds what one step can unpack
 const END_RECORD_BYTES = 22; // the end-of-central-directory record of a zip without a comment
+const TAIL_BYTES = 1024 * 1024; // the last bytes kept: the central directory (with its checksums) and the end record
 
 function isEndRecord(tail: Uint8Array): boolean {
-  return tail.length === END_RECORD_BYTES && tail[0] === 0x50 && tail[1] === 0x4b && tail[2] === 0x05 && tail[3] === 0x06 && tail[20] === 0 && tail[21] === 0;
+  const end = tail.subarray(Math.max(0, tail.length - END_RECORD_BYTES));
+  return end.length === END_RECORD_BYTES && end[0] === 0x50 && end[1] === 0x4b && end[2] === 0x05 && end[3] === 0x06 && end[20] === 0 && end[21] === 0;
 }
 
 interface FinishedEntry {
@@ -28,6 +32,7 @@ interface FinishedEntry {
   name: string;
   chunks: Uint8Array[];
   size: number;
+  crc: number; // CRC-32 of the unpacked bytes seen so far
 }
 
 class Rejection extends Error {
@@ -97,7 +102,10 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
   const sets = new Map<string, SavedSetRecord>();
   let tiles: SetTile[] = [];
   let tilesSeen = false;
-  let tail = new Uint8Array(0); // the last bytes of the source, where the end record must be
+  const tailChunks: Uint8Array[] = []; // the last bytes of the source (at least TAIL_BYTES once that much came), where the central directory and the end record must be
+  let tailSize = 0;
+  let sourceBytes = 0;
+  const checksums = new Map<string, number>(); // the CRC-32 of each entry as streamed, to compare with the zip's own record
   let processed = 0;
   let plan: { mapped: ReturnType<typeof reidentifyImport>; referenced: Set<string>; received: Set<string>; projectId: string } | undefined;
   let blobsWritten = false;
@@ -192,7 +200,7 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
       fail(`"${shorten(file.name)}" in the zip is too large.`);
       return file.terminate();
     }
-    const entry: FinishedEntry = { kind, name: file.name, chunks: [], size: 0 };
+    const entry: FinishedEntry = { kind, name: file.name, chunks: [], size: 0, crc: 0 };
     open = true;
     file.ondata = (error, chunk, final) => {
       if (failure) return;
@@ -203,8 +211,10 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
         return file.terminate();
       }
       entry.chunks.push(chunk);
+      entry.crc = updateCrc32(entry.crc, chunk);
       if (final) {
         open = false;
+        checksums.set(entry.name, entry.crc);
         queue(() => processEntry(entry));
       }
     };
@@ -212,6 +222,17 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
       file.start();
     } catch {
       fail('The zip uses a kind of compression that cannot be read.');
+    }
+  };
+
+  // The unzipper does not check checksums, so the zip's own record of each entry's CRC-32 is compared with the bytes that were unpacked.
+  const failOnChecksumMismatch = (tail: Uint8Array): void => {
+    const recorded = readCentralDirectoryChecksums(tail, sourceBytes);
+    if (recorded === null || recorded.length !== checksums.size) return fail('The zip is cut off or incomplete.');
+    for (const { name, crc } of recorded) {
+      const unpacked = checksums.get(name);
+      if (unpacked === undefined) return fail(`The zip lists "${shorten(name)}" but does not contain it.`);
+      if (unpacked !== crc) return fail(`"${shorten(name)}" in the zip is damaged.`);
     }
   };
 
@@ -228,7 +249,10 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      tail = value.length >= END_RECORD_BYTES ? value.slice(-END_RECORD_BYTES) : concatBytes(tail, value).slice(-END_RECORD_BYTES);
+      sourceBytes += value.length;
+      tailChunks.push(value);
+      tailSize += value.length;
+      while (tailChunks.length > 1 && tailSize - tailChunks[0]!.length >= TAIL_BYTES) tailSize -= tailChunks.shift()!.length;
       for (let at = 0; at < value.length && !failure; at += SLICE_BYTES) {
         push(value.subarray(at, at + SLICE_BYTES), false);
         await pending; // the entries this slice finished are handled before the next slice is unpacked
@@ -239,8 +263,10 @@ export async function importProjectZip(store: ImportTarget, source: ReadableStre
       push(new Uint8Array(0), true);
       await pending;
     }
+    const tail = tailChunks.reduce(concatBytes, new Uint8Array(0)).slice(-TAIL_BYTES);
     if (!failure && (manifest === undefined || processed === 0)) fail('The zip has no manifest.');
     if (!failure && manifest && (open || processed !== 1 + manifest.files.length || !tilesSeen || !isEndRecord(tail))) fail('The zip is cut off or incomplete.');
+    if (!failure) failOnChecksumMismatch(tail);
     if (!failure) {
       queue(async () => {
         plan ??= await chooseIdentities();

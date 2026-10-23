@@ -18,6 +18,7 @@ export function useKeyCheck(vault: Pick<KeyVault, 'status' | 'hasKey' | 'getKey'
   const [flags, setFlags] = useState<RejectedKeyFlags>({});
   const runs = useRef<Record<Provider, number>>({ gemini: 0, openai: 0 }); // the latest check of each provider; an older answer is dropped
   const calls = useRef<Partial<Record<Provider, AbortController>>>({});
+  const mounted = useRef(true); // the key section may finish a save after the Settings view was left
 
   const forget = useCallback((provider: Provider): void => {
     runs.current[provider] += 1;
@@ -33,10 +34,12 @@ export function useKeyCheck(vault: Pick<KeyVault, 'status' | 'hasKey' | 'getKey'
 
   useEffect(() => {
     const calling = calls.current;
+    mounted.current = true;
     const stopListening = vault.on('status-changed', () => {
       for (const provider of PROVIDERS) if (vault.status() === 'none' || !vault.hasKey(provider)) forget(provider);
     });
     return () => {
+      mounted.current = false;
       stopListening();
       for (const provider of PROVIDERS) calling[provider]?.abort();
     };
@@ -44,6 +47,7 @@ export function useKeyCheck(vault: Pick<KeyVault, 'status' | 'hasKey' | 'getKey'
 
   const keySaved = useCallback(
     (provider: Provider): void => {
+      if (!mounted.current) return;
       forget(provider);
       const key = vault.getKey(provider);
       if (key === null) return;
@@ -53,6 +57,8 @@ export function useKeyCheck(vault: Pick<KeyVault, 'status' | 'hasKey' | 'getKey'
       void discover(provider, key, call.signal)
         .then((result) => {
           if (call.signal.aborted || mine !== runs.current[provider] || !vault.hasKey(provider)) return;
+          const now = vault.getKey(provider);
+          if (now !== null && now !== key) return; // another tab replaced the key since: this answer is about the old one
           const flag = describeRejectedKey(provider, result);
           if (flag !== null) setFlags((current) => ({ ...current, [provider]: flag }));
         })

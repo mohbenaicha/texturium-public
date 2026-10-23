@@ -9,6 +9,7 @@ import { findSettingsBackHash, SECTION_LABELS } from './settingsSections';
 import { ShortcutsSection } from './ShortcutsSection';
 import { StorageSection } from './StorageSection';
 import { useKeyCheck, type KeyCheckState } from './useKeyCheck';
+import { useModelListRefresh, type ModelListRefreshState } from './useModelListRefresh';
 import { ViewportSection } from './ViewportSection';
 import './SettingsSections.css';
 import './SettingsView.css';
@@ -24,12 +25,13 @@ interface SectionContentProps {
   store: SettingsViewProps['store'];
   projectImport: ProjectImportState;
   keyCheck: KeyCheckState;
+  refresh: ModelListRefreshState;
 }
 
-function SectionContent({ section, store, projectImport, keyCheck }: SectionContentProps): React.JSX.Element {
+function SectionContent({ section, store, projectImport, keyCheck, refresh }: SectionContentProps): React.JSX.Element {
   const backends = useAppBackends();
   if (section === 'api-keys') return <ApiKeysSection rejectedKeys={keyCheck.flags} onKeySaved={keyCheck.keySaved} />;
-  if (section === 'models') return <ModelsSection store={store} vault={backends.keys} keysLoaded={backends.keysLoaded} discover={backends.discoverModels} />;
+  if (section === 'models') return <ModelsSection store={store} vault={backends.keys} keysLoaded={backends.keysLoaded} refresh={refresh} />;
   if (section === 'viewport') return <ViewportSection store={store} />;
   if (section === 'shortcuts') return <ShortcutsSection />;
   if (section === 'storage') return <StorageSection store={store} projectImport={projectImport} />;
@@ -40,6 +42,7 @@ function SectionContent({ section, store, projectImport, keyCheck }: SectionCont
 export function SettingsView({ store, section, projectImport }: SettingsViewProps): React.JSX.Element {
   const backends = useAppBackends();
   const keyCheck = useKeyCheck(backends.keys, backends.discoverModels); // held here so a flag outlives a change of section
+  const refresh = useModelListRefresh(store, backends.keys, backends.discoverModels); // likewise a running Refresh
   const goBack = async (): Promise<void> => {
     window.location.hash = await findSettingsBackHash(store);
   };
@@ -61,7 +64,7 @@ export function SettingsView({ store, section, projectImport }: SettingsViewProp
         </ul>
       </nav>
       <div className="settings-view__content">
-        <SectionContent section={section} store={store} projectImport={projectImport} keyCheck={keyCheck} />
+        <SectionContent section={section} store={store} projectImport={projectImport} keyCheck={keyCheck} refresh={refresh} />
       </div>
     </main>
   );

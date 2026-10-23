@@ -15,22 +15,32 @@ export interface ModelSettingsState {
   saveError: string | null;
   updatedAt: string | null; // when the cached lists were fetched; null while the built-in list is shown
   choose(value: string): Promise<void>;
-  adoptCatalog(cache: CatalogCacheRecord): void; // shows a refresh's stored lists
 }
 
 type Saved = Pick<AppSettingsRecord, 'enhancer' | 'catalog'>;
 
 /** Settings R5, R6: the enhancer dropdown's options and value from the saved choice, the model lists and the keys now stored. */
-export function useModelSettings(store: Pick<ProjectStore, 'loadAppSettings' | 'saveAppSettings'>, vault: Pick<KeyVault, 'hasKey' | 'on'>, keysLoaded: boolean): ModelSettingsState {
+export function useModelSettings(
+  store: Pick<ProjectStore, 'loadAppSettings' | 'saveAppSettings'>,
+  vault: Pick<KeyVault, 'hasKey' | 'on'>,
+  keysLoaded: boolean,
+  refreshedCatalog: CatalogCacheRecord | null,
+): ModelSettingsState {
   const [saved, setSaved] = useState<Saved | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [, keysChanged] = useReducer((count: number) => count + 1, 0);
   const mounted = useRef(true);
+  const stored = useRef<AppSettingsRecord['enhancer']>(null); // the last enhancer choice the store accepted (or held on load)
+  const latestChoice = useRef(0); // numbers the choices, so only the latest one's failure is shown
+  const refreshed = useRef(refreshedCatalog); // a refresh's lists win over the cache this section loaded, whichever arrives last
+  refreshed.current = refreshedCatalog;
 
   useEffect(() => {
     mounted.current = true;
     void store.loadAppSettings().then((settings) => {
-      if (mounted.current) setSaved({ enhancer: settings.enhancer, catalog: settings.catalog });
+      if (!mounted.current) return;
+      stored.current = settings.enhancer;
+      setSaved({ enhancer: settings.enhancer, catalog: refreshed.current ?? settings.catalog });
     });
     const stopListening = vault.on('status-changed', keysChanged);
     return () => {
@@ -41,25 +51,29 @@ export function useModelSettings(store: Pick<ProjectStore, 'loadAppSettings' | '
 
   const choose = useCallback(
     async (value: string): Promise<void> => {
-      if (saved === null) return;
-      const previous = saved.enhancer;
       const chosen = parseEnhancerValue(value);
+      latestChoice.current += 1;
+      const mine = latestChoice.current;
       setSaveError(null);
-      setSaved({ ...saved, enhancer: chosen });
+      setSaved((current) => (current === null ? current : { ...current, enhancer: chosen }));
       const result = await store.saveAppSettings({ enhancer: chosen });
-      if (result.ok || !mounted.current) return;
-      setSaved((current) => (current === null ? current : { ...current, enhancer: previous }));
+      if (result.ok) {
+        stored.current = chosen;
+        return;
+      }
+      if (!mounted.current || mine !== latestChoice.current) return;
+      setSaved((current) => (current === null ? current : { ...current, enhancer: stored.current }));
       setSaveError(result.error.message);
     },
-    [saved, store],
+    [store],
   );
 
-  const adoptCatalog = useCallback((cache: CatalogCacheRecord): void => {
-    if (mounted.current) setSaved((current) => (current === null ? current : { ...current, catalog: cache }));
-  }, []);
+  useEffect(() => {
+    if (refreshedCatalog !== null) setSaved((current) => (current === null ? current : { ...current, catalog: refreshedCatalog }));
+  }, [refreshedCatalog]);
 
   const keyed = keysLoaded ? PROVIDERS.filter((provider) => vault.hasKey(provider)) : [];
   const catalog = buildModelCatalog(keyed, readCachedModelLists(saved?.catalog ?? null));
   const { options, value } = buildEnhancerOptions({ keyed, catalog, stored: saved?.enhancer ?? null });
-  return { loaded: keysLoaded && saved !== null, keyed, options, value, saveError, updatedAt: saved?.catalog?.fetchedAt ?? null, choose, adoptCatalog };
+  return { loaded: keysLoaded && saved !== null, keyed, options, value, saveError, updatedAt: saved?.catalog?.fetchedAt ?? null, choose };
 }

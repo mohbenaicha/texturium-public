@@ -4,7 +4,7 @@ import type { CatalogCacheRecord } from '../../projects/records/appSettingsRecor
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
-function readModelInfo(provider: Provider, entry: Record<string, unknown>): ModelInfo | null {
+function readCachedModel(provider: Provider, entry: Record<string, unknown>): ModelInfo | null {
   const { id, displayName, role, verified, resolutions, qualityLevels } = entry;
   if (entry['provider'] !== provider || !isText(id) || (role !== 'image' && role !== 'vision-text') || typeof verified !== 'boolean') return null;
   return {
@@ -24,7 +24,7 @@ export function readCachedModelLists(cache: CatalogCacheRecord | null): Partial<
   const lists: Partial<Record<Provider, ModelInfo[]>> = {};
   if (cache === null) return lists;
   for (const provider of PROVIDERS) {
-    const models = cache[provider].map((entry) => readModelInfo(provider, entry)).filter((model): model is ModelInfo => model !== null);
+    const models = cache[provider].map((entry) => readCachedModel(provider, entry)).filter((model): model is ModelInfo => model !== null);
     if (models.length > 0) lists[provider] = models;
   }
   return lists;

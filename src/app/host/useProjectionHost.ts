@@ -142,7 +142,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
   }, []);
 
   const reportModeError = useCallback((error: EngineError): void => dispatch({ type: 'mode-error', message: error.message }), []);
-  useContextRebuild({ viewport, session: state.open?.session ?? null, onError: (message) => dispatch({ type: 'mode-error', message }) });
+  useContextRebuild({ viewport, session: state.open?.session ?? null, paused: state.busy, onError: (message) => dispatch({ type: 'mode-error', message }) });
 
   const leave = useCallback(
     async (kind: 'exit' | 'bake', bake?: BakeResult): Promise<boolean> => {

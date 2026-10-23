@@ -26,6 +26,39 @@ function zipWithManifest(entries: Entries, manifest?: Record<string, unknown> | 
   return zipSync(zippable, { level: 0 });
 }
 
+/** Changes the last byte of `content` where it sits in `zip` (the zip's own checksum for it is left as it was). */
+function flipLastByteOf(zip: Uint8Array, content: Uint8Array): Uint8Array {
+  const flipped = zip.slice();
+  const at = indexOfBytes(flipped, content);
+  if (at < 0) throw new Error('the test file is not in the zip as plain bytes');
+  flipped[at + content.length - 1] = flipped[at + content.length - 1]! ^ 0xff;
+  return flipped;
+}
+
+function indexOfBytes(haystack: Uint8Array, needle: Uint8Array): number {
+  for (let at = 0; at + needle.length <= haystack.length; at += 1) {
+    let same = true;
+    for (let i = 0; i < needle.length && same; i += 1) same = haystack[at + i] === needle[i];
+    if (same) return at;
+  }
+  return -1;
+}
+
+const deflatedZip = (entries: Entries): Uint8Array => {
+  const { 'manifest.json': original, ...rest } = entries;
+  const listed = { ...decode(original!), files: Object.entries(rest).map(([path, content]) => ({ path, bytes: content.byteLength })) };
+  return zipSync({ 'manifest.json': [encode(listed), { level: 0 }], ...Object.fromEntries(Object.entries(rest).map(([path, content]) => [path, [content, { level: path === 'project.json' ? 6 : 0 }]])) } as Zippable);
+};
+
+/** What `project.json` looks like inside `deflatedZip`: its last compressed byte is the one a test changes. */
+function deflatedBytesOf(entries: Entries, path: string): Uint8Array {
+  const compressed = zipSync({ [path]: [entries[path]!, { level: 6 }] });
+  const nameLength = new DataView(compressed.buffer).getUint16(26, true);
+  const extraLength = new DataView(compressed.buffer).getUint16(28, true);
+  const size = new DataView(compressed.buffer).getUint32(18, true);
+  return compressed.slice(30 + nameLength + extraLength, 30 + nameLength + extraLength + size);
+}
+
 /** Fresh ids `imported-1`, `imported-2`, ... so a test knows which project id an import used. */
 const countingIds = (): (() => string) => {
   let n = 0;
@@ -170,6 +203,8 @@ describe('importProjectZip', () => {
       ['has no brush tile file', (e) => zipWithManifest(without(e, 'brushTiles.bin'))],
       ['has its central directory cut off', (e) => { const zip = zipWithManifest(e); return zip.slice(0, new DataView(zip.buffer, zip.byteOffset, zip.byteLength).getUint32(zip.length - 22 + 16, true)); }],
       ['has no end record', (e) => { const zip = zipWithManifest(e); return zip.slice(0, zip.length - 22); }],
+      ['has a stored file with one byte changed while the recorded checksum stayed (projects R12)', (e) => flipLastByteOf(zipWithManifest(e), e['blobs/refs/r1.png']!)],
+      ['has a record with one byte changed inside the deflated data (projects R12)', (e) => flipLastByteOf(deflatedZip(e), deflatedBytesOf(e, 'project.json'))],
     ];
     it.each(cases)('R2 a zip that %s', async (_name, build) => {
       const { entries } = await exportedEntries();

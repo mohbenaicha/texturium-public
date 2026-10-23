@@ -1,23 +1,21 @@
-import type { discoverModels } from '../../generation';
 import type { KeyVault } from '../../keys';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import { Button, Select } from '../../ui-kit';
-import { useModelListRefresh } from './useModelListRefresh';
+import type { ModelListRefreshState } from './useModelListRefresh';
 import { useModelSettings } from './useModelSettings';
 
 export interface ModelsSectionProps {
   store: Pick<ProjectStore, 'loadAppSettings' | 'saveAppSettings'>;
-  vault: Pick<KeyVault, 'hasKey' | 'on' | 'ensureUnlocked' | 'getKey'>;
+  vault: Pick<KeyVault, 'hasKey' | 'on'>;
   keysLoaded: boolean; // the stored vault has been read, so hasKey can be trusted
-  discover: typeof discoverModels;
+  refresh: ModelListRefreshState; // held by the Settings view, so it outlives this section
 }
 
 const NO_KEY_TEXT = 'Add a key under API keys first.';
 
 // Settings R5, R6: the prompt-enhancer dropdown and the model-list Refresh.
-export function ModelsSection({ store, vault, keysLoaded, discover }: ModelsSectionProps): React.JSX.Element {
-  const models = useModelSettings(store, vault, keysLoaded);
-  const refresh = useModelListRefresh(store, vault, discover, models.adoptCatalog);
+export function ModelsSection({ store, vault, keysLoaded, refresh }: ModelsSectionProps): React.JSX.Element {
+  const models = useModelSettings(store, vault, keysLoaded, refresh.stored);
   const noKey = models.keyed.length === 0;
 
   return (

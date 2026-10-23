@@ -114,6 +114,44 @@ describe('useProjectionHost context loss (viewport R23)', () => {
     expect(left).toBe(true);
     expect(hook.result.current.open).toBeNull();
   });
+
+  it('viewport R23 a restore that comes while the set is being left (Exit waiting for storage) starts no rebuild', async () => {
+    let finishSave: () => void = () => undefined;
+    const h = harness({ store: { saveLayerValues: vi.fn(() => new Promise<StoreResult<void>>((resolve) => void (finishSave = () => resolve(ok)))) } });
+    const hook = await openSet(h);
+    let leaving: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      leaving = hook.result.current.leave('exit');
+    });
+    await waitFor(() => expect(hook.result.current.busy).toBe(true));
+    await act(async () => h.restoreContext());
+    expect(h.session.rebuild).not.toHaveBeenCalled();
+    await act(async () => {
+      finishSave();
+      await leaving;
+    });
+    expect(hook.result.current.open).toBeNull();
+    expect(h.session.rebuild).not.toHaveBeenCalled(); // the leave succeeded: nothing is left to rebuild
+  });
+
+  it('viewport R23 when that leave then fails and the set stays open, the missed restore rebuilds it then', async () => {
+    let finishSave: (result: StoreResult<void>) => void = () => undefined;
+    const h = harness({ store: { saveLayerValues: vi.fn(() => new Promise<StoreResult<void>>((resolve) => void (finishSave = resolve))) } });
+    const hook = await openSet(h);
+    let leaving: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      leaving = hook.result.current.leave('exit');
+    });
+    await waitFor(() => expect(hook.result.current.busy).toBe(true));
+    await act(async () => h.restoreContext());
+    expect(h.session.rebuild).not.toHaveBeenCalled();
+    await act(async () => {
+      finishSave(storeFailure('quota-exceeded', 'No space.'));
+      await leaving;
+    });
+    expect(hook.result.current.open).not.toBeNull();
+    await waitFor(() => expect(h.session.rebuild).toHaveBeenCalledOnce());
+  });
 });
 
 describe('useProjectionHost (mode R31)', () => {
