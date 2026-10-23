@@ -153,6 +153,42 @@ describe('runGenerateAction (R19)', () => {
     expect(state.notice).toMatch(/Projections/);
   });
 
+  const successDropping = (droppedAuxIds: string[]): GenerateOutcome => {
+    const outcome = success({ dispose: vi.fn() });
+    if (outcome.ok) outcome.value.droppedAuxIds = droppedAuxIds;
+    return outcome;
+  };
+
+  it('R19 one dropped required view gives a notice naming one view, and the set still opens', async () => {
+    const h = setup(successDropping(['aux-3']));
+    expect(await runGenerateAction('p1', h.deps)).toBeNull();
+    const state = h.panel.getState();
+    expect(state.notice).toBe('1 requested view did not fit in the atlas and was left out. Try a larger atlas size.');
+    expect(state.error).toBeNull();
+    expect(h.enterGenerated).toHaveBeenCalledTimes(1);
+  });
+
+  it('R19 several dropped required views give a notice with their count', async () => {
+    const h = setup(successDropping(['aux-3', 'aux-5', 'aux-8']));
+    await runGenerateAction('p1', h.deps);
+    expect(h.panel.getState().notice).toBe('3 requested views did not fit in the atlas and were left out. Try a larger atlas size.');
+  });
+
+  it('R19 no dropped views gives no notice', async () => {
+    const h = setup(successDropping([]));
+    await runGenerateAction('p1', h.deps);
+    expect(h.panel.getState().notice).toBeNull();
+  });
+
+  it('R19 dropped views and a set that cannot be opened show both sentences, dropped views first', async () => {
+    const h = setup(successDropping(['aux-3']));
+    h.enterGenerated.mockReturnValue(false);
+    await runGenerateAction('p1', h.deps);
+    const notice = h.panel.getState().notice ?? '';
+    expect(notice).toMatch(/^1 requested view did not fit/);
+    expect(notice).toMatch(/Try a larger atlas size\. The set is saved\. Open it from the Projections tab\.$/);
+  });
+
   it('R19 the notice is cleared when the next run starts', async () => {
     const h = setup(success({ dispose: vi.fn() }));
     h.panel.getState().setNotice('The set is saved.');

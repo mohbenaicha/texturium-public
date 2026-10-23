@@ -17,6 +17,13 @@ export interface GenerateActionDeps {
 
 const SAVED_NOT_OPENED = 'The set is saved. Open it from the Projections tab.';
 
+// Generate R19: what the user is told when required views did not fit in the atlas (engine R50); null when none were dropped.
+function describeDroppedViews(droppedAuxIds: string[]): string | null {
+  if (droppedAuxIds.length === 0) return null;
+  const left = droppedAuxIds.length === 1 ? '1 requested view did not fit in the atlas and was left out.' : `${droppedAuxIds.length} requested views did not fit in the atlas and were left out.`;
+  return `${left} Try a larger atlas size.`;
+}
+
 /**
  * Generate R19: the panel's onGenerate / onRetry. Runs R7 to R12 with the panel's fields and drives the panel around the run.
  * Returns the checkpoint to keep for Retry after a failure, otherwise null.
@@ -51,7 +58,10 @@ export async function runGenerateAction(projectId: string, deps: GenerateActionD
   const after = panel.getState();
   if (outcome.ok) {
     after.clearRun();
-    if (!enterGenerated(outcome.value.set, outcome.value.session)) after.setNotice(SAVED_NOT_OPENED);
+    const sentences = [describeDroppedViews(outcome.value.droppedAuxIds)];
+    if (!enterGenerated(outcome.value.set, outcome.value.session)) sentences.push(SAVED_NOT_OPENED);
+    const notice = sentences.filter((sentence) => sentence !== null).join(' ');
+    if (notice !== '') after.setNotice(notice);
     return null;
   }
   if (outcome.error.category === 'aborted') {
