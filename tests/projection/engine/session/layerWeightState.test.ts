@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { LayerWeightState } from '../../../../src/projection/engine/session/layerWeightState';
+import { createEmptyOverlapTable } from '../../../../src/projection/engine/weights/overlapTable';
+import { LAYER_COUNT } from '../../../../src/projection/engine/weights/layerValues';
+
+const inactive = () => new Array<boolean>(LAYER_COUNT).fill(false);
+
+describe('LayerWeightState', () => {
+  it('engine R21 starts neutral with no layer active, and clamps the values it is given (R23)', () => {
+    const state = new LayerWeightState({ v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] });
+    expect(state.values.v).toEqual([0.5, 0.5, 0.5, 0.5, 0.5, 0.5]);
+    expect(state.active).toEqual(inactive());
+    const clamped = new LayerWeightState({ v: [2, -1, Number.NaN, 0.25, 0.5, 1] });
+    expect(clamped.values.v).toEqual([1, 0, 0.5, 0.25, 0.5, 1]);
+  });
+
+  it('engine R23 hasLayer is true only for whole numbers from 0 to the last layer', () => {
+    const state = new LayerWeightState({ v: new Array<number>(LAYER_COUNT).fill(0.5) });
+    expect([0, 5].every((layer) => state.hasLayer(layer))).toBe(true);
+    expect([-1, 6, 1.5, Number.NaN].some((layer) => state.hasLayer(layer))).toBe(false);
+  });
+
+  it('engine R25 setActive changes only that layer and leaves earlier arrays untouched', () => {
+    const state = new LayerWeightState({ v: new Array<number>(LAYER_COUNT).fill(0.5) });
+    const before = state.active;
+    state.setActive(2, true);
+    expect(state.active).toEqual([false, false, true, false, false, false]);
+    expect(before).toEqual(inactive());
+  });
+
+  it('engine R25 an add-remove drag moves the active layers and ignores a non-finite amount', () => {
+    const state = new LayerWeightState({ v: new Array<number>(LAYER_COUNT).fill(0.5) });
+    state.setActive(0, true);
+    state.applyDrag({ op: 'add-remove', amount: 0.2 }, createEmptyOverlapTable());
+    expect(state.values.v[0]).toBeCloseTo(0.7, 6);
+    expect(state.values.v.slice(1)).toEqual([0.5, 0.5, 0.5, 0.5, 0.5]);
+    state.applyDrag({ op: 'add-remove', amount: Number.NaN }, createEmptyOverlapTable());
+    expect(state.values.v[0]).toBeCloseTo(0.7, 6);
+  });
+
+  it('engine R25 an amount beyond 1 is treated as 1', () => {
+    const state = new LayerWeightState({ v: new Array<number>(LAYER_COUNT).fill(0.5) });
+    state.setActive(1, true);
+    const reference = new LayerWeightState({ v: new Array<number>(LAYER_COUNT).fill(0.5) });
+    reference.setActive(1, true);
+    state.applyDrag({ op: 'add-remove', amount: 7 }, createEmptyOverlapTable());
+    reference.applyDrag({ op: 'add-remove', amount: 1 }, createEmptyOverlapTable());
+    expect(state.values).toEqual(reference.values);
+  });
+
+  it('engine R27 resetLayer sets one value back to 0.5 and resetAll sets every value back', () => {
+    const state = new LayerWeightState({ v: [0.1, 0.9, 0.2, 0.3, 0.4, 0.6] });
+    state.resetLayer(1);
+    expect(state.values.v).toEqual([0.1, 0.5, 0.2, 0.3, 0.4, 0.6]);
+    state.resetAll();
+    expect(state.values.v).toEqual([0.5, 0.5, 0.5, 0.5, 0.5, 0.5]);
+  });
+
+  it('engine R28 round keeps four decimals and restore replaces the values', () => {
+    const state = new LayerWeightState({ v: [0.123456, 0.5, 0.5, 0.5, 0.5, 0.5] });
+    state.round();
+    expect(state.values.v[0]).toBe(0.1235);
+    state.restore({ v: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4] });
+    expect(state.values.v).toEqual([0.9, 0.8, 0.7, 0.6, 0.5, 0.4]);
+  });
+});

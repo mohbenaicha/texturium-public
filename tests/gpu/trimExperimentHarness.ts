@@ -20,7 +20,7 @@ import {
 } from 'three';
 import { chooseCameras, ensureUvs, loadModel } from '../../src/projection/engine/index';
 import { captureAtlas } from '../../src/projection/engine/capture/captureAtlas';
-import { createSession } from '../../src/projection/engine/ProjectionSession';
+import { createSession } from '../../src/projection/engine/session/createSession';
 import { computeFaceAreasAndNormals } from '../../src/projection/engine/rig/computeFaceCoverage';
 import { orthographicCameraFromRecord } from '../../src/projection/engine/rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../../src/projection/engine/rig/rigTypes';

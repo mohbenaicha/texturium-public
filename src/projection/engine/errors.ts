@@ -19,3 +19,8 @@ export interface EngineError {
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: EngineError };
+
+// A failed Result; `cause` (an Error or anything thrown) becomes the detail text.
+export function engineFailure(code: EngineErrorCode, message: string, cause?: unknown): { ok: false; error: EngineError } {
+  return { ok: false, error: { code, message, ...(cause === undefined ? {} : { detail: cause instanceof Error ? cause.message : String(cause) }) } };
+}

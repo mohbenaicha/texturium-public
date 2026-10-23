@@ -6,7 +6,7 @@ import type { LoadedModel } from '../../src/projection/engine/model/modelTypes';
 import { chooseCameras } from '../../src/projection/engine/rig/chooseCameras';
 import { orthographicCameraFromRecord } from '../../src/projection/engine/rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../../src/projection/engine/rig/rigTypes';
-import { createSession } from '../../src/projection/engine/ProjectionSession';
+import { createSession } from '../../src/projection/engine/session/createSession';
 import type { ProjectionSession } from '../../src/projection/engine/ProjectionSession';
 import type { BrushTileRecord, ProjectionSetRecord } from '../../src/projection/engine/session/sessionTypes';
 import { createDefaultLayerValues, createHunyuanPreset } from '../../src/projection/engine/weights/layerValues';

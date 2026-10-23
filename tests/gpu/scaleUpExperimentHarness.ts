@@ -1,6 +1,6 @@
 import { WebGLRenderer } from 'three';
 import { chooseCameras, ensureUvs, loadModel } from '../../src/projection/engine/index';
-import { createSession } from '../../src/projection/engine/ProjectionSession';
+import { createSession } from '../../src/projection/engine/session/createSession';
 import type { ProjectionSetRecord } from '../../src/projection/engine/session/sessionTypes';
 import { createDefaultLayerValues } from '../../src/projection/engine/weights/layerValues';
 import {

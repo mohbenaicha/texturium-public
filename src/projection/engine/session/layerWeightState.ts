@@ -1,0 +1,60 @@
+import { addToActiveLayers, equalizeActiveLayers, restoreActiveLayers } from '../weights/layerDrag';
+import { clampLayerValues, LAYER_COUNT, resetAllLayerValues, resetLayerValue, roundLayerValues, type LayerValues } from '../weights/layerValues';
+import type { OverlapTable } from '../weights/overlapTable';
+
+export interface LayerDrag {
+  op: 'add-remove' | 'equalize';
+  amount: number; // -1 to 1, positive = right
+}
+
+// The active flags and the value of each core layer of one session: the only writer of both. Arrays and records are replaced, never
+// changed in place, so a snapshot that holds one stays as it was.
+export class LayerWeightState {
+  private current: LayerValues;
+  private flags: boolean[] = new Array<boolean>(LAYER_COUNT).fill(false);
+
+  constructor(initial: LayerValues) {
+    this.current = clampLayerValues(initial);
+  }
+
+  get values(): LayerValues {
+    return this.current;
+  }
+
+  get active(): boolean[] { // the consumers (stamps, snapshots) take plain arrays; nothing changes it in place
+    return this.flags;
+  }
+
+  hasLayer(layer: number): boolean {
+    return Number.isInteger(layer) && layer >= 0 && layer < LAYER_COUNT;
+  }
+
+  setActive(layer: number, active: boolean): void {
+    this.flags = this.flags.map((value, i) => (i === layer ? active : value));
+  }
+
+  // R25: add or remove weight on the active layers, or equalize them (a positive amount) or restore them (a negative one).
+  applyDrag(drag: LayerDrag, overlap: OverlapTable): void {
+    const amount = Math.min(1, Math.max(-1, Number.isFinite(drag.amount) ? drag.amount : 0));
+    if (drag.op === 'add-remove') this.current = addToActiveLayers(this.current, this.flags, amount);
+    else this.current = amount >= 0 ? equalizeActiveLayers(this.current, this.flags, amount, overlap) : restoreActiveLayers(this.current, this.flags, amount);
+  }
+
+  resetLayer(layer: number): void {
+    this.current = resetLayerValue(this.current, layer);
+  }
+
+  resetAll(): void {
+    this.current = resetAllLayerValues();
+  }
+
+  // R28: the stored precision, applied when a stroke ends.
+  round(): void {
+    this.current = roundLayerValues(this.current);
+  }
+
+  // The values an undo or redo step brings back.
+  restore(values: LayerValues): void {
+    this.current = values;
+  }
+}

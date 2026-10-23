@@ -5,7 +5,7 @@ import { computeTileRect } from '../../src/projection/engine/capture/layout/comp
 import { accumulateAuxBase } from '../../src/projection/engine/reproject/accumulateAuxBase';
 import { buildCoreResources } from '../../src/projection/engine/reproject/buildCoreResources';
 import { readTextureAsFloats } from './auxBaseHarness';
-import { createSession } from '../../src/projection/engine/ProjectionSession';
+import { createSession } from '../../src/projection/engine/session/createSession';
 import type { LoadedModel } from '../../src/projection/engine/model/modelTypes';
 import type { ProjectionSetRecord } from '../../src/projection/engine/session/sessionTypes';
 import { createDefaultLayerValues } from '../../src/projection/engine/weights/layerValues';

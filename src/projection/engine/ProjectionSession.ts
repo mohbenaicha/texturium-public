@@ -1,130 +1,73 @@
-import type { BufferGeometry, ShaderMaterial, WebGLRenderer } from 'three';
-import { AllocationLedger } from './budget/allocationLedger';
-import type { AtlasRecord, CameraRecord } from './capture/captureTypes';
-import type { EngineError, Result } from './errors';
+import type { ShaderMaterial, WebGLRenderer } from 'three';
+import { engineFailure, type EngineError, type Result } from './errors';
 import type { ProgressHooks } from './hooks';
-import type { LoadedModel } from './model/modelTypes';
-import { bakeTexture, type BakeResult } from './reproject/bakeTexture';
-import { computeCoverageMask } from './reproject/coverageMask';
-import { buildDebugProjection, type DebugProjection } from './reproject/debugProjection';
-import { computeMapSizePx } from './reproject/reprojectParams';
-import { LayerCoverageMaterials } from './reproject/layerCoverageMaterial';
+import type { BakeResult } from './reproject/bakeTexture';
 import { setLayerValue } from './reproject/liveBlendMaterial';
-import { BrushTileMirror, findInvalidTileRecord } from './session/brushTileMirror';
-import { buildSessionGpu, createOrRefreshLiveMaterial, type SessionGpu } from './session/buildSessionResources';
+import { BrushMapStore } from './session/brushMapStore';
+import type { SessionParts } from './session/createSession';
+import { LayerWeightState, type LayerDrag } from './session/layerWeightState';
+import { ResidentGpuSet } from './session/residentGpuSet';
 import { createSessionEvents, type SessionEvents } from './session/sessionEvents';
-import { claimSessionSlot } from './session/sessionSlot';
-import type { BrushTileRecord, ExportedState, ProjectionSetRecord, SessionEventMap, SessionEventName, SessionPhase, SessionSnapshot } from './session/sessionTypes';
-import { stampBrush, type BrushStamp } from './weights/stampBrush';
-import { addToActiveLayers, equalizeActiveLayers, restoreActiveLayers } from './weights/layerDrag';
-import { clampLayerValues, LAYER_COUNT, resetAllLayerValues, resetLayerValue, roundLayerValues, type LayerValues } from './weights/layerValues';
-import { UndoStack, type TileKey, type TileStorage } from './weights/undoStack';
+import { SessionLifecycle } from './session/sessionLifecycle';
+import type { ExportedState, SessionEventMap, SessionEventName, SessionSnapshot } from './session/sessionTypes';
+import { LAYER_COUNT, type LayerValues } from './weights/layerValues';
+import type { BrushStamp } from './weights/stampBrush';
+import { UndoStack, type TileKey } from './weights/undoStack';
 
-const DEBUG_SIZE_PX = 1024;
-const OK: Result<void> = { ok: true, value: undefined };
-
-export interface LayerDrag {
-  op: 'add-remove' | 'equalize';
-  amount: number; // -1 to 1, positive = right
-}
+export type { LayerDrag } from './session/layerWeightState';
 
 interface BakeOptions {
   sizePx: number;
   signal?: AbortSignal;
 }
 
-const failure = (code: EngineError['code'], message: string, error?: unknown): { ok: false; error: EngineError } => ({
-  ok: false,
-  error: { code, message, ...(error === undefined ? {} : { detail: error instanceof Error ? error.message : String(error) }) },
-});
-
-function closeCachedMask(cache: { bitmap: Promise<Result<ImageBitmap>> } | undefined): void {
-  void cache?.bitmap.then((mask) => {
-    if (mask.ok) mask.value.close();
-  });
-}
-
-// Everything createSession has built; the session takes ownership.
-interface SessionParts {
-  renderer: WebGLRenderer;
-  geometry: BufferGeometry;
-  set: ProjectionSetRecord;
-  returned: ImageBitmap;
-  gpu: SessionGpu;
-  ledger: AllocationLedger;
-  brushTiles: BrushTileRecord[];
-  releaseSlot: () => void;
-}
+const OK: Result<void> = { ok: true, value: undefined };
 
 // The resident projection set: live blend, layer values, brush maps with undo, bake, debug view, export and rebuild
 // (specs/projection/engine/contracts.md). Create it with createSession; dispose it before dropping it.
+// The facade: layer weights, brush maps, the GPU set and the phase each have an owner (architecture.md, "Session collaborators");
+// what stays here is the public API, the order of an edit (values, material, mirror, undo), bake, export, events and dispose.
 export class ProjectionSession {
   private readonly renderer: WebGLRenderer;
-  private readonly geometry: BufferGeometry;
-  private readonly auxCameras: CameraRecord[];
-  private readonly returned: ImageBitmap;
-  private readonly ledger: AllocationLedger;
-  private readonly cameras: CameraRecord[];
-  private readonly atlas: AtlasRecord;
   private readonly releaseSlot: () => void;
   private readonly events: SessionEvents;
-  private readonly mirror: BrushTileMirror;
+  private readonly lifecycle = new SessionLifecycle();
+  private readonly weights: LayerWeightState;
+  private readonly brush: BrushMapStore;
   private readonly undoStack: UndoStack;
-  private readonly material: ShaderMaterial;
-  private gpu: SessionGpu;
-  private values: LayerValues;
-  private active: boolean[] = new Array<boolean>(LAYER_COUNT).fill(false);
-  private phase: SessionPhase = 'ready';
-  private debug: DebugProjection | undefined;
-  private readonly layerCoverage = new LayerCoverageMaterials();
+  private readonly gpuSet: ResidentGpuSet;
   private strokeOpen = false;
   private touched = new Map<string, TileKey>();
-  private maskCache: { sizePx: number; bitmap: Promise<Result<ImageBitmap>> } | undefined;
   private rebuildInFlight: Promise<Result<void>> | undefined;
   private readonly stopBake = new AbortController(); // aborted by dispose(), so a running bake ends
 
   constructor(parts: SessionParts) {
     this.renderer = parts.renderer;
-    this.geometry = parts.geometry;
-    this.returned = parts.returned;
-    this.ledger = parts.ledger;
-    this.gpu = parts.gpu;
     this.releaseSlot = parts.releaseSlot;
-    this.cameras = parts.set.cameras;
-    this.auxCameras = parts.set.cameras.slice(LAYER_COUNT);
-    this.atlas = parts.set.atlas;
-    this.values = clampLayerValues(parts.set.layerValues);
-    this.mirror = new BrushTileMirror(parts.gpu.brush.mapSizePx);
-    this.mirror.seed(parts.brushTiles);
-    const storage: TileStorage = {
-      readTile: (key) => this.gpu.brush.readTile(key),
-      writeTile: (key, halfFloats) => {
-        this.gpu.brush.writeTile(key, halfFloats);
-        this.mirror.set(key, halfFloats);
-      },
-    };
-    this.undoStack = new UndoStack(storage);
-    this.material = createOrRefreshLiveMaterial(this.gpu);
-    this.applyValuesToMaterial();
+    this.gpuSet = new ResidentGpuSet({ renderer: parts.renderer, geometry: parts.geometry, cameras: parts.set.cameras, atlas: parts.set.atlas, returned: parts.returned, gpu: parts.gpu, ledger: parts.ledger });
+    this.weights = new LayerWeightState(parts.set.layerValues);
+    this.brush = new BrushMapStore(() => this.gpuSet.brushMaps, parts.gpu.brush.mapSizePx, parts.brushTiles);
+    this.undoStack = new UndoStack(this.brush);
+    this.syncMaterial();
     this.events = createSessionEvents(this.buildSnapshot());
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
   }
 
   get liveBlendMaterial(): ShaderMaterial {
-    return this.material;
+    return this.gpuSet.liveMaterial;
   }
 
   // What the viewport shows on the model now: the live blend, or the debug view while it is on.
   get displayMaterial(): ShaderMaterial {
-    return this.debug?.material ?? this.material;
+    return this.gpuSet.displayMaterial;
   }
 
   // Mode R16: the material that shows every texel layer `layer` can see at one brightness, for the viewport's flash. Owned by the
   // session (the same material every time) and freed by dispose().
   layerCoverageMaterial(layer: number): Result<ShaderMaterial> {
-    const blocked = this.checkUsable() ?? this.checkLayer(layer);
+    const blocked = this.lifecycle.checkUsable() ?? this.checkLayer(layer);
     if (blocked) return blocked;
-    return { ok: true, value: this.layerCoverage.materialFor(this.gpu.core, layer) };
+    return { ok: true, value: this.gpuSet.layerCoverageMaterial(layer) };
   }
 
   getSnapshot(): SessionSnapshot {
@@ -136,24 +79,19 @@ export class ProjectionSession {
   }
 
   setLayerActive(layer: number, active: boolean): Result<void> {
-    const blocked = this.checkEditable() ?? this.checkLayer(layer);
+    const blocked = this.lifecycle.checkUsable() ?? this.checkLayer(layer);
     if (blocked) return blocked;
-    this.active = this.active.map((value, i) => (i === layer ? active : value));
+    this.weights.setActive(layer, active);
     this.publish();
     return OK;
   }
 
   applyLayerDrag(drag: LayerDrag): Result<void> {
-    return this.edit(() => {
-      const amount = Math.min(1, Math.max(-1, Number.isFinite(drag.amount) ? drag.amount : 0));
-      if (drag.op === 'add-remove') this.values = addToActiveLayers(this.values, this.active, amount);
-      else this.values = amount >= 0 ? equalizeActiveLayers(this.values, this.active, amount, this.gpu.overlap) : restoreActiveLayers(this.values, this.active, amount);
-      this.applyValuesToMaterial();
-    });
+    return this.edit(() => this.changeValues(() => this.weights.applyDrag(drag, this.gpuSet.overlap)));
   }
 
   beginStroke(): Result<void> {
-    const blocked = this.checkEditable();
+    const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
     if (!this.strokeOpen) this.openStroke();
     return OK;
@@ -161,13 +99,13 @@ export class ProjectionSession {
 
   stamp(stamp: BrushStamp): Result<void> {
     return this.edit(() => {
-      const tiles = stampBrush(this.renderer, this.gpu.brush, this.gpu.core, stamp, this.active, this.values.v, (keys) => this.undoStack.captureBefore(keys));
+      const tiles = this.gpuSet.stamp(stamp, this.weights.active, this.weights.values.v, (keys) => this.undoStack.captureBefore(keys));
       for (const key of tiles) this.touched.set(`${key.layer}/${key.tx}/${key.ty}`, key);
     });
   }
 
   endStroke(): Result<void> {
-    const blocked = this.checkEditable();
+    const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
     if (this.strokeOpen) this.closeStroke();
     this.publish();
@@ -184,184 +122,135 @@ export class ProjectionSession {
 
   // R27 level 1: the layer's value back to 0.5 and its brush deleted, as one undo entry.
   resetLayer(layer: number): Result<void> {
-    const invalid = this.checkEditable() ?? this.checkLayer(layer);
+    const invalid = this.lifecycle.checkUsable() ?? this.checkLayer(layer);
     if (invalid) return invalid;
     return this.edit(() => {
-      this.undoStack.captureBefore(this.mirror.keysOfLayer(layer));
-      this.gpu.brush.clearLayer(layer);
-      this.mirror.clearLayer(layer);
-      this.values = resetLayerValue(this.values, layer);
-      this.applyValuesToMaterial();
+      this.undoStack.captureBefore(this.brush.keysOfLayer(layer));
+      this.brush.clearLayer(layer);
+      this.changeValues(() => this.weights.resetLayer(layer));
     });
   }
 
   // R27 level 2: every value back to 0.5 and every brush deleted, as one undo entry.
   resetAll(): Result<void> {
     return this.edit(() => {
-      this.undoStack.captureBefore(Array.from({ length: LAYER_COUNT }, (_, layer) => this.mirror.keysOfLayer(layer)).flat());
-      this.gpu.brush.clearAll();
-      this.mirror.clearAll();
-      this.values = resetAllLayerValues();
-      this.applyValuesToMaterial();
+      this.undoStack.captureBefore(this.brush.keysOfAllLayers());
+      this.brush.clearAll();
+      this.changeValues(() => this.weights.resetAll());
     });
   }
 
   setDebugProjection(on: boolean): Result<void> {
-    const blocked = this.checkUsable();
+    const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
-    if (on === (this.debug !== undefined)) return OK;
-    if (!on) {
-      this.debug?.dispose();
-      this.debug = undefined;
-    } else {
-      const built = this.buildDebug();
-      if (!built.ok) return built;
-    }
-    this.publish();
-    return OK;
+    const changed = this.gpuSet.debugOn !== on;
+    const result = this.gpuSet.setDebug(on);
+    if (result.ok && changed) this.publish();
+    return result;
   }
 
-  // R33: UV-space image of the texels any camera can see. Computed on the first request for a size and kept; every caller gets its own copy.
+  // R33: see ResidentGpuSet.coverageMask. The snapshot is not republished, as before.
   async coverageMask(sizePx: number): Promise<Result<ImageBitmap>> {
-    const blocked = this.checkUsable();
+    const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
-    if (!this.maskCache || this.maskCache.sizePx !== sizePx) {
-      closeCachedMask(this.maskCache);
-      this.maskCache = { sizePx, bitmap: computeCoverageMask(this.renderer, this.geometry, this.gpu.core, this.auxCameras, sizePx, this.ledger) };
-    }
-    const cache = this.maskCache;
-    const mask = await cache.bitmap;
-    if (!mask.ok) {
-      if (this.maskCache === cache) this.maskCache = undefined;
-      return mask;
-    }
-    try {
-      return { ok: true, value: await createImageBitmap(mask.value) };
-    } catch (error) {
-      return failure('internal', 'The coverage mask could not be copied.', error);
-    }
+    return this.gpuSet.coverageMask(sizePx);
   }
 
   async bake(options: BakeOptions): Promise<Result<BakeResult>> {
-    const blocked = this.checkUsable();
+    const blocked = this.lifecycle.beginBake();
     if (blocked) return blocked;
-    if (this.phase === 'baking') return failure('internal', 'A bake is already running.');
-    this.setPhase('baking');
+    this.publish();
     try {
       const signal = options.signal ? AbortSignal.any([options.signal, this.stopBake.signal]) : this.stopBake.signal;
       const hooks: ProgressHooks = { onProgress: (update) => this.events.emitProgress(update), signal };
-      const baked = await bakeTexture(this.renderer, this.geometry, this.gpu.core, this.gpu.aux.target.texture, this.values.v, options.sizePx, this.ledger, hooks, this.gpu.brush);
-      return this.isPhase('disposed') ? this.abortedError() : baked;
+      const baked = await this.gpuSet.bake(this.weights.values.v, options.sizePx, hooks);
+      return this.lifecycle.is('disposed') ? this.abortedError() : baked;
     } catch (error) {
-      return this.isPhase('disposed') ? this.abortedError() : failure('internal', 'The bake failed.', error);
+      return this.lifecycle.is('disposed') ? this.abortedError() : engineFailure('internal', 'The bake failed.', error);
     } finally {
-      if (this.isPhase('baking')) this.setPhase('ready');
+      if (this.lifecycle.is('baking')) {
+        this.lifecycle.endBake();
+        this.publish();
+      }
     }
   }
 
   // R38: the layer values and every brush tile that differs from the last export; works while the context is lost.
   exportState(): Result<ExportedState> {
-    if (this.phase === 'disposed') return this.abortedError();
-    return { ok: true, value: { layerValues: { v: [...this.values.v] }, changedBrushTiles: this.mirror.exportChanges() } };
+    if (this.lifecycle.is('disposed')) return this.abortedError();
+    return { ok: true, value: { layerValues: { v: [...this.weights.values.v] }, changedBrushTiles: this.brush.exportChanges() } };
   }
 
   // R38: after context loss, rebuilds the GPU set from the original inputs, writes the brush tiles back from the CPU copy and
   // keeps layer values, active layers and the undo history.
   // A second call while one is running gets the same result instead of starting another build.
   rebuild(hooks: ProgressHooks = {}): Promise<Result<void>> {
-    if (this.phase === 'disposed') return Promise.resolve(this.abortedError());
-    if (this.renderer.getContext().isContextLost()) return Promise.resolve(failure('context-lost', 'The graphics context is still lost.'));
+    if (this.lifecycle.is('disposed')) return Promise.resolve(this.abortedError());
+    if (this.renderer.getContext().isContextLost()) return Promise.resolve(engineFailure('context-lost', 'The graphics context is still lost.'));
     this.rebuildInFlight ??= this.runRebuild(hooks).finally(() => {
       this.rebuildInFlight = undefined;
     });
     return this.rebuildInFlight;
   }
 
+  // A failed build leaves the phase at `rebuilding` and the maps freed; that is what keeps every edit refused until a rebuild works.
   private async runRebuild(hooks: ProgressHooks): Promise<Result<void>> {
     this.dropOpenStroke();
-    this.setPhase('rebuilding');
-    this.discardGpu();
-    const built = await buildSessionGpu(
-      this.renderer,
-      { geometry: this.geometry, cameras: this.cameras, returned: this.returned, atlas: this.atlas, brushTiles: this.mirror.listTiles(), overlap: this.gpu.overlap },
-      this.ledger,
-      { ...hooks, onProgress: (update) => { hooks.onProgress?.(update); this.events.emitProgress(update); } },
-    );
+    this.lifecycle.enterRebuilding();
+    this.publish();
+    const built = await this.gpuSet.buildReplacement(this.brush.listTiles(), { ...hooks, onProgress: (update) => { hooks.onProgress?.(update); this.events.emitProgress(update); } });
     if (!built.ok) {
-      this.events.emitError(built.error);
+      this.events.emitError(built.error); // nothing is delivered once dispose() has closed the events
       return built;
     }
-    if (this.isPhase('disposed')) {
+    if (this.lifecycle.is('disposed')) {
       built.value.dispose();
       return this.abortedError();
     }
-    this.gpu = built.value;
-    createOrRefreshLiveMaterial(this.gpu, this.material);
-    this.layerCoverage.refresh(this.gpu.core);
-    this.applyValuesToMaterial();
-    if (this.debug) this.buildDebug();
-    this.setPhase('ready');
+    this.gpuSet.adopt(built.value);
+    this.syncMaterial();
+    this.lifecycle.finishRebuild();
+    this.publish();
     return OK;
   }
 
+  // Order: stop the bake, drop an open stroke (its scratch buffer is released while the maps still live), free the GPU set, close
+  // the lifecycle, push the final snapshot straight to the events (publish() is silent once disposed), close the events, and free
+  // the session slot last.
   dispose(): void {
-    if (this.phase === 'disposed') return;
+    if (this.lifecycle.is('disposed')) return;
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.stopBake.abort();
     this.dropOpenStroke();
-    this.discardGpu();
-    this.debug = undefined;
-    this.material.dispose();
-    this.layerCoverage.dispose();
-    closeCachedMask(this.maskCache);
-    this.maskCache = undefined;
-    this.phase = 'disposed';
-    this.events.update({ phase: 'disposed', memoryMiB: this.ledger.totalMiB, debugOn: false });
+    this.gpuSet.dispose();
+    this.lifecycle.close();
+    this.events.update({ phase: 'disposed', memoryMiB: this.gpuSet.memoryMiB, debugOn: false });
     this.events.close();
     this.releaseSlot();
   }
 
   private readonly onContextLost = (): void => {
-    if (this.phase === 'disposed') return;
+    if (this.lifecycle.is('disposed')) return;
     this.dropOpenStroke();
-    this.setPhase('rebuilding');
+    this.lifecycle.enterRebuilding();
+    this.publish();
     this.events.emitError({ code: 'context-lost', message: 'The graphics context was lost. Call rebuild() when it is restored.' });
   };
 
-  private buildDebug(): Result<void> {
-    this.debug?.dispose();
-    this.debug = undefined;
-    const built = buildDebugProjection(this.renderer, this.geometry, this.gpu.core, this.auxCameras, DEBUG_SIZE_PX, this.ledger);
-    if (!built.ok) return built;
-    this.debug = built.value;
-    return OK;
-  }
-
-  // Frees the GPU set and the debug view; safe when the context is already gone.
-  private discardGpu(): void {
-    try {
-      this.debug?.dispose();
-      this.gpu.dispose();
-    } catch {
-      // The context may already be lost; the objects are gone with it.
-    }
-    this.ledger.clear();
-  }
-
   private openStroke(): void {
-    this.undoStack.beginStroke(this.values);
+    this.undoStack.beginStroke(this.weights.values);
     this.touched = new Map();
     this.strokeOpen = true;
   }
 
-  // Ends the open stroke: values are rounded (R28), the touched tiles are copied to the CPU mirror, the undo entry is made and
-  // the stamps' scratch buffer is released.
+  // Ends the open stroke. Order matters: the values are rounded (R28) and shown on the material first, both before
+  // undoStack.endStroke records the values after; then the touched tiles are copied to the CPU mirror and the undo entry is
+  // made; the stamps' scratch buffer is released last.
   private closeStroke(): void {
-    this.values = roundLayerValues(this.values);
-    this.applyValuesToMaterial();
-    for (const key of this.touched.values()) this.mirror.set(key, this.gpu.brush.readTile(key));
-    this.undoStack.endStroke(this.values);
-    this.gpu.brush.releaseScratch();
+    this.changeValues(() => this.weights.round());
+    this.brush.commit(this.touched.values());
+    this.undoStack.endStroke(this.weights.values);
+    this.brush.releaseScratch();
     this.touched = new Map();
     this.strokeOpen = false;
   }
@@ -370,7 +259,7 @@ export class ProjectionSession {
     if (!this.strokeOpen) return;
     this.undoStack.cancelStroke();
     try {
-      this.gpu.brush.releaseScratch();
+      this.brush.releaseScratch();
     } catch {
       // The context may already be lost; the scratch buffer is gone with it.
     }
@@ -380,7 +269,7 @@ export class ProjectionSession {
 
   // One edit: inside the caller's stroke, or as its own one-entry stroke.
   private edit(run: () => void): Result<void> {
-    const blocked = this.checkEditable();
+    const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
     const implicit = !this.strokeOpen;
     if (implicit) this.openStroke();
@@ -389,104 +278,59 @@ export class ProjectionSession {
       if (implicit) this.closeStroke();
     } catch (error) {
       this.dropOpenStroke();
-      return failure('internal', 'The edit could not be applied.', error);
+      return engineFailure('internal', 'The edit could not be applied.', error);
     }
     this.publish();
     return OK;
   }
 
   private step(run: () => LayerValues | undefined): Result<void> {
-    const blocked = this.checkEditable();
+    const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
     if (this.strokeOpen) return OK;
     try {
       const values = run();
-      if (values) {
-        this.values = values;
-        this.applyValuesToMaterial();
-      }
+      if (values) this.changeValues(() => this.weights.restore(values));
     } catch (error) {
-      return failure('internal', 'The undo step could not be applied.', error);
+      return engineFailure('internal', 'The undo step could not be applied.', error);
     }
     this.publish();
     return OK;
   }
 
-  private applyValuesToMaterial(): void {
-    this.values.v.forEach((value, layer) => setLayerValue(this.material, layer, value));
+  // Every change to the layer values goes through here, so the live material never shows other values than the weights hold.
+  private changeValues(change: () => void): void {
+    change();
+    this.syncMaterial();
   }
 
-  // The phase as it is now: other code (a context-lost event, dispose) can change it while an await or a long call is running.
-  private isPhase(phase: SessionPhase): boolean {
-    return this.phase === phase;
-  }
-
-  private setPhase(phase: SessionPhase): void {
-    this.phase = phase;
-    this.publish();
+  private syncMaterial(): void {
+    this.weights.values.v.forEach((value, layer) => setLayerValue(this.gpuSet.liveMaterial, layer, value));
   }
 
   private buildSnapshot(): SessionSnapshot {
     return {
-      activeLayers: this.active,
-      layerValues: this.values,
+      activeLayers: this.weights.active,
+      layerValues: this.weights.values,
       canUndo: this.undoStack.canUndo,
       canRedo: this.undoStack.canRedo,
-      debugOn: this.debug !== undefined,
-      memoryMiB: this.ledger.totalMiB,
-      phase: this.phase,
+      debugOn: this.gpuSet.debugOn,
+      memoryMiB: this.gpuSet.memoryMiB,
+      phase: this.lifecycle.phase,
     };
   }
 
+  // Pushes the snapshot after each call that changed it (the exceptions: dispose pushes its final one itself, a failed rebuild
+  // emits `error` without a snapshot, and coverageMask changes the ledger without one).
   private publish(): void {
-    if (this.phase !== 'disposed') this.events.update(this.buildSnapshot());
+    if (!this.lifecycle.is('disposed')) this.events.update(this.buildSnapshot());
   }
 
   private abortedError(): { ok: false; error: EngineError } {
-    return failure('aborted', 'The projection session was disposed.');
-  }
-
-  // Not disposed and not waiting for a rebuild.
-  private checkUsable(): { ok: false; error: EngineError } | undefined {
-    if (this.phase === 'disposed') return this.abortedError();
-    if (this.phase === 'rebuilding') return failure('context-lost', 'The graphics context was lost; the session is waiting for rebuild().');
-    return undefined;
-  }
-
-  private checkEditable(): { ok: false; error: EngineError } | undefined {
-    return this.checkUsable();
+    return engineFailure('aborted', 'The projection session was disposed.');
   }
 
   private checkLayer(layer: number): { ok: false; error: EngineError } | undefined {
-    return Number.isInteger(layer) && layer >= 0 && layer < LAYER_COUNT ? undefined : failure('internal', `Layer ${layer} does not exist; layers are 0 to ${LAYER_COUNT - 1}.`);
-  }
-}
-
-// Enters a projection set: claims the one session slot (R34), builds the GPU set from the returned image (decoded once by the
-// caller) and the stored brush tiles, and measures the overlap table once. The session keeps `returned` until dispose().
-export async function createSession(
-  renderer: WebGLRenderer,
-  model: LoadedModel,
-  set: ProjectionSetRecord,
-  returned: ImageBitmap,
-  brushTiles: BrushTileRecord[],
-  hooks: ProgressHooks = {},
-): Promise<Result<ProjectionSession>> {
-  const releaseSlot = claimSessionSlot();
-  if (!releaseSlot) return failure('session-active', 'Another projection session is still open; dispose it first.');
-  const refuse = (error: EngineError): { ok: false; error: EngineError } => {
-    releaseSlot();
-    return { ok: false, error };
-  };
-  if (set.cameras.length < LAYER_COUNT) return refuse({ code: 'internal', message: 'A projection set needs the six core cameras.' });
-  if (findInvalidTileRecord(brushTiles, computeMapSizePx(set.atlas.sizePx))) return refuse({ code: 'internal', message: 'A stored brush tile does not fit the brush maps.' });
-
-  const ledger = new AllocationLedger();
-  try {
-    const gpu = await buildSessionGpu(renderer, { geometry: model.geometry, cameras: set.cameras, returned, atlas: set.atlas, brushTiles }, ledger, hooks);
-    if (!gpu.ok) return refuse(gpu.error);
-    return { ok: true, value: new ProjectionSession({ renderer, geometry: model.geometry, set, returned, gpu: gpu.value, ledger, brushTiles, releaseSlot }) };
-  } catch (error) {
-    return refuse({ code: 'internal', message: 'The projection session could not be created.', detail: error instanceof Error ? error.message : String(error) });
+    return this.weights.hasLayer(layer) ? undefined : engineFailure('internal', `Layer ${layer} does not exist; layers are 0 to ${LAYER_COUNT - 1}.`);
   }
 }
