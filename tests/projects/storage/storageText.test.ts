@@ -21,6 +21,11 @@ describe('formatBytes', () => {
     expect(formatBytes(1024 * GIB)).toBe('1 TB');
   });
 
+  it('projects R2 never prints 1024 of a unit: a value that rounds up to it goes to the next unit', () => {
+    expect(formatBytes(1024 * 1024 - 1)).toBe('1 MB');
+    expect(formatBytes(1024 * MIB - 1)).toBe('1 GB');
+  });
+
   it('projects R2 starts at KB, so zero bytes read 0 KB and a negative size is treated as zero', () => {
     expect(formatBytes(0)).toBe('0 KB');
     expect(formatBytes(-500)).toBe('0 KB');
