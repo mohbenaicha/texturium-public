@@ -4,11 +4,12 @@ import type { ProjectRecord } from '../records/projectRecords';
 import { migrateSavedSetRecord, type SavedSetRecord } from '../records/savedSetRecord';
 import { isSafeProjectId } from '../storage/BlobStore';
 import type { ProjectStore } from '../ProjectStore';
+import { StoreAbort } from '../storeError';
 import { decodeBrushTiles, type SetTile } from './brushTilesFile';
 import type { ZipEntry } from './readZipEntries';
 import { reidentifyImport, type ImportedParts } from './reidentifyImport';
 import { concatEntryBytes, parseJsonEntry, readManifestEntry } from './zipEntryContent';
-import { Rejection, reject, shorten } from './zipRejection';
+import { reject, shorten } from './zipRejection';
 import { referencedBlobKeys, type ExportManifest } from './zipFormat';
 
 export type ImportTarget = Pick<ProjectStore, 'writeBlob' | 'restoreProject' | 'deleteProjects'>;
@@ -65,17 +66,17 @@ export function createZipEntryProcessor(store: Pick<ImportTarget, 'writeBlob'>, 
     const kind = entry.kind;
     if (kind.kind === 'project') {
       const record = migrateProjectRecord(parseJsonEntry(entry));
-      if (!record.ok) throw new Rejection(record.error);
+      if (!record.ok) throw new StoreAbort(record.error);
       if (!isSafeProjectId(record.value.id)) reject('The project record has an id that cannot be used.');
       project = record.value;
     } else if (kind.kind === 'set') {
       const record = migrateSavedSetRecord(parseJsonEntry(entry));
-      if (!record.ok) throw new Rejection(record.error);
+      if (!record.ok) throw new StoreAbort(record.error);
       if (record.value.id !== kind.setId || record.value.projectId !== project?.id) reject(`The set "${shorten(kind.setId)}" does not belong to this project.`);
       sets.set(record.value.id, record.value);
     } else if (kind.kind === 'tiles') {
       const decoded = decodeBrushTiles(concatEntryBytes(entry));
-      if (!decoded.ok) throw new Rejection(decoded.error);
+      if (!decoded.ok) throw new StoreAbort(decoded.error);
       for (const tile of decoded.value) if (!isValidTile(tile) || !sets.has(tile.setId)) reject('The brush tile file has a tile that does not fit the project.');
       tiles = decoded.value;
       tilesSeen = true;
@@ -84,7 +85,7 @@ export function createZipEntryProcessor(store: Pick<ImportTarget, 'writeBlob'>, 
       if (!plan.referenced.has(kind.key)) reject(`The zip has a file the project does not use: "${shorten(kind.key)}".`);
       const written = await store.writeBlob(plan.projectId, plan.mapped.mapKey(kind.key), new Blob(entry.chunks as BlobPart[]));
       blobsWritten = true;
-      if (!written.ok) throw new Rejection(written.error);
+      if (!written.ok) throw new StoreAbort(written.error);
       plan.received.add(kind.key);
     }
     onProgress?.(processed, 1 + (manifest?.files.length ?? 0));

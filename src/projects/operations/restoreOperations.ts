@@ -2,8 +2,7 @@ import type { ProjectStore } from '../ProjectStore';
 import { isPlainSetId } from '../records/blobKeys';
 import { migrateProjectRecord } from '../records/migrateProjectRecord';
 import { migrateSavedSetRecord } from '../records/savedSetRecord';
-import { StoreAbort } from '../storage/indexedDbRecords';
-import { storeFailure } from '../storeError';
+import { StoreAbort, storeFailure } from '../storeError';
 import { isNeutralTile, isValidTile } from './setOperations';
 import { timestampOf, valueOrAbort, type StoreContext } from './storeContext';
 

@@ -1,8 +1,8 @@
 import { migrateProjectRecord } from '../records/migrateProjectRecord';
 import type { ProjectRecord } from '../records/projectRecords';
 import type { BlobStore } from '../storage/BlobStore';
-import { StoreAbort, type ProjectsDatabase, type RecordTransaction } from '../storage/indexedDbRecords';
-import { storeFailure, type StoreResult } from '../storeError';
+import type { ProjectsDatabase, RecordTransaction } from '../storage/indexedDbRecords';
+import { StoreAbort, storeFailure, type StoreResult } from '../storeError';
 
 // What every store operation works with. The id and clock are passed in so tests can fix them.
 export interface StoreContext {

@@ -3,8 +3,8 @@ import type { ProjectStore } from '../ProjectStore';
 import { bakeBlobKey, isPlainSetId, setBlobPrefix } from '../records/blobKeys';
 import { CURRENT_SCHEMA_VERSION, type TextureRecord } from '../records/projectRecords';
 import { migrateSavedSetRecord } from '../records/savedSetRecord';
-import { StoreAbort, type RecordTransaction, type StoredSetRecord } from '../storage/indexedDbRecords';
-import { storeFailure, type StoreResult } from '../storeError';
+import type { RecordTransaction, StoredSetRecord } from '../storage/indexedDbRecords';
+import { StoreAbort, storeFailure, type StoreResult } from '../storeError';
 import { abortNotFound, readProjectOrAbort, storeSucceeded, timestampOf, touchProject, valueOrAbort, type StoreContext } from './storeContext';
 
 type SetMethods = Pick<ProjectStore, 'saveSet' | 'loadSet' | 'deleteSet' | 'saveLayerValues' | 'saveBrushTiles' | 'loadBrushTiles' | 'markSetsNeedRebake' | 'saveBake' | 'clearBakes'>;

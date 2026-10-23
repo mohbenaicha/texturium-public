@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CURRENT_SCHEMA_VERSION } from '../../../src/projects/records/projectRecords';
 import type { ZipEntry } from '../../../src/projects/zip/readZipEntries';
 import { concatEntryBytes, parseJsonEntry, readManifestEntry } from '../../../src/projects/zip/zipEntryContent';
-import { Rejection } from '../../../src/projects/zip/zipRejection';
+import { StoreAbort } from '../../../src/projects/storeError';
 
 const encode = (value: string | Uint8Array): Uint8Array => (typeof value === 'string' ? new TextEncoder().encode(value) : value);
 
@@ -20,7 +20,7 @@ function rejectionOf(work: () => unknown) {
   try {
     work();
   } catch (error) {
-    if (error instanceof Rejection) return error.storeError;
+    if (error instanceof StoreAbort) return error.storeError;
     throw error;
   }
   return undefined;

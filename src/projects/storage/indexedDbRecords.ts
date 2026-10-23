@@ -1,6 +1,6 @@
 import type { BrushTileRecord } from '../../projection/engine/session/sessionTypes';
 import type { ProjectRecord } from '../records/projectRecords';
-import { storeFailure, type StoreError, type StoreResult } from '../storeError';
+import { StoreAbort, storeFailure, type StoreError, type StoreResult } from '../storeError';
 
 const DATABASE_NAME ='projects';
 const DATABASE_VERSION =1;
@@ -45,13 +45,6 @@ export interface ProjectsDatabase {
    */
   run<T>(stores: StoreName[], mode: 'readonly' | 'readwrite', work: (tx: RecordTransaction) => Promise<T>): Promise<StoreResult<T>>;
   close(): void;
-}
-
-/** Thrown inside `run` work to stop with a specific store error; the transaction is undone and the error is returned. */
-export class StoreAbort extends Error {
-  constructor(readonly storeError: StoreError) {
-    super(storeError.message);
-  }
 }
 
 function failureFrom(error: unknown): { ok: false; error: StoreError } {

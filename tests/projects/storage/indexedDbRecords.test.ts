@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
-import { openProjectsDatabase, StoreAbort, type ProjectsDatabase, type StoredBrushTile } from '../../../src/projects/storage/indexedDbRecords';
+import { openProjectsDatabase, type ProjectsDatabase, type StoredBrushTile } from '../../../src/projects/storage/indexedDbRecords';
+import { StoreAbort } from '../../../src/projects/storeError';
 import { sampleProjectRecord } from '../projectFixtures';
 
 async function openFresh(factory: IDBFactory = new IDBFactory()): Promise<{ database: ProjectsDatabase; factory: IDBFactory }> {

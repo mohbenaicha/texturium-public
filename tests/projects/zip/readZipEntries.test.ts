@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { updateCrc32 } from '../../../src/projects/zip/crc32';
 import { describeFailure, readZipEntries, type ZipEntry } from '../../../src/projects/zip/readZipEntries';
 import { hasEndRecord } from '../../../src/projects/zip/verifyZipChecksums';
-import { Rejection, reject } from '../../../src/projects/zip/zipRejection';
+import { StoreAbort } from '../../../src/projects/storeError';
+import { reject } from '../../../src/projects/zip/zipRejection';
 import { streamOf } from './zipFixtures';
 
 const text = (value: string): Uint8Array => new TextEncoder().encode(value);
@@ -203,11 +204,11 @@ describe('readZipEntries', () => {
 });
 
 describe('describeFailure', () => {
-  it('projects R12 a Rejection keeps its own store error', () => {
+  it('projects R12 a StoreAbort keeps its own store error', () => {
     try {
       reject('This zip was made by a newer version.', 'schema-too-new');
     } catch (error) {
-      expect(error).toBeInstanceOf(Rejection);
+      expect(error).toBeInstanceOf(StoreAbort);
       expect(describeFailure(error)).toEqual({ code: 'schema-too-new', message: 'This zip was made by a newer version.' });
     }
     expect.assertions(2);

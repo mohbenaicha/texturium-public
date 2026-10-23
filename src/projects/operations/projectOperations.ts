@@ -2,8 +2,7 @@ import type { NewProjectInput, ProjectStore } from '../ProjectStore';
 import { MODEL_BLOB_KEY, THUMBNAIL_MARKER, textureBlobKey } from '../records/blobKeys';
 import { migrateProjectRecord } from '../records/migrateProjectRecord';
 import { CURRENT_SCHEMA_VERSION, normalizeProjectName, summarizeProject, type ProjectRecord, type ProjectSummary, type TextureRecord } from '../records/projectRecords';
-import { StoreAbort } from '../storage/indexedDbRecords';
-import { storeFailure } from '../storeError';
+import { StoreAbort, storeFailure } from '../storeError';
 import { readProjectOrAbort, storeSucceeded, timestampOf, type StoreContext } from './storeContext';
 
 type ProjectMethods = Pick<
