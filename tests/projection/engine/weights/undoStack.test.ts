@@ -142,4 +142,42 @@ describe('UndoStack', () => {
     expect(stack.endStroke(createDefaultLayerValues())).toBe(false);
     expect(stack.undoCount).toBe(0);
   });
+
+  it('R29 a rolled-back stroke puts every captured tile back, returns the values from before it and makes no entry', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage);
+    const before = valuesOf(0.5);
+    stack.beginStroke(before);
+    stack.captureBefore([A, B]);
+    storage.fill(A, 0x4000);
+    storage.fill(B, 0x4400);
+    expect(stack.rollbackStroke()).toEqual(before);
+    expect(storage.readTile(A)[0]).toBe(0x3c00);
+    expect(storage.readTile(B)[0]).toBe(0x3c00);
+    expect(stack.undoCount).toBe(0);
+    expect(stack.endStroke(before)).toBe(false);
+  });
+
+  it('R29 rolling back with no open stroke changes nothing and returns undefined', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage);
+    paint(stack, storage, [A], 0x4000);
+    expect(stack.rollbackStroke()).toBeUndefined();
+    expect(storage.readTile(A)[0]).toBe(0x4000);
+    expect(stack.undoCount).toBe(1);
+  });
+
+  it('R29 a rollback leaves earlier entries and the redo list alone', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage);
+    paint(stack, storage, [A], 0x4000);
+    stack.undo();
+    stack.beginStroke(createDefaultLayerValues());
+    stack.captureBefore([B]);
+    storage.fill(B, 0x4400);
+    stack.rollbackStroke();
+    expect(stack.canRedo).toBe(true);
+    expect(stack.redo()).toBeDefined();
+    expect(storage.readTile(A)[0]).toBe(0x4000);
+  });
 });

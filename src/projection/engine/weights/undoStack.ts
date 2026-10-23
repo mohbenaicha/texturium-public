@@ -105,6 +105,16 @@ export class UndoStack {
     this.open = undefined;
   }
 
+  // Abandons the open stroke: puts every captured tile back and returns the layer values from before it, or undefined with no
+  // open stroke. Makes no entry and leaves the undo and redo lists as they were.
+  rollbackStroke(): LayerValues | undefined {
+    const stroke = this.open;
+    this.open = undefined;
+    if (!stroke) return undefined;
+    for (const { key, before } of stroke.before.values()) this.storage.writeTile(key, before);
+    return stroke.valuesBefore;
+  }
+
   // Puts back the tiles of the latest entry and returns the layer values from before it, or undefined with nothing to undo.
   undo(): LayerValues | undefined {
     const entry = this.undoEntries.pop();

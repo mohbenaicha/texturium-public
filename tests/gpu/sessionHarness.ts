@@ -356,6 +356,96 @@ export async function sessionRobustnessFixture(): Promise<RobustnessSummary> {
   return summary;
 }
 
+export interface StrokeRollbackSummary {
+  errorCode?: string;
+  hashFresh: string;
+  hashBase: string;
+  valuesBase: number[];
+  valuesMidStroke: number[];
+  failedStampCode?: string | undefined;
+  hashAfterFailedStamp: string;
+  valuesAfterFailedStamp: number[];
+  changedTilesAfterFailedStamp: number;
+  failedEndCode?: string | undefined;
+  hashAfterFailedEnd: string;
+  valuesAfterFailedEnd: number[];
+  changedTilesAfterFailedEnd: number;
+  hashAfterUndo: string;
+  canUndoAfterUndo: boolean;
+}
+
+// Fails the next call of a renderer method once, then puts it back.
+function failNextCall(renderer: WebGLRenderer, method: 'render' | 'readRenderTargetPixels'): void {
+  const original = renderer[method].bind(renderer) as (...args: unknown[]) => void;
+  (renderer as unknown as Record<string, unknown>)[method] = () => {
+    (renderer as unknown as Record<string, unknown>)[method] = original;
+    throw new Error(`${method} failed`);
+  };
+}
+
+// R29: a stroke whose edit or end fails is rolled back: maps (bake), layer values and the CPU copy equal what they were before the
+// stroke, and no undo entry is made (one undo then undoes the earlier stroke).
+export async function sessionStrokeRollbackFixture(): Promise<StrokeRollbackSummary> {
+  const inputs = await prepareInputs();
+  if ('errorCode' in inputs) return { errorCode: inputs.errorCode } as StrokeRollbackSummary;
+  const opened = await inputs.open();
+  if (!opened.ok) return { errorCode: opened.error.code } as StrokeRollbackSummary;
+  const session = opened.value;
+  activateAll(session);
+  const hashFresh = await bakeHash(session);
+  paintStroke(session, FRONT, 'remove', 0.4, 1);
+  const hashBase = await bakeHash(session);
+  const valuesBase = [...session.getSnapshot().layerValues.v];
+  session.exportState(); // the painted tiles are the baseline: a rolled-back stroke must leave no tile changed
+  const changedTiles = (): number => {
+    const exported = session.exportState();
+    return exported.ok ? exported.value.changedBrushTiles.length : -1;
+  };
+
+  // A stamp fails in the middle of a stroke that already stamped and dragged a layer.
+  session.beginStroke();
+  session.applyLayerDrag({ op: 'add-remove', amount: 0.25 });
+  session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'add' });
+  const valuesMidStroke = [...session.getSnapshot().layerValues.v];
+  failNextCall(inputs.renderer, 'render');
+  const failedStamp = session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'add' });
+  const hashAfterFailedStamp = await bakeHash(session);
+  const valuesAfterFailedStamp = [...session.getSnapshot().layerValues.v];
+  const changedTilesAfterFailedStamp = changedTiles();
+
+  // The end of a stroke fails while the touched tiles are read back.
+  session.beginStroke();
+  session.applyLayerDrag({ op: 'add-remove', amount: 0.25 });
+  session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'add' });
+  failNextCall(inputs.renderer, 'readRenderTargetPixels');
+  const failedEnd = session.endStroke();
+  const hashAfterFailedEnd = await bakeHash(session);
+  const valuesAfterFailedEnd = [...session.getSnapshot().layerValues.v];
+  const changedTilesAfterFailedEnd = changedTiles();
+
+  session.undo();
+  const hashAfterUndo = await bakeHash(session);
+  const canUndoAfterUndo = session.getSnapshot().canUndo;
+  session.dispose();
+  inputs.close();
+  return {
+    hashFresh,
+    hashBase,
+    valuesBase,
+    valuesMidStroke,
+    failedStampCode: failedStamp.ok ? undefined : failedStamp.error.code,
+    hashAfterFailedStamp,
+    valuesAfterFailedStamp,
+    changedTilesAfterFailedStamp,
+    failedEndCode: failedEnd.ok ? undefined : failedEnd.error.code,
+    hashAfterFailedEnd,
+    valuesAfterFailedEnd,
+    changedTilesAfterFailedEnd,
+    hashAfterUndo,
+    canUndoAfterUndo,
+  };
+}
+
 export interface ContextLossSummary {
   errorCode?: string;
   phaseDuringLoss: string;

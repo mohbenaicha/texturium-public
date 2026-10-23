@@ -9,7 +9,8 @@ type MapOperations = Pick<BrushMaps, 'readTile' | 'writeTile' | 'clearLayer' | '
 
 // The contents of the brush maps outside a stroke, and their CPU copy, kept in step: every write, clear and end of stroke goes
 // through here, so the mirror that export and rebuild rely on (R38) equals the maps outside an open stroke (stamps write the maps
-// directly; `commit` catches the mirror up; a dropped stroke's tiles are not synced, see the architecture's open items). It is
+// directly; `commit` catches the mirror up; a rolled-back stroke writes its tiles back through here; a dropped stroke's tiles are
+// not synced, see the architecture's open items). It is
 // the TileStorage of the undo stack. It does not own the maps' lifetime (ResidentGpuSet does) and asks for them on every use,
 // because a rebuild after context loss replaces them.
 export class BrushMapStore implements TileStorage {

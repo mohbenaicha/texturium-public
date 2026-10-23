@@ -107,7 +107,13 @@ export class ProjectionSession {
   endStroke(): Result<void> {
     const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
-    if (this.strokeOpen) this.closeStroke();
+    try {
+      if (this.strokeOpen) this.closeStroke();
+    } catch (error) {
+      this.rollbackOpenStroke();
+      this.publish();
+      return engineFailure('internal', 'The stroke could not be ended.', error);
+    }
     this.publish();
     return OK;
   }
@@ -255,6 +261,19 @@ export class ProjectionSession {
     this.strokeOpen = false;
   }
 
+  // R29: a failed edit or end of stroke puts the stroke's tiles (maps and CPU copy) and layer values back and makes no undo entry.
+  // If putting them back fails too, the stroke is dropped as on context loss.
+  private rollbackOpenStroke(): void {
+    if (!this.strokeOpen) return;
+    try {
+      const values = this.undoStack.rollbackStroke();
+      if (values) this.changeValues(() => this.weights.restore(values));
+    } catch {
+      // Dropped below.
+    }
+    this.dropOpenStroke();
+  }
+
   private dropOpenStroke(): void {
     if (!this.strokeOpen) return;
     this.undoStack.cancelStroke();
@@ -277,7 +296,8 @@ export class ProjectionSession {
       run();
       if (implicit) this.closeStroke();
     } catch (error) {
-      this.dropOpenStroke();
+      this.rollbackOpenStroke();
+      this.publish();
       return engineFailure('internal', 'The edit could not be applied.', error);
     }
     this.publish();

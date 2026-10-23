@@ -138,6 +138,24 @@ test('R24 a stamp that fails halfway still releases its scratch buffer and the n
   expect(result.stampAfterFailureOk).toBe(true);
 });
 
+test('R29 a stroke whose stamp or end fails is rolled back: same bake, same layer values, no changed tile, no undo entry', async ({ page }) => {
+  test.setTimeout(240_000);
+  const result = await page.evaluate(() => window.harness.sessionStrokeRollbackFixture());
+  expect(result.errorCode).toBeUndefined();
+  expect(result.hashBase).not.toBe(result.hashFresh);
+  expect(result.valuesMidStroke).not.toEqual(result.valuesBase);
+  expect(result.failedStampCode).toBe('internal');
+  expect(result.hashAfterFailedStamp).toBe(result.hashBase);
+  expect(result.valuesAfterFailedStamp).toEqual(result.valuesBase);
+  expect(result.changedTilesAfterFailedStamp).toBe(0);
+  expect(result.failedEndCode).toBe('internal');
+  expect(result.hashAfterFailedEnd).toBe(result.hashBase);
+  expect(result.valuesAfterFailedEnd).toEqual(result.valuesBase);
+  expect(result.changedTilesAfterFailedEnd).toBe(0);
+  expect(result.hashAfterUndo).toBe(result.hashFresh);
+  expect(result.canUndoAfterUndo).toBe(false);
+});
+
 test('R38 the same holds on the T model: context loss and rebuild give the same bake hash and undo still works', async ({ page }) => {
   test.setTimeout(400_000);
   const result = await page.evaluate(() => window.harness.sessionContextLossFixture('T-skarrik-21k.glb'));
