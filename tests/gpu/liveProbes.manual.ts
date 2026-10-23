@@ -19,8 +19,12 @@ const DESCRIPTIONS = [
   { name: 'omits-staff-and-hair', prompt: 'A hunched alien elder with green scaly skin and a long snout, wearing a tattered cloak decorated with bones.', missing: { staff: /\b(staff|stick|pole|cane|walking)\b/i, hair: /\b(quills?|hair|dreadlocks?|spikes?|crest|mohawk|mane|feathers?)\b/i } },
   { name: 'omits-bones-and-cloak', prompt: 'A hunched alien elder with green scaly skin and a long snout, with dark quills on its head, leaning on a wooden staff.', missing: { bones: /\b(bones?|ribs?|skeletal|skeleton)\b/i, cloak: /\b(cloak|robe|cape|poncho|garment|rags?)\b/i } },
 ];
+// The wording tried against the app's own: it says the views are one object, to count each feature once and not to describe the sheet.
+const CANDIDATE_INSTRUCTION =
+  'Enhance this user prompt by describing what you see in the 3D image snapshots provided. The snapshots are several views of one single object, laid out on one sheet: describe that one object, never the sheet or its views, and count each feature once however many views show it (an object with one staff has one staff). Mention features and where they lie relative to the overall model (e.g. left, right, top, front, back). Describe each feature briefly without over-interpreting or over-complicating. Mention multiple instances only when the object itself has several (e.g. left hand and right hand, two windows). Keep the overall description to 100 words or less.';
+const LAYOUT_WORDS = /\b(views?|angles?|sheet|composite|snapshots?|panels?)\b/gi;
 const ENHANCERS = [
-  { provider: 'openai', model: 'gpt-5.6-luna' },
+  { provider: 'openai', model: 'gpt-6-luna' },
   { provider: 'gemini', model: 'gemini-3.8-flash' },
   { provider: 'gemini', model: 'gemini-3.5-flash-lite' },
 ] as const;
@@ -70,6 +74,25 @@ test('live probes through the browser adapters', async ({ page }) => {
           const hits = Object.entries(description.missing).filter(([, pattern]) => pattern.test(text)).map(([word]) => word).join(', ') || 'none';
           summary.push(`| ${enhancer.model} | ${description.name} | ${image} | ${outcome.ok ? 'yes' : `no: ${outcome.error?.category}`} | ${hits} | ${text.replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 400)} |`);
           console.log(`enhance ${label}: ${outcome.ok ? `ok, hits: ${hits}` : `failed ${outcome.error?.category}`}`);
+        }
+      }
+    }
+    summary.push('');
+  }
+
+  if (PROBE === 'instruction') {
+    summary.push('## Enhancer instruction: the app\'s wording against the candidate', '', 'The real atlas every time. "layout" counts words about the sheet (views, angles, sheet, composite, snapshots, panels); "staff" counts mentions of the staff, which the figure has once.', '', '| model | description | instruction | ok | layout | staff | text |', '|---|---|---|---|---|---|---|');
+    for (const enhancer of ENHANCERS) {
+      for (const description of DESCRIPTIONS) {
+        for (const wording of ['current', 'candidate'] as const) {
+          const outcome = await page.evaluate((args) => window.harness.runEnhanceProbe(args), { provider: enhancer.provider, apiKey: keyFor(enhancer.provider), model: enhancer.model, prompt: description.prompt, atlasBase64, ...(wording === 'candidate' ? { instruction: CANDIDATE_INSTRUCTION } : {}) });
+          const label = `${enhancer.model}-${description.name}-${wording}`;
+          saveOutcome(`${OUT}/enhance-instruction/${label}`, { provider: enhancer.provider, model: enhancer.model, prompt: description.prompt, instruction: wording === 'candidate' ? CANDIDATE_INSTRUCTION : 'the app\'s own' }, outcome);
+          const text = outcome.text ?? '';
+          const layout = text.match(LAYOUT_WORDS)?.length ?? 0;
+          const staff = text.match(/\bstaff(s|ves)?\b/gi)?.length ?? 0;
+          summary.push(`| ${enhancer.model} | ${description.name} | ${wording} | ${outcome.ok ? 'yes' : `no: ${outcome.error?.category}`} | ${layout} | ${staff} | ${text.replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 600)} |`);
+          console.log(`instruction ${label}: ${outcome.ok ? `layout ${layout}, staff ${staff}` : `failed ${outcome.error?.category}`}`);
         }
       }
     }

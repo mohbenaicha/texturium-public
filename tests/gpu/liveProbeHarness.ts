@@ -1,5 +1,6 @@
 import { createBrowserBackends } from '../../src/app/backends/createBrowserBackends';
 import type { ResolutionKey } from '../../src/generation/catalog/modelTypes';
+import { ENHANCER_INSTRUCTION } from '../../src/generation/providers/enhancerInstructions';
 import type { Provider } from '../../src/generation/providers/providerTypes';
 
 // Manual live probes (they spend money), run through the app's own browser adapters and the browser's fetch, so a probe also proves the
@@ -101,12 +102,14 @@ export async function makeProbePictures(atlasBase64: string, frontCrop: { x: num
 }
 
 // Runs `call` with window.fetch swapped for one that keeps each raw answer, so the adapter's parsing never loses a paid result.
-async function withRecordedFetch<T>(call: () => Promise<T>): Promise<{ value: T; http: ProbeHttpRecord[] }> {
+// `rewriteBody` lets a probe try other wording in the request the real adapter built (a JSON string body).
+async function withRecordedFetch<T>(call: () => Promise<T>, rewriteBody?: (body: string) => string): Promise<{ value: T; http: ProbeHttpRecord[] }> {
   const original = window.fetch;
   const http: ProbeHttpRecord[] = [];
   window.fetch = async (input, init) => {
     const startedAt = Date.now();
-    const response = await original(input, init);
+    const sent = rewriteBody !== undefined && typeof init?.body === 'string' ? { ...init, body: rewriteBody(init.body) } : init;
+    const response = await original(input, sent);
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     http.push({ host: url.host, path: url.pathname, status: response.status, contentType: response.headers.get('content-type'), elapsedMs: Date.now() - startedAt, rawBody: await response.clone().text() });
     return response;
@@ -118,9 +121,12 @@ async function withRecordedFetch<T>(call: () => Promise<T>): Promise<{ value: T;
   }
 }
 
-export async function runEnhanceProbe(args: { provider: Provider; apiKey: string; model: string; prompt: string; atlasBase64: string }): Promise<ProbeOutcome> {
+// `instruction` replaces the app's enhancer instruction in the request, to try other wording; without it the app's own is sent.
+export async function runEnhanceProbe(args: { provider: Provider; apiKey: string; model: string; prompt: string; atlasBase64: string; instruction?: string }): Promise<ProbeOutcome> {
+  const escape = (text: string): string => JSON.stringify(text).slice(1, -1);
+  const rewrite = args.instruction === undefined ? undefined : (body: string): string => body.replace(escape(ENHANCER_INSTRUCTION), escape(args.instruction!));
   // The adapter is made inside the recorder: it may bind window.fetch when it is created.
-  const { value, http } = await withRecordedFetch(() => createBrowserBackends().createPromptEnhancer(args.provider).enhance({ model: args.model, prompt: args.prompt, atlas: base64ToBlob(args.atlasBase64) }, { apiKey: args.apiKey, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) }));
+  const { value, http } = await withRecordedFetch(() => createBrowserBackends().createPromptEnhancer(args.provider).enhance({ model: args.model, prompt: args.prompt, atlas: base64ToBlob(args.atlasBase64) }, { apiKey: args.apiKey, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) }), rewrite);
   return value.ok ? { ok: true, text: value.value, http } : { ok: false, error: { category: value.error.category, message: value.error.message }, http };
 }
 
