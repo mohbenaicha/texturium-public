@@ -131,32 +131,29 @@ test('R4 chooseCameras fits every returned frustum to the silhouette, symmetric 
 
 const hunyuanDefault = { stopRule: 'hunyuan', minGainPct: 0.5, maxAux: 30, extraCandidates: false } as const;
 
-for (const fileName of ['kroot_elder_1model.glb', 'T-skarrik-21k.glb']) {
-  test(`R7a ${fileName}: every core and aux camera ends with a square frustum of the silhouette's larger extent x 1.04`, async ({ page }) => {
-    const summary = await page.evaluate((o) => window.harness.silhouetteFitFixture(o.fileName, o.options), { fileName, options: hunyuanDefault });
-    expect(summary.ok).toBe(true);
-    const cameras = summary.cameras ?? [];
-    expect(cameras.filter((c) => c.role === 'core')).toHaveLength(6);
-    expect(cameras.filter((c) => c.role === 'aux').length).toBeGreaterThan(0);
-    for (const camera of cameras) {
-      expect(camera.squareFrustum, camera.id).toBe(true);
-      // The fit reads the silhouette from a 1536 px id render, so it may differ from the exact vertex extent by about a pixel each side.
-      expect(Math.abs(camera.half - camera.expectedHalf), camera.id).toBeLessThan(2 * camera.pixelWorld);
-      expect(camera.centerOffset, camera.id).toBeLessThan(2 * camera.pixelWorld);
-    }
-  });
-}
+// Only K has its own UVs, which chooseCameras needs (T and D are unwrapped in-app), so R7a runs on K.
+test("R7a every core and aux camera ends with a square frustum of the silhouette's larger extent x 1.04", async ({ page }) => {
+  const summary = await page.evaluate((o) => window.harness.silhouetteFitFixture('kroot_elder_1model.glb', o), hunyuanDefault);
+  expect(summary.ok).toBe(true);
+  const cameras = summary.cameras ?? [];
+  expect(cameras.filter((c) => c.role === 'core')).toHaveLength(6);
+  expect(cameras.filter((c) => c.role === 'aux').length).toBeGreaterThan(0);
+  for (const camera of cameras) {
+    expect(camera.squareFrustum, camera.id).toBe(true);
+    // The fit reads the silhouette from a 1536 px id render, so it may differ from the exact vertex extent by about a pixel each side.
+    expect(Math.abs(camera.half - camera.expectedHalf), camera.id).toBeLessThan(2 * camera.pixelWorld);
+    expect(camera.centerOffset, camera.id).toBeLessThan(2 * camera.pixelWorld);
+  }
+});
 
 test('R7a the chosen aux cameras are the same views that selection on the unfitted frusta picks, in the same order', async ({ page }) => {
-  for (const [fileName, options] of [['kroot_elder_1model.glb', hunyuanDefault], ['T-skarrik-21k.glb', goal98]] as const) {
-    const summary = await page.evaluate((o) => window.harness.silhouetteFitFixture(o.fileName, o.options), { fileName, options });
-    expect(summary.ok).toBe(true);
-    const fitted = summary.fittedPicks ?? [];
-    const unfitted = summary.unfittedPicks ?? [];
-    expect(unfitted.length).toBeGreaterThan(0);
-    expect(fitted.map((c) => c.id)).toEqual(unfitted.map((_, i) => `aux-${i}`));
-    expect(fitted.map(({ name, azimuthDeg, elevationDeg }) => ({ name, azimuthDeg, elevationDeg }))).toEqual(unfitted);
-  }
+  const summary = await page.evaluate((o) => window.harness.silhouetteFitFixture('kroot_elder_1model.glb', o), hunyuanDefault);
+  expect(summary.ok).toBe(true);
+  const fitted = summary.fittedPicks ?? [];
+  const unfitted = summary.unfittedPicks ?? [];
+  expect(unfitted.length).toBeGreaterThan(4);
+  expect(fitted.map((c) => c.id)).toEqual(unfitted.map((_, i) => `aux-${i}`));
+  expect(fitted.map(({ name, azimuthDeg, elevationDeg }) => ({ name, azimuthDeg, elevationDeg }))).toEqual(unfitted);
 });
 
 test('R7 chooseCameras records the stop reason, coverage, candidate count and diagnostics', async ({ page }) => {
