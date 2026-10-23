@@ -122,9 +122,12 @@ async function withRecordedFetch<T>(call: () => Promise<T>, rewriteBody?: (body:
 }
 
 // `instruction` replaces the app's enhancer instruction in the request, to try other wording; without it the app's own is sent.
-export async function runEnhanceProbe(args: { provider: Provider; apiKey: string; model: string; prompt: string; atlasBase64: string; instruction?: string }): Promise<ProbeOutcome> {
+// `bodyExtras` are top-level fields added to the request body (for example a reasoning effort or a thinking level).
+export async function runEnhanceProbe(args: { provider: Provider; apiKey: string; model: string; prompt: string; atlasBase64: string; instruction?: string; bodyExtras?: Record<string, unknown> }): Promise<ProbeOutcome> {
   const escape = (text: string): string => JSON.stringify(text).slice(1, -1);
-  const rewrite = args.instruction === undefined ? undefined : (body: string): string => body.replace(escape(ENHANCER_INSTRUCTION), escape(args.instruction!));
+  const reworded = (body: string): string => (args.instruction === undefined ? body : body.replace(escape(ENHANCER_INSTRUCTION), escape(args.instruction)));
+  const withExtras = (body: string): string => (args.bodyExtras === undefined ? body : JSON.stringify({ ...(JSON.parse(body) as Record<string, unknown>), ...args.bodyExtras }));
+  const rewrite = args.instruction === undefined && args.bodyExtras === undefined ? undefined : (body: string): string => withExtras(reworded(body));
   // The adapter is made inside the recorder: it may bind window.fetch when it is created.
   const { value, http } = await withRecordedFetch(() => createBrowserBackends().createPromptEnhancer(args.provider).enhance({ model: args.model, prompt: args.prompt, atlas: base64ToBlob(args.atlasBase64) }, { apiKey: args.apiKey, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) }), rewrite);
   return value.ok ? { ok: true, text: value.value, http } : { ok: false, error: { category: value.error.category, message: value.error.message }, http };

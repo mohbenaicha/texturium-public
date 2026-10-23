@@ -99,6 +99,32 @@ test('live probes through the browser adapters', async ({ page }) => {
     summary.push('');
   }
 
+  if (PROBE === 'thinking') {
+    // The candidate wording throughout; the earlier "candidate" rows of the instruction probe (provider default thinking) are the comparison.
+    const settings = [
+      { provider: 'openai' as const, model: 'gpt-6-luna', label: 'effort-low', extras: { reasoning: { effort: 'low' } } },
+      { provider: 'openai' as const, model: 'gpt-6-luna', label: 'effort-none', extras: { reasoning: { effort: 'none' } } }, // 'minimal' is refused by gpt-6-luna (400: it takes none, low, medium, high, xhigh, max)
+      { provider: 'gemini' as const, model: 'gemini-3.8-flash', label: 'thinking-low', extras: { generation_config: { thinking_level: 'low' } } }, // 'minimal' is refused by gemini-3.8-flash (400)
+    ];
+    summary.push('## Enhancer thinking level (candidate wording, real atlas)', '', '| model | setting | description | ok | ms | out tokens | thinking tokens | layout | staff | text |', '|---|---|---|---|---|---|---|---|---|---|');
+    for (const setting of settings) {
+      for (const description of DESCRIPTIONS) {
+        const outcome = await page.evaluate((args) => window.harness.runEnhanceProbe(args), { provider: setting.provider, apiKey: keyFor(setting.provider), model: setting.model, prompt: description.prompt, atlasBase64, instruction: CANDIDATE_INSTRUCTION, bodyExtras: setting.extras });
+        const label = `${setting.model}-${setting.label}-${description.name}`;
+        saveOutcome(`${OUT}/enhance-thinking/${label}`, { provider: setting.provider, model: setting.model, prompt: description.prompt, instruction: 'candidate', bodyExtras: setting.extras }, outcome);
+        const text = outcome.text ?? '';
+        const usage = (JSON.parse(outcome.http[0]?.rawBody || '{}') as { usage?: Record<string, unknown> }).usage ?? {};
+        const outTokens = (usage['output_tokens'] ?? usage['total_output_tokens'] ?? '?') as number | string;
+        const thinkTokens = ((usage['output_tokens_details'] as { reasoning_tokens?: number } | undefined)?.reasoning_tokens ?? usage['total_thought_tokens'] ?? '?') as number | string;
+        const layout = text.match(LAYOUT_WORDS)?.length ?? 0;
+        const staff = text.match(/\bstaff(s|ves)?\b/gi)?.length ?? 0;
+        summary.push(`| ${setting.model} | ${setting.label} | ${description.name} | ${outcome.ok ? 'yes' : `no: ${outcome.error?.category}: ${outcome.error?.message.slice(0, 120)}`} | ${outcome.http[0]?.elapsedMs ?? '?'} | ${outTokens} | ${thinkTokens} | ${layout} | ${staff} | ${text.replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 500)} |`);
+        console.log(`thinking ${label}: ${outcome.ok ? `${outcome.http[0]?.elapsedMs}ms out ${outTokens} think ${thinkTokens}` : `failed ${outcome.error?.category}`}`);
+      }
+    }
+    summary.push('');
+  }
+
   if (PROBE === 'refs' || PROBE === 'all') {
     summary.push('## Reference images', '', '| call | provider | ok | file |', '|---|---|---|---|');
     const calls = [
