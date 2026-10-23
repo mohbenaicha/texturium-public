@@ -1,216 +1,410 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProjectStore } from '../../src/projects/ProjectStore';
 import { ProjectView } from '../../src/app/ProjectView';
+import { shellStore } from '../../src/app/shellStore';
+import type { ProjectStore } from '../../src/projects/ProjectStore';
 
-// ProjectView only wires hooks and panels together, so the hooks and the heavy panels are stubs that show what they were given.
-const wiring = vi.hoisted(() => ({
-  viewport: { setShadingMode: vi.fn(), resetView: vi.fn() },
-  model: { project: null as null | { name: string; mesh: { triangleCount: number; vertexCount: number; uvSource: 'file' | 'generated' | 'none' } }, error: null as string | null },
-  lock: 'held' as string,
-  storage: { warn: false, full: false, estimate: null as unknown, check: vi.fn(async () => undefined), reportFull: vi.fn() },
-  host: {} as Record<string, unknown>,
-  generate: {} as Record<string, unknown>,
-  engineModelArg: undefined as unknown,
-  hostArgs: undefined as Record<string, unknown> | undefined,
-  rememberOpenProject: vi.fn(async () => undefined),
-  closeTexture: vi.fn(),
-  // The Generate store, hand-made so a test can replace its state: the same three calls zustand's useStore makes.
-  generateStore: (() => {
-    const listeners = new Set<() => void>();
-    const store = {
-      state: { atlasPreview: null as unknown, status: 'idle', unwrap: { status: 'idle' } },
-      getState: () => store.state,
-      getInitialState: () => store.state,
-      subscribe: (listener: () => void) => {
-        listeners.add(listener);
-        return () => void listeners.delete(listener);
-      },
-      replace: (state: { atlasPreview: unknown; status: string; unwrap: { status: string } }) => {
-        store.state = state;
-        listeners.forEach((listener) => listener());
-      },
-    };
-    return store;
-  })(),
-  exportStart: vi.fn(async () => undefined),
-  leave: { showProjectList: vi.fn(async () => undefined), showSettings: vi.fn(async () => undefined), leavingForList: false },
-}));
-
-vi.mock('../../src/generation', () => {
+// ProjectView only wires hooks and panels together, so the hooks and the heavy panels are stubs. Each stub records the arguments
+// it got and renders what it was handed, so the tests check what ProjectView passes where; the top bar, status bar, left tabs and
+// shell are the real ones.
+const wiring = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const generateStore = {
+    state: { atlasPreview: null as unknown, status: 'idle', unwrap: { status: 'idle' } },
+    getState: () => generateStore.state,
+    getInitialState: () => generateStore.state,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    replace: (state: { atlasPreview: unknown; status: string; unwrap: { status: string } }) => {
+      generateStore.state = state;
+      listeners.forEach((listener) => listener());
+    },
+  };
   return {
-    generateStore: wiring.generateStore,
-    AtlasPreview: ({ atlas }: { atlas: unknown }) => <div data-testid="atlas-preview">{atlas === null ? 'no atlas' : 'atlas'}</div>,
-    GeneratePanel: (props: { debugDisabled?: boolean; marker?: string }) => <div data-testid="generate-panel">{`debugDisabled=${String(props.debugDisabled)} ${props.marker ?? ''}`}</div>,
+    generateStore,
+    viewport: { setShadingMode: vi.fn(), resetView: vi.fn() },
+    engineModel: { id: 'engine-model' },
+    reloadModel: vi.fn(),
+    layerViews: { layers: [{ id: 'layer-0' }], auxCount: 2 },
+    session: { id: 'session' },
+    atlasBlob: new Blob(['atlas']),
+    project: null as null | { name: string; mesh: { triangleCount: number; vertexCount: number; uvSource: 'file' | 'generated' | 'none' } },
+    modelError: null as string | null,
+    lock: 'held' as string,
+    storage: { warn: false, full: false, estimate: { usedBytes: 1 } as unknown, check: vi.fn(async () => undefined), reportFull: vi.fn() },
+    host: {} as Record<string, unknown>,
+    generate: {} as Record<string, unknown>,
+    exportState: { exporting: false, error: null as string | null },
+    exportStart: vi.fn(async () => undefined),
+    exportProjectArg: undefined as unknown,
+    leave: { showProjectList: vi.fn(async () => undefined), showSettings: vi.fn(async () => undefined), leavingForList: false },
+    engineArgs: undefined as Record<string, unknown> | undefined,
+    hostArgs: undefined as Record<string, unknown> | undefined,
+    generateArgs: undefined as Record<string, unknown> | undefined,
+    leaveArgs: undefined as Record<string, unknown> | undefined,
+    rememberOpenProject: vi.fn(async () => undefined),
+    thumbnailCalls: [] as { projectId: string; options: { viewport: unknown; store: unknown; shouldSave: () => boolean }; finish: () => void }[],
   };
 });
+
+vi.mock('../../src/generation', () => ({
+  generateStore: wiring.generateStore,
+  AtlasPreview: ({ atlas }: { atlas: unknown }) => <div data-testid="atlas-preview">{atlas === null ? 'none' : atlas === wiring.atlasBlob ? 'atlas-blob' : 'other'}</div>,
+  GeneratePanel: (props: { marker?: string }) => <div data-testid="generate-panel">{props.marker}</div>,
+}));
 vi.mock('../../src/projection/engine', () => ({ checkUvOverlap: vi.fn(), loadModel: vi.fn() }));
 vi.mock('../../src/projection/mode', () => ({
-  ProjectionModeView: (props: { bakeSizePx: number; inputLocked: boolean }) => <div data-testid="mode-view">{`bake=${props.bakeSizePx} locked=${String(props.inputLocked)}`}</div>,
-  ProjectionsTab: (props: { auxCount: number }) => <div data-testid="projections-tab">{`aux=${props.auxCount}`}</div>,
+  ProjectionModeView: (props: { session: unknown; viewport: unknown; layers: unknown; bakeSizePx: number; inputLocked: boolean; onEdited: () => void; onExit: () => Promise<void>; onBake: (result: unknown) => Promise<void>; onError: (message: string) => void }) => (
+    <div data-testid="mode-view">
+      {`bake=${props.bakeSizePx} locked=${String(props.inputLocked)} session=${String(props.session === wiring.session)} viewport=${String(props.viewport === wiring.viewport)} layers=${String(props.layers === wiring.layerViews.layers)}`}
+      <button onClick={props.onEdited}>mode edited</button>
+      <button onClick={() => void props.onExit()}>mode exit</button>
+      <button onClick={() => void props.onBake({ baked: true })}>mode bake</button>
+      <button onClick={() => props.onError('mode failed')}>mode error</button>
+    </div>
+  ),
+  ProjectionsTab: (props: { session: unknown; layers: unknown; auxCount: number }) => <div data-testid="projections-tab">{`session=${String(props.session === wiring.session)} layers=${String(props.layers === wiring.layerViews.layers)} aux=${props.auxCount}`}</div>,
 }));
-vi.mock('../../src/projects/ui/QuotaWarning', () => ({ QuotaWarning: (props: { exportDisabledReason: string | null }) => <div data-testid="quota-warning">{`reason=${props.exportDisabledReason ?? 'none'}`}</div> }));
+vi.mock('../../src/projects/ui/QuotaWarning', () => ({
+  QuotaWarning: (props: { full: boolean; error: string | null; exporting: boolean; exportDisabledReason: string | null; onExport: () => void }) => (
+    <div data-testid="quota-warning">
+      {`full=${String(props.full)} error=${props.error ?? 'none'} exporting=${String(props.exporting)} reason=${props.exportDisabledReason ?? 'none'}`}
+      <button onClick={props.onExport}>quota export</button>
+    </div>
+  ),
+}));
 vi.mock('../../src/viewport', () => ({
   ViewportCanvas: ({ onReady, overlay }: { onReady: (viewport: unknown) => void; overlay: (viewport: unknown) => React.ReactNode }) => {
     useEffect(() => onReady(wiring.viewport), [onReady]);
     return <div data-testid="viewport-canvas">{overlay(wiring.viewport)}</div>;
   },
-  ViewportCorner: () => <div data-testid="viewport-corner" />,
+  ViewportCorner: ({ viewport }: { viewport: unknown }) => <div data-testid="viewport-corner">{String(viewport === wiring.viewport)}</div>,
   ViewportSettingsPanel: () => <div />,
 }));
-vi.mock('../../src/app/host/describeSetLayers', () => ({ describeSetLayers: () => ({ layers: [], auxCount: 2 }) }));
-vi.mock('../../src/app/host/HostMessage', () => ({ HostMessage: ({ failure }: { failure: unknown }) => <div data-testid="host-message">{failure === null ? 'ok' : 'failed'}</div> }));
-vi.mock('../../src/app/host/SavedSetsList', () => ({ SavedSetsList: (props: { disabledReason: string | null }) => <div data-testid="saved-sets">{`disabled=${props.disabledReason ?? 'none'}`}</div> }));
-vi.mock('../../src/app/host/useEngineModel', () => ({ useEngineModel: (args: { project: unknown }) => { wiring.engineModelArg = args.project; return { model: null }; } }));
-vi.mock('../../src/app/host/useGenerateWiring', () => ({ useGenerateWiring: () => wiring.generate }));
+vi.mock('../../src/app/host/describeSetLayers', () => ({ describeSetLayers: () => wiring.layerViews }));
+vi.mock('../../src/app/host/HostMessage', () => ({
+  HostMessage: (props: { failure: unknown; onRetry: () => void; onDiscard: () => void }) => (
+    <div data-testid="host-message">
+      {props.failure === null ? 'no failure' : 'failure'}
+      <button onClick={props.onRetry}>message retry</button>
+      <button onClick={props.onDiscard}>message discard</button>
+    </div>
+  ),
+}));
+vi.mock('../../src/app/host/SavedSetsList', () => ({
+  SavedSetsList: (props: { rows: unknown[]; disabledReason: string | null; enterError: string | null; onEnter: (setId: string) => void }) => (
+    <div data-testid="saved-sets">
+      {`rows=${props.rows.length} disabled=${props.disabledReason ?? 'none'} error=${props.enterError ?? 'none'}`}
+      <button onClick={() => props.onEnter('set-7')}>enter set-7</button>
+    </div>
+  ),
+}));
+vi.mock('../../src/app/host/useEngineModel', () => ({ useEngineModel: (args: Record<string, unknown>) => { wiring.engineArgs = args; return { model: wiring.engineModel }; } }));
+vi.mock('../../src/app/host/useGenerateWiring', () => ({ useGenerateWiring: (args: Record<string, unknown>) => { wiring.generateArgs = args; return wiring.generate; } }));
 vi.mock('../../src/app/host/useProjectionHost', () => ({ useProjectionHost: (args: Record<string, unknown>) => { wiring.hostArgs = args; return wiring.host; } }));
 vi.mock('../../src/app/openProjectMemory', () => ({ rememberOpenProject: wiring.rememberOpenProject }));
-vi.mock('../../src/app/saveThumbnailFlow', () => ({ saveThumbnailFlow: vi.fn(async () => undefined) }));
-vi.mock('../../src/app/textures/TexturesTab', () => ({ TexturesTab: () => <div data-testid="textures-tab" /> }));
+vi.mock('../../src/app/saveThumbnailFlow', () => ({
+  saveThumbnailFlow: (projectId: string, options: { viewport: unknown; store: unknown; shouldSave: () => boolean }) =>
+    new Promise<void>((resolve) => void wiring.thumbnailCalls.push({ projectId, options, finish: resolve })),
+}));
+vi.mock('../../src/app/textures/TexturesTab', () => ({
+  TexturesTab: (props: { openIndex: number | null; onOpen: (index: number) => void; onClose: () => void }) => (
+    <div data-testid="textures-tab">
+      {`open=${String(props.openIndex)}`}
+      <button onClick={() => props.onOpen(2)}>open texture</button>
+    </div>
+  ),
+}));
 vi.mock('../../src/app/uv/UvTab', () => ({ UvTab: () => <div data-testid="uv-tab" /> }));
 vi.mock('../../src/app/uv/useUvLayout', () => ({ useUvLayout: () => ({}) }));
-vi.mock('../../src/app/useLeaveProject', () => ({ useLeaveProject: () => wiring.leave }));
-vi.mock('../../src/app/useProjectExport', () => ({ useProjectExport: () => ({ start: wiring.exportStart, exporting: false, error: null }) }));
+vi.mock('../../src/app/useLeaveProject', () => ({ useLeaveProject: (args: Record<string, unknown>) => { wiring.leaveArgs = args; return wiring.leave; } }));
+vi.mock('../../src/app/useProjectExport', () => ({ useProjectExport: (_store: unknown, project: unknown) => { wiring.exportProjectArg = project; return { start: wiring.exportStart, ...wiring.exportState }; } }));
 vi.mock('../../src/app/useProjectLock', () => ({ useProjectLock: () => wiring.lock }));
-vi.mock('../../src/app/useProjectModel', () => ({ useProjectModel: () => ({ project: wiring.model.project, error: wiring.model.error, textures: [], reload: vi.fn() }) }));
+vi.mock('../../src/app/useProjectModel', () => ({ useProjectModel: () => ({ project: wiring.project, error: wiring.modelError, textures: [], reload: wiring.reloadModel }) }));
 vi.mock('../../src/app/useStorageWarning', () => ({ useStorageWarning: () => wiring.storage }));
 vi.mock('../../src/app/useViewportSettings', () => ({ useViewportSettings: () => ({ settings: {}, change: vi.fn() }) }));
 
 const PROJECT = { name: 'Elder', mesh: { triangleCount: 1200, vertexCount: 700, uvSource: 'file' as const } };
-const IDLE_HOST = { open: null, rows: [], disabledReason: null, enterError: null, enter: vi.fn(), leave: vi.fn(), retry: vi.fn(), discard: vi.fn(), leaveFailure: null, bakeSizePx: null, noteEdited: vi.fn(), reportModeError: vi.fn(), modeError: null };
-const OPEN_HOST = { ...IDLE_HOST, open: { set: {}, session: {} }, bakeSizePx: 2048 };
-const store = {} as ProjectStore;
+const IDLE_HOST = { open: null, rows: [], disabledReason: null, enterError: null, enter: vi.fn(), leave: vi.fn(async () => undefined), retry: vi.fn(), discard: vi.fn(), leaveFailure: null, bakeSizePx: null, noteEdited: vi.fn(), reportModeError: vi.fn(), modeError: null };
+const OPEN_HOST = { ...IDLE_HOST, open: { set: { id: 'set-1' }, session: wiring.session }, bakeSizePx: 2048 };
+const STORE = { name: 'project-store' } as unknown as ProjectStore;
+const EXIT_REASON = 'Exit projection mode to export.';
+const TASK_REASON = 'Wait for the current task to finish.';
+
+const view = (projectId = 'p1') => <ProjectView store={STORE} projectId={projectId} />;
+const button = (name: string): HTMLButtonElement => screen.getByRole('button', { name }) as HTMLButtonElement;
+const runGenerateTask = (status: string, unwrapStatus = 'idle') => wiring.generateStore.replace({ atlasPreview: null, status, unwrap: { status: unwrapStatus } });
 
 beforeEach(() => {
-  wiring.model.project = PROJECT;
-  wiring.model.error = null;
+  shellStore.setState(shellStore.getInitialState(), true);
+  wiring.project = PROJECT;
+  wiring.modelError = null;
   wiring.lock = 'held';
   wiring.storage.warn = false;
-  wiring.host = IDLE_HOST;
-  wiring.generate = { ready: true, panel: { marker: 'panel' }, settingsFailure: null };
-  wiring.generateStore.replace({ atlasPreview: null, status: 'idle', unwrap: { status: 'idle' } });
+  wiring.storage.full = false;
+  wiring.host = { ...IDLE_HOST };
+  wiring.generate = { ready: true, panel: { marker: 'panel-props' }, settingsFailure: null };
+  wiring.exportState = { exporting: false, error: null };
   wiring.leave.leavingForList = false;
-  wiring.rememberOpenProject.mockClear();
-  wiring.exportStart.mockClear();
-  wiring.viewport.setShadingMode.mockClear();
+  wiring.generateStore.replace({ atlasPreview: null, status: 'idle', unwrap: { status: 'idle' } });
+  wiring.engineArgs = wiring.hostArgs = wiring.generateArgs = wiring.leaveArgs = undefined;
+  wiring.exportProjectArg = undefined;
+  wiring.thumbnailCalls = [];
+  for (const fn of [wiring.reloadModel, wiring.storage.check, wiring.storage.reportFull, wiring.exportStart, wiring.rememberOpenProject, wiring.viewport.setShadingMode, wiring.viewport.resetView, wiring.leave.showProjectList, wiring.leave.showSettings, IDLE_HOST.enter, IDLE_HOST.leave, IDLE_HOST.retry, IDLE_HOST.discard, IDLE_HOST.noteEdited, IDLE_HOST.reportModeError]) fn.mockClear();
 });
 afterEach(cleanup);
 
 describe('ProjectView', () => {
-  it('R10 the status bar shows the open project\'s triangle and vertex counts and its UV status', () => {
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.getByText(/UV: from file/)).toBeTruthy();
-    expect(screen.getByText(/1,?200/)).toBeTruthy();
-    expect(screen.getByText(/700/)).toBeTruthy();
+  it('R10 the status bar shows the project\'s triangle and vertex counts and its UV status', () => {
+    render(view());
+    const status = within(screen.getByTestId('shell-status'));
+    expect(status.getByText(/UV: from file/)).toBeTruthy();
+    expect(status.getByText(/1,?200/)).toBeTruthy();
+    expect(status.getByText(/700/)).toBeTruthy();
   });
 
   it('R10 with no model loaded the status bar shows UV: none', () => {
-    wiring.model.project = null;
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.getByText(/UV: none/)).toBeTruthy();
+    wiring.project = null;
+    render(view());
+    expect(within(screen.getByTestId('shell-status')).getByText(/UV: none/)).toBeTruthy();
   });
 
-  it('R9 the right panel holds the Generate panel (with the debug button disabled) once the wiring is ready, and not before', () => {
-    const { unmount } = render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.getByTestId('generate-panel').textContent).toContain('debugDisabled=true');
-    expect(screen.getByTestId('generate-panel').textContent).toContain('panel');
+  it('R9 the right panel holds the Generate panel with the wiring\'s props once it is ready, and not before', () => {
+    const { unmount } = render(view());
+    expect(within(screen.getByTestId('right-panel')).getByTestId('generate-panel').textContent).toBe('panel-props');
     unmount();
     wiring.generate = { ready: false, panel: {}, settingsFailure: null };
-    render(<ProjectView store={store} projectId="p1" />);
+    render(view());
     expect(screen.queryByTestId('generate-panel')).toBeNull();
   });
 
-  it('R8 with no set open the Projections tab lists the saved sets, with the host\'s reason when entering is blocked', async () => {
-    wiring.host = { ...IDLE_HOST, disabledReason: 'Wait for the current task to finish.' };
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.queryByTestId('projections-tab')).toBeNull();
-    (await screen.findByRole('tab', { name: 'Projections' })).click();
-    expect((await screen.findByTestId('saved-sets')).textContent).toBe('disabled=Wait for the current task to finish.');
+  it('R8 with no set open the Projections tab lists the saved sets with the host\'s rows, reason and entry error, and Enter goes to the host', () => {
+    wiring.host = { ...IDLE_HOST, rows: [{ id: 'a' }, { id: 'b' }], disabledReason: TASK_REASON, enterError: { message: 'Could not open it.' } };
+    render(view());
+    expect(screen.queryByTestId('saved-sets')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Projections' }));
+    expect(screen.getByTestId('saved-sets').textContent).toContain(`rows=2 disabled=${TASK_REASON} error=Could not open it.`);
+    fireEvent.click(button('enter set-7'));
+    expect(IDLE_HOST.enter).toHaveBeenCalledWith('set-7');
   });
 
-  it('R8 an open set switches the left panel to Projections and shows its layers and the projection tools over the viewport', async () => {
+  it('R8 opening a set switches the left panel from Textures to Projections, with the set\'s session and layers', () => {
+    const { rerender } = render(view());
+    expect(screen.getByTestId('textures-tab')).toBeTruthy();
     wiring.host = OPEN_HOST;
-    render(<ProjectView store={store} projectId="p1" />);
-    expect((await screen.findByTestId('projections-tab')).textContent).toBe('aux=2');
-    expect(screen.getByTestId('mode-view').textContent).toBe('bake=2048 locked=false');
+    rerender(view());
+    expect(screen.queryByTestId('textures-tab')).toBeNull();
+    expect(screen.getByTestId('projections-tab').textContent).toBe('session=true layers=true aux=2');
     expect(screen.queryByTestId('saved-sets')).toBeNull();
   });
 
-  it('R8 the projection tools wait for the bake size, and lock their input while the project list is being opened', async () => {
+  it('R8 the projection tools over the viewport get the session, viewport, layers and bake size, and are not drawn without a bake size', () => {
     wiring.host = { ...OPEN_HOST, bakeSizePx: null };
-    const { unmount } = render(<ProjectView store={store} projectId="p1" />);
+    const { rerender } = render(view());
     expect(screen.queryByTestId('mode-view')).toBeNull();
-    unmount();
+    wiring.host = OPEN_HOST;
+    rerender(view());
+    expect(screen.getByTestId('mode-view').textContent).toContain('bake=2048 locked=false session=true viewport=true layers=true');
+  });
+
+  it('mode R29 the projection tools\' edit, exit, bake and error calls go to the host, and input is locked while the project list opens', () => {
     wiring.host = OPEN_HOST;
     wiring.leave.leavingForList = true;
-    render(<ProjectView store={store} projectId="p1" />);
+    render(view());
     expect(screen.getByTestId('mode-view').textContent).toContain('locked=true');
+    fireEvent.click(button('mode edited'));
+    expect(OPEN_HOST.noteEdited).toHaveBeenCalledTimes(1);
+    fireEvent.click(button('mode exit'));
+    expect(OPEN_HOST.leave).toHaveBeenCalledWith('exit');
+    fireEvent.click(button('mode bake'));
+    expect(OPEN_HOST.leave).toHaveBeenCalledWith('bake', { baked: true });
+    fireEvent.click(button('mode error'));
+    expect(OPEN_HOST.reportModeError).toHaveBeenCalledWith('mode failed');
   });
 
-  it('generate R10 the atlas preview of a running Generate is drawn over the viewport', () => {
-    wiring.generateStore.replace({ atlasPreview: new Uint8Array(1), status: 'running', unwrap: { status: 'idle' } });
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.getByTestId('atlas-preview').textContent).toBe('atlas');
+  it('mode R34 the host message gets the leave failure, and Retry and Discard go to the host', () => {
+    wiring.host = { ...IDLE_HOST, leaveFailure: { code: 'x' } };
+    render(view());
+    expect(screen.getByTestId('host-message').textContent).toContain('failure');
+    fireEvent.click(button('message retry'));
+    fireEvent.click(button('message discard'));
+    expect(IDLE_HOST.retry).toHaveBeenCalledTimes(1);
+    expect(IDLE_HOST.discard).toHaveBeenCalledTimes(1);
   });
 
-  it('mode R33 a project held by another tab shows the read-only banner and passes canWrite=false to the host', () => {
+  it('generate R10 the atlas preview of a running Generate is drawn over the viewport and goes when the run ends', () => {
+    wiring.generateStore.replace({ atlasPreview: wiring.atlasBlob, status: 'running', unwrap: { status: 'idle' } });
+    render(view());
+    expect(within(screen.getByTestId('viewport-canvas')).getByTestId('atlas-preview').textContent).toBe('atlas-blob');
+    act(() => runGenerateTask('idle'));
+    expect(screen.getByTestId('atlas-preview').textContent).toBe('none');
+  });
+
+  it('mode R33 a project another tab holds shows the read-only banner and cannot be written; one this tab holds shows none', () => {
     wiring.lock = 'read-only';
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.getByText(/another tab/i)).toBeTruthy();
+    const { unmount } = render(view());
+    expect(screen.getByText(/open in another tab/)).toBeTruthy();
+    expect(wiring.hostArgs).toMatchObject({ canWrite: false });
+    expect(wiring.leaveArgs).toMatchObject({ canSaveThumbnail: false });
+    unmount();
+    wiring.lock = 'held';
+    render(view());
+    expect(screen.queryByText(/open in another tab/)).toBeNull();
+    expect(wiring.hostArgs).toMatchObject({ canWrite: true });
+    expect(wiring.leaveArgs).toMatchObject({ canSaveThumbnail: true });
+  });
+
+  it('mode R33 while the lock is still being checked nothing can be written', () => {
+    wiring.lock = 'checking';
+    render(view());
     expect(wiring.hostArgs).toMatchObject({ canWrite: false });
   });
 
-  it('mode R33 a project this tab holds shows no banner and passes canWrite=true', () => {
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.queryByText(/another tab/i)).toBeNull();
-    expect(wiring.hostArgs).toMatchObject({ canWrite: true, taskRunning: false, projectId: 'p1' });
+  it('A1 a loaded project reaches the engine, the host, the Generate wiring and the export, with the viewport and the shared callbacks', () => {
+    wiring.host = { ...IDLE_HOST, marker: 'host' };
+    render(view('p9'));
+    expect(wiring.engineArgs).toMatchObject({ store: STORE, project: PROJECT });
+    expect(wiring.hostArgs).toMatchObject({ store: STORE, projectId: 'p9', viewport: wiring.viewport, engineModel: wiring.engineModel, canWrite: true, taskRunning: false, reportFull: wiring.storage.reportFull, reloadModel: wiring.reloadModel });
+    expect(wiring.generateArgs).toMatchObject({ store: STORE, projectId: 'p9', viewport: wiring.viewport, engineModel: wiring.engineModel, project: PROJECT, canWrite: true, reloadModel: wiring.reloadModel, reportFull: wiring.storage.reportFull });
+    expect(wiring.generateArgs?.['host']).toBe(wiring.host);
+    expect(wiring.exportProjectArg).toEqual({ id: 'p9', name: 'Elder' });
+    expect(wiring.leaveArgs).toMatchObject({ store: STORE, projectId: 'p9', viewport: wiring.viewport, isSetOpen: false });
   });
 
-  it('A1 a model that failed to load is reported in the right panel and is not handed to the engine', () => {
-    wiring.model.error = 'The model could not be read.';
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.getByRole('alert').textContent).toBe('The model could not be read.');
-    expect(wiring.engineModelArg).toBeNull();
+  it('A1 a model that failed to load is shown in the right panel and is not handed to the engine, the Generate wiring or the thumbnail', () => {
+    wiring.modelError = 'The model could not be read.';
+    render(view());
+    expect(within(screen.getByTestId('right-panel')).getByRole('alert').textContent).toBe('The model could not be read.');
+    expect(wiring.engineArgs?.['project']).toBeNull();
+    expect(wiring.generateArgs?.['project']).toBeNull();
+    expect(wiring.leaveArgs).toMatchObject({ canSaveThumbnail: false });
+    expect(wiring.thumbnailCalls).toHaveLength(0);
   });
 
-  it('A1 a loaded model is handed to the engine', () => {
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(wiring.engineModelArg).toBe(PROJECT);
-  });
-
-  it('mode R29 a mode error from the host is shown in the right panel', () => {
+  it('A1 the alerts for a failed Generate settings load, a mode error and a failed export are shown in the right panel', () => {
+    wiring.generate = { ready: true, panel: {}, settingsFailure: 'Settings were not saved.' };
     wiring.host = { ...IDLE_HOST, modeError: 'The bake failed.' };
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.getByRole('alert').textContent).toBe('The bake failed.');
+    wiring.exportState = { exporting: false, error: 'Export failed.' };
+    render(view());
+    const alerts = within(screen.getByTestId('right-panel')).getAllByRole('alert').map((alert) => alert.textContent);
+    expect(alerts).toEqual(['Export failed.', 'Settings were not saved.', 'The bake failed.']);
   });
 
-  it('projects R13 the storage warning appears with the export blocked while a set is open', () => {
-    wiring.storage.warn = true;
+  it('projects R13 the top bar blocks Export while a set is open, says why, and still allows Settings', () => {
     wiring.host = OPEN_HOST;
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.getByTestId('quota-warning').textContent).toBe('reason=Exit projection mode to export.');
+    render(view());
+    expect(button('Export project').disabled).toBe(true);
+    expect(button('Settings').disabled).toBe(false);
+    expect(within(screen.getByTestId('top-bar')).getByText(EXIT_REASON)).toBeTruthy();
+    expect(wiring.leaveArgs).toMatchObject({ isSetOpen: true });
   });
 
-  it('projects R13 a running task blocks the export and the storage warning says why', () => {
-    wiring.storage.warn = true;
-    wiring.generateStore.replace({ atlasPreview: null, status: 'running', unwrap: { status: 'idle' } });
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(screen.getByTestId('quota-warning').textContent).toBe('reason=Wait for the current task to finish.');
+  it.each([
+    ['a Generate run', 'running', 'idle'],
+    ['an unwrap', 'idle', 'running'],
+  ])('projects R13 the top bar blocks Export and Settings while %s runs, and tells the host a task is running', (_name, status, unwrap) => {
+    wiring.generateStore.replace({ atlasPreview: null, status, unwrap: { status: unwrap } });
+    render(view());
+    expect(button('Export project').disabled).toBe(true);
+    expect(button('Settings').disabled).toBe(true);
+    expect(within(screen.getByTestId('top-bar')).getByText(TASK_REASON)).toBeTruthy();
     expect(wiring.hostArgs).toMatchObject({ taskRunning: true });
   });
 
-  it('projects R5 opening the project remembers it as the last open one', () => {
-    render(<ProjectView store={store} projectId="p1" />);
-    expect(wiring.rememberOpenProject).toHaveBeenCalledWith(store, 'p1');
+  it('projects R13 with a set open and a task running Export says to exit the mode and Settings says to wait', () => {
+    wiring.host = OPEN_HOST;
+    runGenerateTask('running');
+    render(view());
+    expect(within(screen.getByTestId('top-bar')).getByText(EXIT_REASON)).toBeTruthy();
+    expect(button('Settings').disabled).toBe(true);
   });
 
-  it('R4 the shading mode chosen in the top bar reaches the viewport once it exists', async () => {
-    render(<ProjectView store={store} projectId="p1" />);
+  it('projects R13 the top bar buttons run Export, Settings, Open project and Reset view', async () => {
+    render(view());
+    fireEvent.click(button('Export project'));
+    fireEvent.click(button('Settings'));
+    fireEvent.click(button('Open project'));
+    fireEvent.click(button('Reset view'));
+    expect(wiring.exportStart).toHaveBeenCalledTimes(1);
+    expect(wiring.leave.showSettings).toHaveBeenCalledTimes(1);
+    expect(wiring.leave.showProjectList).toHaveBeenCalledTimes(1);
+    expect(wiring.viewport.resetView).toHaveBeenCalledTimes(1);
+  });
+
+  it('projects R13 an export in progress shows on the Export button', () => {
+    wiring.exportState = { exporting: true, error: null };
+    render(view());
+    expect(button('Export project').getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('projects R13 the storage warning gets the storage state, the export state and the block reason, and its Export button exports', () => {
+    wiring.storage.warn = true;
+    wiring.storage.full = true;
+    wiring.exportState = { exporting: true, error: 'Export failed.' };
+    wiring.host = OPEN_HOST;
+    render(view());
+    expect(screen.getByTestId('quota-warning').textContent).toContain(`full=true error=Export failed. exporting=true reason=${EXIT_REASON}`);
+    expect(screen.queryByRole('alert')).toBeNull(); // the warning carries the export error itself
+    fireEvent.click(button('quota export'));
+    expect(wiring.exportStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('projects R5 opening the project remembers it as the last open one', () => {
+    render(view('p1'));
+    expect(wiring.rememberOpenProject).toHaveBeenCalledWith(STORE, 'p1');
+  });
+
+  it('R4 the shading mode chosen in the top bar reaches the viewport once it exists', () => {
+    render(view());
     expect(wiring.viewport.setShadingMode).toHaveBeenCalledWith('lit');
-    await act(async () => screen.getByRole('radio', { name: 'Albedo' }).click());
+    fireEvent.click(screen.getByRole('radio', { name: 'Albedo' }));
     expect(wiring.viewport.setShadingMode).toHaveBeenLastCalledWith('albedo');
-    await act(async () => screen.getByRole('radio', { name: 'Shaded' }).click());
+  });
+
+  it('R6 an enlarged texture closes when another project is shown', () => {
+    const { rerender } = render(view('p1'));
+    fireEvent.click(button('open texture'));
+    expect(screen.getByTestId('textures-tab').textContent).toContain('open=2');
+    rerender(view('p2'));
+    expect(screen.getByTestId('textures-tab').textContent).toContain('open=null');
+  });
+
+  it('projects R3 a loaded, writable project saves a thumbnail for it once the viewport exists, then re-checks the storage', async () => {
+    render(view('p1'));
+    expect(wiring.thumbnailCalls).toHaveLength(1);
+    const [call] = wiring.thumbnailCalls;
+    expect(call!.projectId).toBe('p1');
+    expect(call!.options).toMatchObject({ viewport: wiring.viewport, store: STORE });
+    expect(call!.options.shouldSave()).toBe(true);
+    await act(async () => call!.finish());
+    expect(wiring.storage.check).toHaveBeenCalledTimes(1);
+  });
+
+  it('projects R3 a thumbnail that finishes after the view closed is not saved and does not re-check the storage', async () => {
+    const { unmount } = render(view('p1'));
+    const [call] = wiring.thumbnailCalls;
+    unmount();
+    expect(call!.options.shouldSave()).toBe(false);
+    await act(async () => call!.finish());
+    expect(wiring.storage.check).not.toHaveBeenCalled();
+  });
+
+  it('projects R3 a project another tab holds saves no thumbnail', () => {
+    wiring.lock = 'read-only';
+    render(view());
+    expect(wiring.thumbnailCalls).toHaveLength(0);
+  });
+
+  it('projects R3 a thumbnail started while writable stops being saved when the lock is lost', () => {
+    const { rerender } = render(view());
+    const [call] = wiring.thumbnailCalls;
+    wiring.lock = 'read-only';
+    rerender(view());
+    expect(call!.options.shouldSave()).toBe(false);
+    expect(wiring.thumbnailCalls).toHaveLength(1);
   });
 });
