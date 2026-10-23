@@ -5,12 +5,16 @@ import { MAX_UNDO_ENTRIES, UndoStack, type TileKey, type TileStorage } from '../
 // An in-memory brush: every tile starts at one half-float value.
 class FakeTiles implements TileStorage {
   private readonly tiles = new Map<string, Uint16Array>();
+  failReads = false;
+  failWritesFor: TileKey | undefined;
   readTile(key: TileKey): Uint16Array {
+    if (this.failReads) throw new Error('read failed');
     const name = `${key.layer}/${key.tx}/${key.ty}`;
     if (!this.tiles.has(name)) this.tiles.set(name, new Uint16Array(64 * 64).fill(0x3c00));
     return this.tiles.get(name)!.slice();
   }
   writeTile(key: TileKey, halfFloats: Uint16Array): void {
+    if (this.failWritesFor && this.failWritesFor.layer === key.layer && this.failWritesFor.tx === key.tx && this.failWritesFor.ty === key.ty) throw new Error('write failed');
     this.tiles.set(`${key.layer}/${key.tx}/${key.ty}`, halfFloats.slice());
   }
   fill(key: TileKey, value: number): void {
@@ -151,11 +155,41 @@ describe('UndoStack', () => {
     stack.captureBefore([A, B]);
     storage.fill(A, 0x4000);
     storage.fill(B, 0x4400);
-    expect(stack.rollbackStroke()).toEqual(before);
-    expect(storage.readTile(A)[0]).toBe(0x3c00);
-    expect(storage.readTile(B)[0]).toBe(0x3c00);
+    const neutral = new Uint16Array(64 * 64).fill(0x3c00);
+    expect(stack.rollbackStroke()).toEqual({ values: before, restored: true });
+    expect(storage.readTile(A)).toEqual(neutral);
+    expect(storage.readTile(B)).toEqual(neutral);
     expect(stack.undoCount).toBe(0);
     expect(stack.endStroke(before)).toBe(false);
+  });
+
+  it('R29 an endStroke that fails while reading the tiles keeps the stroke open so it can still be rolled back', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage);
+    stack.beginStroke(valuesOf(0.5));
+    stack.captureBefore([A]);
+    storage.fill(A, 0x4000);
+    storage.failReads = true;
+    expect(() => stack.endStroke(valuesOf(0.5))).toThrow();
+    storage.failReads = false;
+    expect(stack.undoCount).toBe(0);
+    expect(stack.rollbackStroke()?.restored).toBe(true);
+    expect(storage.readTile(A)).toEqual(new Uint16Array(64 * 64).fill(0x3c00));
+  });
+
+  it('R29 when one tile cannot be written back the others still are, and the result says the restore was incomplete', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage);
+    const before = valuesOf(0.5);
+    stack.beginStroke(before);
+    stack.captureBefore([A, B]);
+    storage.fill(A, 0x4000);
+    storage.fill(B, 0x4400);
+    storage.failWritesFor = A;
+    const rolled = stack.rollbackStroke();
+    expect(rolled).toEqual({ values: before, restored: false });
+    expect(storage.readTile(B)).toEqual(new Uint16Array(64 * 64).fill(0x3c00));
+    expect(stack.undoCount).toBe(0);
   });
 
   it('R29 rolling back with no open stroke changes nothing and returns undefined', () => {
@@ -170,14 +204,19 @@ describe('UndoStack', () => {
   it('R29 a rollback leaves earlier entries and the redo list alone', () => {
     const storage = new FakeTiles();
     const stack = new UndoStack(storage);
+    const C: TileKey = { layer: 5, tx: 3, ty: 3 };
+    paint(stack, storage, [C], 0x4800);
     paint(stack, storage, [A], 0x4000);
     stack.undo();
     stack.beginStroke(createDefaultLayerValues());
     stack.captureBefore([B]);
     storage.fill(B, 0x4400);
     stack.rollbackStroke();
+    expect(stack.undoCount).toBe(1);
     expect(stack.canRedo).toBe(true);
     expect(stack.redo()).toBeDefined();
-    expect(storage.readTile(A)[0]).toBe(0x4000);
+    expect(storage.readTile(A)).toEqual(new Uint16Array(64 * 64).fill(0x4000));
+    expect(storage.readTile(C)).toEqual(new Uint16Array(64 * 64).fill(0x4800));
+    expect(storage.readTile(B)).toEqual(new Uint16Array(64 * 64).fill(0x3c00));
   });
 });

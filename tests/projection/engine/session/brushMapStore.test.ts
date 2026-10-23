@@ -40,6 +40,16 @@ describe('BrushMapStore', () => {
     expect(store.readTile(key(1, 0, 0))[0]).toBe(0x4000);
   });
 
+  it('engine R29 a tile whose map write fails is still in the mirror, so a rebuild restores it from the CPU copy', () => {
+    const maps = fakeMaps();
+    maps.writeTile = () => {
+      throw new Error('write failed');
+    };
+    const store = new BrushMapStore(() => maps, MAP_PX, []);
+    expect(() => store.writeTile(key(1, 0, 0), tile(0x4000))).toThrow();
+    expect(store.listTiles()).toMatchObject([{ layerIndex: 1, tx: 0, ty: 0 }]);
+  });
+
   it('engine R38 commit copies the painted tiles from the maps to the mirror, and a tile back at 1.0 leaves it', () => {
     const maps = fakeMaps();
     const store = new BrushMapStore(() => maps, MAP_PX, []);

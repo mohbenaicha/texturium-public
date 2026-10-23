@@ -251,27 +251,41 @@ export class ProjectionSession {
 
   // Ends the open stroke. Order matters: the values are rounded (R28) and shown on the material first, both before
   // undoStack.endStroke records the values after; then the touched tiles are copied to the CPU mirror and the undo entry is
-  // made; the stamps' scratch buffer is released last.
+  // made; the stamps' scratch buffer is released last. Once the entry exists the stroke is over: a failed release does not undo
+  // it (the buffer is freed with the maps at the next rebuild or dispose).
   private closeStroke(): void {
     this.changeValues(() => this.weights.round());
     this.brush.commit(this.touched.values());
     this.undoStack.endStroke(this.weights.values);
-    this.brush.releaseScratch();
     this.touched = new Map();
     this.strokeOpen = false;
+    try {
+      this.brush.releaseScratch();
+    } catch {
+      // See above.
+    }
   }
 
   // R29: a failed edit or end of stroke puts the stroke's tiles (maps and CPU copy) and layer values back and makes no undo entry.
-  // If putting them back fails too, the stroke is dropped as on context loss.
+  // If the tiles cannot all be put back on the GPU, the CPU copy and the values are right anyway and the session goes to
+  // `rebuilding`: rebuild() writes the maps again from the CPU copy.
   private rollbackOpenStroke(): void {
     if (!this.strokeOpen) return;
+    let restored = true;
     try {
-      const values = this.undoStack.rollbackStroke();
-      if (values) this.changeValues(() => this.weights.restore(values));
+      const rolled = this.undoStack.rollbackStroke();
+      if (rolled) {
+        restored = rolled.restored;
+        this.changeValues(() => this.weights.restore(rolled.values));
+      }
     } catch {
-      // Dropped below.
+      restored = false;
     }
     this.dropOpenStroke();
+    if (!restored) {
+      this.lifecycle.enterRebuilding();
+      this.events.emitError({ code: 'internal', message: 'The brush maps could not be restored after a failed edit. Call rebuild().' });
+    }
   }
 
   private dropOpenStroke(): void {

@@ -26,8 +26,8 @@ export class BrushMapStore implements TileStorage {
   }
 
   writeTile(key: TileKey, halfFloats: Uint16Array): void {
+    this.mirror.set(key, halfFloats); // first: if the maps cannot be written, a rebuild still restores this tile from the mirror
     this.maps().writeTile(key, halfFloats);
-    this.mirror.set(key, halfFloats);
   }
 
   // R27 level 1: one layer's brush deleted.

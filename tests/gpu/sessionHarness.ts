@@ -370,17 +370,56 @@ export interface StrokeRollbackSummary {
   hashAfterFailedEnd: string;
   valuesAfterFailedEnd: number[];
   changedTilesAfterFailedEnd: number;
+  // The end fails in the undo entry's own readback, after the mirror was already updated.
+  failedLateEndCode?: string | undefined;
+  hashAfterFailedLateEnd: string;
+  valuesAfterFailedLateEnd: number[];
+  changedTilesAfterFailedLateEnd: number;
+  // A tile cannot be written back during the rollback: the session goes to rebuilding and rebuild() makes it right.
+  failedRestoreCode?: string | undefined;
+  phaseAfterFailedRestore: string;
+  errorCodesAfterFailedRestore: string[];
+  rebuildOk: boolean;
+  hashAfterRebuild: string;
+  valuesAfterRebuild: number[];
+  changedTilesAfterRebuild: number;
   hashAfterUndo: string;
   canUndoAfterUndo: boolean;
 }
 
-// Fails the next call of a renderer method once, then puts it back.
-function failNextCall(renderer: WebGLRenderer, method: 'render' | 'readRenderTargetPixels'): void {
-  const original = renderer[method].bind(renderer) as (...args: unknown[]) => void;
-  (renderer as unknown as Record<string, unknown>)[method] = () => {
-    (renderer as unknown as Record<string, unknown>)[method] = original;
-    throw new Error(`${method} failed`);
+type FailableCall = 'render' | 'readRenderTargetPixels';
+
+// Fails the renderer method's calls whose numbers (0 = the next call) are listed; `restore` puts the real method back.
+function failCalls(renderer: WebGLRenderer, method: FailableCall, numbers: number[]): () => void {
+  const slot = renderer as unknown as Record<string, unknown>;
+  const original = renderer[method].bind(renderer) as (...args: unknown[]) => unknown;
+  let calls = 0;
+  slot[method] = (...args: unknown[]) => {
+    const number = calls;
+    calls += 1;
+    if (numbers.includes(number)) throw new Error(`${method} failed`);
+    return original(...args);
   };
+  return () => {
+    slot[method] = original;
+  };
+}
+
+// How many times the renderer method is called while `run` runs.
+function countCalls(renderer: WebGLRenderer, method: FailableCall, run: () => void): number {
+  const slot = renderer as unknown as Record<string, unknown>;
+  const original = renderer[method].bind(renderer) as (...args: unknown[]) => unknown;
+  let calls = 0;
+  slot[method] = (...args: unknown[]) => {
+    calls += 1;
+    return original(...args);
+  };
+  try {
+    run();
+  } finally {
+    slot[method] = original;
+  }
+  return calls;
 }
 
 // R29: a stroke whose edit or end fails is rolled back: maps (bake), layer values and the CPU copy equal what they were before the
@@ -393,7 +432,10 @@ export async function sessionStrokeRollbackFixture(): Promise<StrokeRollbackSumm
   const session = opened.value;
   activateAll(session);
   const hashFresh = await bakeHash(session);
-  paintStroke(session, FRONT, 'remove', 0.4, 1);
+  session.beginStroke();
+  session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'remove' });
+  // Ending a stroke reads each touched tile twice: once into the CPU copy, once for the undo entry.
+  const endReads = countCalls(inputs.renderer, 'readRenderTargetPixels', () => void session.endStroke());
   const hashBase = await bakeHash(session);
   const valuesBase = [...session.getSnapshot().layerValues.v];
   session.exportState(); // the painted tiles are the baseline: a rolled-back stroke must leave no tile changed
@@ -407,8 +449,9 @@ export async function sessionStrokeRollbackFixture(): Promise<StrokeRollbackSumm
   session.applyLayerDrag({ op: 'add-remove', amount: 0.25 });
   session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'add' });
   const valuesMidStroke = [...session.getSnapshot().layerValues.v];
-  failNextCall(inputs.renderer, 'render');
+  const restoreRender = failCalls(inputs.renderer, 'render', [0]);
   const failedStamp = session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'add' });
+  restoreRender();
   const hashAfterFailedStamp = await bakeHash(session);
   const valuesAfterFailedStamp = [...session.getSnapshot().layerValues.v];
   const changedTilesAfterFailedStamp = changedTiles();
@@ -417,11 +460,38 @@ export async function sessionStrokeRollbackFixture(): Promise<StrokeRollbackSumm
   session.beginStroke();
   session.applyLayerDrag({ op: 'add-remove', amount: 0.25 });
   session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'add' });
-  failNextCall(inputs.renderer, 'readRenderTargetPixels');
+  const restoreRead = failCalls(inputs.renderer, 'readRenderTargetPixels', [0]);
   const failedEnd = session.endStroke();
+  restoreRead();
   const hashAfterFailedEnd = await bakeHash(session);
   const valuesAfterFailedEnd = [...session.getSnapshot().layerValues.v];
   const changedTilesAfterFailedEnd = changedTiles();
+
+  // The end fails later, in the undo entry's readback, when the CPU copy already holds the stroke.
+  session.beginStroke();
+  session.applyLayerDrag({ op: 'add-remove', amount: 0.25 });
+  session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'add' });
+  const restoreLateRead = failCalls(inputs.renderer, 'readRenderTargetPixels', [endReads / 2]);
+  const failedLateEnd = session.endStroke();
+  restoreLateRead();
+  const hashAfterFailedLateEnd = await bakeHash(session);
+  const valuesAfterFailedLateEnd = [...session.getSnapshot().layerValues.v];
+  const changedTilesAfterFailedLateEnd = changedTiles();
+
+  // A stamp fails and then one tile cannot be written back (render calls 0 and 1): the session asks for a rebuild.
+  const errorCodes: string[] = [];
+  session.on('error', (error) => errorCodes.push(error.code));
+  session.beginStroke();
+  session.applyLayerDrag({ op: 'add-remove', amount: 0.25 });
+  session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'add' });
+  const restoreWrites = failCalls(inputs.renderer, 'render', [0, 1]);
+  const failedRestore = session.stamp({ point: FRONT, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'add' });
+  restoreWrites();
+  const phaseAfterFailedRestore = session.getSnapshot().phase;
+  const rebuilt = await session.rebuild();
+  const hashAfterRebuild = await bakeHash(session);
+  const valuesAfterRebuild = [...session.getSnapshot().layerValues.v];
+  const changedTilesAfterRebuild = changedTiles();
 
   session.undo();
   const hashAfterUndo = await bakeHash(session);
@@ -441,6 +511,17 @@ export async function sessionStrokeRollbackFixture(): Promise<StrokeRollbackSumm
     hashAfterFailedEnd,
     valuesAfterFailedEnd,
     changedTilesAfterFailedEnd,
+    failedLateEndCode: failedLateEnd.ok ? undefined : failedLateEnd.error.code,
+    hashAfterFailedLateEnd,
+    valuesAfterFailedLateEnd,
+    changedTilesAfterFailedLateEnd,
+    failedRestoreCode: failedRestore.ok ? undefined : failedRestore.error.code,
+    phaseAfterFailedRestore,
+    errorCodesAfterFailedRestore: errorCodes,
+    rebuildOk: rebuilt.ok,
+    hashAfterRebuild,
+    valuesAfterRebuild,
+    changedTilesAfterRebuild,
     hashAfterUndo,
     canUndoAfterUndo,
   };

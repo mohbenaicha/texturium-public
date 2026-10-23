@@ -152,6 +152,17 @@ test('R29 a stroke whose stamp or end fails is rolled back: same bake, same laye
   expect(result.hashAfterFailedEnd).toBe(result.hashBase);
   expect(result.valuesAfterFailedEnd).toEqual(result.valuesBase);
   expect(result.changedTilesAfterFailedEnd).toBe(0);
+  expect(result.failedLateEndCode).toBe('internal');
+  expect(result.hashAfterFailedLateEnd).toBe(result.hashBase);
+  expect(result.valuesAfterFailedLateEnd).toEqual(result.valuesBase);
+  expect(result.changedTilesAfterFailedLateEnd).toBe(0);
+  expect(result.failedRestoreCode).toBe('internal');
+  expect(result.phaseAfterFailedRestore).toBe('rebuilding');
+  expect(result.errorCodesAfterFailedRestore).toEqual(['internal']);
+  expect(result.rebuildOk).toBe(true);
+  expect(result.hashAfterRebuild).toBe(result.hashBase);
+  expect(result.valuesAfterRebuild).toEqual(result.valuesBase);
+  expect(result.changedTilesAfterRebuild).toBe(0);
   expect(result.hashAfterUndo).toBe(result.hashFresh);
   expect(result.canUndoAfterUndo).toBe(false);
 });

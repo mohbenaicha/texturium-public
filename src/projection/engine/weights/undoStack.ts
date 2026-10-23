@@ -84,13 +84,13 @@ export class UndoStack {
   // Closes the stroke. Returns true when it changed a tile or the layer values and so became an undo entry.
   endStroke(layerValues: LayerValues): boolean {
     const stroke = this.open;
-    this.open = undefined;
     if (!stroke) return false;
     const tiles: TileChange[] = [];
     for (const { key, before } of stroke.before.values()) {
-      const after = this.storage.readTile(key);
+      const after = this.storage.readTile(key); // a failed read leaves the stroke open so it can be rolled back
       if (!sameTile(before, after)) tiles.push({ key, before, after });
     }
+    this.open = undefined;
     const valuesAfter = copyValues(layerValues);
     if (tiles.length === 0 && sameValues(stroke.valuesBefore, valuesAfter)) return false;
     this.undoEntries.push({ tiles, valuesBefore: stroke.valuesBefore, valuesAfter });
@@ -105,14 +105,22 @@ export class UndoStack {
     this.open = undefined;
   }
 
-  // Abandons the open stroke: puts every captured tile back and returns the layer values from before it, or undefined with no
-  // open stroke. Makes no entry and leaves the undo and redo lists as they were.
-  rollbackStroke(): LayerValues | undefined {
+  // Abandons the open stroke: tries to put every captured tile back (one that cannot be written does not stop the rest;
+  // `restored` is then false) and returns the layer values from before it, or undefined with no open stroke. Makes no entry
+  // and leaves the undo and redo lists as they were.
+  rollbackStroke(): { values: LayerValues; restored: boolean } | undefined {
     const stroke = this.open;
     this.open = undefined;
     if (!stroke) return undefined;
-    for (const { key, before } of stroke.before.values()) this.storage.writeTile(key, before);
-    return stroke.valuesBefore;
+    let restored = true;
+    for (const { key, before } of stroke.before.values()) {
+      try {
+        this.storage.writeTile(key, before);
+      } catch {
+        restored = false;
+      }
+    }
+    return { values: stroke.valuesBefore, restored };
   }
 
   // Puts back the tiles of the latest entry and returns the layer values from before it, or undefined with nothing to undo.
