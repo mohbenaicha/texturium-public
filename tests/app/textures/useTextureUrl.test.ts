@@ -17,7 +17,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const picture = (bytes: () => Promise<Blob> = async () => new Blob(['png'])): ModelTextureRecord => ({ materialName: 'Skin', materialIndex: 0, channel: 'albedo', width: 8, height: 8, colorSpace: 'srgb', bytes });
+const picture = (bytes: () => Promise<Blob> = async () => new Blob(['png']), thumbnail: () => Promise<Blob> = async () => new Blob(['small'])): ModelTextureRecord => ({
+  materialName: 'Skin',
+  materialIndex: 0,
+  channel: 'albedo',
+  width: 8,
+  height: 8,
+  colorSpace: 'srgb',
+  bytes,
+  thumbnail,
+});
 
 describe('useTextureUrl', () => {
   it('R6 without a picture nothing is decoded and no address is given', async () => {
@@ -32,6 +41,24 @@ describe('useTextureUrl', () => {
     const { result } = renderHook(() => useTextureUrl(info));
     await waitFor(() => expect(result.current.url).toBe('blob:picture-1'));
     expect(result.current.failed).toBe(false);
+  });
+
+  it('R6 asked for a thumbnail, only the thumbnail is made, never the full-size picture', async () => {
+    const full = vi.fn(async () => new Blob(['png']));
+    const small = vi.fn(async () => new Blob(['small']));
+    const info = picture(full, small);
+    const { result } = renderHook(() => useTextureUrl(info, 'thumbnail'));
+    await waitFor(() => expect(result.current.url).not.toBeNull());
+    expect(small).toHaveBeenCalledTimes(1);
+    expect(full).not.toHaveBeenCalled();
+  });
+
+  it('R6 asked for the full picture, the thumbnail is not used', async () => {
+    const small = vi.fn(async () => new Blob(['small']));
+    const info = picture(undefined, small);
+    const { result } = renderHook(() => useTextureUrl(info, 'full'));
+    await waitFor(() => expect(result.current.url).not.toBeNull());
+    expect(small).not.toHaveBeenCalled();
   });
 
   it('R6 a picture that cannot be decoded is reported as failed with no address', async () => {

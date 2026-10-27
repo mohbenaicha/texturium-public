@@ -1,75 +1,87 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/AppShell';
+import type { PanelWidths } from '../../src/app/panelWidths';
 import { LeftPanel } from '../../src/app/LeftPanel';
 import { RightPanel } from '../../src/app/RightPanel';
 import { RouteSwitch } from '../../src/app/RouteSwitch';
-import { StatusBar } from '../../src/app/StatusBar';
 import { TopBar } from '../../src/app/TopBar';
 
 afterEach(cleanup);
+
+function fakePanels(widths: PanelWidths = { left: 296, right: 288 }) {
+  return { widths, resize: vi.fn(), commit: vi.fn(), reset: vi.fn(), limits: () => ({ min: 220, max: 560 }) };
+}
 
 describe('top bar', () => {
   const topBar = (overrides: Partial<Parameters<typeof TopBar>[0]> = {}) =>
     render(
       <TopBar
-        shadingMode="lit"
-        onShadingModeChange={() => undefined}
-        onResetView={() => undefined}
-        onOpenProject={() => undefined}
+        projectName="Helmet"
+        onOpenProjects={() => undefined}
         onOpenSettings={() => undefined}
         settingsDisabledReason={null}
         onExportProject={() => undefined}
         exporting={false}
         exportDisabledReason={null}
+        onDownloadModel={() => undefined}
+        downloadingModel={false}
+        downloadModelDisabledReason={null}
         {...overrides}
       />,
     );
 
-  it('R4 shows the app name on the left, the five shading modes in the middle, and Reset view and Open project on the right', () => {
+  it('R4 the icon actions are on the left and the project name in the middle; the shading modes and Reset view are not here', () => {
     topBar();
     const bar = screen.getByTestId('top-bar');
-    expect(within(bar).getByText('Texture Lab')).toBeTruthy();
-    const labels = within(screen.getByRole('radiogroup', { name: 'Shading mode' }))
-      .getAllByRole('radio')
-      .map((radio) => radio.textContent);
-    expect(labels).toEqual(['Shaded', 'Albedo', 'Normal', 'Rough', 'Metal']);
-    expect(within(bar).getByRole('button', { name: 'Reset view' })).toBeTruthy();
-    expect(within(bar).getByRole('button', { name: 'Open project' })).toBeTruthy();
     const order = [...bar.children].map((child) => child.getAttribute('data-region'));
-    expect(order).toEqual(['name', 'shading', 'actions']);
+    expect(order).toEqual(['actions', 'name']);
+    const actions = bar.querySelector('[data-region="actions"]') as HTMLElement;
+    expect(within(actions).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Projects', 'Export project', 'Download model', 'Settings']);
+    expect(within(actions).getAllByRole('button').every((button) => button.textContent === '')).toBe(true); // icons only
+    expect(bar.querySelector('[data-region="name"]')?.textContent).toBe('Helmet');
+    expect(within(bar).queryByRole('radiogroup')).toBeNull();
+    expect(within(bar).queryByRole('button', { name: 'Reset view' })).toBeNull();
   });
 
-  it('R4 the current shading mode is checked and choosing another reports it', async () => {
-    const onShadingModeChange = vi.fn();
-    topBar({ shadingMode: 'albedo', onShadingModeChange });
-    expect(screen.getByRole('radio', { name: 'Albedo' }).getAttribute('aria-checked')).toBe('true');
-    await userEvent.click(screen.getByRole('radio', { name: 'Metal' }));
-    expect(onShadingModeChange).toHaveBeenCalledWith('metal');
+  it('R4 with no project name yet the middle shows the app name', () => {
+    topBar({ projectName: null });
+    expect(screen.getByTestId('top-bar').querySelector('[data-region="name"]')?.textContent).toBe('Texturium');
   });
 
-  it('R4 Reset view and Open project report their clicks', async () => {
-    const onResetView = vi.fn();
-    const onOpenProject = vi.fn();
-    topBar({ onResetView, onOpenProject });
-    await userEvent.click(screen.getByRole('button', { name: 'Reset view' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Open project' }));
-    expect(onResetView).toHaveBeenCalledTimes(1);
-    expect(onOpenProject).toHaveBeenCalledTimes(1);
+  it('R4 a long project name keeps its full text as the tooltip', () => {
+    topBar({ projectName: 'A very long project name indeed' });
+    expect(screen.getByTestId('top-bar').querySelector('[data-region="name"]')?.getAttribute('title')).toBe('A very long project name indeed');
+  });
+
+  it('R4 Projects reports its click', async () => {
+    const onOpenProjects = vi.fn();
+    topBar({ onOpenProjects });
+    await userEvent.click(screen.getByRole('button', { name: 'Projects' }));
+    expect(onOpenProjects).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('page title', () => {
+  it('R4 the page title is Texturium', () => {
+    const html = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
+    expect(html).toMatch(/<title>Texturium<\/title>/);
   });
 });
 
 describe('left panel', () => {
   const content = { textures: <p>textures body</p>, uv: <p>uv body</p>, projections: <p>projections body</p> };
 
-  it('R5 shows the tabs Textures, UV and Projections in that order', () => {
+  it('R5 shows the tabs Materials, UV and Projections in that order', () => {
     render(<LeftPanel tab="textures" onTabChange={() => undefined} content={content} />);
     const tabs = within(screen.getByRole('tablist', { name: 'Left panel' }))
       .getAllByRole('tab')
       .map((tab) => tab.textContent);
-    expect(tabs).toEqual(['Textures', 'UV', 'Projections']);
+    expect(tabs).toEqual(['Materials', 'UV', 'Projections']);
   });
 
   it('R5 only the chosen tab body is shown, and choosing a tab reports it', async () => {
@@ -94,44 +106,32 @@ describe('right panel', () => {
   });
 });
 
-describe('status bar', () => {
-  it('R10 shows the triangle and vertex counts, the UV status and the debug label', () => {
-    render(<StatusBar triangleCount={12345} vertexCount={6789} uvStatus="file" debugLabel="Debug projection: layer 2" />);
-    const bar = screen.getByTestId('status-bar');
-    expect(within(bar).getByText('Triangles 12,345')).toBeTruthy();
-    expect(within(bar).getByText('Vertices 6,789')).toBeTruthy();
-    expect(within(bar).getByText('UV: from file')).toBeTruthy();
-    expect(within(bar).getByText('Debug projection: layer 2')).toBeTruthy();
-  });
-
-  it('R10 names the three UV states', () => {
-    const { rerender } = render(<StatusBar triangleCount={1} vertexCount={1} uvStatus="generated" debugLabel={null} />);
-    expect(screen.getByText('UV: generated')).toBeTruthy();
-    rerender(<StatusBar triangleCount={1} vertexCount={1} uvStatus="none" debugLabel={null} />);
-    expect(screen.getByText('UV: none')).toBeTruthy();
-  });
-
-  it('R10 with no model there are no counts, and with no debug projection there is no debug label', () => {
-    render(<StatusBar triangleCount={null} vertexCount={null} uvStatus="none" debugLabel={null} />);
-    expect(screen.getByText('No model')).toBeTruthy();
-    expect(screen.queryByText(/Triangles/)).toBeNull();
-    expect(screen.queryByTestId('status-debug')).toBeNull();
-  });
-});
-
 describe('app shell', () => {
-  it('R4 R5 R9 R10 the shell has a region for the top bar, the left panel, the viewport, the right panel and the status bar', () => {
-    render(<AppShell topBar={<div>top</div>} left={<div>left</div>} right={<div>right</div>} status={<div>status</div>} viewport={<div>viewport</div>} />);
+  it('R4 R5 R9 R10 the shell has a region for the top bar, the left panel, the viewport and the right panel, and none for a status bar', () => {
+    render(<AppShell topBar={<div>top</div>} left={<div>left</div>} right={<div>right</div>} viewport={<div>viewport</div>} panels={fakePanels()} />);
     const shell = screen.getByTestId('app-shell');
     for (const [region, text] of [
       ['shell-top', 'top'],
       ['shell-left', 'left'],
       ['shell-viewport', 'viewport'],
       ['shell-right', 'right'],
-      ['shell-status', 'status'],
     ] as const) {
       expect(within(within(shell).getByTestId(region)).getByText(text)).toBeTruthy();
     }
+    expect(within(shell).queryByTestId('shell-status')).toBeNull();
+  });
+
+  it('viewport-layout R25 the panel widths set the columns, and each side panel has a gutter that drives the resize', () => {
+    const panels = fakePanels({ left: 340, right: 310 });
+    render(<AppShell topBar={<div>top</div>} left={<div>left</div>} right={<div>right</div>} viewport={<div>viewport</div>} panels={panels} />);
+    const shell = screen.getByTestId('app-shell');
+    expect(shell.style.getPropertyValue('--panel-left')).toBe('340px');
+    expect(shell.style.getPropertyValue('--panel-right')).toBe('310px');
+    fireEvent.keyDown(screen.getByRole('separator', { name: 'Resize left panel' }), { key: 'ArrowRight' });
+    expect(panels.resize).toHaveBeenLastCalledWith('left', 356);
+    expect(panels.commit).toHaveBeenCalledTimes(1);
+    fireEvent.doubleClick(screen.getByRole('separator', { name: 'Resize right panel' }));
+    expect(panels.reset).toHaveBeenLastCalledWith('right');
   });
 });
 

@@ -7,6 +7,7 @@ import type { useProjectExport } from './useProjectExport';
 import type { useStorageWarning } from './useStorageWarning';
 
 interface ProjectRightPanelProps {
+  projectId: string; // the Generate panel's run log is this project's
   readOnly: boolean; // another tab holds the project
   generate: ReturnType<typeof useGenerateWiring>;
   storage: ReturnType<typeof useStorageWarning>;
@@ -15,22 +16,26 @@ interface ProjectRightPanelProps {
   exportDisabledReason: string | null;
   modelError: string | null;
   modeError: string | null;
+  downloadError: string | null; // why Download model failed (textures R16)
 }
 
 // The right column of an open project: the read-only banner, the Generate panel, the storage warning with Export project, and the messages that have nowhere else to go.
-export function ProjectRightPanel({ readOnly, generate, storage, hasProject, projectExport, exportDisabledReason, modelError, modeError }: ProjectRightPanelProps): React.JSX.Element {
+export function ProjectRightPanel({ projectId, readOnly, generate, storage, hasProject, projectExport, exportDisabledReason, modelError, modeError, downloadError }: ProjectRightPanelProps): React.JSX.Element {
   const showsStorageWarning = storage.warn && hasProject;
   return (
     <RightPanel>
-      {readOnly && <ReadOnlyBanner />}
-      {generate.ready && <GeneratePanel {...generate.panel} />}
-      {showsStorageWarning && (
-        <QuotaWarning estimate={storage.estimate} full={storage.full} onExport={() => void projectExport.start()} exporting={projectExport.exporting} error={projectExport.error} exportDisabledReason={exportDisabledReason} />
-      )}
-      {!showsStorageWarning && projectExport.error !== null && <p role="alert">{projectExport.error}</p>}
-      {generate.settingsFailure !== null && <p role="alert">{generate.settingsFailure}</p>}
-      {modelError !== null && <p role="alert">{modelError}</p>}
-      {modeError !== null && <p role="alert">{modeError}</p>}
+      <div className="right-panel__notes">{readOnly && <ReadOnlyBanner />}</div>
+      {generate.ready && <GeneratePanel key={projectId} projectId={projectId} {...generate.panel} />}
+      <div className="right-panel__notes">
+        {showsStorageWarning && (
+          <QuotaWarning estimate={storage.estimate} full={storage.full} onExport={() => void projectExport.start()} exporting={projectExport.exporting} error={projectExport.error} exportDisabledReason={exportDisabledReason} />
+        )}
+        {!showsStorageWarning && projectExport.error !== null && <p role="alert">{projectExport.error}</p>}
+        {generate.settingsFailure !== null && <p role="alert">{generate.settingsFailure}</p>}
+        {modelError !== null && <p role="alert">{modelError}</p>}
+        {modeError !== null && <p role="alert">{modeError}</p>}
+        {downloadError !== null && <p role="alert">{downloadError}</p>}
+      </div>
     </RightPanel>
   );
 }

@@ -22,8 +22,58 @@
   min-width: 0;
 }
 
+.textures-tab__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.textures-tab__group + .textures-tab__group {
+  margin-top: var(--space-3);
+}
+
+.textures-tab__group-title {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+
+.textures-tab__problem {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--font-size-small);
+}
+
+.textures-tab__frame {
+  position: relative;
+}
+
+/* The three icon buttons over the picture's top-right corner, shown while the pointer is over the picture or a button has focus (textures R6). */
+.textures-tab__buttons {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.textures-tab__frame:hover .textures-tab__buttons,
+.textures-tab__frame:focus-within .textures-tab__buttons {
+  opacity: 1;
+}
+
+.textures-tab__buttons .ui-icon-button {
+  width: 26px;
+  height: 26px;
+  background: var(--surface-over-picture);
+}
+
 .textures-tab__picture {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: center;
   aspect-ratio: 1;

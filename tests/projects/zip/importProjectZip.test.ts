@@ -82,17 +82,19 @@ describe('importProjectZip', () => {
     const original = await source.store.loadProject(source.projectId);
     if (!original.ok) throw new Error('load failed');
     const expected: Record<string, unknown> = { ...original.value };
-    for (const key of ['id', 'thumbnailKey', 'updatedAt', 'setIds', 'textures']) delete expected[key]; // the ids are fresh, so what names them differs
+    for (const key of ['id', 'thumbnailKey', 'updatedAt', 'setIds', 'pictures']) delete expected[key]; // the ids are fresh, so what names them differs
     expect(result.value).toMatchObject(expected);
     expect(result.value.thumbnailKey).toBeUndefined();
     expect(result.value.id).toBe('imported-1'); // always a fresh project id, even though the old one is free here
     expect(result.value.setIds).toEqual(['imported-2', 'imported-3']);
     const newSetId = (setId: string): string => result.value.setIds[['set-1', 'set-2'].indexOf(setId)]!;
     const forTarget = (key: string): string => key.replace(/^sets\/(set-\d)\//, (_, id: string) => `sets/${newSetId(id)}/`);
+    expect(result.value.pictures).toEqual(original.value.pictures.map((picture) => ({ ...picture, origin: { ...picture.origin, setId: newSetId(picture.origin.setId) } })));
+    expect(result.value.slots).toEqual(original.value.slots);
     for (const setId of ['set-1', 'set-2']) {
       const [a, b] = await Promise.all([source.store.loadSet(setId), target.store.loadSet(newSetId(setId))]);
       if (!a.ok || !b.ok) throw new Error('set missing');
-      expect(b.value).toEqual({ ...a.value, id: newSetId(setId), projectId: result.value.id, returnedImage: { ...a.value.returnedImage, blobKey: forTarget(a.value.returnedImage.blobKey) }, ...(a.value.baked ? { baked: { ...a.value.baked, textureKey: forTarget(a.value.baked.textureKey) } } : {}) });
+      expect(b.value).toEqual({ ...a.value, id: newSetId(setId), projectId: result.value.id, returnedImage: { ...a.value.returnedImage, blobKey: forTarget(a.value.returnedImage.blobKey) } });
       const [ta, tb] = await Promise.all([source.store.loadBrushTiles(setId), target.store.loadBrushTiles(newSetId(setId))]);
       expect(tb).toEqual(ta);
     }
@@ -161,7 +163,7 @@ describe('importProjectZip', () => {
     }
     const tileCounts = await Promise.all(result.value.setIds.map(async (setId) => { const tiles = await source.store.loadBrushTiles(setId); return tiles.ok ? tiles.value.length : -1; }));
     expect(tileCounts.sort()).toEqual([1, 2]);
-    expect(result.value.setIds).toContain(result.value.textures.find((texture) => texture.source === 'baked')?.setId);
+    expect(result.value.setIds).toContain(result.value.pictures[0]?.origin.setId);
     const original = await source.store.loadProject(source.projectId);
     expect(original.ok && original.value.setIds).toEqual(['set-1', 'set-2']); // the project already there is untouched
   });
@@ -286,7 +288,7 @@ describe('importProjectZip', () => {
     const failing: ImportTarget = { ...target.store, writeBlob, restoreProject: async () => ({ ok: false, error: { code: 'quota-exceeded', message: 'full' } }) };
     const result = await importProjectZip(failing, streamOf(zipWithManifest(entries)), undefined, { newId: countingIds() });
     expect(result).toMatchObject({ ok: false, error: { code: 'quota-exceeded' } });
-    expect(writeBlob.mock.calls.length).toBeGreaterThan(5); // there was something to remove
+    expect(writeBlob.mock.calls.length).toBeGreaterThan(4); // there was something to remove
     expect(await target.blobs.list('imported-1')).toEqual([]);
   });
 

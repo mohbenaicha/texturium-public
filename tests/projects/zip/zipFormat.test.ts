@@ -36,7 +36,7 @@ describe('zip entry paths', () => {
     expect(classifyEntryPath('project.json')).toEqual({ kind: 'project' });
     expect(classifyEntryPath('brushTiles.bin')).toEqual({ kind: 'tiles' });
     expect(classifyEntryPath('sets/set-1.json')).toEqual({ kind: 'set', setId: 'set-1' });
-    expect(classifyEntryPath('blobs/textures/Body-albedo.png')).toEqual({ kind: 'blob', key: 'textures/Body-albedo.png' });
+    expect(classifyEntryPath('blobs/pictures/p1.png')).toEqual({ kind: 'blob', key: 'pictures/p1.png' });
   });
 
   it('R2 anything else is refused: dot segments, backslashes, absolute paths, drive letters, empty parts, unknown names and unsafe set ids', () => {
@@ -47,21 +47,18 @@ describe('zip entry paths', () => {
 });
 
 describe('files a project points to', () => {
-  it('R2 the model, textures, reference images, and each set\'s returned image and bake, once each', () => {
+  it('R2 the model, pictures, reference images, and each set\'s returned image, once each', () => {
     const project = {
       ...sampleProjectRecord(),
-      textures: [
-        { materialName: 'Body', channel: 'albedo' as const, blobKey: 'textures/Body-albedo.png', width: 1, height: 1, colorSpace: 'srgb' as const, source: 'file' as const },
-        { materialName: '', channel: 'albedo' as const, blobKey: 'sets/set-1/bake-b1.png', width: 1, height: 1, colorSpace: 'srgb' as const, source: 'baked' as const, setId: 'set-1' },
-      ],
+      pictures: [{ id: 'p1', channel: 'albedo' as const, blobKey: 'pictures/p1.png', width: 1, height: 1, createdAt: '2026-10-18T10:00:00.000Z', origin: { kind: 'bake' as const, setId: 'set-1' } }],
     };
     project.generate.referenceImages = [{ id: 'r1', blobKey: 'refs/r1.png', name: 'ref', width: 1, height: 1 }];
-    const set = { ...sampleNewSet('set-1'), schemaVersion: 1, projectId: 'p', baked: { textureKey: 'sets/set-1/bake-b1.png', sizePx: 1, at: '2026-10-18T10:00:00.000Z' } };
-    expect(referencedBlobKeys(project, [set]).sort()).toEqual(['model.glb', 'refs/r1.png', 'sets/set-1/bake-b1.png', 'sets/set-1/returned.png', 'textures/Body-albedo.png']);
+    const set = { ...sampleNewSet('set-1'), schemaVersion: 1, projectId: 'p', baked: { sizePx: 1, at: '2026-10-18T10:00:00.000Z' } };
+    expect(referencedBlobKeys(project, [set]).sort()).toEqual(['model.glb', 'pictures/p1.png', 'refs/r1.png', 'sets/set-1/returned.png']);
   });
 });
 
 function sampleProjectRecord() {
   const input = sampleNewProject();
-  return { schemaVersion: 1, id: 'p', name: input.name, createdAt: '2026-10-18T10:00:00.000Z', updatedAt: '2026-10-18T10:00:00.000Z', mesh: input.mesh, modelBlobKey: 'model.glb', textures: [], generate: { ...input.generate }, setIds: ['set-1'] };
+  return { schemaVersion: 2, id: 'p', name: input.name, createdAt: '2026-10-18T10:00:00.000Z', updatedAt: '2026-10-18T10:00:00.000Z', mesh: input.mesh, modelBlobKey: 'model.glb', pictures: [], slots: [], generate: { ...input.generate }, setIds: ['set-1'] };
 }

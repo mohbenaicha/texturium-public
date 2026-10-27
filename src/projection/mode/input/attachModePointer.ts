@@ -14,6 +14,7 @@ interface ModePointerDeps {
   handle: Pick<ViewportHandle, 'pickSurfacePoint' | 'worldRadiusAt'>;
   onEdited: () => void; // after a closed stroke or layer drag (the app autosaves)
   onError: (error: EngineError) => void;
+  redraw?: () => void; // after each sample that reached a tool: the viewport draws only on request, and a stroke changes the picture without changing the session's snapshot
   clock?: Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'>;
   isBlocked?: () => boolean; // Exit, Bake or a bake in progress (R29, R30)
 }
@@ -24,21 +25,25 @@ interface ModePointer {
   strokeRadiusWorld(): number | null; // the world radius fixed at the start of the open stroke (R22), for the cursor
 }
 
-// What the left button is doing now: painting, adjusting the brush (no engine call), or dragging the layer weights.
-type Gesture = { kind: 'paint' } | { kind: 'adjust'; drag: DragState } | { kind: 'layer' };
+// What the left button is doing now: painting or dragging the layer weights.
+type Gesture = { kind: 'paint' } | { kind: 'layer' };
 
 /**
- * Routes the left button on the canvas to the tool for the current mode and modifiers (mode R10, R11, R20, R23-R25, R30). Pointer moves are
- * only noted; one sample per animation frame goes to the tool, and the release delivers the latest sample before it ends the gesture. The
- * right and middle buttons are the viewport's. Blur, Escape, closeOpenStroke and detach end any open gesture, so no stroke is left open.
+ * Routes the left button on the canvas to the brush in Brush mode (mode R10, R20, R30) and, with no button, modifier + movement to the tools
+ * (R11, R23-R25): Shift + moving changes the brush size, Alt + moving strength and softness, and in Layer mode Ctrl + moving drags the layer
+ * weights. Pointer moves are only noted; one sample per animation frame goes to the tool, and the release (or Ctrl up) delivers the latest sample
+ * before it ends the gesture. The right and middle buttons are the viewport's. Blur, Escape, any other key during a layer drag, closeOpenStroke
+ * and detach end any open gesture, so no stroke is left open.
  */
-export function createModePointer({ store, session, handle, onEdited, onError, clock = window, isBlocked = () => false }: ModePointerDeps): ModePointer {
+export function createModePointer({ store, session, handle, onEdited, onError, redraw = () => undefined, clock = window, isBlocked = () => false }: ModePointerDeps): ModePointer {
   const brush = createBrushStroke({ store, session, handle, onEdited, onError });
   const layer = createLayerDrag({ store, session, onEdited, onError });
   let gesture: Gesture | null = null;
   let latest: DragPoint = { x: 0, y: 0 };
   let frame: number | null = null;
   let canvasElement: HTMLCanvasElement | null = null;
+  let hoverAdjust: DragState | null = null; // the Shift or Alt movement in progress while no button is down
+  let layerRestartBlocked = false; // another key ended the Layer drag: no new one until Ctrl is let go
 
   const cancelFrame = (): void => {
     if (frame !== null) clock.cancelAnimationFrame(frame);
@@ -53,16 +58,24 @@ export function createModePointer({ store, session, handle, onEdited, onError, c
 
   // Delivers the latest noted position to the tool of the open gesture.
   const deliver = (): void => {
-    if (gesture === null) return;
-    if (gesture.kind === 'paint') {
-      if (!isOutsideCanvas()) brush.move(latest.x, latest.y);
-    } else if (gesture.kind === 'layer') {
-      if (!isOutsideCanvas()) layer.move(latest);
-    } else {
-      const step = advanceDrag(gesture.drag, latest);
-      gesture = { kind: 'adjust', drag: step.state };
-      if (step.event !== null) applyBrushDrag(store, step.event);
+    if (gesture === null || isOutsideCanvas()) return;
+    if (gesture.kind === 'paint') brush.move(latest.x, latest.y);
+    else layer.move(latest);
+    redraw();
+  };
+
+  // R23, R24: with no button down, Shift (size) or Alt (strength and softness) turns the movement into a brush change. Letting go of the
+  // modifier, or pressing another one, ends the movement, so the next one starts a new axis lock.
+  const adjustBrushByMovement = (event: PointerEvent): void => {
+    const point = { x: event.clientX, y: event.clientY };
+    const started = beginDrag(store.getState().mode, { shift: event.shiftKey, alt: event.altKey, ctrl: false }, point);
+    if (started === null || hoverAdjust === null || hoverAdjust.gesture !== started.gesture) {
+      hoverAdjust = started;
+      return;
     }
+    const step = advanceDrag(hoverAdjust, point);
+    hoverAdjust = step.state;
+    if (step.event !== null) applyBrushDrag(store, step.event);
   };
 
   const finish = (): void => {
@@ -72,13 +85,34 @@ export function createModePointer({ store, session, handle, onEdited, onError, c
     gesture = null;
   };
 
+  // R11, R25: in Layer mode, Ctrl held + moving the mouse (no button) is the weight drag. It starts at the first such move over the canvas.
+  const startLayerByMovement = (event: PointerEvent): void => {
+    if (!event.ctrlKey) {
+      layerRestartBlocked = false;
+      return;
+    }
+    if (layerRestartBlocked || isBlocked() || session.getSnapshot().phase !== 'ready') return;
+    latest = { x: event.clientX, y: event.clientY };
+    if (isOutsideCanvas()) return;
+    gesture = { kind: 'layer' };
+    layer.start(latest);
+  };
+
+  // Ctrl let go (key-up, or a move that reports it up): the last movement counts, then the drag closes as one undo entry.
+  const endLayerDrag = (): void => {
+    if (gesture?.kind !== 'layer') return;
+    if (frame !== null) {
+      cancelFrame();
+      deliver();
+    }
+    finish();
+  };
+
   const onPress = (event: PointerEvent): void => {
     if (event.button !== 0 || gesture !== null || isBlocked() || session.getSnapshot().phase !== 'ready') return;
+    if (store.getState().mode === 'layer') return; // a press in Layer mode does nothing: its gesture takes no button (R11, R25)
     const point = { x: event.clientX, y: event.clientY };
-    const modifiers = { shift: event.shiftKey, alt: event.altKey, ctrl: event.ctrlKey };
-    const { mode } = store.getState();
-    const drag = beginDrag(mode, modifiers, point);
-    if (mode === 'layer' && drag === null) return; // a plain press in Layer mode does nothing (R25)
+    hoverAdjust = null;
     latest = point;
     if (typeof event.pointerId === 'number') {
       try {
@@ -87,19 +121,22 @@ export function createModePointer({ store, session, handle, onEdited, onError, c
         // capture is a convenience: the window listeners still follow the pointer
       }
     }
-    if (mode === 'layer') {
-      gesture = { kind: 'layer' };
-      layer.start(point);
-    } else if (drag !== null) {
-      gesture = { kind: 'adjust', drag };
-    } else {
-      gesture = { kind: 'paint' };
-      brush.start(point.x, point.y);
-    }
+    gesture = { kind: 'paint' };
+    brush.start(point.x, point.y);
+    redraw();
   };
 
   const onMove = (event: PointerEvent): void => {
-    if (gesture === null) return;
+    if (gesture === null) {
+      if (event.buttons !== 0) hoverAdjust = null;
+      else if (store.getState().mode === 'layer') startLayerByMovement(event);
+      else adjustBrushByMovement(event);
+      return;
+    }
+    if (gesture.kind === 'layer' && !event.ctrlKey) {
+      endLayerDrag();
+      return;
+    }
     latest = { x: event.clientX, y: event.clientY };
     frame ??= clock.requestAnimationFrame(() => {
       frame = null;
@@ -121,7 +158,14 @@ export function createModePointer({ store, session, handle, onEdited, onError, c
     attach(canvas) {
       canvasElement = canvas;
       const onKey = (event: KeyboardEvent): void => {
-        if (event.key === 'Escape') finish();
+        if (event.key === 'Control') return;
+        if (gesture?.kind === 'layer') layerRestartBlocked = true; // Ctrl+Z and the like end the drag; it restarts only after Ctrl is let go
+        if (event.key === 'Escape' || gesture?.kind === 'layer') finish();
+      };
+      const onKeyUp = (event: KeyboardEvent): void => {
+        if (event.key !== 'Control') return;
+        layerRestartBlocked = false;
+        endLayerDrag();
       };
       canvas.addEventListener('pointerdown', onPress);
       window.addEventListener('pointermove', onMove);
@@ -129,6 +173,7 @@ export function createModePointer({ store, session, handle, onEdited, onError, c
       window.addEventListener('pointercancel', onEscapeOrBlur);
       window.addEventListener('blur', onEscapeOrBlur);
       window.addEventListener('keydown', onKey);
+      window.addEventListener('keyup', onKeyUp);
       return () => {
         finish();
         canvas.removeEventListener('pointerdown', onPress);
@@ -137,6 +182,7 @@ export function createModePointer({ store, session, handle, onEdited, onError, c
         window.removeEventListener('pointercancel', onEscapeOrBlur);
         window.removeEventListener('blur', onEscapeOrBlur);
         window.removeEventListener('keydown', onKey);
+        window.removeEventListener('keyup', onKeyUp);
       };
     },
     closeOpenStroke() {

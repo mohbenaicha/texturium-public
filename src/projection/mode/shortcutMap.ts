@@ -2,7 +2,7 @@ export type ShortcutScope = 'projection' | 'brush' | 'layer' | 'viewport';
 
 export interface ShortcutEntry {
   id: string; // 'toggle-mode', 'op-add', 'brush-size-drag', ...
-  keys: string; // 'Tab', 'A', 'Shift+drag left/right', 'Ctrl+drag'
+  keys: string; // 'Tab', 'A', 'Shift+move left/right', 'Ctrl+move'
   scope: ShortcutScope;
   label: string;
 }
@@ -18,11 +18,11 @@ export const shortcutEntries: readonly ShortcutEntry[] = [
   { id: 'op-remove', keys: 'S', scope: 'brush', label: 'Remove' },
   { id: 'op-equalize', keys: 'E', scope: 'brush', label: 'Equalize' },
   { id: 'op-restore', keys: 'R', scope: 'brush', label: 'Restore' },
-  { id: 'brush-size-drag', keys: 'Shift+drag left/right', scope: 'brush', label: 'Brush size (does not paint)' },
-  { id: 'brush-strength-softness-drag', keys: 'Alt+drag', scope: 'brush', label: 'Brush strength on one axis, softness on the other (does not paint)' },
+  { id: 'brush-size-drag', keys: 'Shift+move left/right', scope: 'brush', label: 'Hold Shift and move the mouse (no button): brush size' },
+  { id: 'brush-strength-softness-drag', keys: 'Alt+move', scope: 'brush', label: 'Hold Alt and move the mouse (no button): brush strength on one axis, softness on the other' },
   { id: 'op-add-remove', keys: 'A', scope: 'layer', label: 'Add/Remove' },
   { id: 'op-equalize-layer', keys: 'E', scope: 'layer', label: 'Equalize' },
-  { id: 'layer-drag', keys: 'Ctrl+drag', scope: 'layer', label: 'Right adds or equalizes the active layers, left removes or restores toward the default' },
+  { id: 'layer-drag', keys: 'Ctrl+move', scope: 'layer', label: 'Hold Ctrl and move the mouse (no button): right adds or equalizes the active layers, left removes or restores toward the default' },
   { id: 'viewport-orbit', keys: 'Right drag', scope: 'viewport', label: 'Orbit' },
   { id: 'viewport-pan', keys: 'Middle drag', scope: 'viewport', label: 'Pan' },
   { id: 'viewport-zoom', keys: 'Scroll', scope: 'viewport', label: 'Zoom' },

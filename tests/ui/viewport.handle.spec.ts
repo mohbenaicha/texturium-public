@@ -21,7 +21,6 @@ declare global {
 
 const WHITE = [255, 255, 255, 255];
 const RED = [255, 0, 0, 255];
-const BLUE = [0, 0, 255, 255];
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/tests/ui/viewport.handle.html');
@@ -66,15 +65,18 @@ test.describe('viewport handle (R17 support)', () => {
     expect(await page.evaluate(() => window.handleHarness.centre())).toEqual(WHITE);
   });
 
-  test('R17 a flash shows the material three times with the normal look between, and ends on the normal look', async ({ page }) => {
+  test('R16 a flash fades the tint in and out three times over the look, in small steps, and ends on the normal look', async ({ page }) => {
     const centres = await page.evaluate(() => window.handleHarness.flash(0x0000ff));
-    const isBlue = centres.map((pixel) => pixel.join() === BLUE.join());
-    let runs = 0;
-    isBlue.forEach((blue, index) => {
-      if (blue && !isBlue[index - 1]) runs += 1;
-    });
-    expect(runs).toBe(3);
-    expect(isBlue.some((blue) => !blue)).toBe(true);
+    const reds = centres.map((pixel) => pixel[0]!); // white is 255, the blue tint pulls red toward 0
+    let dips = 0;
+    for (let index = 1; index < reds.length - 1; index += 1) {
+      if (reds[index]! < reds[index - 1]! && reds[index]! <= reds[index + 1]! && reds[index]! < 200) dips += 1;
+    }
+    const biggestStep = Math.max(...reds.slice(1).map((red, index) => Math.abs(red - reds[index]!)));
+    expect(dips).toBeGreaterThanOrEqual(3);
+    expect(Math.min(...reds)).toBeLessThan(40); // the tint does reach the pixel
+    expect(biggestStep).toBeLessThan(110); // no jump from the look to the tint in one frame (the old flash jumped 255 in one)
+    expect(centres.filter((pixel) => pixel.join() !== WHITE.join()).length).toBeGreaterThan(centres.length * 0.8);
     expect(centres[centres.length - 1]).toEqual(WHITE);
     expect(await page.evaluate(() => window.handleHarness.centre())).toEqual(WHITE);
   });

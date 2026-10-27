@@ -13,7 +13,7 @@ describe('downloadProjectZip', () => {
     const out = collectingSink();
     const suggested: string[] = [];
     const env: DownloadEnvironment = { showSaveFilePicker: async (options) => (suggested.push(options.suggestedName), { createWritable: async () => out.sink }), saveBlob: vi.fn() };
-    expect(await downloadProjectZip(store, { id: projectId, name: 'Skarrik helmet' }, env)).toEqual({ ok: true, value: undefined });
+    expect(await downloadProjectZip(store, { id: projectId, name: 'Skarrik helmet' }, env)).toEqual({ ok: true, value: { omittedPictures: 0 } });
     expect(suggested).toEqual(['Skarrik helmet.texturelab.zip']);
     expect(Object.keys(unzipSync(out.bytes()))[0]).toBe('manifest.json');
     expect(env.saveBlob).not.toHaveBeenCalled();
@@ -22,7 +22,7 @@ describe('downloadProjectZip', () => {
   it('R2 without a file picker the zip is collected and handed to saveBlob under the same name', async () => {
     const { store, projectId } = await storeWithFullProject();
     const saveBlob = vi.fn<(blob: Blob, fileName: string) => void>();
-    expect(await downloadProjectZip(store, { id: projectId, name: 'Skarrik helmet' }, { saveBlob })).toEqual({ ok: true, value: undefined });
+    expect(await downloadProjectZip(store, { id: projectId, name: 'Skarrik helmet' }, { saveBlob })).toEqual({ ok: true, value: { omittedPictures: 0 } });
     expect(saveBlob).toHaveBeenCalledTimes(1);
     const [blob, fileName] = saveBlob.mock.calls[0]!;
     expect(fileName).toBe('Skarrik helmet.texturelab.zip');
@@ -41,7 +41,7 @@ describe('downloadProjectZip', () => {
     const { store, projectId } = await storeWithFullProject();
     const loadProject = vi.spyOn(store, 'loadProject');
     const env: DownloadEnvironment = { showSaveFilePicker: async () => Promise.reject(new DOMException('cancelled', 'AbortError')), saveBlob: vi.fn() };
-    expect(await downloadProjectZip(store, { id: projectId, name: 'x' }, env)).toEqual({ ok: true, value: undefined });
+    expect(await downloadProjectZip(store, { id: projectId, name: 'x' }, env)).toEqual({ ok: true, value: { omittedPictures: 0 } });
     expect(loadProject).not.toHaveBeenCalled();
     expect(env.saveBlob).not.toHaveBeenCalled();
   });

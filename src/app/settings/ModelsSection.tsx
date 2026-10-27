@@ -1,6 +1,9 @@
 import type { KeyVault } from '../../keys';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import { Button, Select } from '../../ui-kit';
+import { SettingsGroup } from './SettingsGroup';
+import { SettingsPage } from './SettingsPage';
+import { SettingsRow } from './SettingsRow';
 import type { ModelListRefreshState } from './useModelListRefresh';
 import { useModelSettings } from './useModelSettings';
 
@@ -19,32 +22,42 @@ export function ModelsSection({ store, vault, keysLoaded, refresh }: ModelsSecti
   const noKey = models.keyed.length === 0;
 
   return (
-    <section aria-labelledby="models-section-title">
-      <h2 className="settings-view__heading" id="models-section-title">
-        Models
-      </h2>
+    <SettingsPage title="Models" description="Choose the model that improves your prompts, and keep the lists of models up to date.">
       {!models.loaded ? (
         <p role="status">Loading…</p>
       ) : (
         <>
-          <Select label="Prompt enhancer model" options={models.options} value={models.value} disabled={noKey} onChange={(value) => void models.choose(value)} {...(models.saveError === null ? {} : { error: models.saveError })} />
-          {noKey && <p className="settings-note">{NO_KEY_TEXT}</p>}
-          <div className="settings-row">
-            <Button loading={refresh.refreshing} disabled={noKey} onClick={() => void refresh.start()}>
-              Refresh
-            </Button>
-            <span className="settings-note">{models.updatedAt === null ? 'Showing the built-in list' : `Updated ${new Date(models.updatedAt).toLocaleString()}`}</span>
-          </div>
-          {refresh.problems.length > 0 && (
-            <ul className="settings-problems">
-              {refresh.problems.map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-          )}
-          {refresh.error !== null && <p role="alert">{refresh.error}</p>}
+          <SettingsGroup title="Prompt enhancer" messages={noKey && <p className="settings-note">{NO_KEY_TEXT}</p>}>
+            <SettingsRow label="Prompt enhancer model" hint="Reads your picture and rewrites the prompt before Generate.">
+              <Select label="Prompt enhancer model" hideLabel options={models.options} value={models.value} disabled={noKey} onChange={(value) => void models.choose(value)} {...(models.saveError === null ? {} : { error: models.saveError })} />
+            </SettingsRow>
+          </SettingsGroup>
+          <SettingsGroup
+            title="Model lists"
+            messages={
+              <>
+                {refresh.problems.length > 0 && (
+                  <ul className="settings-problems">
+                    {refresh.problems.map((problem) => (
+                      <li key={problem}>{problem}</li>
+                    ))}
+                  </ul>
+                )}
+                {refresh.error !== null && <p role="alert">{refresh.error}</p>}
+              </>
+            }
+            actions={
+              <Button loading={refresh.refreshing} disabled={noKey} onClick={() => void refresh.start()}>
+                Refresh
+              </Button>
+            }
+          >
+            <SettingsRow label="Model list" hint="Asks each service you have a key for which models it offers.">
+              <span className="settings-note">{models.updatedAt === null ? 'Showing the built-in list' : `Updated ${new Date(models.updatedAt).toLocaleString()}`}</span>
+            </SettingsRow>
+          </SettingsGroup>
         </>
       )}
-    </section>
+    </SettingsPage>
   );
 }

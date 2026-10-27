@@ -4,6 +4,7 @@ import { BufferGeometry, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useProjectionHost, type ProjectionHostOptions } from '../../../src/app/host/useProjectionHost';
 import type { BakeResult, LoadedModel } from '../../../src/projection/engine';
+import type { ProjectStore } from '../../../src/projects/ProjectStore';
 import type { SavedSetRecord } from '../../../src/projects/records/savedSetRecord';
 import { storeFailure, type StoreResult } from '../../../src/projects/storeError';
 import { sampleProjectRecord } from '../../projects/projectFixtures';
@@ -38,7 +39,8 @@ function harness(patch: { store?: Record<string, unknown>; options?: Partial<Pro
     loadBrushTiles: vi.fn(async () => ({ ok: true as const, value: [] })),
     saveLayerValues: vi.fn<() => Promise<StoreResult<void>>>(async () => ok),
     saveBrushTiles: vi.fn<() => Promise<StoreResult<void>>>(async () => ok),
-    saveBake: vi.fn<() => Promise<StoreResult<void>>>(async () => ok),
+    saveBake: vi.fn<() => Promise<StoreResult<{ id: string }>>>(async () => ({ ok: true, value: { id: 'pic-1' } })),
+    applyPicture: vi.fn<() => Promise<StoreResult<void>>>(async () => ok),
     ...patch.store,
   };
   const deps = {
@@ -54,7 +56,8 @@ function harness(patch: { store?: Record<string, unknown>; options?: Partial<Pro
     canWrite: true,
     taskRunning: false,
     reportFull: vi.fn(),
-    reloadModel: vi.fn(),
+    materials: [{ index: 0, name: 'Body' }, { index: 1, name: 'Cloth' }],
+    onPicturesChanged: vi.fn(),
     deps,
     ...patch.options,
   } as unknown as ProjectionHostOptions;
@@ -278,6 +281,192 @@ describe('useProjectionHost (mode R33)', () => {
   });
 });
 
+describe('useProjectionHost (mode R35)', () => {
+  // the project lists its set until deleteSet ran, then none
+  function deletingHarness(deleteSet: () => Promise<StoreResult<void>>, patch: { options?: Partial<ProjectionHostOptions> } = {}) {
+    let removed = false;
+    const deleteSetMock = vi.fn<ProjectStore['deleteSet']>(async () => {
+      const result = await deleteSet();
+      if (result.ok) removed = true;
+      return result;
+    });
+    const h = harness({
+      ...patch,
+      store: { deleteSet: deleteSetMock, loadProject: vi.fn(async () => ({ ok: true as const, value: { ...sampleProjectRecord(), setIds: removed ? [] : ['set-1'] } })) },
+    });
+    return { ...h, deleteSet: deleteSetMock };
+  }
+
+  it('R35 removeSet deletes the set with the store and reads the rows again; the set\'s bake is a picture of the project and is left alone (textures R14)', async () => {
+    const h = deletingHarness(async () => ok);
+    const { result } = renderHook(() => useProjectionHost(h.options));
+    await waitFor(() => expect(result.current.rows).toHaveLength(1));
+    await act(async () => {
+      await result.current.removeSet('set-1');
+    });
+    expect(h.deleteSet).toHaveBeenCalledWith('set-1', 'p1');
+    expect(result.current.rows).toHaveLength(0);
+    expect(h.options.onPicturesChanged).not.toHaveBeenCalled();
+    expect(result.current.busy).toBe(false);
+    expect(result.current.enterError).toBeNull();
+  });
+
+  it('R35 removeSet is busy while it works, so Enter is refused with the wait reason and a second delete does nothing', async () => {
+    let finish: () => void = () => undefined;
+    const h = deletingHarness(() => new Promise<StoreResult<void>>((resolve) => { finish = () => resolve(ok); }));
+    const { result } = renderHook(() => useProjectionHost(h.options));
+    await waitFor(() => expect(result.current.rows).toHaveLength(1));
+    let first: Promise<void> = Promise.resolve();
+    act(() => {
+      first = result.current.removeSet('set-1');
+    });
+    expect(result.current.disabledReason).toBe('Wait for the current task to finish.');
+    await act(async () => {
+      await result.current.removeSet('set-1');
+      await result.current.enter('set-1');
+    });
+    expect(h.deleteSet).toHaveBeenCalledTimes(1);
+    expect(h.deps.createSession).not.toHaveBeenCalled(); // Enter is refused while a delete runs
+    await act(async () => {
+      finish();
+      await first;
+    });
+    expect(result.current.busy).toBe(false);
+  });
+
+  // the stored project lists set-1 until deleteSet ran; `rereads` can hold a read of the project back
+  function slowRereadHarness() {
+    let removed = false;
+    const holds: Array<() => void> = [];
+    let hold = false;
+    const loadProject = vi.fn(async () => {
+      const listed = removed ? [] : ['set-1'];
+      if (hold) await new Promise<void>((resolve) => holds.push(resolve));
+      return { ok: true as const, value: { ...sampleProjectRecord(), setIds: listed } };
+    });
+    const deleteSet = vi.fn<ProjectStore['deleteSet']>(async () => {
+      removed = true;
+      return ok;
+    });
+    const h = harness({ store: { deleteSet, loadProject } });
+    return {
+      ...h,
+      deleteSet,
+      loadProject,
+      holdReads: () => void (hold = true), // later reads wait until releaseReads
+      stopHolding: () => void (hold = false), // later reads answer at once; the ones waiting keep waiting
+      releaseReads: () => {
+        hold = false;
+        holds.splice(0).forEach((release) => release());
+      },
+    };
+  }
+
+  it('R35 the host stays busy until the rows are read again: an Enter or a second delete meanwhile does nothing', async () => {
+    const h = slowRereadHarness();
+    const { result } = renderHook(() => useProjectionHost(h.options));
+    await waitFor(() => expect(result.current.rows).toHaveLength(1));
+    h.holdReads();
+    let removing: Promise<void> = Promise.resolve();
+    act(() => {
+      removing = result.current.removeSet('set-1');
+    });
+    await waitFor(() => expect(h.deleteSet).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(h.loadProject).toHaveBeenCalledTimes(2)); // the read after the delete, held back
+    expect(result.current.busy).toBe(true);
+    await act(async () => {
+      await result.current.enter('set-1');
+      await result.current.removeSet('set-1');
+    });
+    expect(h.deps.createSession).not.toHaveBeenCalled();
+    expect(h.deleteSet).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      h.releaseReads();
+      await removing;
+    });
+    expect(result.current.busy).toBe(false);
+    expect(result.current.rows).toHaveLength(0);
+  });
+
+  it('R35 an older read of the rows that ends after the delete cannot bring the deleted row back', async () => {
+    const h = slowRereadHarness();
+    h.holdReads();
+    const { result } = renderHook(() => useProjectionHost(h.options)); // its first read (set-1 still listed) is held back
+    await waitFor(() => expect(h.loadProject).toHaveBeenCalledTimes(1));
+    h.stopHolding(); // the delete's own read finishes at once
+    await act(async () => {
+      await result.current.removeSet('set-1');
+    });
+    expect(result.current.rows).toHaveLength(0);
+    await act(async () => {
+      h.releaseReads(); // the first read ends now, with the old list
+    });
+    expect(result.current.rows).toHaveLength(0);
+  });
+
+  it('R35 a failed delete reads the rows again, because some of its files may be gone', async () => {
+    const h = deletingHarness(async () => storeFailure('storage-unavailable', 'The disk is not available.'));
+    const { result } = renderHook(() => useProjectionHost(h.options));
+    await waitFor(() => expect(result.current.rows).toHaveLength(1));
+    const before = h.store.loadProject.mock.calls.length;
+    await act(async () => {
+      await result.current.removeSet('set-1');
+    });
+    expect(h.store.loadProject.mock.calls.length).toBeGreaterThan(before);
+    expect(result.current.enterError?.message).toBe('The disk is not available.');
+  });
+
+  it('R35 when the view is left while the rows are read again, the Textures tab is not reloaded', async () => {
+    const h = slowRereadHarness();
+    const { result, unmount } = renderHook(() => useProjectionHost(h.options));
+    await waitFor(() => expect(result.current.rows).toHaveLength(1));
+    h.holdReads();
+    let removing: Promise<void> = Promise.resolve();
+    act(() => {
+      removing = result.current.removeSet('set-1');
+    });
+    await waitFor(() => expect(h.loadProject).toHaveBeenCalledTimes(2));
+    unmount();
+    await act(async () => {
+      h.releaseReads();
+      await removing;
+    });
+    expect(h.options.onPicturesChanged).not.toHaveBeenCalled();
+  });
+
+  it('R35 removeSet is refused when the project is read-only, a task runs, or a set is open', async () => {
+    for (const patch of [{ canWrite: false }, { taskRunning: true }]) {
+      const h = deletingHarness(async () => ok, { options: patch });
+      const { result, unmount } = renderHook(() => useProjectionHost(h.options));
+      await waitFor(() => expect(result.current.rows).toHaveLength(1));
+      await act(async () => {
+        await result.current.removeSet('set-1');
+      });
+      expect(h.deleteSet).not.toHaveBeenCalled();
+      unmount();
+    }
+    const h = deletingHarness(async () => ok);
+    const hook = await openSet(h);
+    await act(async () => {
+      await hook.result.current.removeSet('set-1');
+    });
+    expect(h.deleteSet).not.toHaveBeenCalled();
+  });
+
+  it('R35 a refused store shows its message like an entry failure, keeps the row, and does not reload the Textures tab', async () => {
+    const h = deletingHarness(async () => storeFailure('storage-unavailable', 'The disk is not available.'));
+    const { result } = renderHook(() => useProjectionHost(h.options));
+    await waitFor(() => expect(result.current.rows).toHaveLength(1));
+    await act(async () => {
+      await result.current.removeSet('set-1');
+    });
+    expect(result.current.enterError?.message).toBe('The disk is not available.');
+    expect(result.current.rows).toHaveLength(1);
+    expect(h.options.onPicturesChanged).not.toHaveBeenCalled();
+    expect(result.current.busy).toBe(false);
+  });
+});
+
 describe('useProjectionHost (mode R30, R32)', () => {
   it('R32 Exit saves the engine state, then disposes the session and closes the mode', async () => {
     const h = harness();
@@ -293,7 +482,7 @@ describe('useProjectionHost (mode R30, R32)', () => {
     });
     expect(order).toEqual(['saved', 'disposed']);
     expect(result.current.open).toBeNull();
-    expect(h.options.reloadModel).not.toHaveBeenCalled();
+    expect(h.options.onPicturesChanged).not.toHaveBeenCalled();
   });
 
   it('engine R39 Exit keeps the set: it stays in the list with its record unchanged and can be entered again', async () => {
@@ -312,7 +501,7 @@ describe('useProjectionHost (mode R30, R32)', () => {
     expect(result.current.open?.set).toEqual(SET);
   });
 
-  it('R32 Bake stores the encoded picture with the set, disposes, and has the model reloaded for the Textures tab', async () => {
+  it('R32 Bake stores the encoded picture, applies it to every material, disposes, and has the project\'s pictures read again (textures R12)', async () => {
     const h = harness();
     const { result } = await openSet(h);
     await act(async () => {
@@ -320,9 +509,22 @@ describe('useProjectionHost (mode R30, R32)', () => {
     });
     expect(h.deps.encodePng).toHaveBeenCalledWith(BAKE);
     expect(h.store.saveBake).toHaveBeenCalledWith('set-1', expect.any(Blob), 1024);
+    expect(h.store.applyPicture).toHaveBeenCalledWith('p1', 'pic-1', [{ materialIndex: 0, materialName: 'Body' }, { materialIndex: 1, materialName: 'Cloth' }]);
     expect(h.session.dispose).toHaveBeenCalledTimes(1);
-    expect(h.options.reloadModel).toHaveBeenCalledTimes(1);
+    expect(h.options.onPicturesChanged).toHaveBeenCalledTimes(1);
     expect(result.current.open).toBeNull();
+    expect(result.current.modeError).toBeNull();
+  });
+
+  it('textures R12 a bake that is stored but cannot be applied leaves the set and says to apply it from the Materials tab', async () => {
+    const h = harness({ store: { applyPicture: vi.fn(async () => storeFailure('storage-unavailable', 'No storage.')) } });
+    const { result } = await openSet(h);
+    await act(async () => {
+      expect(await result.current.leave('bake', BAKE)).toBe(true);
+    });
+    expect(result.current.open).toBeNull();
+    expect(result.current.modeError).toBe('The bake was saved but could not be applied. Apply it from the Materials tab.');
+    expect(h.options.onPicturesChanged).toHaveBeenCalledTimes(1); // the picture is stored, so the list must show it
   });
 
   it('R30 edits reach the store as layer values and a quota failure raises the storage warning', async () => {

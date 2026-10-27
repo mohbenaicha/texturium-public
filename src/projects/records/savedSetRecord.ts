@@ -23,7 +23,7 @@ export interface SavedSetRecord {
   returnedImage: ReturnedImageRecord;
   layerValues: LayerValues;
   status: 'ready' | 'needs-rebake';
-  baked?: { textureKey: string; sizePx: number; at: string };
+  baked?: { sizePx: number; at: string }; // the picture this made is found through PictureRecord.origin, not from here
 }
 
 const SET_MIGRATION_STEPS: MigrationSteps = {};
@@ -92,7 +92,7 @@ function readLayerValues(value: unknown, path: string): LayerValues {
 
 function readBaked(value: unknown, path: string): NonNullable<SavedSetRecord['baked']> {
   const raw = readObject(value, path);
-  return { textureKey: readBlobKey(raw['textureKey'], `${path}.textureKey`), sizePx: readCount(raw['sizePx'], `${path}.sizePx`, 1), at: readTimestamp(raw['at'], `${path}.at`) };
+  return { sizePx: readCount(raw['sizePx'], `${path}.sizePx`, 1), at: readTimestamp(raw['at'], `${path}.at`) };
 }
 
 function readSavedSetRecord(raw: RawRecord): SavedSetRecord {

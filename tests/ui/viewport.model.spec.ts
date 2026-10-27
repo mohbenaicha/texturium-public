@@ -6,9 +6,14 @@ interface ModelHarness {
   loadTexturedQuad: () => Promise<{ ok: true; channels: string[]; sizes: number[][]; pngSize: number; pngType: string } | { ok: false; code: string; message: string }>;
   loadCompressed: () => Promise<{ ok: boolean; error?: { code: string; message: string } }>;
   loadNotGlb: () => Promise<{ ok: boolean; error?: { code: string; message: string } }>;
+  exportWithPictures: (overrides: { channel: string; colour: string }[]) => Promise<{ ok: true; albedo: Pixel | null; normal: Pixel | null; metalRough: Pixel | null; sameMetalRoughImage: boolean; colour: number[]; roughness: number; metalness: number } | { ok: false; code: string; message: string }>;
+  setPicture: (channel: string, kind: string | null, id?: string, materialIndex?: number) => Promise<void>;
+  pixelAtWorld: (x: number, y: number, z: number) => Pixel;
+  shareOfColour: (r: number, g: number, b: number) => number;
   unload: () => void;
   setShadingMode: (mode: string) => void;
   setWireframe: (wireframe: boolean) => void;
+  setAdjust: (patch: Record<string, number>) => void;
   setShading: (patch: { flatShading?: boolean; smoothAngleDeg?: number }) => void;
   wireframeChildren: () => number;
   fingerprint: () => string;
@@ -79,6 +84,101 @@ test.describe('model loading (projects R9, viewport-layout R6)', () => {
     expect(await page.evaluate(() => window.modelHarness.litFraction())).toBeGreaterThan(0.01);
     await page.evaluate(() => window.modelHarness.unload());
     expect(await page.evaluate(() => window.modelHarness.litFraction())).toBe(0);
+  });
+});
+
+test.describe('pictures laid over a material (textures R13)', () => {
+  const setPicture = (page: import('@playwright/test').Page, channel: string, kind: string | null) => page.evaluate(([c, k]) => window.modelHarness.setPicture(c!, k ?? null), [channel, kind] as const);
+
+  test('textures R13 a picture in each channel changes what its flat mode draws, and taking it off draws the file\'s own again', async ({ page }) => {
+    await page.evaluate(() => window.modelHarness.loadTexturedQuad());
+    const channels: [string, string, string][] = [['albedo', 'albedo', 'rgb(0, 255, 0)'], ['normal', 'normal', 'rgb(128, 128, 255)'], ['rough', 'rough', 'rgb(255, 255, 255)'], ['metal', 'metal', 'rgb(255, 255, 255)']];
+    for (const [mode, channel, colour] of channels) {
+      await page.evaluate((m) => window.modelHarness.setShadingMode(m), mode);
+      const before = await page.evaluate(() => window.modelHarness.fingerprint());
+      await setPicture(page, channel, colour);
+      expect(await page.evaluate(() => window.modelHarness.fingerprint())).not.toBe(before);
+      await setPicture(page, channel, null);
+      expect(await page.evaluate(() => window.modelHarness.fingerprint())).toBe(before);
+    }
+  });
+
+  test('textures R13 the lit Shaded view changes with a colour picture too', async ({ page }) => {
+    await page.evaluate(() => window.modelHarness.loadTexturedQuad());
+    await page.evaluate(() => window.modelHarness.setShadingMode('lit'));
+    const before = await page.evaluate(() => window.modelHarness.fingerprint());
+    await setPicture(page, 'albedo', 'rgb(0, 255, 0)');
+    expect(await page.evaluate(() => window.modelHarness.fingerprint())).not.toBe(before);
+    await setPicture(page, 'albedo', null);
+    expect(await page.evaluate(() => window.modelHarness.fingerprint())).toBe(before);
+  });
+
+  test('textures R13 a picture reads upright: red over blue stays red over blue, and the colour factor does not tint it', async ({ page }) => {
+    await page.evaluate(() => window.modelHarness.loadTexturedQuad());
+    await page.evaluate(() => window.modelHarness.setShadingMode('albedo'));
+    await setPicture(page, 'albedo', 'split');
+    const top = await page.evaluate(() => window.modelHarness.pixelAtWorld(0.5, 0.8, 0));
+    const bottom = await page.evaluate(() => window.modelHarness.pixelAtWorld(0.5, 0.2, 0));
+    expect(close(top, [255, 0, 0, 255])).toBe(true);
+    expect(close(bottom, [0, 0, 255, 255])).toBe(true);
+  });
+
+  test('textures R13 a picture lands on a model whose material had no map at all, and leaves it clean afterwards', async ({ page }) => {
+    await page.evaluate(() => window.modelHarness.loadFixture('dow2-nob-heads-9k.glb'));
+    await page.evaluate(() => window.modelHarness.setShadingMode('albedo'));
+    const before = await page.evaluate(() => window.modelHarness.fingerprint());
+    await setPicture(page, 'albedo', 'rgb(0, 255, 0)');
+    expect(await page.evaluate(() => window.modelHarness.shareOfColour(0, 255, 0))).toBeGreaterThan(0.01); // the model is green wherever it is on screen
+    await setPicture(page, 'albedo', null);
+    expect(await page.evaluate(() => window.modelHarness.fingerprint())).toBe(before);
+  });
+
+  test('textures R13 the camera, the shading mode and the wireframe are left as they were', async ({ page }) => {
+    await page.evaluate(() => window.modelHarness.loadTexturedQuad());
+    await page.evaluate(() => window.modelHarness.setShadingMode('normal'));
+    await page.evaluate(() => window.modelHarness.setWireframe(true));
+    const distance = await page.evaluate(() => window.modelHarness.distance());
+    await setPicture(page, 'normal', 'rgb(128, 128, 255)');
+    expect(await page.evaluate(() => window.modelHarness.distance())).toBe(distance);
+    expect(await page.evaluate(() => window.modelHarness.wireframeChildren())).toBe(1);
+  });
+});
+
+test.describe('model download with pictures (textures R15)', () => {
+  const exportWith = (page: import('@playwright/test').Page, overrides: { channel: string; colour: string }[]) => page.evaluate((o) => window.modelHarness.exportWithPictures(o), overrides);
+
+  test('textures R15 colour and normal are written as the pictures, roughness in green and metal in blue of one packed picture, with neutral factors', async ({ page }) => {
+    const saved = await exportWith(page, [
+      { channel: 'albedo', colour: 'rgb(0, 255, 0)' },
+      { channel: 'normal', colour: 'rgb(128, 128, 255)' },
+      { channel: 'rough', colour: 'rgb(0, 128, 0)' },
+      { channel: 'metal', colour: 'rgb(0, 0, 200)' },
+    ]);
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(close(saved.albedo!, [0, 255, 0, 255])).toBe(true);
+    expect(close(saved.normal!, [128, 128, 255, 255])).toBe(true);
+    expect(saved.sameMetalRoughImage).toBe(true);
+    expect(Math.abs(saved.metalRough![1]! - 128)).toBeLessThanOrEqual(3); // roughness in green
+    expect(Math.abs(saved.metalRough![2]! - 200)).toBeLessThanOrEqual(3); // metal in blue
+    expect(saved.colour).toEqual([1, 1, 1]);
+    expect([saved.roughness, saved.metalness]).toEqual([1, 1]);
+  });
+
+  test('textures R15 a material that shows only its own pictures is saved with them', async ({ page }) => {
+    const saved = await exportWith(page, []);
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(close(saved.albedo!, [200, 90, 40, 255])).toBe(true);
+    expect(Math.abs(saved.metalRough![1]! - 90)).toBeLessThanOrEqual(3);
+  });
+
+  test('textures R15 one overridden channel packs with the file\'s own other channel', async ({ page }) => {
+    const saved = await exportWith(page, [{ channel: 'rough', colour: 'rgb(0, 128, 0)' }]);
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(Math.abs(saved.metalRough![1]! - 128)).toBeLessThanOrEqual(3);
+    expect(Math.abs(saved.metalRough![2]! - 40)).toBeLessThanOrEqual(3); // the file's metal picture stays
   });
 });
 
@@ -162,5 +262,32 @@ test.describe('flat looks draw the stored numbers (R15)', () => {
 
   test('R14 a material with no roughness map shows its roughness factor', async ({ page }) => {
     expect(close(await known(page, { mode: 'rough', maps: {}, roughness: 0.25 }), [64, 64, 64, 255])).toBe(true);
+  });
+
+  test('R14 Normal strength tilts the stored normal and contrast scales it around flat, both clamped', async ({ page }) => {
+    const maps = { normal: [10, 20, 250, 255] };
+    expect(close(await known(page, { mode: 'normal', maps, adjust: { normalStrength: 0 } }), [128, 128, 250, 255])).toBe(true); // flat tilt, the blue it had
+    // x = 10/255 * 2 - 1 = -0.922; at strength 0.5 it is -0.461 = 69 as a colour
+    expect(close(await known(page, { mode: 'normal', maps, adjust: { normalStrength: 0.5 } }), [69, 74, 250, 255])).toBe(true);
+    expect(close(await known(page, { mode: 'normal', maps, adjust: { normalStrength: 3 } }), [0, 0, 250, 255])).toBe(true);
+    expect(close(await known(page, { mode: 'normal', maps, adjust: { normalContrast: 0 } }), [128, 128, 128, 255])).toBe(true);
+    expect(close(await known(page, { mode: 'normal', maps: {}, adjust: { normalStrength: 0, normalContrast: 1 } }), [128, 128, 255, 255])).toBe(true);
+  });
+});
+
+test.describe('Normal sliders on the Shaded view (R14)', () => {
+  test('R14 the lit model compiles with the tilt, changes with the Normal sliders, and is the first picture again at the defaults', async ({ page }) => {
+    const print = (): Promise<string> => page.evaluate(() => window.modelHarness.fingerprint());
+    const loaded = await page.evaluate(() => window.modelHarness.loadTexturedQuad());
+    expect(loaded.ok).toBe(true);
+    await page.evaluate(() => window.modelHarness.setShadingMode('lit'));
+    const own = await print();
+    await page.evaluate(() => window.modelHarness.setAdjust({ normalStrength: 0 }));
+    const flattened = await print();
+    expect(flattened).not.toBe(own);
+    await page.evaluate(() => window.modelHarness.setAdjust({ normalStrength: 3 }));
+    expect(await print()).not.toBe(flattened);
+    await page.evaluate(() => window.modelHarness.setAdjust({}));
+    expect(await print()).toBe(own);
   });
 });

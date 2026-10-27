@@ -4,7 +4,8 @@ import { createSession, type BakeResult, type EngineError, type LoadedModel, typ
 import { flushOnTabHide } from '../../projects/autosave/flushOnTabHide';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
-import type { Viewport } from '../../viewport';
+import type { ModelMaterialRecord, Viewport } from '../../viewport';
+import { runDeleteSet } from './deleteSetFlow';
 import { encodeBakePng } from './encodeBakePng';
 import { runEnterSet } from './enterSetFlow';
 import { computeBakeSizePx, describeEnterAvailability, initialHostState, reduceHostState, type LeaveFailure, type OpenSet } from './hostState';
@@ -22,14 +23,15 @@ interface ProjectionHostDeps {
 const defaultDeps: ProjectionHostDeps = { createSession, decodeImage: (blob) => createImageBitmap(blob), encodePng: encodeBakePng };
 
 export interface ProjectionHostOptions {
-  store: Pick<ProjectStore, 'loadProject' | 'loadSet' | 'readBlob' | 'loadBrushTiles' | 'saveLayerValues' | 'saveBrushTiles' | 'saveBake'>;
+  store: Pick<ProjectStore, 'loadProject' | 'loadSet' | 'deleteSet' | 'readBlob' | 'loadBrushTiles' | 'saveLayerValues' | 'saveBrushTiles' | 'saveBake' | 'applyPicture'>;
   projectId: string;
   viewport: Pick<Viewport, 'renderer' | 'on'> | null;
   engineModel: LoadedModel | null;
   canWrite: boolean; // false while another tab holds the project (R33)
   taskRunning: boolean; // Generate or Generate UV is running (R33)
   reportFull: () => void; // the store is full or unavailable: the quota warning
-  reloadModel: () => void; // the project's bakes changed: the Textures tab re-reads them
+  materials: readonly ModelMaterialRecord[] | null; // the shown model's materials: a Bake is applied to all of them (textures R12)
+  onPicturesChanged: () => void; // a Bake stored a picture (and applied it): the project's pictures and slots are read again
   deps?: ProjectionHostDeps;
 }
 
@@ -44,6 +46,7 @@ export interface ProjectionHost {
   bakeSizePx: number | null; // the size the toolbar bakes at; null while no set is open
   enter: (setId: string) => Promise<void>;
   enterGenerated: (set: SavedSetRecord, session: ProjectionSession) => boolean; // false: refused, and the session is disposed
+  removeSet: (setId: string) => Promise<void>; // R35: after the person confirmed; a failure shows as enterError
   noteEdited: () => void; // ProjectionModeView.onEdited
   reportModeError: (error: EngineError) => void; // ProjectionModeView.onError
   leave: (kind: 'exit' | 'bake', bake?: BakeResult) => Promise<boolean>; // true: left
@@ -64,7 +67,7 @@ interface LiveSet {
  * leaving it (Exit or Bake) and giving it up when the project is left.
  */
 export function useProjectionHost(options: ProjectionHostOptions): ProjectionHost {
-  const { store, projectId, viewport, engineModel, canWrite, taskRunning, reportFull, reloadModel, deps = defaultDeps } = options;
+  const { store, projectId, viewport, engineModel, canWrite, taskRunning, reportFull, materials, onPicturesChanged, deps = defaultDeps } = options;
   const [state, dispatch] = useReducer(reduceHostState, initialHostState);
   const live = useRef<LiveSet | null>(null);
   const working = useRef(false); // an Enter or a leave is running: a second one is refused at once
@@ -72,9 +75,12 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
   const latest = useRef({ reportFull });
   latest.current = { reportFull };
 
+  const lastRead = useRef(0); // numbers the reads of the rows: only the latest one is shown, so an older read cannot bring a deleted row back
   const refreshRows = useCallback(async (): Promise<void> => {
+    lastRead.current += 1;
+    const mine = lastRead.current;
     const rows = await loadSavedSetRows(store, projectId);
-    if (alive.current) dispatch({ type: 'rows-loaded', rows });
+    if (alive.current && mine === lastRead.current) dispatch({ type: 'rows-loaded', rows });
   }, [store, projectId]);
 
   useEffect(() => {
@@ -150,7 +156,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       if (current === null || working.current) return false;
       working.current = true;
       dispatch({ type: 'leaving' });
-      const outcome = await runLeaveSet(kind, { ...current, ...(bake === undefined ? {} : { bake }) }, { store, encodePng: deps.encodePng });
+      const outcome = await runLeaveSet(kind, { ...current, ...(bake === undefined ? {} : { bake }) }, { store, encodePng: deps.encodePng, materials });
       working.current = false;
       if (!outcome.ok) {
         if (alive.current) dispatch({ type: 'leave-failed', kind, ...(bake === undefined ? {} : { bake }), error: outcome.error });
@@ -166,10 +172,29 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       if (!alive.current) return true;
       dispatch({ type: 'left' });
       void refreshRows();
-      if (kind === 'bake') reloadModel();
+      if (kind === 'bake') onPicturesChanged();
+      if (outcome.notice !== undefined) dispatch({ type: 'mode-error', message: outcome.notice });
       return true;
     },
-    [store, deps, refreshRows, reloadModel],
+    [store, deps, materials, refreshRows, onPicturesChanged],
+  );
+
+  const removeSet = useCallback(
+    async (setId: string): Promise<void> => {
+      if (!canWrite || taskRunning || working.current || live.current !== null) return;
+      working.current = true;
+      dispatch({ type: 'deleting' });
+      const failure = await runDeleteSet(setId, projectId, store);
+      if (alive.current) await refreshRows(); // also after a failure: some of the set's files may be gone
+      working.current = false; // busy until the rows are read again, so no Enter or second delete runs against the old rows
+      if (!alive.current) return;
+      if (failure !== null) {
+        dispatch({ type: 'enter-failed', error: failure });
+        return;
+      }
+      dispatch({ type: 'deleted' }); // the set's bake is a picture of the project and stays (textures R14)
+    },
+    [canWrite, taskRunning, store, projectId, refreshRows],
   );
 
   const retry = useCallback(async (): Promise<void> => {
@@ -199,6 +224,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
     bakeSizePx,
     enter,
     enterGenerated,
+    removeSet,
     noteEdited,
     reportModeError,
     leave,

@@ -48,16 +48,17 @@ test('mode R34 generate R18 a second tab on the same project is read-only: Gener
 test('generate R17 R18 Generate UV on a model without UVs unwraps it, Generate becomes available, and the model with UVs is still there after a reload', async ({ page }) => {
   test.setTimeout(240_000);
   await openHarness(page, '?model=nouv');
-  await expect(page.getByTestId('status-bar')).toContainText('UV: none');
+  await expect(page.getByTestId('viewport-stats')).toContainText('Triangles');
   await page.getByRole('button', { name: 'Generate UV', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Generate UV', exact: true }).click();
-  await expect(page.getByTestId('status-bar')).toContainText('UV: generated', { timeout: RUN_TIMEOUT });
-  await expect(generateButton(page)).toBeVisible();
+  await expect(page.getByTestId('loading-overlay')).toContainText('Generating UVs'); // viewport-layout R31: the viewport says what is happening
+  await expect(generateButton(page)).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(page.getByTestId('loading-overlay')).toHaveCount(0);
   expect((await snapshot(page)).uvSource).toBe('generated');
 
   await page.reload();
   await page.waitForFunction(() => window.appStarted === true);
-  await expect(page.getByTestId('status-bar')).toContainText('UV: generated', { timeout: RUN_TIMEOUT });
+  await expect(page.getByTestId('viewport-stats')).toContainText('Triangles', { timeout: RUN_TIMEOUT });
   expect((await snapshot(page)).modelHasUvs).toBe(true); // the stored model file itself has UVs, not only its record
   await page.getByRole('textbox', { name: 'Prompt' }).fill('after the reload');
   await expect(generateButton(page)).toBeEnabled();
@@ -136,16 +137,15 @@ test('generate R10 Cancel during the image call creates no set, and the button w
   expect((await snapshot(page)).sets).toEqual([]);
 });
 
-test('generate R11 R12 two Generate runs give two sets and the first stays stored; the enhanced prompt shows and is saved on the set', async ({ page }) => {
+test('generate R11 R12 two Generate runs give two sets and the first stays stored; the enhanced prompt is saved on the set', async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   await generateSet(page, 'first stone');
-  await expect(page.locator('.enhanced-prompt')).toHaveText('enhanced: first stone'); // R12
+  await expect(page.locator('.enhanced-prompt')).toHaveCount(0); // R12 (revised): the panel no longer shows it; the Debug tab's row does (app.mode.debuglog.spec)
   await page.getByRole('button', { name: 'Exit', exact: true }).click();
   await expect(toolbar(page)).toBeHidden();
 
   await generateSet(page, 'second stone', false);
-  await expect(page.locator('.enhanced-prompt')).toHaveText('enhanced: second stone');
   const result = await snapshot(page);
   expect(result.sets.map((set) => set.prompt).sort()).toEqual(['first stone', 'second stone']);
   expect(result.sets.find((set) => set.prompt === 'first stone')).toMatchObject({ enhancedPrompt: 'enhanced: first stone', status: 'ready' });

@@ -63,6 +63,22 @@ const optionLabels = (): string[] => {
 };
 
 describe('ModelsSection', () => {
+  it('settings R12 it is a titled page of two cards: the enhancer dropdown in a labelled row, and the model list with Refresh as its action', async () => {
+    await show({ keyed: ['gemini'] });
+    await waitFor(() => expect(dropdown().disabled).toBe(false));
+    const page = screen.getByRole('region', { name: 'Models' });
+    expect(within(page).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['Prompt enhancer', 'Model lists']);
+    expect(dropdown().closest('[data-control]')).not.toBeNull();
+    expect(within(page).getAllByText('Prompt enhancer model').some((text) => text.closest('[data-label]') !== null)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Refresh' }).closest('[data-actions]')).not.toBeNull();
+  });
+
+  it('settings R12 the no-key note shows in the enhancer card, under its row', async () => {
+    await show({ keyed: [] });
+    const note = await screen.findByText('Add a key under API keys first.');
+    expect(note.closest('[data-messages]')?.closest('[role="group"]')?.getAttribute('aria-labelledby')).toBe(screen.getByRole('heading', { name: 'Prompt enhancer' }).id);
+  });
+
   it('settings R5 shows only a loading state until the vault is read, then the dropdown with Automatic selected', async () => {
     const { view, store, vault, discover } = await show({ keysLoaded: false });
     expect(screen.getByText('Loading…')).toBeTruthy();

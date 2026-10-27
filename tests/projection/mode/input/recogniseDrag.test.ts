@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceDrag, beginDrag, LOCK_PX, type DragEvent, type DragModifiers, type DragState } from '../../../../src/projection/mode/input/recogniseDrag';
+import { advanceDrag, beginDrag, BIN_PX, LOCK_PX, SWITCH_RATIO, type DragEvent, type DragModifiers, type DragState } from '../../../../src/projection/mode/input/recogniseDrag';
 
 const NONE: DragModifiers = { shift: false, alt: false, ctrl: false };
 const SHIFT: DragModifiers = { ...NONE, shift: true };
@@ -65,9 +65,25 @@ describe('advanceDrag: Shift and Ctrl drags are one-axis', () => {
     ]);
   });
 
-  it('R23 vertical movement during a Shift drag changes nothing and sends nothing', () => {
+  it('R24 mostly vertical movement during a Shift drag changes nothing and sends nothing, even with a little left/right in it', () => {
     expect(run(start('brush', SHIFT), [[100, 140], [100, 60]])).toEqual([]);
-    expect(run(start('brush', SHIFT), [[110, 140]])).toEqual([{ kind: 'brush-size', delta: 10, axis: 'x' }]);
+    expect(run(start('brush', SHIFT), [[110, 140]])).toEqual([]);
+    expect(run(start('brush', SHIFT), [[104, 120], [108, 140], [111, 160]])).toEqual([]);
+  });
+
+  it('R24 a stretch that is mostly left/right then counts again after a vertical one', () => {
+    expect(run(start('brush', SHIFT), [[100, 120], [100, 140], [120, 140]])).toEqual([{ kind: 'brush-size', delta: 20, axis: 'x' }]);
+  });
+
+  it('R24 a slightly crooked left/right Shift line counts in full along the left/right axis', () => {
+    const events = run(start('brush', SHIFT), [[110, 103], [120, 106], [130, 109]]);
+    expect(total(events)).toBe(30);
+    expect(events.every((event) => event.kind === 'brush-size')).toBe(true);
+  });
+
+  it('R24 mostly vertical Ctrl movement in Layer mode sends nothing', () => {
+    expect(run(start('layer', CTRL), [[103, 130], [106, 160]])).toEqual([]);
+    expect(run(start('layer', CTRL), [[100, 130], [100, 160], [100, 190]])).toEqual([]);
   });
 
   it('R25 Ctrl drag in Layer mode sends layer-amount on x: right positive, left negative', () => {
@@ -89,8 +105,8 @@ describe('advanceDrag: Shift and Ctrl drags are one-axis', () => {
   });
 });
 
-describe('advanceDrag: Alt drag locks to an axis', () => {
-  it('R24 nothing is sent until the pointer is LOCK_PX from the press', () => {
+describe('advanceDrag: Alt movement follows the direction the user means', () => {
+  it('R24 nothing is sent until the pointer is LOCK_PX from the start', () => {
     expect(LOCK_PX).toBe(4);
     expect(run(start('brush', ALT), [[102, 101], [103, 102], [101, 100]])).toEqual([]);
   });
@@ -112,13 +128,36 @@ describe('advanceDrag: Alt drag locks to an axis', () => {
     expect(run(start('brush', ALT), [[100, 110]])).toEqual([{ kind: 'brush-strength', delta: -10, axis: 'y' }]);
   });
 
-  it('R24 once locked the other axis is ignored until the pointer goes up, even if it later dominates', () => {
-    const events = run(start('brush', ALT), [[108, 100], [108, 200], [108, 300], [120, 300]]);
-    expect(events.every((event) => event.kind === 'brush-softness')).toBe(true);
-    expect(total(events)).toBe(20);
+  it('R24 the setting changes inside one Alt hold when the movement clearly turns the other way', () => {
+    const events = run(start('brush', ALT), [[110, 100], [110, 90], [110, 80]]);
+    expect(events).toEqual([
+      { kind: 'brush-softness', delta: 10, axis: 'x' },
+      { kind: 'brush-strength', delta: 10, axis: 'y' }, // the stretch just read is all counted on the new setting
+      { kind: 'brush-strength', delta: 10, axis: 'y' },
+    ]);
+    // and back again
+    expect(run(start('brush', ALT), [[100, 88], [112, 88]])).toEqual([
+      { kind: 'brush-strength', delta: 12, axis: 'y' },
+      { kind: 'brush-softness', delta: 12, axis: 'x' },
+    ]);
   });
 
-  it('R24 equal distances at the lock go to x', () => {
+  it('R24 the other direction must be at least twice the current one to switch: a diagonal or crooked line stays put', () => {
+    expect(SWITCH_RATIO).toBe(2);
+    expect(BIN_PX).toBe(8);
+    expect(run(start('brush', ALT), [[110, 100], [116, 92]])[1]).toEqual({ kind: 'brush-softness', delta: 6, axis: 'x' });
+    const crooked = run(start('brush', ALT), [[110, 100], [118, 104], [126, 108], [134, 112], [142, 116]]);
+    expect(crooked.every((event) => event.kind === 'brush-softness')).toBe(true);
+    expect(total(crooked)).toBe(42);
+  });
+
+  it('R24 the component across the current setting is ignored: strength never moves while the stretch is read as left/right', () => {
+    const events = run(start('brush', ALT), [[108, 102], [116, 106], [124, 110]]);
+    expect(events.map((event) => event.kind)).toEqual(['brush-softness', 'brush-softness', 'brush-softness']);
+    expect(total(events)).toBe(24);
+  });
+
+  it('R24 equal distances at the first reading go to x', () => {
     expect(run(start('brush', ALT), [[105, 105]])[0]?.kind).toBe('brush-softness');
   });
 

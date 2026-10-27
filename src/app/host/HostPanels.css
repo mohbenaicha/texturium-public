@@ -13,6 +13,13 @@
   border-bottom: 1px solid var(--bg-hover);
 }
 
+.saved-sets__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .saved-sets__text {
   display: flex;
   flex-direction: column;

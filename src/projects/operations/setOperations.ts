@@ -1,13 +1,15 @@
 import type { BrushTileRecord } from '../../projection/engine';
 import type { ProjectStore } from '../ProjectStore';
-import { bakeBlobKey, isPlainSetId, setBlobPrefix } from '../records/blobKeys';
-import { CURRENT_SCHEMA_VERSION, type TextureRecord } from '../records/projectRecords';
+import { isPlainSetId, setBlobPrefix } from '../records/blobKeys';
+import { pictureBlobKey, type PictureRecord } from '../records/pictureRecords';
+import { pictureFileQueueOf } from './pictureFileQueue';
+import { CURRENT_SCHEMA_VERSION, type ProjectRecord } from '../records/projectRecords';
 import { migrateSavedSetRecord } from '../records/savedSetRecord';
-import type { RecordTransaction, StoredSetRecord } from '../storage/indexedDbRecords';
+import type { RecordTransaction } from '../storage/indexedDbRecords';
 import { StoreAbort, storeFailure, type StoreResult } from '../storeError';
 import { abortNotFound, readProjectOrAbort, storeSucceeded, timestampOf, touchProject, valueOrAbort, type StoreContext } from './storeContext';
 
-type SetMethods = Pick<ProjectStore, 'saveSet' | 'loadSet' | 'deleteSet' | 'saveLayerValues' | 'saveBrushTiles' | 'loadBrushTiles' | 'markSetsNeedRebake' | 'saveBake' | 'clearBakes'>;
+type SetMethods = Pick<ProjectStore, 'saveSet' | 'loadSet' | 'deleteSet' | 'saveLayerValues' | 'saveBrushTiles' | 'loadBrushTiles' | 'markSetsNeedRebake' | 'saveBake' | 'clearOverrides'>;
 
 const TILE_SIZE = 64;
 const LAYER_COUNT = 6;
@@ -30,11 +32,11 @@ export function isValidTile(tile: BrushTileRecord): boolean {
   );
 }
 
-/** The file key a stored set's bake points at, if it has one. */
-function bakedKeyOf(set: StoredSetRecord): string | undefined {
-  const baked = set['baked'];
-  const key = typeof baked === 'object' && baked !== null ? (baked as Record<string, unknown>)['textureKey'] : undefined;
-  return typeof key === 'string' ? key : undefined;
+/** The project without a set: its id and the active mark if it was the active set. Pictures made from the set stay (textures R14). */
+function withoutSet(project: ProjectRecord, setId: string): ProjectRecord {
+  const next = { ...project, setIds: project.setIds.filter((id) => id !== setId) };
+  if (next.activeSetId === setId) delete next.activeSetId;
+  return next;
 }
 
 /** The raw stored set, or a stop with not-found. */
@@ -60,6 +62,26 @@ export function createSetOperations(context: StoreContext): SetMethods {
     return storeSucceeded;
   }
 
+  /**
+   * Mode R35: a project lists a set it does not own. `ownerless`: the record is gone, so what is left of the set (files, tiles) goes too; otherwise
+   * another project owns the record and only the listed id (and a bake of it) leaves this project. Nothing changes unless the project lists the id.
+   */
+  async function forgetListedSet(setId: string, projectId: string, ownerless: boolean): Promise<StoreResult<void>> {
+    const listed = await database.run(['projects'], 'readonly', (tx) => tx.get('projects', projectId));
+    if (!listed.ok) return listed;
+    if (listed.value === undefined || !listed.value.setIds.includes(setId)) return storeSucceeded;
+    if (ownerless && isPlainSetId(setId)) {
+      const removedBlobs = await removeBlobsUnder(projectId, setBlobPrefix(setId));
+      if (!removedBlobs.ok) return removedBlobs;
+    }
+    return database.run(['projects', 'brushTiles'], 'readwrite', async (tx) => {
+      const project = await tx.get('projects', projectId);
+      if (project === undefined || !project.setIds.includes(setId)) return;
+      if (ownerless) await tx.removeTilesOfSet(setId);
+      await touchProject(tx, context, projectId, (current) => withoutSet(current, setId));
+    });
+  }
+
   return {
     async saveSet(projectId, set) {
       if (!isPlainSetId(set.id)) return storeFailure('corrupt', 'A projection set id may only use letters, digits, ".", "_" and "-".');
@@ -78,25 +100,18 @@ export function createSetOperations(context: StoreContext): SetMethods {
         return valueOrAbort(migrateSavedSetRecord(raw));
       }),
 
-    async deleteSet(setId) {
+    async deleteSet(setId, listedIn) {
       const found = await database.run(['sets'], 'readonly', (tx) => tx.get('sets', setId));
       if (!found.ok) return found;
-      if (found.value === undefined) return storeSucceeded;
+      if (found.value === undefined) return listedIn === undefined ? storeSucceeded : forgetListedSet(setId, listedIn, true);
       const projectId = found.value.projectId;
-      const removedBlobs = await removeBlobsUnder(projectId, setBlobPrefix(setId)); // before the records, so a failure leaves the set whole
+      if (listedIn !== undefined && listedIn !== projectId) return forgetListedSet(setId, listedIn, false); // not this project's set: never delete it
+      const removedBlobs = await removeBlobsUnder(projectId, setBlobPrefix(setId)); // before the records; a failure keeps the record, though some files may already be gone
       if (!removedBlobs.ok) return removedBlobs;
       return database.run(['projects', 'sets', 'brushTiles'], 'readwrite', async (tx) => {
         await tx.removeTilesOfSet(setId);
         await tx.remove('sets', setId);
-        await touchProject(tx, context, projectId, (project) => {
-          const next = {
-            ...project,
-            setIds: project.setIds.filter((id) => id !== setId),
-            textures: project.textures.filter((texture) => !(texture.source === 'baked' && texture.setId === setId)),
-          };
-          if (next.activeSetId === setId) delete next.activeSetId;
-          return next;
-        });
+        await touchProject(tx, context, projectId, (project) => withoutSet(project, setId));
       });
     },
 
@@ -133,54 +148,38 @@ export function createSetOperations(context: StoreContext): SetMethods {
         await touchProject(tx, context, projectId);
       }),
 
-    // The new file goes under a fresh key; the records switch to it in one transaction; only then is the old file deleted.
+    // The picture goes under a fresh id, so an earlier picture is never overwritten; the records add it in one transaction. No slot changes and nothing is deleted.
     async saveBake(setId, png, sizePx) {
       const found = await database.run(['sets'], 'readonly', (tx) => readRawSetOrAbort(tx, setId));
       if (!found.ok) return found;
       const projectId = found.value.projectId;
-      const blobKey = bakeBlobKey(setId, context.newId());
-      const written = await blobs.put(projectId, blobKey, png);
-      if (!written.ok) return written;
-      const texture: TextureRecord = { materialName: '', channel: 'albedo', blobKey, width: sizePx, height: sizePx, colorSpace: 'srgb', source: 'baked', setId };
-      const committed = await database.run(['projects', 'sets'], 'readwrite', async (tx) => {
-        const set = await readRawSetOrAbort(tx, setId);
-        await tx.put('sets', { ...set, status: 'ready', baked: { textureKey: blobKey, sizePx, at: timestampOf(context) } });
-        await touchProject(tx, context, projectId, (project) => ({
-          ...project,
-          textures: [...project.textures.filter((existing) => !(existing.source === 'baked' && existing.setId === setId)), texture],
-        }));
-        return bakedKeyOf(set);
+      // The file and its record go through the picture-file queue as one job, so a sweep never sees the file without the record (textures R17).
+      return pictureFileQueueOf(blobs).run(async (): Promise<StoreResult<PictureRecord>> => {
+        const id = context.newId();
+        const blobKey = pictureBlobKey(id);
+        const written = await blobs.put(projectId, blobKey, png);
+        if (!written.ok) return written;
+        const stamp = timestampOf(context);
+        const picture: PictureRecord = { id, channel: 'albedo', blobKey, width: sizePx, height: sizePx, createdAt: stamp, origin: { kind: 'bake', setId } };
+        const committed = await database.run(['projects', 'sets'], 'readwrite', async (tx) => {
+          const set = await readRawSetOrAbort(tx, setId);
+          await readProjectOrAbort(tx, projectId);
+          await tx.put('sets', { ...set, status: 'ready', baked: { sizePx, at: stamp } });
+          await touchProject(tx, context, projectId, (project) => ({ ...project, pictures: [...project.pictures, picture] }));
+        });
+        if (!committed.ok) {
+          await blobs.delete(projectId, blobKey); // nothing points at the new file
+          return committed;
+        }
+        return { ok: true, value: picture };
       });
-      if (!committed.ok) {
-        await blobs.delete(projectId, blobKey); // nothing points at the new file
-        return committed;
-      }
-      if (committed.value !== undefined && committed.value !== blobKey) await blobs.delete(projectId, committed.value); // a leftover old file only wastes space
-      return { ok: true, value: texture };
     },
 
-    // The records go first, so they never point at a file that is already deleted; the files the sets pointed at are deleted after.
-    async clearBakes(projectId) {
-      const cleared = await database.run(['projects', 'sets'], 'readwrite', async (tx) => {
+    // Slots only (a re-unwrap, engine R47): the pictures stay, and so do the sets' baked markers.
+    clearOverrides: (projectId) =>
+      database.run(['projects'], 'readwrite', async (tx) => {
         await readProjectOrAbort(tx, projectId);
-        const oldKeys: string[] = [];
-        for (const set of await tx.listSetsOfProject(projectId)) {
-          const key = bakedKeyOf(set);
-          if (key !== undefined) oldKeys.push(key);
-          const next = { ...set };
-          delete next['baked'];
-          await tx.put('sets', next);
-        }
-        await touchProject(tx, context, projectId, (project) => ({ ...project, textures: project.textures.filter((texture) => texture.source !== 'baked') }));
-        return oldKeys;
-      });
-      if (!cleared.ok) return cleared;
-      let firstFailure: StoreResult<void> | undefined;
-      for (const key of cleared.value) {
-        const removed = await blobs.delete(projectId, key);
-        if (!removed.ok && !firstFailure) firstFailure = removed;
-      }
-      return firstFailure ?? storeSucceeded;
-    },
+        await touchProject(tx, context, projectId, (project) => ({ ...project, slots: [] }));
+      }),
   };
 }

@@ -2,13 +2,14 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useProjectModel, type ModelViewport } from '../../src/app/useProjectModel';
+import type { PictureRecord } from '../../src/projects/records/pictureRecords';
 import { storeFailure } from '../../src/projects/storeError';
 import { sampleProjectRecord } from '../projects/projectFixtures';
 import { storeWithFullProject } from '../projects/zip/zipFixtures';
 
 afterEach(cleanup);
 
-function fakeViewport(result: Awaited<ReturnType<ModelViewport['loadModelAsset']>> = { ok: true, value: { textures: [] } as never }) {
+function fakeViewport(result: Awaited<ReturnType<ModelViewport['loadModelAsset']>> = { ok: true, value: { textures: [], materials: [] } as never }) {
   const loadModelAsset = vi.fn<ModelViewport['loadModelAsset']>(async () => result);
   return { viewport: { loadModelAsset } satisfies ModelViewport, loadModelAsset };
 }
@@ -19,6 +20,8 @@ function fakeStore(overrides: Partial<{ loadProject: unknown; readBlob: unknown 
   const readBlob = vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])]));
   return { store: { loadProject, readBlob, ...overrides } as never, record, loadProject, readBlob };
 }
+
+const pictureRecord = (id: string): PictureRecord => ({ id, channel: 'albedo', blobKey: `pictures/${id}.png`, width: 8, height: 8, createdAt: '2026-10-18T10:00:00.000Z', origin: { kind: 'bake', setId: 'a' } });
 
 describe('useProjectModel', () => {
   it('projects R9 once the viewport is ready the stored model bytes go to it and the project record is returned', async () => {
@@ -32,27 +35,31 @@ describe('useProjectModel', () => {
     expect(result.current.error).toBeNull();
   });
 
-  it('projects R10 opening a project from the real store reads its model file and no other file', async () => {
+  it('textures R20 opening a project from the real store reads its model file and no picture file', async () => {
     const { store, blobs, projectId } = await storeWithFullProject();
     const get = vi.spyOn(blobs, 'get');
     const { viewport } = fakeViewport();
     const { result } = renderHook(() => useProjectModel(store, projectId, viewport));
     await waitFor(() => expect(result.current.project).not.toBeNull());
+    await waitFor(() => expect(result.current.loading).toBe(false));
     expect(get.mock.calls).toEqual([[projectId, 'model.glb']]);
   });
 
-  it('projects R10 a baked texture is listed from the record and its file is read only when that texture is asked for', async () => {
-    const { store, blobs, projectId } = await storeWithFullProject();
-    const get = vi.spyOn(blobs, 'get');
+  it('viewport-layout R31 loading is true from the start until the model is shown, true again during a reload, and false after a failure', async () => {
+    const { store } = fakeStore();
     const { viewport } = fakeViewport();
-    const { result } = renderHook(() => useProjectModel(store, projectId, viewport));
-    await waitFor(() => expect(result.current.textures).toHaveLength(1));
-    expect(get.mock.calls.map(([, key]) => key)).toEqual(['model.glb']); // the visible texture is listed, not read
-    const baked = result.current.textures![0]!;
-    expect(baked.materialName).toBe('Baked texture');
-    await baked.bytes();
-    const bakedKey = result.current.project!.textures.find((texture) => texture.source === 'baked')!.blobKey;
-    expect(get.mock.calls.map(([, key]) => key)).toEqual(['model.glb', bakedKey]);
+    const { result } = renderHook(() => useProjectModel(store, 'p1', viewport));
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    let reloaded: Promise<string | null> = Promise.resolve('not asked');
+    act(() => void (reloaded = result.current.reload()));
+    expect(result.current.loading).toBe(true);
+    await act(async () => void (await reloaded));
+    expect(result.current.loading).toBe(false);
+    const failing = fakeStore({ loadProject: vi.fn(async () => storeFailure('corrupt', 'Gone.')) });
+    const failed = renderHook(() => useProjectModel(failing.store, 'p1', viewport));
+    await waitFor(() => expect(failed.result.current.loading).toBe(false));
+    expect(failed.result.current.error).toBe('Gone.');
   });
 
   it('projects R9 nothing is read until the viewport exists', async () => {
@@ -60,37 +67,28 @@ describe('useProjectModel', () => {
     const { result } = renderHook(() => useProjectModel(store, 'p1', null));
     await Promise.resolve();
     expect(loadProject).not.toHaveBeenCalled();
-    expect(result.current).toMatchObject({ project: null, error: null, textures: null });
+    expect(result.current).toMatchObject({ project: null, error: null, textures: null, materials: null });
   });
 
-  it('mode R32 the project\'s baked textures follow the model\'s own in the textures list', async () => {
-    const own = [{ materialName: 'Skin', materialIndex: 0, channel: 'albedo', width: 4, height: 4, colorSpace: 'srgb', bytes: async () => new Blob() }];
-    const { store, record } = fakeStore({
-      loadProject: vi.fn(async () => ({ ok: true as const, value: { ...sampleProjectRecord(), textures: [{ materialName: '', channel: 'albedo', blobKey: 'sets/a/bake-1.png', width: 512, height: 512, colorSpace: 'srgb', source: 'baked', setId: 'a' }] } })),
-    });
-    const { viewport } = fakeViewport({ ok: true, value: { textures: own } as never });
-    const { result } = renderHook(() => useProjectModel(store, record.id, viewport));
-    await waitFor(() => expect(result.current.textures).toHaveLength(2));
-    expect(result.current.textures?.map((texture) => texture.materialName)).toEqual(['Skin', 'Baked texture']);
-  });
-
-  it('mode R32 reload reads the project again, so a new bake or a swapped model shows', async () => {
+  it('textures R13 reload reads the project again, so a swapped model shows, and every shown model gets its own key', async () => {
     let calls = 0;
     const loadProject = vi.fn(async () => ({ ok: true as const, value: { ...sampleProjectRecord(), name: `v${++calls}` } }));
     const { store } = fakeStore({ loadProject });
-    const { viewport, loadModelAsset } = fakeViewport({ ok: true, value: { textures: [] } as never });
+    const { viewport, loadModelAsset } = fakeViewport();
     const { result } = renderHook(() => useProjectModel(store, 'p1', viewport));
     await waitFor(() => expect(result.current.project?.name).toBe('v1'));
+    const firstKey = result.current.modelKey;
     let reloaded: Promise<string | null> = Promise.resolve('not asked');
     act(() => void (reloaded = result.current.reload()));
     await act(async () => expect(await reloaded).toBeNull()); // settles only once the model is shown
     expect(result.current.project?.name).toBe('v2');
     expect(loadModelAsset).toHaveBeenCalledTimes(2);
+    expect(result.current.modelKey).toBeGreaterThan(firstKey);
   });
 
   it('generate R17 reload gives the message when the viewport cannot show the model again', async () => {
     const { store } = fakeStore();
-    const shown = vi.fn<ModelViewport['loadModelAsset']>(async () => ({ ok: true, value: { textures: [] } as never }));
+    const shown = vi.fn<ModelViewport['loadModelAsset']>(async () => ({ ok: true, value: { textures: [], materials: [] } as never }));
     const viewport: ModelViewport = { loadModelAsset: shown };
     const { result } = renderHook(() => useProjectModel(store, 'p1', viewport));
     await waitFor(() => expect(result.current.project).not.toBeNull());
@@ -111,18 +109,51 @@ describe('useProjectModel', () => {
     await waitFor(() => expect(settled).toBe('The project was closed.'));
   });
 
-  it('viewport-layout R6 the textures of the shown model are returned, and are null after a failure', async () => {
+  it('viewport-layout R6 the model\'s own textures and its materials are returned, and are null after a failure', async () => {
     const textures = [{ materialName: 'Skin', materialIndex: 0, channel: 'albedo', width: 4, height: 4, colorSpace: 'srgb', bytes: async () => new Blob() }];
+    const materials = [{ index: 0, name: 'Skin' }];
     const { store, record } = fakeStore();
-    const shown = fakeViewport({ ok: true, value: { textures } as never });
+    const shown = fakeViewport({ ok: true, value: { textures, materials } as never });
     const { result } = renderHook(() => useProjectModel(store, record.id, shown.viewport));
-    await waitFor(() => expect(result.current.textures).toHaveLength(2)); // the model's own, then the fixture project's one bake
+    await waitFor(() => expect(result.current.textures).toEqual(textures)); // the model's own pictures only: generated ones are the project's
     expect(result.current.textures?.[0]).toBe(textures[0]);
+    expect(result.current.materials).toEqual(materials);
 
     const failed = fakeViewport({ ok: false, error: { code: 'parse-failed', message: 'This model could not be read.' } });
     const { result: failure } = renderHook(() => useProjectModel(store, record.id, failed.viewport));
     await waitFor(() => expect(failure.current.error).not.toBeNull());
     expect(failure.current.textures).toBeNull();
+    expect(failure.current.materials).toBeNull();
+  });
+
+  describe('refreshProject (textures R12, R14)', () => {
+    it('textures R12 re-reads the record and replaces only the pictures, slots and set ids; the model is not loaded again', async () => {
+      const first = { ...sampleProjectRecord(), name: 'Typed name', pictures: [], slots: [], setIds: [] };
+      const stored = { ...first, name: 'Older name', pictures: [pictureRecord('p1')], slots: [{ materialIndex: 0, materialName: 'Body', channel: 'albedo' as const, pictureId: 'p1' }], setIds: ['s1'] };
+      const loadProject = vi.fn()
+        .mockResolvedValueOnce({ ok: true as const, value: first })
+        .mockResolvedValue({ ok: true as const, value: stored });
+      const { store } = fakeStore({ loadProject });
+      const { viewport, loadModelAsset } = fakeViewport();
+      const { result } = renderHook(() => useProjectModel(store, first.id, viewport));
+      await waitFor(() => expect(result.current.project?.name).toBe('Typed name'));
+      await act(async () => void (await result.current.refreshProject()));
+      expect(result.current.project).toMatchObject({ name: 'Typed name', pictures: stored.pictures, slots: stored.slots, setIds: ['s1'] });
+      expect(loadModelAsset).toHaveBeenCalledTimes(1);
+      expect(result.current.loading).toBe(false);
+    });
+
+    it('textures R12 a record that cannot be read leaves the project as it was', async () => {
+      const record = sampleProjectRecord();
+      const loadProject = vi.fn().mockResolvedValueOnce({ ok: true as const, value: record }).mockResolvedValue(storeFailure('corrupt', 'Gone.'));
+      const { store } = fakeStore({ loadProject });
+      const { viewport } = fakeViewport();
+      const { result } = renderHook(() => useProjectModel(store, record.id, viewport));
+      await waitFor(() => expect(result.current.project).toEqual(record));
+      await act(async () => void (await result.current.refreshProject()));
+      expect(result.current.project).toEqual(record);
+      expect(result.current.error).toBeNull();
+    });
   });
 
   it('projects R9 a project that cannot be loaded gives its message and loads no model', async () => {

@@ -61,6 +61,34 @@ describe('BrushMapStore', () => {
     expect(store.listTiles()).toHaveLength(0);
   });
 
+  it('engine R29 readSettledTile answers from the CPU copy without reading the maps: the committed contents, or 1.0 for a tile never painted', () => {
+    const maps = fakeMaps();
+    let mapReads = 0;
+    const read = maps.readTile;
+    maps.readTile = (tileKey) => {
+      mapReads += 1;
+      return read(tileKey);
+    };
+    const store = new BrushMapStore(() => maps, MAP_PX, []);
+    expect(store.readSettledTile(key(2, 1, 0))).toEqual(tile(NEUTRAL));
+    maps.writeTile(key(2, 1, 0), tile(0x3800)); // a stamp wrote the maps directly: the copy does not know yet
+    expect(store.readSettledTile(key(2, 1, 0))).toEqual(tile(NEUTRAL));
+    store.commit([key(2, 1, 0)]);
+    mapReads = 0;
+    expect(store.readSettledTile(key(2, 1, 0))).toEqual(tile(0x3800));
+    store.writeTile(key(2, 1, 0), tile(0x4000)); // an undo step
+    mapReads = 0;
+    expect(store.readSettledTile(key(2, 1, 0))).toEqual(tile(0x4000));
+    expect(mapReads).toBe(0);
+  });
+
+  it('engine R29 a settled tile is a copy: changing it changes neither the CPU copy nor the next answer', () => {
+    const store = new BrushMapStore(() => fakeMaps(), MAP_PX, []);
+    store.writeTile(key(0, 0, 0), tile(0x4000));
+    store.readSettledTile(key(0, 0, 0)).fill(0);
+    expect(store.readSettledTile(key(0, 0, 0))).toEqual(tile(0x4000));
+  });
+
   it('engine R38 the stored tiles are the first baseline, so only a change is exported', () => {
     const maps = fakeMaps();
     const record = { layerIndex: 2, tx: 0, ty: 1, size: BRUSH_TILE_PX as 64, halfFloats: tile(0x3800) };

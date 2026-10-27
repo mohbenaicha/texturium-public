@@ -10,27 +10,27 @@ describe('exportProjectZip', () => {
   it('R2 the entries come in the contract order, and the manifest lists them with their sizes', async () => {
     const { store, projectId } = await storeWithFullProject();
     const out = collectingSink();
-    expect(await exportProjectZip(store, projectId, out.sink)).toEqual({ ok: true, value: undefined });
+    expect(await exportProjectZip(store, projectId, out.sink)).toEqual({ ok: true, value: { omittedPictures: 0 } });
     const files = unzipSync(out.bytes());
     const names = Object.keys(files);
     expect(names.slice(0, 5)).toEqual(['manifest.json', 'project.json', 'sets/set-1.json', 'sets/set-2.json', 'brushTiles.bin']);
     expect(names.slice(5).every((name) => name.startsWith('blobs/'))).toBe(true);
-    expect(names.slice(5)).toEqual(expect.arrayContaining(['blobs/model.glb', 'blobs/textures/Body-albedo.png', 'blobs/textures/Body-normal.png', 'blobs/refs/r1.png', 'blobs/sets/set-1/returned.png', 'blobs/sets/set-2/returned.png']));
+    expect(names.slice(5)).toEqual(expect.arrayContaining(['blobs/model.glb', 'blobs/pictures/id-2.png', 'blobs/refs/r1.png', 'blobs/sets/set-1/returned.png', 'blobs/sets/set-2/returned.png']));
     const manifest = text(files['manifest.json']!) as { app: string; schemaVersion: number; projectId: string; files: { path: string; bytes: number }[] };
-    expect(manifest).toMatchObject({ app: 'texture-lab', schemaVersion: 1, projectId });
+    expect(manifest).toMatchObject({ app: 'texture-lab', schemaVersion: 2, projectId });
     expect(manifest.files.map((file) => file.path)).toEqual(names.slice(1));
     for (const file of manifest.files) expect(files[file.path]!.byteLength, file.path).toBe(file.bytes);
   });
 
-  it('R2 the project record leaves out the thumbnail marker, files come out byte for byte, and the bake is included', async () => {
+  it('R2 the project record leaves out the thumbnail marker, files come out byte for byte, and the picture and its slot are included', async () => {
     const { store, projectId } = await storeWithFullProject();
     const out = collectingSink();
     await exportProjectZip(store, projectId, out.sink);
     const files = unzipSync(out.bytes());
-    const project = text(files['project.json']!) as { thumbnailKey?: string; textures: { blobKey: string; source: string }[] };
+    const project = text(files['project.json']!) as { thumbnailKey?: string; pictures: { id: string; blobKey: string }[]; slots: { pictureId: string }[] };
     expect('thumbnailKey' in project).toBe(false);
-    const bake = project.textures.find((texture) => texture.source === 'baked')!;
-    expect(Array.from(files[`blobs/${bake.blobKey}`]!)).toEqual([9, 8, 7, 6]);
+    expect(project.slots.map((slot) => slot.pictureId)).toEqual([project.pictures[0]!.id]);
+    expect(Array.from(files[`blobs/${project.pictures[0]!.blobKey}`]!)).toEqual([9, 8, 7, 6]);
     expect(Array.from(files['blobs/model.glb']!)).toEqual([1, 2, 3, 4]);
     expect(Array.from(files['blobs/refs/r1.png']!)).toEqual([7, 7, 7]);
     expect(files['blobs/sets/set-1/returned.png']!.byteLength).toBe(300);
@@ -79,6 +79,14 @@ describe('exportProjectZip', () => {
     expect(unknown).toHaveBeenCalledTimes(1);
   });
 
+  it('textures R17 a storage error while the picture files are read gives aborted and aborts the sink instead of throwing', async () => {
+    const { store, projectId } = await storeWithFullProject();
+    const aborted = vi.fn();
+    const failing = { loadProject: store.loadProject, loadSet: store.loadSet, loadBrushTiles: store.loadBrushTiles, readBlob: async () => Promise.reject(new Error('disk')) };
+    expect(await exportProjectZip(failing, projectId, new WritableStream<Uint8Array>({ abort: aborted }))).toMatchObject({ ok: false, error: { code: 'aborted' } });
+    expect(aborted).toHaveBeenCalledTimes(1);
+  });
+
   it('R2 an unknown project fails with not-found', async () => {
     const { store } = await createTestStore();
     expect(await exportProjectZip(store, 'nope', collectingSink().sink)).toMatchObject({ ok: false, error: { code: 'not-found' } });
@@ -97,7 +105,21 @@ describe('exportProjectZip', () => {
     const calls = onProgress.mock.calls as [number, number][];
     const total = calls[0]![1];
     expect(calls.map(([done]) => done)).toEqual(Array.from({ length: total }, (_, i) => i + 1));
-    expect(total).toBe(1 + 1 + 2 + 1 + 7); // manifest, project, two sets, tiles, model + two textures + reference + two returned images + bake
+    expect(total).toBe(1 + 1 + 2 + 1 + 5); // manifest, project, two sets, tiles, model + picture + reference + two returned images
+  });
+
+  it('textures R17 a picture whose file is missing is left out with its slots and counted, and the export still succeeds', async () => {
+    const { store, blobs, projectId } = await storeWithFullProject();
+    await blobs.delete(projectId, 'pictures/id-2.png');
+    const out = collectingSink();
+    expect(await exportProjectZip(store, projectId, out.sink)).toEqual({ ok: true, value: { omittedPictures: 1 } });
+    const files = unzipSync(out.bytes());
+    const project = text(files['project.json']!) as { pictures: unknown[]; slots: unknown[] };
+    expect(project.pictures).toEqual([]);
+    expect(project.slots).toEqual([]);
+    expect(Object.keys(files).some((name) => name.startsWith('blobs/pictures/'))).toBe(false);
+    const stored = await store.loadProject(projectId);
+    expect(stored.ok && stored.value.pictures).toHaveLength(1); // the stored project is not changed
   });
 
   it('R2 it writes a large file to the sink in pieces', async () => {

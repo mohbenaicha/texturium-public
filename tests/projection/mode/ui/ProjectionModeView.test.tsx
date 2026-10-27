@@ -174,13 +174,15 @@ describe('ProjectionModeView: keys and pointer', () => {
     release();
   });
 
-  it('R11 Layer mode: Ctrl + drag right sends a positive amount', () => {
-    const { store, press, move, frame, release, session } = setup();
+  it('R11 Layer mode: Ctrl held + moving right (no button) sends a positive amount', () => {
+    const { store, frame, session } = setup();
     act(() => store.getState().toggleMode());
-    press(100, 100, { ctrlKey: true });
-    move(180, 100);
+    const ctrlMove = (x: number): void =>
+      void act(() => void window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: 100, buttons: 0, ctrlKey: true })));
+    ctrlMove(100);
+    ctrlMove(180);
     frame();
-    release();
+    act(() => void document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true })));
     const drags = session.callsTo('applyLayerDrag');
     expect(drags).toHaveLength(1);
     expect((drags[0]?.args[0] as { amount: number }).amount).toBeGreaterThan(0);

@@ -35,7 +35,7 @@ function harness(patch: { store?: Partial<UnwrapDeps['store']>; engine?: Partial
       readBlob: vi.fn(async () => new Blob(['model-bytes'])),
       writeBlob: vi.fn(async () => ({ ok: true as const, value: undefined })),
       replaceProjectModel: vi.fn(async (_id: string, model: { modelBlobKey: string; mesh: ProjectRecord['mesh'] }) => {
-        stored = { ...stored, ...model, textures: stored.textures.filter((texture) => texture.source === 'baked') };
+        stored = { ...stored, ...model, slots: [] };
         return { ok: true as const, value: undefined };
       }),
       ...patch.store,
@@ -66,14 +66,22 @@ describe('runUnwrap: success (generate R17)', () => {
     expect(callsOf(h.raw.store.replaceProjectModel)).toEqual([['p1', { modelBlobKey: 'model-fresh.glb', mesh: unwrapped.meshRecord }]]);
   });
 
-  it('R17 returns the project as the store now holds it: new model and mesh, no file textures, the rest as it was', async () => {
+  it('R17 returns the project as the store now holds it: new model and mesh, no slots, the pictures and the rest as they were', async () => {
     const h = harness();
     const result = await runUnwrap('p1', OPTIONS, h.deps);
     if (!result.ok) throw new Error('unwrap failed');
-    expect(result.value).toMatchObject({ modelBlobKey: 'model-fresh.glb', mesh: unwrapped.meshRecord });
-    expect(result.value.textures.filter((texture) => texture.source === 'file')).toEqual([]);
+    expect(result.value).toMatchObject({ modelBlobKey: 'model-fresh.glb', mesh: unwrapped.meshRecord, slots: [] });
     const before = project();
-    expect({ ...result.value, mesh: before.mesh, modelBlobKey: before.modelBlobKey, textures: before.textures }).toEqual(before);
+    expect({ ...result.value, mesh: before.mesh, modelBlobKey: before.modelBlobKey, slots: before.slots }).toEqual(before);
+  });
+
+  it('textures R19 when the store cannot be read back, the record built here has no slots and keeps the pictures', async () => {
+    const loadProject = vi.fn().mockResolvedValueOnce({ ok: true as const, value: project() }).mockResolvedValueOnce({ ok: false as const, error: { code: 'storage-unavailable', message: 'gone' } });
+    const h = harness({ store: { loadProject } });
+    const result = await runUnwrap('p1', OPTIONS, h.deps);
+    if (!result.ok) throw new Error('unwrap failed');
+    expect(result.value).toMatchObject({ modelBlobKey: 'model-fresh.glb', slots: [] });
+    expect(result.value.pictures).toEqual(project().pictures);
   });
 
   it('R17 returns the project as the store holds it after the replace, so edits saved during the unwrap are not lost', async () => {

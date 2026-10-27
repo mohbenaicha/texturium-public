@@ -25,6 +25,11 @@ export class BrushMapStore implements TileStorage {
     return this.maps().readTile(key);
   }
 
+  // The tile as of the last write or commit, from the CPU copy: reading the maps stalls the GPU for every tile, so a stroke asks here.
+  readSettledTile(key: TileKey): Uint16Array {
+    return this.mirror.read(key);
+  }
+
   writeTile(key: TileKey, halfFloats: Uint16Array): void {
     this.mirror.set(key, halfFloats); // first: if the maps cannot be written, a rebuild still restores this tile from the mirror
     this.maps().writeTile(key, halfFloats);

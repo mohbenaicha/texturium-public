@@ -7,7 +7,7 @@ import { brushTile, sampleNewSet } from '../store/storeFixtures';
 const savedSet = (id: string, extra: Partial<SavedSetRecord> = {}): SavedSetRecord => ({ ...sampleNewSet(id), schemaVersion: 1, projectId: 'zip-project', ...extra });
 
 function sampleParts(): ImportedParts {
-  const first = savedSet('set-1', { baked: { textureKey: 'sets/set-1/bake.png', sizePx: 4096, at: '2026-10-18T10:00:00.000Z' } });
+  const first = savedSet('set-1', { baked: { sizePx: 4096, at: '2026-10-18T10:00:00.000Z' } });
   return {
     project: sampleProjectRecord({ id: 'zip-project' }),
     sets: [first, savedSet('set-2')],
@@ -32,22 +32,17 @@ describe('reidentifyImport', () => {
     ]);
   });
 
-  it('projects R12 a set\'s files are re-pointed to its new folder: the returned image, the bake and the baked texture of the project', () => {
+  it('projects R12 a set\'s returned image is re-pointed to its new folder, and a picture made from the set follows its new id', () => {
     const { parts } = reidentifyImport(sampleParts(), IDS);
     expect(parts.sets[0]!.returnedImage.blobKey).toBe('sets/new-1/returned.png');
-    expect(parts.sets[0]!.baked?.textureKey).toBe('sets/new-1/bake.png');
     expect(parts.sets[1]!.baked).toBeUndefined();
-    const baked = parts.project.textures.find((texture) => texture.source === 'baked');
-    expect(baked).toMatchObject({ blobKey: 'sets/new-1/bake.png', setId: 'new-1' });
+    expect(parts.project.pictures.map((picture) => picture.origin.setId)).toEqual(['new-1']);
   });
 
-  it('projects R12 files that belong to no set keep their keys: the model, file textures and reference images', () => {
+  it('projects R12 files that belong to no set keep their keys: the model, the pictures and the reference images', () => {
     const { parts } = reidentifyImport(sampleParts(), IDS);
     expect(parts.project.modelBlobKey).toBe('model.glb');
-    expect(parts.project.textures.filter((texture) => texture.source === 'file').map((texture) => [texture.blobKey, texture.setId])).toEqual([
-      ['textures/Body-albedo.png', undefined],
-      ['textures/Body-normal.png', undefined],
-    ]);
+    expect(parts.project.pictures.map((picture) => picture.blobKey)).toEqual(['pictures/pic-1.png']);
     expect(parts.project.generate.referenceImages[0]!.blobKey).toBe('refs/ref-1.png');
   });
 
@@ -97,8 +92,8 @@ describe('reidentifyImport', () => {
 
   it('projects R12 an empty import is returned as empty parts under the new project id', () => {
     const base = sampleParts();
-    const { parts } = reidentifyImport({ project: { ...base.project, setIds: [], textures: [], generate: { ...base.project.generate, referenceImages: [] } }, sets: [], tiles: [] }, IDS);
-    expect(parts).toMatchObject({ project: { id: 'new-project', setIds: [], textures: [] }, sets: [], tiles: [] });
+    const { parts } = reidentifyImport({ project: { ...base.project, setIds: [], pictures: [], slots: [], generate: { ...base.project.generate, referenceImages: [] } }, sets: [], tiles: [] }, IDS);
+    expect(parts).toMatchObject({ project: { id: 'new-project', setIds: [], pictures: [] }, sets: [], tiles: [] });
   });
 
   it('projects R12 the records it was given are left as they were', () => {

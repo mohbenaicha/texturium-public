@@ -77,6 +77,6 @@ describe('SettingsView', () => {
     await show();
     window.location.hash = '#/settings/api-keys';
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    await waitFor(() => expect(window.location.hash).toBe('#/'));
+    await waitFor(() => expect(window.location.hash).toBe('#/projects'));
   });
 });

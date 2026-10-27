@@ -5,6 +5,7 @@ import type { GenerateCheckpoint, GenerateDeps, GenerateInputs, GenerateOutcome 
 import type { GenerateUvActionDeps } from '../../../src/app/generateUvAction';
 import { useGenerateHost, type GenerateHostOptions } from '../../../src/app/host/useGenerateHost';
 import { createGenerateStore, KNOWN_MODELS } from '../../../src/generation';
+import { createRunLogStore } from '../../../src/generation/runLogStore';
 import type { RunError } from '../../../src/generation';
 import { sampleProjectRecord } from '../../projects/projectFixtures';
 
@@ -21,6 +22,7 @@ function harness(patch: Partial<GenerateHostOptions> = {}) {
   s.setHasKey('gemini', true);
   s.selectModel('gemini', 'gemini-nano-banana-2.1');
   s.setPrompt('a mossy stone');
+  const logStore = createRunLogStore();
   const session = { dispose: vi.fn() };
   const runs: { inputs: GenerateInputs; deps: GenerateDeps; finish: (outcome: GenerateOutcome) => void }[] = [];
   const run = vi.fn(
@@ -49,10 +51,11 @@ function harness(patch: Partial<GenerateHostOptions> = {}) {
     host,
     canWrite: true,
     reloadModel: vi.fn<GenerateHostOptions['reloadModel']>(async () => null),
-    deps: { run, runUv, engine: { name: 'engine' }, decodeImage: vi.fn(), newId: () => 'id', now: () => new Date(0) },
+    runLog: logStore.getState(),
+    deps: { run, runUv, engine: { name: 'engine' }, decodeImage: vi.fn(), makePreview: vi.fn(async (blob: Blob) => blob), newId: () => 'id', now: () => new Date(0) },
     ...patch,
   } as unknown as GenerateHostOptions;
-  return { panel, session, run, runs, runUv, uvRuns, host, backends, options };
+  return { panel, logStore, session, run, runs, runUv, uvRuns, host, backends, options };
 }
 
 const render = (h: ReturnType<typeof harness>) => renderHook((props: GenerateHostOptions) => useGenerateHost(props), { initialProps: h.options });
@@ -124,6 +127,34 @@ describe('useGenerateHost: Generate, Cancel and Retry (generate R19)', () => {
     act(() => hook.result.current.onGenerate());
     await waitFor(() => expect(h.runs).toHaveLength(3));
     expect(h.runs[2]?.inputs.resume).toBeUndefined();
+  });
+
+  it('R25 R19 a run writes a row of the open project to the run log, and Retry continues that row instead of adding one', async () => {
+    const h = harness();
+    const hook = render(h);
+    act(() => hook.result.current.onGenerate());
+    await waitFor(() => expect(h.runs).toHaveLength(1));
+    expect(h.logStore.getState().records).toMatchObject([{ projectId: 'a', outcome: 'running', prompt: 'a mossy stone' }]);
+    const rowId = h.logStore.getState().records[0]?.id;
+    await act(async () => h.runs[0]?.finish({ ok: false, error: failed, step: 'generate', checkpoint: { enhancedPrompt: 'e' } }));
+    expect(h.logStore.getState().records).toMatchObject([{ id: rowId, outcome: 'failed', errorMessage: 'The provider failed.' }]);
+
+    act(() => hook.result.current.onRetry());
+    await waitFor(() => expect(h.runs).toHaveLength(2));
+    expect(h.logStore.getState().records).toMatchObject([{ id: rowId, outcome: 'running' }]);
+    await act(async () => h.runs[1]?.finish(ok(h.session)));
+    expect(h.logStore.getState().records).toMatchObject([{ id: rowId, outcome: 'done' }]);
+  });
+
+  it('R25 R19 Generate after a failure starts a new row, and the failed one stays', async () => {
+    const h = harness();
+    const hook = render(h);
+    act(() => hook.result.current.onGenerate());
+    await waitFor(() => expect(h.runs).toHaveLength(1));
+    await act(async () => h.runs[0]?.finish({ ok: false, error: failed, step: 'generate', checkpoint: {} }));
+    act(() => hook.result.current.onGenerate());
+    await waitFor(() => expect(h.runs).toHaveLength(2));
+    expect(h.logStore.getState().records.map((record) => record.outcome)).toEqual(['running', 'failed']);
   });
 
   it('R19 a success drops the kept checkpoint, so a later Retry starts a new run', async () => {

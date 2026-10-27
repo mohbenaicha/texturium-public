@@ -9,7 +9,9 @@ const SET = { ...sampleNewSet('set-1'), schemaVersion: 1, projectId: 'p1' };
 const BAKE: BakeResult = { pixels: new Uint8ClampedArray(16), sizePx: 2, fillStats: {} as BakeResult['fillStats'] };
 const PNG = new Blob(['png']);
 
-function harness(patch: { flush?: () => Promise<unknown>; noteEdited?: () => unknown; saveBake?: () => Promise<unknown>; encodePng?: () => Promise<Blob> } = {}) {
+const MATERIALS = [{ index: 0, name: 'Body' }, { index: 1, name: 'Cloth' }];
+
+function harness(patch: { flush?: () => Promise<unknown>; noteEdited?: () => unknown; saveBake?: () => Promise<unknown>; applyPicture?: () => Promise<unknown>; encodePng?: () => Promise<Blob>; materials?: typeof MATERIALS | null } = {}) {
   const order: string[] = [];
   const session = { dispose: vi.fn(() => void order.push('dispose')), getSnapshot: vi.fn() };
   const autosave = {
@@ -18,8 +20,12 @@ function harness(patch: { flush?: () => Promise<unknown>; noteEdited?: () => unk
     dispose: vi.fn(() => void order.push('autosave-dispose')),
   };
   const deps = {
-    store: { saveBake: vi.fn(patch.saveBake ?? (async () => (order.push('saveBake'), { ok: true as const, value: {} }))) },
+    store: {
+      saveBake: vi.fn(patch.saveBake ?? (async () => (order.push('saveBake'), { ok: true as const, value: { id: 'pic-1' } }))),
+      applyPicture: vi.fn(patch.applyPicture ?? (async () => (order.push('applyPicture'), OK))),
+    },
     encodePng: vi.fn(patch.encodePng ?? (async () => (order.push('encode'), PNG))),
+    materials: patch.materials === undefined ? MATERIALS : patch.materials,
   };
   const context = { set: SET, session, autosave, bake: BAKE } as unknown as LeaveContext;
   return { order, session, autosave, deps, context };
@@ -67,10 +73,35 @@ describe('runLeaveSet bake (mode R32)', () => {
   it('R32 saves, encodes the toolbar\'s bake, stores it at its size, then disposes; it never bakes again', async () => {
     const h = harness();
     expect(await runLeaveSet('bake', h.context, h.deps as never)).toEqual({ ok: true });
-    expect(h.order).toEqual(['note', 'flush', 'encode', 'saveBake', 'dispose', 'autosave-dispose']);
+    expect(h.order).toEqual(['note', 'flush', 'encode', 'saveBake', 'applyPicture', 'dispose', 'autosave-dispose']);
     expect(h.deps.encodePng).toHaveBeenCalledWith(BAKE);
     expect(h.deps.store.saveBake).toHaveBeenCalledWith('set-1', PNG, 2);
     expect((h.session as { bake?: unknown }).bake).toBeUndefined();
+  });
+
+  it('textures R12 the stored picture is applied to every material of the model, in a second step after it is stored', async () => {
+    const h = harness();
+    await runLeaveSet('bake', h.context, h.deps as never);
+    expect(h.deps.store.applyPicture).toHaveBeenCalledWith('p1', 'pic-1', [{ materialIndex: 0, materialName: 'Body' }, { materialIndex: 1, materialName: 'Cloth' }]);
+  });
+
+  it('textures R12 a picture that is stored but cannot be applied still leaves the set, and says to apply it from the Materials tab', async () => {
+    const h = harness({ applyPicture: async () => storeFailure('storage-unavailable', 'No storage.') });
+    expect(await runLeaveSet('bake', h.context, h.deps as never)).toEqual({ ok: true, notice: 'The bake was saved but could not be applied. Apply it from the Materials tab.' });
+    expect(h.session.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('textures R12 with no model materials to apply to, the bake is kept and the same notice is given', async () => {
+    const h = harness({ materials: null });
+    expect(await runLeaveSet('bake', h.context, h.deps as never)).toEqual({ ok: true, notice: 'The bake was saved but could not be applied. Apply it from the Materials tab.' });
+    expect(h.deps.store.applyPicture).not.toHaveBeenCalled();
+    expect(h.deps.store.saveBake).toHaveBeenCalledTimes(1);
+  });
+
+  it('textures R12 a bake that cannot be stored applies nothing', async () => {
+    const h = harness({ saveBake: async () => storeFailure('storage-unavailable', 'No storage.') });
+    await runLeaveSet('bake', h.context, h.deps as never);
+    expect(h.deps.store.applyPicture).not.toHaveBeenCalled();
   });
 
   it('R32 a failed encode leaves the session open', async () => {

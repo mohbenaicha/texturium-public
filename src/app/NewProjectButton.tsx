@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadModel } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
-import { Button } from '../ui-kit';
+import { Button, Icon } from '../ui-kit';
 import { loadModelAsset } from '../viewport/loadModelAsset';
 import { importModelFlow } from './importModelFlow';
+import { NewProjectDialog } from './NewProjectDialog';
 import { projectHash } from './router';
 
 interface NewProjectButtonProps {
   store: Pick<ProjectStore, 'createProject' | 'requestPersistence'>;
   importFlow?: typeof importModelFlow;
+  large?: boolean; // the empty list's one big action
 }
 
-// Picks a GLB, makes a project from it and opens it; a failure is shown here and nothing is opened.
-export function NewProjectButton({ store, importFlow = importModelFlow }: NewProjectButtonProps): React.JSX.Element {
+// New project in two steps: a dialog asks for the name, then Upload model opens the file browser. A failure is shown in the dialog and nothing is opened.
+export function NewProjectButton({ store, importFlow = importModelFlow, large = false }: NewProjectButtonProps): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
+  const typedName = useRef('');
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,19 +32,37 @@ export function NewProjectButton({ store, importFlow = importModelFlow }: NewPro
   const importPicked = async (file: File): Promise<void> => {
     setBusy(true);
     setError(null);
-    const result = await importFlow(file, { store, loadModel, loadModelAsset });
+    const result = await importFlow(file, { store, loadModel, loadModelAsset, name: typedName.current });
     if (result.ok) void store.requestPersistence(); // asks the browser to keep this origin's storage; the answer changes nothing here
     if (!mounted.current) return; // the user went elsewhere meanwhile: the project is stored, but it must not take over the address
     setBusy(false);
-    if (result.ok) window.location.hash = projectHash(result.value.id);
-    else setError(result.error.message);
+    if (result.ok) {
+      setOpen(false);
+      window.location.hash = projectHash(result.value.id);
+    } else {
+      setError(result.error.message);
+    }
   };
 
   return (
-    <div>
-      <Button variant="primary" loading={busy} onClick={() => input.current?.click()}>
+    <>
+      <Button variant="primary" size={large ? 'large' : 'default'} icon={<Icon name="plus" />} title="New project" onClick={() => setOpen(true)}>
         New project
       </Button>
+      {open && (
+        <NewProjectDialog
+          busy={busy}
+          error={error}
+          onCancel={() => {
+            setOpen(false);
+            setError(null);
+          }}
+          onUploadModel={(name) => {
+            typedName.current = name;
+            input.current?.click();
+          }}
+        />
+      )}
       <input
         ref={input}
         type="file"
@@ -53,7 +75,6 @@ export function NewProjectButton({ store, importFlow = importModelFlow }: NewPro
           if (file) void importPicked(file);
         }}
       />
-      {error !== null && <p role="alert">{error}</p>}
-    </div>
+    </>
   );
 }

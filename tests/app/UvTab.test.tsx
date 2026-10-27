@@ -45,7 +45,7 @@ describe('UV tab states', () => {
     const { rerender } = tab({ state: { status: 'idle' } });
     expect(screen.getByText('No model loaded.')).toBeTruthy();
     rerender(<UvTab state={{ status: 'loading' }} zoom={100} onZoomChange={noop} overlay="none" onOverlayChange={noop} coverageAvailable={false} />);
-    expect(screen.getByText('Reading UVs.')).toBeTruthy();
+    expect(within(screen.getByTestId('loading-overlay')).getByText('Reading UVs')).toBeTruthy();
   });
 
   it('R7 a model that could not be read shows its message as an alert', () => {
@@ -81,6 +81,13 @@ describe('UV tab controls', () => {
     expect(screen.getByText('250%')).toBeTruthy();
     fireEvent.change(slider, { target: { value: '300' } });
     expect(onZoomChange).toHaveBeenCalledWith(300);
+  });
+
+  it('R7 the picture is in a square frame that can be zoomed with the wheel, and the wheel reports the zoom', () => {
+    const onZoomChange = vi.fn();
+    tab({ zoom: 100, onZoomChange });
+    fireEvent.wheel(screen.getByTestId('uv-frame'), { deltaY: -100, clientX: 10, clientY: 10 });
+    expect(onZoomChange).toHaveBeenCalledWith(116);
   });
 
   it('R7 the Overlay dropdown offers None and Coverage, and is disabled without a projection set', async () => {
@@ -132,20 +139,18 @@ describe('Re-unwrap confirmation', () => {
 });
 
 describe('UV wireframe', () => {
-  it('R7 the canvas is 260 pixels at 100% and grows with the zoom', () => {
+  it('R7 the canvas keeps the size of the frame when the zoom changes', () => {
     const { container, rerender } = tab({ zoom: 100 });
     const canvas = container.querySelector('canvas')!;
     expect(canvas.width).toBe(260);
     rerender(<UvTab state={{ status: 'ready', layout: quadLayout() }} zoom={200} onZoomChange={noop} overlay="none" onOverlayChange={noop} coverageAvailable={false} />);
-    expect(container.querySelector('canvas')!.width).toBe(520);
+    expect(container.querySelector('canvas')!.width).toBe(260);
   });
 
   it('R7 the pixel size is capped at 4096', () => {
+    window.devicePixelRatio = 40;
     const { container } = tab({ zoom: 800 });
-    expect(container.querySelector('canvas')!.width).toBe(2080);
-    window.devicePixelRatio = 3;
-    const { container: crowded } = render(<UvTab state={{ status: 'ready', layout: quadLayout() }} zoom={800} onZoomChange={noop} overlay="none" onOverlayChange={noop} coverageAvailable={false} />);
-    expect(crowded.querySelector('canvas')!.width).toBe(4096);
+    expect(container.querySelector('canvas')!.width).toBe(4096);
     window.devicePixelRatio = 1;
   });
 

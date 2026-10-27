@@ -6,13 +6,15 @@
   background: var(--bg-panel);
 }
 
+/* R32: no padding: the tab strip's band runs edge to edge and the chosen tab sits directly on the body. */
 .left-panel__tabs {
-  padding: var(--space-3);
+  flex: none;
 }
 
 .left-panel__body {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden; /* R27: never scrolls sideways */
   overflow-y: auto;
-  padding: 0 var(--space-3) var(--space-3);
+  padding: var(--space-3);
 }

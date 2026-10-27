@@ -72,9 +72,8 @@ describe('useGenerateSettingsSync (generate R22)', () => {
     const h = harness();
     h.panel.getState().failRun({ category: 'server', retryable: true, message: 'x' });
     h.panel.getState().setNotice('old notice');
-    h.panel.getState().setEnhancedPrompt('old enhanced');
     await seeded(h);
-    expect(h.panel.getState()).toMatchObject({ status: 'idle', error: null, notice: null, enhancedPrompt: null });
+    expect(h.panel.getState()).toMatchObject({ status: 'idle', error: null, notice: null });
   });
 
   it('R22 filling the panel saves nothing', async () => {

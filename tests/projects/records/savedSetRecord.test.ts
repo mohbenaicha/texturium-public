@@ -12,7 +12,7 @@ const stored = (overrides: Record<string, unknown> = {}): Record<string, unknown
 
 describe('stored projection set records', () => {
   it('R4 a stored set reads back equal, including optional prompt and bake parts', () => {
-    const raw = stored({ enhancedPrompt: 'richer', baked: { textureKey: 'sets/set-1/bake.png', sizePx: 4096, at: '2026-10-18T11:00:00.000Z' }, status: 'needs-rebake' });
+    const raw = stored({ enhancedPrompt: 'richer', baked: { sizePx: 4096, at: '2026-10-18T11:00:00.000Z' }, status: 'needs-rebake' });
     const result = migrateSavedSetRecord(raw);
     expect(result).toEqual({ ok: true, value: raw });
   });
@@ -114,7 +114,7 @@ describe('stored projection set records', () => {
       ['atlas', stored({ atlas: 'big' })],
       ['cameras', stored({ cameras: {} })],
       ['selection', omit(stored(), 'selection') as Record<string, unknown>],
-      ['baked.textureKey', stored({ baked: { textureKey: '/abs.png', sizePx: 1024, at: '2026-10-18T11:00:00.000Z' } })],
+      ['baked.sizePx', stored({ baked: { sizePx: 0, at: '2026-10-18T11:00:00.000Z' } })],
     ];
     for (const [field, raw] of cases) {
       const result = migrateSavedSetRecord(raw);

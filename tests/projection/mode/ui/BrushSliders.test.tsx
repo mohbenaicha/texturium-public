@@ -15,6 +15,13 @@ describe('BrushSliders', () => {
     expect(screen.getByRole('slider', { name: 'Softness' })).toHaveProperty('value', '50'); // percent
   });
 
+  it('R8 the numbers beside the sliders are whole numbers even when a drag left fractions in the values', () => {
+    render(<BrushSliders brush={{ sizePx: 127.69232177734375, strength: 60.5, softness: 0.4949 }} onChange={vi.fn()} />);
+    expect(screen.getByText('128 px')).toBeTruthy();
+    expect(screen.getByText('61')).toBeTruthy();
+    expect(screen.getByText('49%')).toBeTruthy();
+  });
+
   it('R8 moving a slider reports a patch in the store\'s units: pixels, 1-100 and 0-1', () => {
     const onChange = vi.fn();
     render(<BrushSliders brush={brush} onChange={onChange} />);

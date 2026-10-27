@@ -7,7 +7,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  width: max-content; /* with left: 50% an absolute box would otherwise get only half the viewport to size itself in, and wrap early */
   max-width: calc(100% - var(--space-5) * 2);
   padding: var(--space-3) var(--space-4);
   transform: translateX(-50%);
@@ -18,8 +19,10 @@
   font-size: var(--font-size-small);
 }
 
-.projection-toolbar .ui-slider {
-  min-width: 160px;
+/* The sliders are compact here (label, a short track, value) so the whole toolbar fits one row on a wide window. */
+.projection-toolbar .ui-slider[data-layout='row'] {
+  grid-template-columns: auto 72px 3.1rem;
+  gap: var(--space-2);
 }
 
 .projection-toolbar__progress {

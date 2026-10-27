@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Button, Select, Slider } from '../../ui-kit';
+import { Button, LoadingOverlay, Select, Slider } from '../../ui-kit';
 import type { UvOverlayChoice } from '../shellStore';
 import { ConfirmReunwrapDialog } from './ConfirmReunwrapDialog';
 import type { UvLayoutState } from './useUvLayout';
@@ -28,7 +28,13 @@ export function UvTab({ state, zoom, onZoomChange, overlay, onOverlayChange, cov
   const warningsId = useId();
 
   if (state.status === 'idle') return <p className="uv-tab__note">No model loaded.</p>;
-  if (state.status === 'loading') return <p className="uv-tab__note">Reading UVs.</p>;
+  if (state.status === 'loading') {
+    return (
+      <div className="uv-tab__loading">
+        <LoadingOverlay label="Reading UVs" />
+      </div>
+    );
+  }
   if (state.status === 'failed') return <p className="uv-tab__note" role="alert">{state.message}</p>;
 
   const { layout } = state;
@@ -47,9 +53,7 @@ export function UvTab({ state, zoom, onZoomChange, overlay, onOverlayChange, cov
     <div className="uv-tab">
       <Slider label="Zoom" value={zoom} min={100} max={800} step={25} onChange={onZoomChange} format={(value) => `${value}%`} />
       <Select label="Overlay" options={OVERLAY_OPTIONS} value={overlay} onChange={(value) => onOverlayChange(value === 'coverage' ? 'coverage' : 'none')} disabled={!coverageAvailable} />
-      <div className="uv-tab__frame">
-        <UvWireframe layout={layout} zoom={zoom} />
-      </div>
+      <UvWireframe layout={layout} zoom={zoom} onZoomChange={onZoomChange} />
       {warnings.length > 0 && (
         <div className="uv-tab__warnings">
           <p className="uv-tab__headline" id={warningsId}>UV warnings</p>

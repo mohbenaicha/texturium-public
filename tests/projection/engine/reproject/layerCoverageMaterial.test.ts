@@ -33,14 +33,30 @@ describe('LayerCoverageMaterials', () => {
     materials.dispose();
   });
 
-  it('mode R16 shows coverage at one brightness: the fragment shader reads no layer value or brush', () => {
+  it('mode R16 marks coverage at one strength: the fragment shader reads no layer value or brush', () => {
     const core = resources();
     const materials = new LayerCoverageMaterials();
     const material = materials.materialFor(core, 0);
     expect(material.fragmentShader).toMatch(/layerSees\(uLayer/);
-    expect(material.fragmentShader).toMatch(/gl_FragColor = vec4\(vec3\(seen\), 1\.0\)/);
+    expect(material.fragmentShader).toMatch(/gl_FragColor = vec4\(uTint \* seen, seen \* uStrength\)/);
     expect(Object.keys(material.uniforms)).not.toContain('uBrush');
     expect(Object.keys(material.uniforms)).not.toContain('uValue');
+    materials.dispose();
+  });
+
+  it('mode R16 is a light tint over the model: translucent, writes no depth, never stronger than 40% and fully clear at opacity 0', () => {
+    const core = resources();
+    const materials = new LayerCoverageMaterials();
+    const material = materials.materialFor(core, 0);
+    expect(material.transparent).toBe(true);
+    expect(material.depthWrite).toBe(false);
+    material.opacity = 0;
+    material.onBeforeRender({} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+    expect(material.uniforms.uStrength!.value).toBe(0);
+    material.opacity = 1;
+    material.onBeforeRender({} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+    expect(material.uniforms.uStrength!.value).toBeGreaterThan(0);
+    expect(material.uniforms.uStrength!.value).toBeLessThanOrEqual(0.4);
     materials.dispose();
   });
 

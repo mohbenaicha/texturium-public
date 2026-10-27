@@ -148,21 +148,21 @@ describe('set operations on a context', () => {
     expect(tiles.ok && tiles.value).toHaveLength(1);
   });
 
-  it('projects R3 a bake is stored under a fresh key built from the context\'s id and returned as the baked texture', async () => {
+  it('textures R12 a bake is stored as a picture under a fresh id built from the context\'s id and returned as its record', async () => {
     const { context, projectId, blobs } = await createOperationsTestWithProject();
     const sets = createSetOperations(context);
     await sets.saveSet(projectId, sampleNewSet('set-1'));
     const baked = await sets.saveBake('set-1', bytes(7, 8), 1024);
     expect(baked).toEqual({
       ok: true,
-      value: { materialName: '', channel: 'albedo', blobKey: 'sets/set-1/bake-op-2.png', width: 1024, height: 1024, colorSpace: 'srgb', source: 'baked', setId: 'set-1' },
+      value: { id: 'op-2', channel: 'albedo', blobKey: 'pictures/op-2.png', width: 1024, height: 1024, createdAt: '2026-10-18T10:00:00.000Z', origin: { kind: 'bake', setId: 'set-1' } },
     });
-    expect(await blobBytes(await blobs.get(projectId, 'sets/set-1/bake-op-2.png'))).toEqual([7, 8]);
+    expect(await blobBytes(await blobs.get(projectId, 'pictures/op-2.png'))).toEqual([7, 8]);
     const loaded = await sets.loadSet('set-1');
-    expect(loaded.ok && loaded.value.baked).toEqual({ textureKey: 'sets/set-1/bake-op-2.png', sizePx: 1024, at: '2026-10-18T10:00:00.000Z' });
+    expect(loaded.ok && loaded.value.baked).toEqual({ sizePx: 1024, at: '2026-10-18T10:00:00.000Z' });
   });
 
-  it('projects R3 a second bake replaces the first one\'s texture and file but keeps the bake of another set', async () => {
+  it('textures R12 a second bake of a set adds a picture and keeps the first one and its file', async () => {
     const { context, projectId, blobs } = await createOperationsTestWithProject();
     const sets = createSetOperations(context);
     const projects = createProjectOperations(context);
@@ -172,32 +172,33 @@ describe('set operations on a context', () => {
     await sets.saveBake('set-2', bytes(2), 512);
     await sets.saveBake('set-1', bytes(3), 1024);
     const project = await projects.loadProject(projectId);
-    const baked = project.ok ? project.value.textures.filter((texture) => texture.source === 'baked') : [];
-    expect(baked.map((texture) => [texture.setId, texture.width])).toEqual([
+    const pictures = project.ok ? project.value.pictures : [];
+    expect(pictures.map((picture) => [picture.origin.setId, picture.width])).toEqual([
+      ['set-1', 512],
       ['set-2', 512],
       ['set-1', 1024],
     ]);
-    expect(await blobs.list(projectId, 'sets/')).toHaveLength(2);
+    expect(await blobs.list(projectId, 'pictures/')).toHaveLength(3);
   });
 
-  it('projects R3 clearBakes of an unknown project is not-found and one with no bakes succeeds', async () => {
+  it('textures R19 clearOverrides of an unknown project is not-found and one with no slots succeeds', async () => {
     const { context, projectId } = await createOperationsTestWithProject();
     const sets = createSetOperations(context);
-    expect(await sets.clearBakes('nope')).toMatchObject({ ok: false, error: { code: 'not-found' } });
+    expect(await sets.clearOverrides('nope')).toMatchObject({ ok: false, error: { code: 'not-found' } });
     await sets.saveSet(projectId, sampleNewSet('set-1'));
-    expect(await sets.clearBakes(projectId)).toEqual({ ok: true, value: undefined });
+    expect(await sets.clearOverrides(projectId)).toEqual({ ok: true, value: undefined });
   });
 
-  it('projects R3 clearBakes keeps the file textures and the sets\' other fields and moves the project to the top', async () => {
+  it('textures R19 clearOverrides keeps the pictures and the sets\' other fields and moves the project to the top', async () => {
     const { context, projectId, advance } = await createOperationsTestWithProject();
     const sets = createSetOperations(context);
     const projects = createProjectOperations(context);
     await sets.saveSet(projectId, sampleNewSet('set-1'));
     await sets.saveBake('set-1', bytes(1), 512);
     advance(90);
-    await sets.clearBakes(projectId);
+    await sets.clearOverrides(projectId);
     const project = await projects.loadProject(projectId);
-    expect(project.ok && project.value.textures.map((texture) => texture.source)).toEqual(['file', 'file']);
+    expect(project.ok && project.value.pictures).toHaveLength(1);
     expect(project.ok && project.value.updatedAt).toBe('2026-10-18T10:01:30.000Z');
     const set = await sets.loadSet('set-1');
     expect(set.ok && [set.value.status, set.value.prompt]).toEqual(['ready', 'green armour']);

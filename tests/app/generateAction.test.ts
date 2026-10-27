@@ -4,6 +4,7 @@ import { runGenerateAction, type GenerateActionDeps } from '../../src/app/genera
 import type { GenerateCheckpoint, GenerateDeps, GenerateInputs, GenerateOutcome } from '../../src/app/generateFlow';
 import { createGenerateStore, KNOWN_MODELS } from '../../src/generation';
 import type { ReferenceImage, RunError } from '../../src/generation';
+import { createRunLogStore } from '../../src/generation/runLogStore';
 
 const image = (id: string): ReferenceImage => ({ id, name: `${id}.png`, width: 4, height: 4, blob: new Blob([id]) });
 
@@ -78,17 +79,22 @@ function setup(outcome: GenerateOutcome | ((deps: GenerateDeps, inputs: Generate
   const session = { dispose: vi.fn() };
   const run = vi.fn(async (inputs: GenerateInputs, deps: GenerateDeps) => (typeof outcome === 'function' ? outcome(deps, inputs) : outcome));
   const enterGenerated = vi.fn<GenerateActionDeps['enterGenerated']>(() => true);
+  const runLog = createRunLogStore();
+  const makePreview = vi.fn(async (blob: Blob) => new Blob([`preview of ${blob.size}`]));
   const deps: GenerateActionDeps = {
     panel,
     run,
-    runDeps: { store: 'store' } as never,
+    runDeps: { store: 'store', now: () => new Date(5000) } as never,
     signal: new AbortController().signal,
     enterGenerated,
     isCurrentRun: () => true,
+    log: runLog.getState(),
+    makePreview,
     ...patch,
   };
-  return { panel, session, run, enterGenerated, deps };
+  return { panel, session, run, enterGenerated, deps, runLog, makePreview };
 }
+const rows = (h: { runLog: ReturnType<typeof createRunLogStore> }) => h.runLog.getState().records;
 const success = (session: unknown): GenerateOutcome => ({ ok: true, value: { set: SET, session: session as never, enhancedPrompt: 'enhanced', droppedAuxIds: [] } });
 
 describe('runGenerateAction (R19)', () => {
@@ -114,47 +120,198 @@ describe('runGenerateAction (R19)', () => {
     expect(session.dispose).not.toHaveBeenCalled();
   });
 
-  it('R19 the run reports its steps and the enhanced prompt to the panel while it goes', async () => {
+  it('R19 the run reports its steps to the panel while it goes', async () => {
     const seen: unknown[] = [];
     const h = setup(async (deps) => {
       deps.report('enhance', 0.5);
-      deps.onEnhancedPrompt('enhanced text');
       const state = h.panel.getState();
-      seen.push(state.status, state.step, state.fraction, state.enhancedPrompt);
+      seen.push(state.status, state.step, state.fraction);
       return success({ dispose: vi.fn() });
     });
     await runGenerateAction('p1', h.deps);
-    expect(seen).toEqual(['running', 'enhance', 0.5, 'enhanced text']);
+    expect(seen).toEqual(['running', 'enhance', 0.5]);
   });
 
-  it('R10 R19 the atlas is shown while the run goes and gone when it ends, however it ends', async () => {
+  it('R25 a row is made when the run starts, with the project, the model, the prompt as typed and the start time, and the run is its active run', async () => {
+    let during: unknown;
+    const h = setup(async () => {
+      during = { ...rows(h)[0], activeId: h.runLog.getState().activeId };
+      return success({ dispose: vi.fn() });
+    });
+    await runGenerateAction('p1', h.deps);
+    expect(during).toMatchObject({ projectId: 'p1', outcome: 'running', prompt: 'a mossy stone', startedAt: 5000, id: rows(h)[0]?.id, activeId: rows(h)[0]?.id });
+    expect((during as { modelLabel: string }).modelLabel.length).toBeGreaterThan(0);
+  });
+
+  it('R25 a refused action makes no row', async () => {
+    const h = setup(success({}));
+    h.panel.getState().setHasKey('gemini', false);
+    await runGenerateAction('p1', h.deps);
+    expect(rows(h)).toEqual([]);
+  });
+
+  it('R25 the atlas, the enhanced prompt and a smaller picture of the image go to the row as the run produces them', async () => {
     const atlas = new Blob(['atlas']);
-    const seen: unknown[] = [];
+    const returned = new Blob(['a large result']);
     const h = setup(async (deps) => {
       deps.onAtlasCaptured(atlas);
-      seen.push(h.panel.getState().atlasPreview);
+      deps.onEnhancedPrompt('enhanced text');
+      deps.onImageReturned({ blob: returned, mimeType: 'image/png' });
+      return success({ dispose: vi.fn() });
+    });
+    await runGenerateAction('p1', h.deps);
+    expect(h.makePreview).toHaveBeenCalledWith(returned, 1024);
+    expect(h.makePreview).toHaveBeenCalledWith(atlas, 2048);
+    const imageCall = h.makePreview.mock.calls.findIndex(([blob]) => blob === returned);
+    expect(rows(h)[0]?.imagePreview).toBe(await h.makePreview.mock.results[imageCall]?.value);
+    expect(rows(h)[0]).toMatchObject({ enhancedPrompt: 'enhanced text', outcome: 'done', errorMessage: null });
+    expect(rows(h)[0]?.atlas?.size).toBeGreaterThan(0);
+  });
+
+  it('R25 the row is done only after the previews are in, so an old preview cannot land after the end', async () => {
+    let release: (blob: Blob) => void = () => undefined;
+    const slow = new Promise<Blob>((resolve) => { release = resolve; });
+    const h = setup(async (deps) => {
+      deps.onImageReturned({ blob: new Blob(['big']), mimeType: 'image/png' });
+      return success({ dispose: vi.fn() });
+    }, { makePreview: () => slow });
+    const finished = runGenerateAction('p1', h.deps);
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(rows(h)[0]?.outcome).toBe('running');
+    release(new Blob(['small']));
+    await finished;
+    expect(rows(h)[0]).toMatchObject({ outcome: 'done' });
+    expect(rows(h)[0]?.imagePreview).not.toBeNull();
+  });
+
+  it('R25 a failed run with provider details keeps them on the row', async () => {
+    const withDetails: RunError = { category: 'moderation', retryable: false, message: 'Blocked.', details: 'policy 7' };
+    const h = setup({ ok: false, error: withDetails, step: 'generate', checkpoint: {} });
+    await runGenerateAction('p1', h.deps);
+    expect(rows(h)[0]).toMatchObject({ outcome: 'failed', errorMessage: 'Blocked.', errorDetails: 'policy 7' });
+  });
+
+  it('R25 an unexpected throw of the run ends the row as failed and shows the panel failure, without rejecting, so nothing stays running', async () => {
+    const h = setup(async () => {
+      throw new Error('the engine fell over');
+    });
+    expect(await runGenerateAction('p1', h.deps)).toBeNull();
+    expect(rows(h)[0]).toMatchObject({ outcome: 'failed', errorMessage: 'the engine fell over' });
+    expect(h.panel.getState().status).toBe('failed');
+    expect(h.panel.getState().error?.message).toBe('the engine fell over');
+  });
+
+  it('R25 an unexpected throw after the project was left ends the row and writes nothing to the panel', async () => {
+    const h = setup(async () => {
+      throw new Error('late');
+    }, { isCurrentRun: () => false });
+    await runGenerateAction('p1', h.deps);
+    expect(rows(h)[0]).toMatchObject({ outcome: 'failed' });
+    expect(h.panel.getState().status).toBe('running');
+  });
+
+  it('R25 a preview that never settles is waited for 5 s, then the row ends, and a preview that lands later is dropped', async () => {
+    vi.useFakeTimers();
+    try {
+      let release: (blob: Blob) => void = () => undefined;
+      const hanging = new Promise<Blob>((resolve) => { release = resolve; });
+      const h = setup(async (deps) => {
+        deps.onImageReturned({ blob: new Blob(['big']), mimeType: 'image/png' });
+        return success({ dispose: vi.fn() });
+      }, { makePreview: () => hanging });
+      const finished = runGenerateAction('p1', h.deps);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(rows(h)[0]?.outcome).toBe('running');
+      await vi.advanceTimersByTimeAsync(1);
+      await finished;
+      expect(rows(h)[0]).toMatchObject({ outcome: 'done', imagePreview: null });
+      expect(h.enterGenerated).toHaveBeenCalledOnce();
+      release(new Blob(['late']));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(rows(h)[0]?.imagePreview).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('R25 a preview that fails leaves that part out and the run still ends normally', async () => {
+    const h = setup(async (deps) => {
+      deps.onImageReturned({ blob: new Blob(['undecodable']), mimeType: 'image/png' });
+      return success({ dispose: vi.fn() });
+    }, { makePreview: async () => Promise.reject(new Error('bad image')) });
+    await runGenerateAction('p1', h.deps);
+    expect(rows(h)[0]).toMatchObject({ outcome: 'done', imagePreview: null });
+  });
+
+  it('R10 R19 the atlas and the enhanced prompt are no longer written to the panel', async () => {
+    const h = setup(async (deps) => {
+      deps.onAtlasCaptured(new Blob(['atlas']));
+      deps.onEnhancedPrompt('enhanced text');
       return { ok: false, error: failed, step: 'generate', checkpoint: {} };
     });
     await runGenerateAction('p1', h.deps);
-    expect(seen).toEqual([atlas]);
-    expect(h.panel.getState().atlasPreview).toBeNull(); // a failed run keeps nothing docked
-    const ok = setup(async (deps) => {
-      deps.onAtlasCaptured(atlas);
-      return success({ dispose: vi.fn() });
-    });
-    await runGenerateAction('p1', ok.deps);
-    expect(ok.panel.getState().atlasPreview).toBeNull();
+    expect(h.panel.getState()).not.toHaveProperty('atlasPreview');
+    expect(h.panel.getState()).not.toHaveProperty('enhancedPrompt');
   });
 
-  it('R10 R19 an atlas that arrives after the project was left is not shown', async () => {
+  it('R25 a failed run ends its row as failed with the error message, keeping the parts it made', async () => {
+    const h = setup(async (deps) => {
+      deps.onAtlasCaptured(new Blob(['atlas']));
+      deps.onEnhancedPrompt('enhanced text');
+      return { ok: false, error: failed, step: 'generate', checkpoint: {} };
+    });
+    await runGenerateAction('p1', h.deps);
+    expect(rows(h)[0]).toMatchObject({ outcome: 'failed', errorMessage: 'The provider failed.', enhancedPrompt: 'enhanced text', imagePreview: null });
+  });
+
+  it('R25 a cancelled run ends its row as cancelled, with no error message', async () => {
+    const h = setup({ ok: false, error: aborted, step: 'enhance', checkpoint: {} });
+    await runGenerateAction('p1', h.deps);
+    expect(rows(h)[0]).toMatchObject({ outcome: 'cancelled', errorMessage: null });
+  });
+
+  it('R25 a run that finishes after the project was left still ends its own row', async () => {
     let current = true;
     const h = setup(async (deps) => {
       current = false;
-      deps.onAtlasCaptured(new Blob(['late']));
-      return { ok: false, error: aborted, step: 'capture', checkpoint: {} };
+      deps.onEnhancedPrompt('late but logged');
+      return { ok: false, error: failed, step: 'generate', checkpoint: {} };
     }, { isCurrentRun: () => current });
     await runGenerateAction('p1', h.deps);
-    expect(h.panel.getState().atlasPreview).toBeNull();
+    expect(rows(h)[0]).toMatchObject({ outcome: 'failed', enhancedPrompt: 'late but logged' });
+  });
+
+  it('R25 Retry after its row was deleted makes a new row with the prompt the first attempt used, and feeds it the reused parts', async () => {
+    const first = setup({ ok: false, error: failed, step: 'generate', checkpoint: { used: { prompt: 'first prompt', references: [] }, enhancedPrompt: 'enhanced' } });
+    const kept = await runGenerateAction('p1', first.deps);
+    first.runLog.getState().remove(kept!.logId);
+    expect(rows(first)).toEqual([]);
+    const retry = setup(async (deps) => {
+      deps.onEnhancedPrompt('enhanced');
+      return success({ dispose: vi.fn() });
+    }, { resume: kept!, log: first.runLog.getState() });
+    await runGenerateAction('p1', retry.deps);
+    expect(rows(first)).toHaveLength(1);
+    expect(rows(first)[0]).toMatchObject({ prompt: 'first prompt', enhancedPrompt: 'enhanced', outcome: 'done' });
+    expect(rows(first)[0]?.id).not.toBe(kept!.logId);
+  });
+
+  it('R25 Retry continues the same row: running again with the parts kept, and the row is done at the end', async () => {
+    const first = setup({ ok: false, error: failed, step: 'generate', checkpoint: { enhancedPrompt: 'enhanced' } });
+    const kept = await runGenerateAction('p1', first.deps);
+    expect(kept).not.toBeNull();
+    const id = rows(first)[0]!.id;
+    first.runLog.getState().setEnhancedPrompt(id, 'enhanced');
+    let during: unknown;
+    const retry = setup(async () => {
+      during = rows(first)[0]?.outcome;
+      return success({ dispose: vi.fn() });
+    }, { resume: kept!, log: first.runLog.getState() });
+    await runGenerateAction('p1', retry.deps);
+    expect(during).toBe('running');
+    expect(rows(first)).toHaveLength(1);
+    expect(rows(first)[0]).toMatchObject({ id, outcome: 'done', errorMessage: null, enhancedPrompt: 'enhanced' });
   });
 
   it('R19 a set that is saved but cannot be opened gives a notice, no error and no Retry, and the session is not kept', async () => {
@@ -212,20 +369,24 @@ describe('runGenerateAction (R19)', () => {
     expect(h.panel.getState().notice).toBeNull();
   });
 
-  it('R9 R19 a failed run shows the error and returns the checkpoint for Retry', async () => {
+  it('R9 R19 a failed run shows the error and returns the checkpoint, with the id of its row, for Retry', async () => {
     const checkpoint: GenerateCheckpoint = { enhancedPrompt: 'enhanced' };
     const h = setup({ ok: false, error: failed, step: 'generate', checkpoint });
-    expect(await runGenerateAction('p1', h.deps)).toBe(checkpoint);
+    const kept = await runGenerateAction('p1', h.deps);
+    expect(kept?.checkpoint).toBe(checkpoint);
+    expect(kept?.logId).toBe(rows(h)[0]?.id);
     expect(h.panel.getState()).toMatchObject({ status: 'failed', error: failed });
     expect(h.enterGenerated).not.toHaveBeenCalled();
   });
 
   it('R9 R19 Retry passes the kept checkpoint to the run; the fields are the panel\'s now', async () => {
-    const resume: GenerateCheckpoint = { enhancedPrompt: 'enhanced' };
-    const h = setup(success({ dispose: vi.fn() }), { resume });
+    const checkpoint: GenerateCheckpoint = { enhancedPrompt: 'enhanced' };
+    const log = createRunLogStore();
+    const logId = log.getState().begin({ projectId: 'p1', modelLabel: 'm', prompt: 'p', startedAt: 1 });
+    const h = setup(success({ dispose: vi.fn() }), { resume: { checkpoint, logId }, log: log.getState() });
     h.panel.getState().setPrompt('edited after the failure');
     await runGenerateAction('p1', h.deps);
-    expect(h.run.mock.calls[0]?.[0].resume).toBe(resume);
+    expect(h.run.mock.calls[0]?.[0].resume).toBe(checkpoint);
   });
 
   it('R10 R19 a cancelled run clears the run, shows no error and keeps no checkpoint', async () => {

@@ -21,7 +21,8 @@ function setup(options: { blocked?: boolean } = {}) {
   const onEdited = vi.fn();
   const onError = vi.fn();
   let blocked = options.blocked ?? false;
-  const pointer = createModePointer({ store, session, handle, onEdited, onError, clock, isBlocked: () => blocked });
+  const redraw = vi.fn();
+  const pointer = createModePointer({ store, session, handle, onEdited, onError, redraw, clock, isBlocked: () => blocked });
   const detach = pointer.attach(handle.canvasElement);
   attached.push(detach);
   const press = (x: number, y: number, extra: PressOptions = {}): void =>
@@ -31,7 +32,7 @@ function setup(options: { blocked?: boolean } = {}) {
   const release = (button = 0, buttons = 0): void => void window.dispatchEvent(new MouseEvent('pointerup', { button, buttons }));
   const stamps = () => session.callsTo('stamp');
   const names = (): string[] => session.calls.map((call) => call.name);
-  return { store, session, handle, clock, onEdited, onError, pointer, detach, press, move, release, stamps, names, setBlocked: (value: boolean) => void (blocked = value) };
+  return { store, session, handle, clock, onEdited, onError, redraw, pointer, detach, press, move, release, stamps, names, setBlocked: (value: boolean) => void (blocked = value) };
 }
 
 const attached: Array<() => void> = [];
@@ -150,73 +151,161 @@ describe('createModePointer: painting in Brush mode', () => {
   });
 });
 
-describe('createModePointer: brush adjustments in Brush mode', () => {
-  it('R23 Shift + drag changes the size without any engine call', () => {
-    const { press, move, clock, store, session } = setup();
+describe('createModePointer: brush adjustments in Brush mode (mouse movement, no button)', () => {
+  // A pointer move with no button down and the given modifier keys held.
+  const hover = (x: number, y: number, modifiers: { shiftKey?: boolean; altKey?: boolean } = {}, buttons = 0): void =>
+    void window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y, buttons, ...modifiers }));
+
+  it('R23 Shift + moving the mouse changes the size without a button and without any engine call', () => {
+    const { store, session } = setup();
     const before = store.getState().brush.sizePx;
-    press(100, 100, { shiftKey: true });
-    move(120, 100);
-    clock.frame();
+    hover(100, 100, { shiftKey: true });
+    hover(130, 100, { shiftKey: true });
     expect(store.getState().brush.sizePx).toBeGreaterThan(before);
     expect(session.calls).toHaveLength(0);
   });
 
-  it('R23 Alt + horizontal drag changes the softness, strength stays', () => {
-    const { press, move, clock, store, session } = setup();
+  it('R23 Shift + moving left makes the brush smaller', () => {
+    const { store } = setup();
+    const before = store.getState().brush.sizePx;
+    hover(100, 100, { shiftKey: true });
+    hover(70, 100, { shiftKey: true });
+    expect(store.getState().brush.sizePx).toBeLessThan(before);
+  });
+
+  it('R23 Alt + horizontal movement changes the softness, strength stays', () => {
+    const { store, session } = setup();
     const before = store.getState().brush;
-    press(100, 100, { altKey: true });
-    move(30 + 100, 101);
-    clock.frame();
+    hover(100, 100, { altKey: true });
+    hover(130, 101, { altKey: true });
     const after = store.getState().brush;
     expect(after.softness).not.toBe(before.softness);
     expect(after.strength).toBe(before.strength);
     expect(session.calls).toHaveLength(0);
   });
 
-  it('R24 Alt + vertical drag changes the strength, softness stays', () => {
-    const { press, move, clock, store } = setup();
+  it('R24 Alt + vertical movement changes the strength, softness stays', () => {
+    const { store } = setup();
     const before = store.getState().brush;
-    press(100, 100, { altKey: true });
-    move(101, 100 - 30);
-    clock.frame();
+    hover(100, 100, { altKey: true });
+    hover(101, 70, { altKey: true });
     const after = store.getState().brush;
     expect(after.strength).not.toBe(before.strength);
     expect(after.softness).toBe(before.softness);
   });
 
-  it('R23 the release on an adjustment is not an edit: no onEdited', () => {
-    const { press, release, onEdited } = setup();
+  it('R24 one Alt hold reaches both settings: left/right first, then up/down, with no release in between', () => {
+    const { store } = setup();
+    const start = store.getState().brush;
+    hover(100, 100, { altKey: true });
+    hover(130, 101, { altKey: true }); // softness
+    const afterSoftness = store.getState().brush;
+    expect(afterSoftness.softness).not.toBe(start.softness);
+    expect(afterSoftness.strength).toBe(start.strength);
+    hover(130, 80, { altKey: true });
+    hover(131, 50, { altKey: true }); // strength, with a little left/right in it
+    const afterStrength = store.getState().brush;
+    expect(afterStrength.strength).not.toBe(start.strength);
+    expect(afterStrength.softness).toBeCloseTo(afterSoftness.softness, 10); // the crossing component did not move softness
+  });
+
+  it('R24 releasing Alt and pressing it again starts the reading afresh', () => {
+    const { store } = setup();
+    hover(100, 100, { altKey: true });
+    hover(130, 100, { altKey: true }); // locked to horizontal: softness
+    hover(130, 100); // Alt released
+    hover(130, 100, { altKey: true });
+    const strengthBefore = store.getState().brush.strength;
+    hover(131, 70, { altKey: true }); // now vertical: strength
+    expect(store.getState().brush.strength).not.toBe(strengthBefore);
+  });
+
+  it('R23 movement without Shift or Alt changes nothing', () => {
+    const { store, session } = setup();
+    const before = store.getState().brush;
+    hover(100, 100);
+    hover(160, 140);
+    expect(store.getState().brush).toEqual(before);
+    expect(session.calls).toHaveLength(0);
+  });
+
+  it('R23 a right-button drag with Shift held (orbiting) does not change the brush', () => {
+    const { store } = setup();
+    const before = store.getState().brush;
+    hover(100, 100, { shiftKey: true }, 2);
+    hover(160, 100, { shiftKey: true }, 2);
+    expect(store.getState().brush).toEqual(before);
+  });
+
+  it('R23 a left press with Shift or Alt held still paints', () => {
+    const { press, session, stamps } = setup();
     press(100, 100, { shiftKey: true });
-    release();
-    expect(onEdited).not.toHaveBeenCalled();
+    expect(session.callsTo('beginStroke')).toHaveLength(1);
+    expect(stamps()).toHaveLength(1);
+  });
+
+  it('R23 while a stroke is open, Shift does not change the size', () => {
+    const { press, store, clock } = setup();
+    press(100, 100);
+    const before = store.getState().brush.sizePx;
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 150, clientY: 100, buttons: 1, shiftKey: true }));
+    clock.frame();
+    expect(store.getState().brush.sizePx).toBe(before);
   });
 });
 
-describe('createModePointer: the Layer-mode drag', () => {
+describe('createModePointer: the Layer-mode drag (Ctrl + moving the mouse, no button)', () => {
   const layerMode = (store: ReturnType<typeof createModeStore>): void => {
     store.getState().toggleMode();
     store.getState().setActiveLayers([true, false, false, false, false, false]);
   };
+  // A pointer move with no button down, Ctrl held unless said otherwise.
+  const ctrlMove = (x: number, y: number, ctrlKey = true, buttons = 0): void =>
+    void window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y, buttons, ctrlKey }));
+  const releaseCtrl = (): void => void document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true }));
 
-  it('R11 Ctrl + drag right sends a positive amount, the release closes the drag', () => {
-    const { store, press, move, clock, release, session, onEdited } = setup();
+  it('R11 Ctrl held + moving the mouse right sends a positive amount, and releasing Ctrl closes the drag as one entry', () => {
+    const { store, clock, session, onEdited } = setup();
     layerMode(store);
-    press(100, 100, { ctrlKey: true });
-    move(180, 100);
+    ctrlMove(100, 100);
+    ctrlMove(180, 100);
     clock.frame();
     const calls = session.callsTo('applyLayerDrag');
     expect(calls).toHaveLength(1);
     expect((calls[0]?.args[0] as { amount: number }).amount).toBeGreaterThan(0);
-    release();
+    expect(session.callsTo('endStroke')).toHaveLength(0);
+    releaseCtrl();
     expect(session.callsTo('endStroke')).toHaveLength(1);
     expect(onEdited).toHaveBeenCalledTimes(1);
   });
 
-  it('R25 a press in Layer mode without Ctrl does nothing, and a plain press never paints', () => {
+  it('R11 moving left sends a negative amount', () => {
+    const { store, clock, session } = setup();
+    layerMode(store);
+    ctrlMove(300, 100);
+    ctrlMove(220, 100);
+    clock.frame();
+    expect((session.callsTo('applyLayerDrag')[0]?.args[0] as { amount: number }).amount).toBeLessThan(0);
+  });
+
+  it('R25 a left press in Layer mode does nothing, with or without Ctrl, and never paints', () => {
     const { store, press, move, clock, session } = setup();
     layerMode(store);
     press(100, 100);
     move(180, 100);
+    clock.frame();
+    press(100, 100, { ctrlKey: true });
+    expect(session.calls).toHaveLength(0);
+  });
+
+  it('R25 moving without Ctrl does nothing in Layer mode, and Ctrl + moving does nothing in Brush mode', () => {
+    const { store, clock, session } = setup();
+    ctrlMove(100, 100); // Brush mode
+    ctrlMove(180, 100);
+    clock.frame();
+    layerMode(store);
+    ctrlMove(100, 100, false);
+    ctrlMove(180, 100, false);
     clock.frame();
     expect(session.calls).toHaveLength(0);
   });
@@ -225,10 +314,75 @@ describe('createModePointer: the Layer-mode drag', () => {
     const { store, press, move, clock, store: modeStore } = setup();
     layerMode(store);
     const before = modeStore.getState().brush;
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 100, buttons: 0, shiftKey: true }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 180, clientY: 100, buttons: 0, shiftKey: true }));
     press(100, 100, { shiftKey: true });
     move(180, 100);
     clock.frame();
     expect(modeStore.getState().brush).toEqual(before);
+  });
+
+  it('R11 a move that reports Ctrl up closes the drag too (the key-up may have gone to another window)', () => {
+    const { store, clock, session } = setup();
+    layerMode(store);
+    ctrlMove(100, 100);
+    ctrlMove(180, 100);
+    clock.frame();
+    ctrlMove(200, 100, false);
+    expect(session.callsTo('endStroke')).toHaveLength(1);
+  });
+
+  it('R25 another key pressed while Ctrl is held ends the drag, and moving with Ctrl still held does not restart it', () => {
+    const { store, clock, session } = setup();
+    layerMode(store);
+    ctrlMove(100, 100);
+    ctrlMove(180, 100);
+    clock.frame();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })); // Ctrl+Z
+    expect(session.callsTo('endStroke')).toHaveLength(1);
+    ctrlMove(250, 100);
+    ctrlMove(300, 100);
+    clock.frame();
+    expect(session.callsTo('applyLayerDrag')).toHaveLength(1);
+    ctrlMove(300, 100, false); // Ctrl let go: the next Ctrl + move starts a new drag
+    ctrlMove(100, 100);
+    ctrlMove(150, 100);
+    clock.frame();
+    expect(session.callsTo('applyLayerDrag')).toHaveLength(2);
+  });
+
+  it('R25 a drag starts only over the canvas', () => {
+    const { store, clock, session } = setup();
+    layerMode(store);
+    ctrlMove(900, 100); // the fake canvas spans x 10-810
+    ctrlMove(950, 100);
+    clock.frame();
+    expect(session.calls).toHaveLength(0);
+    ctrlMove(300, 100);
+    ctrlMove(360, 100);
+    clock.frame();
+    expect(session.callsTo('applyLayerDrag')).toHaveLength(1);
+  });
+
+  it('R11 a drag sends nothing while the pointer is outside the canvas, and counts the movement since it left on coming back', () => {
+    const { store, clock, session } = setup();
+    layerMode(store);
+    ctrlMove(100, 100);
+    ctrlMove(900, 100);
+    clock.frame();
+    expect(session.callsTo('applyLayerDrag')).toHaveLength(0);
+    ctrlMove(300, 100);
+    clock.frame();
+    expect(session.callsTo('applyLayerDrag')).toHaveLength(1);
+  });
+
+  it('R11 a drag asks for a redraw on every delivered sample', () => {
+    const { store, clock, redraw } = setup();
+    layerMode(store);
+    ctrlMove(100, 100);
+    ctrlMove(300, 100);
+    clock.frame();
+    expect(redraw).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -251,11 +405,11 @@ describe('createModePointer: stroke safety', () => {
   });
 
   it('R30 Escape closes an open layer drag', () => {
-    const { store, press, move, clock, session } = setup();
+    const { store, clock, session } = setup();
     store.getState().toggleMode();
     store.getState().setActiveLayers([true, false, false, false, false, false]);
-    press(100, 100, { ctrlKey: true });
-    move(180, 100);
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 100, buttons: 0, ctrlKey: true }));
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 180, clientY: 100, buttons: 0, ctrlKey: true }));
     clock.frame();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(session.callsTo('endStroke')).toHaveLength(1);
@@ -354,6 +508,19 @@ describe('createModePointer: stroke safety', () => {
 });
 
 describe('createModePointer: outside the canvas', () => {
+  it('R10 every stamp the pointer sends is followed by a redraw request, so the stroke shows while it is being painted', () => {
+    const { press, move, clock, redraw, stamps } = setup();
+    press(100, 100);
+    expect(redraw).toHaveBeenCalledTimes(1); // the first stamp
+    for (const x of [200, 300, 400]) {
+      move(x, 100);
+      clock.frame();
+    }
+    expect(stamps().length).toBeGreaterThan(3);
+    expect(redraw).toHaveBeenCalledTimes(4); // one per frame that delivered a sample, not one per stamp
+  });
+
+
   it('R10 a sample outside the canvas reaches no stamp, and the stroke is still closed by the release', () => {
     const { press, move, clock, release, stamps, session } = setup();
     press(100, 100);
@@ -365,25 +532,12 @@ describe('createModePointer: outside the canvas', () => {
     expect(session.callsTo('endStroke')).toHaveLength(1);
   });
 
-  it('R11 a layer drag sends nothing while the pointer is outside the canvas', () => {
-    const { store, press, move, clock, session } = setup();
-    store.getState().toggleMode();
-    store.getState().setActiveLayers([true, false, false, false, false, false]);
-    press(100, 100, { ctrlKey: true });
-    move(900, 100);
-    clock.frame();
-    expect(session.callsTo('applyLayerDrag')).toHaveLength(0);
-    move(300, 100); // back inside: the movement since the press counts
-    clock.frame();
-    expect(session.callsTo('applyLayerDrag')).toHaveLength(1);
-  });
-
   it('R23 a brush adjustment is not gated by the canvas edge', () => {
-    const { press, move, clock, store } = setup();
+    const { store } = setup();
     const before = store.getState().brush.sizePx;
-    press(100, 100, { shiftKey: true });
-    move(900, 100);
-    clock.frame();
+    const shiftMove = (x: number): void => void window.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: 100, shiftKey: true }));
+    shiftMove(100);
+    shiftMove(900); // the fake canvas spans x 10-810
     expect(store.getState().brush.sizePx).toBeGreaterThan(before);
   });
 });

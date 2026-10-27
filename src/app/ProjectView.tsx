@@ -12,30 +12,33 @@ import { useProjectionHost } from './host/useProjectionHost';
 import { rememberOpenProject } from './openProjectMemory';
 import { ProjectLeftPanel } from './ProjectLeftPanel';
 import { ProjectRightPanel } from './ProjectRightPanel';
-import { StatusBar } from './StatusBar';
 import { TopBar } from './TopBar';
 import { useLeaveProject } from './useLeaveProject';
+import { usePanelWidths } from './usePanelWidths';
 import { useProjectExport } from './useProjectExport';
+import { useModelDownload } from './useModelDownload';
 import { useProjectLock } from './useProjectLock';
 import { useProjectModel } from './useProjectModel';
 import { useProjectThumbnail } from './useProjectThumbnail';
+import { useRouteGuard } from './useRouteGuard';
 import { useShellPanels } from './useShellPanels';
 import { useStorageWarning } from './useStorageWarning';
+import { useAppliedPictures } from './textures/useAppliedPictures';
+import { useOrphanPictureSweep } from './textures/useOrphanPictureSweep';
 import { ViewportOverlay } from './ViewportOverlay';
 import './ProjectView.css';
 
 // An open project: the shell around the viewport, with the project's stored model shown in it.
 export function ProjectView({ store, projectId }: { store: ProjectStore; projectId: string }): React.JSX.Element {
   const shell = useShellPanels();
-  const { setLeftTab, shadingMode, closeTexture } = shell;
+  const panels = usePanelWidths(store);
+  const { setLeftTab, shadingMode } = shell;
   const [viewport, setViewport] = useState<Viewport | null>(null);
-  const { project, error, textures, reload: reloadModel } = useProjectModel(store, projectId, viewport);
+  const { project, loading, error, textures, materials, modelKey, reload: reloadModel, refreshProject } = useProjectModel(store, projectId, viewport);
 
   useEffect(() => {
     void rememberOpenProject(store, projectId);
   }, [store, projectId]);
-
-  useEffect(() => closeTexture, [projectId, closeTexture]);
 
   useEffect(() => {
     viewport?.setShadingMode(shadingMode);
@@ -48,7 +51,12 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const storage = useStorageWarning(store);
   const engine = useEngineModel({ store, project: shownProject, loadModel });
   const taskRunning = useStore(generateStore, (state) => state.status === 'running' || state.unwrap.status === 'running');
-  const host = useProjectionHost({ store, projectId, viewport, engineModel: engine.model, canWrite, taskRunning, reportFull: storage.reportFull, reloadModel });
+  const host = useProjectionHost({ store, projectId, viewport, engineModel: engine.model, canWrite, taskRunning, reportFull: storage.reportFull, materials, onPicturesChanged: () => void refreshProject() });
+  const { unreadable } = useAppliedPictures({ store, projectId, project: shownProject, materials, modelKey, viewport });
+  const setOrTaskBlock = host.open !== null || host.busy || taskRunning ? 'Wait for the current task to finish.' : null; // textures R16, R18
+  const pictureLockReason = !canWrite ? 'This project is open in another tab.' : setOrTaskBlock;
+  const modelDownload = useModelDownload({ store, project: shownProject, materials, blockReason: setOrTaskBlock }); // reads and writes nothing in the project, so read-only does not stop it
+  useOrphanPictureSweep({ store, projectId, enabled: modelShown && canWrite });
   const generate = useGenerateWiring({ store, projectId, viewport, engineModel: engine.model, project: shownProject, host, canWrite, reloadModel, reportFull: storage.reportFull });
   useEffect(() => {
     if (host.open !== null) setLeftTab('projections');
@@ -58,28 +66,53 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const leave = useLeaveProject({ store, projectId, viewport, canSaveThumbnail: modelShown && canWrite, isSetOpen: host.open !== null, leaveSet: () => host.leave('exit') });
 
   const taskBlock = taskRunning ? 'Wait for the current task to finish.' : null; // leaving would cancel the run; an unwrap replaces the model mid-export
+  useRouteGuard(async () => {
+    // Back, Forward or a typed address (projects R15): the same leave as the buttons, and a running task refuses the move
+    if (taskBlock !== null) {
+      generateStore.getState().setNotice(taskBlock);
+      return false;
+    }
+    return host.open === null || (await host.leave('exit'));
+  });
   const exportBlock = host.open !== null ? 'Exit projection mode to export.' : taskBlock;
   const layerViews = host.open === null ? null : describeSetLayers(host.open.set);
 
   return (
     <AppShell
+      panels={panels}
       topBar={
         <TopBar
-          shadingMode={shadingMode}
-          onShadingModeChange={shell.setShadingMode}
-          onResetView={() => viewport?.resetView()}
-          onOpenProject={() => void leave.showProjectList()}
+          projectName={project?.name ?? null}
+          onOpenProjects={() => void leave.showProjectList()}
           onOpenSettings={() => void leave.showSettings()}
           settingsDisabledReason={taskBlock}
           onExportProject={() => void projectExport.start()}
           exporting={projectExport.exporting}
           exportDisabledReason={exportBlock}
+          onDownloadModel={() => void modelDownload.start()}
+          downloadingModel={modelDownload.downloading}
+          downloadModelDisabledReason={modelDownload.disabledReason}
         />
       }
-      left={<ProjectLeftPanel store={store} projectId={projectId} shell={shell} textures={textures} uvProject={shownProject} host={host} layerViews={layerViews} />}
-      viewport={<ViewportCanvas onReady={setViewport} overlay={(ready) => <ViewportOverlay viewport={ready} store={store} host={host} layerViews={layerViews} inputLocked={leave.leavingForList} />} />}
-      right={<ProjectRightPanel readOnly={lock === 'read-only'} generate={generate} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} />}
-      status={<StatusBar triangleCount={project?.mesh.triangleCount ?? null} vertexCount={project?.mesh.vertexCount ?? null} uvStatus={project?.mesh.uvSource ?? 'none'} debugLabel={null} />}
+      left={<ProjectLeftPanel store={store} projectId={projectId} shell={shell} projectName={project?.name ?? ''} pictureProject={shownProject} textures={textures} materials={materials} unreadable={unreadable} pictureLockReason={pictureLockReason} refreshPictures={refreshProject} uvProject={shownProject} host={host} layerViews={layerViews} />}
+      viewport={
+        <ViewportCanvas
+          onReady={setViewport}
+          overlay={(ready) => (
+            <ViewportOverlay
+              viewport={ready}
+              store={store}
+              host={host}
+              layerViews={layerViews}
+              inputLocked={leave.leavingForList}
+              modelLoading={loading}
+              triangleCount={project?.mesh.triangleCount ?? null}
+              vertexCount={project?.mesh.vertexCount ?? null}
+            />
+          )}
+        />
+      }
+      right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
     />
   );
 }

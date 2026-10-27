@@ -16,16 +16,32 @@
   font-weight: 600;
 }
 
-.uv-tab__frame {
-  max-width: 100%;
-  max-height: 420px;
-  overflow: auto;
+.uv-tab__loading {
+  position: relative;
+  min-height: 160px;
   border-radius: var(--radius-control);
   background: var(--bg-input);
 }
 
+.uv-tab__frame {
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden; /* the picture is zoomed and panned inside the frame, never scrolled */
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.uv-tab__frame:active {
+  cursor: grabbing;
+}
+
 .uv-tab__canvas {
   display: block;
+  width: 100%;
+  height: 100%;
   color: var(--text-dim);
 }
 

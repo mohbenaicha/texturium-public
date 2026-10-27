@@ -50,6 +50,11 @@ export class BrushTileMirror {
     else this.current.set(nameOf(key), halfFloats.slice());
   }
 
+  // A copy of the tile's contents, 1.0 everywhere for a tile that is not painted.
+  read(key: TileKey): Uint16Array {
+    return this.current.get(nameOf(key))?.slice() ?? new Uint16Array(BRUSH_TILE_PX * BRUSH_TILE_PX).fill(NEUTRAL_HALF);
+  }
+
   clearLayer(layer: number): void {
     for (const name of [...this.current.keys()]) if (parseName(name).layer === layer) this.current.delete(name);
   }

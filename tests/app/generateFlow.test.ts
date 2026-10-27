@@ -78,6 +78,7 @@ function harness(patch: { engine?: Partial<GenerateDeps['engine']>; store?: Part
     report: vi.fn(),
     onEnhancedPrompt: vi.fn(),
     onAtlasCaptured: vi.fn(),
+    onImageReturned: vi.fn(),
     signal: patch.signal ?? new AbortController().signal,
     newId: vi.fn(() => 'set-1'),
     now: () => new Date('2026-10-19T10:00:00.000Z'),
@@ -389,11 +390,32 @@ describe('runGenerate: Retry reuses what was produced (R9)', () => {
     expect(second.enhanceCalls).toHaveLength(0);
   });
 
-  it('R9 a resumed run also reports the earlier steps\' product so the panel shows the enhanced prompt again', async () => {
+  it('R9 a resumed run also reports the earlier steps\' product so the log row has the enhanced prompt again', async () => {
     const checkpoint: GenerateCheckpoint = { captured: { atlas: captured, selection: selection as never }, enhancedPrompt: 'Kept.' };
     const h = harness();
     await runGenerate(inputs({ resume: checkpoint }), h.deps);
     expect(h.raw.onEnhancedPrompt).toHaveBeenCalledWith('Kept.');
+  });
+
+  it('R25 the image is reported as soon as the model returned it, before validation, so a failed validation still has it in the log', async () => {
+    const h = harness();
+    h.raw.onImageReturned.mockImplementation(() => { h.log.push('image shown'); });
+    await runGenerate(inputs(), h.deps);
+    expect(h.log.indexOf('image shown')).toBe(h.log.indexOf('generate') + 1);
+    expect(h.log.indexOf('image shown')).toBeLessThan(h.log.indexOf('validate'));
+    expect(h.raw.onImageReturned).toHaveBeenCalledTimes(1);
+    expect(h.raw.onImageReturned.mock.calls[0]?.[0]).toMatchObject({ mimeType: 'image/jpeg' });
+  });
+
+  it('R25 a Retry that reuses the image reports it again, and a failure before the image reports none', async () => {
+    const image = { blob: new Blob(['kept']), mimeType: 'image/png' };
+    const checkpoint: GenerateCheckpoint = { captured: { atlas: captured, selection: selection as never }, enhancedPrompt: 'Kept.', image };
+    const h = harness();
+    await runGenerate(inputs({ resume: checkpoint }), h.deps);
+    expect(h.raw.onImageReturned).toHaveBeenCalledWith(image);
+    const failing = harness({ image: async () => ({ ok: false, error: { category: 'server', retryable: true, message: 'x' } }) });
+    await runGenerate(inputs(), failing.deps);
+    expect(failing.raw.onImageReturned).not.toHaveBeenCalled();
   });
 });
 

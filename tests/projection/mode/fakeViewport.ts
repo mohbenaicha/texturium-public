@@ -20,6 +20,7 @@ export function createFakeViewport(): FakeViewport {
     projectionMaterials,
     setProjectionMaterial: (material) => void projectionMaterials.push(material),
     flashMaterial: vi.fn(() => Promise.resolve()),
+    invalidate: vi.fn(),
     lookFrom(x, y, z) {
       camera.position.set(x, y, z);
       camera.lookAt(0, 0, 0);

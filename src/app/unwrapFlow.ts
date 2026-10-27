@@ -49,10 +49,10 @@ export async function runUnwrap(projectId: string, options: UnwrapOptions, deps:
     if (!replaced.ok) return failure(runErrorFromStore(replaced.error));
     deps.report(1);
     // The record as the store now holds it, so an edit saved during the unwrap is kept. If it cannot be read back, the one computed here: the
-    // file textures were made for the old model and are gone (projects contracts).
+    // slots were made for the old UVs and are cleared, the pictures stay (textures R19).
     const committed = await deps.store.loadProject(projectId);
     if (committed.ok) return { ok: true, value: committed.value };
-    return { ok: true, value: { ...project, mesh: unwrapped.value.meshRecord, modelBlobKey, textures: project.textures.filter((texture) => texture.source === 'baked') } };
+    return { ok: true, value: { ...project, mesh: unwrapped.value.meshRecord, modelBlobKey, slots: [] } };
   } catch (error) {
     return failure({ category: 'engine', retryable: false, message: 'UV generation failed unexpectedly.', details: error instanceof Error ? error.message : String(error) });
   } finally {

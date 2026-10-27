@@ -25,9 +25,9 @@ export interface LayerDrag {
 const LAYER_PRESS = { shift: false, alt: false, ctrl: true } as const;
 
 /**
- * The Layer-mode drag (mode R11, R15, R25, R28): Ctrl + drag right adds or equalizes the active layers, left removes or restores toward the
- * default. Each frame sends the movement since the previous call as a fraction of PX_PER_FULL_RANGE. The operation is fixed at the press, and the
- * engine stroke is begun at the first movement, so a click leaves no empty undo entry.
+ * The Layer-mode drag (mode R11, R15, R25, R28): holding Ctrl and moving the mouse right (no button) adds or equalizes the active layers, left
+ * removes or restores toward the default. Each frame sends the movement since the previous call as a fraction of PX_PER_FULL_RANGE. The operation
+ * is fixed at start, and the engine stroke is begun at the first movement, so no empty undo entry is left.
  */
 export function createLayerDrag({ store, session, onEdited, onError }: LayerDragDeps): LayerDrag {
   let state: DragState | null = null; // the press, until it is released or fails

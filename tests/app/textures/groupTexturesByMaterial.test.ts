@@ -3,7 +3,7 @@ import { groupTexturesByMaterial } from '../../../src/app/textures/groupTextures
 import type { ModelTextureRecord, TextureChannel } from '../../../src/viewport';
 
 const texture = (materialName: string, materialIndex: number, channel: TextureChannel): ModelTextureRecord => ({
-  materialName, materialIndex, channel, width: 512, height: 512, colorSpace: 'srgb', bytes: async () => new Blob(['png']),
+  materialName, materialIndex, channel, width: 512, height: 512, colorSpace: 'srgb', bytes: async () => new Blob(['png']), thumbnail: async () => new Blob(['small']),
 });
 
 describe('groupTexturesByMaterial', () => {

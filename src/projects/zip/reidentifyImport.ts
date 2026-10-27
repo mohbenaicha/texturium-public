@@ -33,17 +33,9 @@ export function reidentifyImport(parts: ImportedParts, ids: ImportIdentities): {
     modelBlobKey: mapKey(parts.project.modelBlobKey),
     generate: { ...parts.project.generate, referenceImages: parts.project.generate.referenceImages.map((reference) => ({ ...reference, blobKey: mapKey(reference.blobKey) })) },
     setIds: parts.project.setIds.map(newSetId),
-    textures: parts.project.textures.map((texture) => {
-      const next = { ...texture, blobKey: mapKey(texture.blobKey) };
-      if (texture.setId !== undefined) next.setId = newSetId(texture.setId);
-      return next;
-    }),
+    pictures: parts.project.pictures.map((picture) => ({ ...picture, blobKey: mapKey(picture.blobKey), origin: { ...picture.origin, setId: newSetId(picture.origin.setId) } })),
   };
   if (parts.project.activeSetId !== undefined) project.activeSetId = newSetId(parts.project.activeSetId);
-  const sets = parts.sets.map((set): SavedSetRecord => {
-    const next: SavedSetRecord = { ...set, id: newSetId(set.id), projectId: ids.projectId, returnedImage: { ...set.returnedImage, blobKey: mapKey(set.returnedImage.blobKey) } };
-    if (set.baked) next.baked = { ...set.baked, textureKey: mapKey(set.baked.textureKey) };
-    return next;
-  });
+  const sets = parts.sets.map((set): SavedSetRecord => ({ ...set, id: newSetId(set.id), projectId: ids.projectId, returnedImage: { ...set.returnedImage, blobKey: mapKey(set.returnedImage.blobKey) } }));
   return { parts: { project, sets, tiles: parts.tiles.map((tile) => ({ ...tile, setId: newSetId(tile.setId) })) }, mapKey };
 }

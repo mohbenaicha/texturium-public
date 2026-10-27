@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,14 +12,14 @@ import type { ProjectStore } from '../../src/projects/ProjectStore';
 const wiring = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   const generateStore = {
-    state: { atlasPreview: null as unknown, status: 'idle', unwrap: { status: 'idle' } },
+    state: { status: 'idle', unwrap: { status: 'idle' } },
     getState: () => generateStore.state,
     getInitialState: () => generateStore.state,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    replace: (state: { atlasPreview: unknown; status: string; unwrap: { status: string } }) => {
+    replace: (state: { status: string; unwrap: { status: string; fraction?: number } }) => {
       generateStore.state = state;
       listeners.forEach((listener) => listener());
     },
@@ -29,10 +29,17 @@ const wiring = vi.hoisted(() => {
     viewport: { setShadingMode: vi.fn(), resetView: vi.fn() },
     engineModel: { id: 'engine-model' },
     reloadModel: vi.fn(),
+    refreshProject: vi.fn(async () => undefined),
+    materials: [{ index: 0, name: 'Body' }],
+    unreadable: new Set<string>(['bad-picture']),
+    modelDownload: { start: vi.fn(async () => undefined), downloading: false, message: null as string | null, disabledReason: null as string | null },
+    downloadArgs: undefined as Record<string, unknown> | undefined,
+    appliedArgs: undefined as Record<string, unknown> | undefined,
+    sweepArgs: undefined as Record<string, unknown> | undefined,
     layerViews: { layers: [{ id: 'layer-0' }], auxCount: 2 },
     session: { id: 'session' },
-    atlasBlob: new Blob(['atlas']),
     project: null as null | { name: string; mesh: { triangleCount: number; vertexCount: number; uvSource: 'file' | 'generated' | 'none' } },
+    loading: false,
     modelError: null as string | null,
     lock: 'held' as string,
     storage: { warn: false, full: false, estimate: { usedBytes: 1 } as unknown, check: vi.fn(async () => undefined), reportFull: vi.fn() },
@@ -53,8 +60,7 @@ const wiring = vi.hoisted(() => {
 
 vi.mock('../../src/generation', () => ({
   generateStore: wiring.generateStore,
-  AtlasPreview: ({ atlas }: { atlas: unknown }) => <div data-testid="atlas-preview">{atlas === null ? 'none' : atlas === wiring.atlasBlob ? 'atlas-blob' : 'other'}</div>,
-  GeneratePanel: (props: { marker?: string }) => <div data-testid="generate-panel">{props.marker}</div>,
+  GeneratePanel: (props: { marker?: string; projectId: string }) => <div data-testid="generate-panel" data-project-id={props.projectId}>{props.marker}</div>,
 }));
 vi.mock('../../src/projection/engine', () => ({ checkUvOverlap: vi.fn(), loadModel: vi.fn() }));
 vi.mock('../../src/projection/mode', () => ({
@@ -82,7 +88,12 @@ vi.mock('../../src/viewport', () => ({
     useEffect(() => onReady(wiring.viewport), [onReady]);
     return <div data-testid="viewport-canvas">{overlay(wiring.viewport)}</div>;
   },
-  ViewportCorner: ({ viewport }: { viewport: unknown }) => <div data-testid="viewport-corner">{String(viewport === wiring.viewport)}</div>,
+  ViewportCorner: ({ viewport, children }: { viewport: unknown; children?: React.ReactNode }) => (
+    <div data-testid="viewport-corner">
+      {String(viewport === wiring.viewport)}
+      {children}
+    </div>
+  ),
   ViewportSettingsPanel: () => <div />,
 }));
 vi.mock('../../src/app/host/describeSetLayers', () => ({ describeSetLayers: () => wiring.layerViews }));
@@ -112,19 +123,26 @@ vi.mock('../../src/app/saveThumbnailFlow', () => ({
     new Promise<void>((resolve) => void wiring.thumbnailCalls.push({ projectId, options, finish: resolve })),
 }));
 vi.mock('../../src/app/textures/TexturesTab', () => ({
-  TexturesTab: (props: { openIndex: number | null; onOpen: (index: number) => void; onClose: () => void }) => (
-    <div data-testid="textures-tab">
-      {`open=${String(props.openIndex)}`}
-      <button onClick={() => props.onOpen(2)}>open texture</button>
+  TexturesTab: (props: { projectName: string; project: unknown; materials: unknown; unreadable: ReadonlySet<string>; lockReason: string | null; refresh: () => Promise<void>; onShadingModeChange: (mode: string) => void }) => (
+    <div data-testid="textures-tab" data-lock={props.lockReason ?? 'none'}>
+      {`name=${props.projectName} project=${props.project === null ? 'none' : 'shown'} materials=${props.materials === wiring.materials} unreadable=${[...props.unreadable].join(',')}`}
+      <button onClick={() => void props.refresh()}>refresh pictures</button>
+      <button onClick={() => props.onShadingModeChange('albedo')}>show albedo</button>
     </div>
   ),
 }));
+vi.mock('../../src/app/textures/useAppliedPictures', () => ({ useAppliedPictures: (args: Record<string, unknown>) => { wiring.appliedArgs = args; return { unreadable: wiring.unreadable }; } }));
+vi.mock('../../src/app/useModelDownload', () => ({ useModelDownload: (args: Record<string, unknown>) => { wiring.downloadArgs = args; return wiring.modelDownload; } }));
+vi.mock('../../src/app/textures/useOrphanPictureSweep', () => ({ useOrphanPictureSweep: (args: Record<string, unknown>) => { wiring.sweepArgs = args; } }));
 vi.mock('../../src/app/uv/UvTab', () => ({ UvTab: () => <div data-testid="uv-tab" /> }));
 vi.mock('../../src/app/uv/useUvLayout', () => ({ useUvLayout: () => ({}) }));
 vi.mock('../../src/app/useLeaveProject', () => ({ useLeaveProject: (args: Record<string, unknown>) => { wiring.leaveArgs = args; return wiring.leave; } }));
+vi.mock('../../src/app/usePanelWidths', () => ({
+  usePanelWidths: () => ({ widths: { left: 296, right: 288 }, loaded: true, resize: vi.fn(), commit: vi.fn(), reset: vi.fn(), limits: () => ({ min: 220, max: 560 }) }),
+}));
 vi.mock('../../src/app/useProjectExport', () => ({ useProjectExport: (_store: unknown, project: unknown) => { wiring.exportProjectArg = project; return { start: wiring.exportStart, ...wiring.exportState }; } }));
 vi.mock('../../src/app/useProjectLock', () => ({ useProjectLock: () => wiring.lock }));
-vi.mock('../../src/app/useProjectModel', () => ({ useProjectModel: () => ({ project: wiring.project, error: wiring.modelError, textures: [], reload: wiring.reloadModel }) }));
+vi.mock('../../src/app/useProjectModel', () => ({ useProjectModel: () => ({ project: wiring.project, loading: wiring.loading, error: wiring.modelError, textures: [], materials: wiring.materials, modelKey: 4, reload: wiring.reloadModel, refreshProject: wiring.refreshProject }) }));
 vi.mock('../../src/app/useStorageWarning', () => ({ useStorageWarning: () => wiring.storage }));
 vi.mock('../../src/app/useViewportSettings', () => ({ useViewportSettings: () => ({ settings: {}, change: vi.fn() }) }));
 
@@ -137,11 +155,12 @@ const TASK_REASON = 'Wait for the current task to finish.';
 
 const view = (projectId = 'p1') => <ProjectView store={STORE} projectId={projectId} />;
 const button = (name: string): HTMLButtonElement => screen.getByRole('button', { name }) as HTMLButtonElement;
-const runGenerateTask = (status: string, unwrapStatus = 'idle') => wiring.generateStore.replace({ atlasPreview: null, status, unwrap: { status: unwrapStatus } });
+const runGenerateTask = (status: string, unwrapStatus = 'idle') => wiring.generateStore.replace({ status, unwrap: { status: unwrapStatus } });
 
 beforeEach(() => {
   shellStore.setState(shellStore.getInitialState(), true);
   wiring.project = PROJECT;
+  wiring.loading = false;
   wiring.modelError = null;
   wiring.lock = 'held';
   wiring.storage.warn = false;
@@ -149,8 +168,12 @@ beforeEach(() => {
   wiring.host = { ...IDLE_HOST };
   wiring.generate = { ready: true, panel: { marker: 'panel-props' }, settingsFailure: null };
   wiring.exportState = { exporting: false, error: null };
+  wiring.modelDownload.downloading = false;
+  wiring.modelDownload.message = null;
+  wiring.modelDownload.disabledReason = null;
+  wiring.downloadArgs = undefined;
   wiring.leave.leavingForList = false;
-  wiring.generateStore.replace({ atlasPreview: null, status: 'idle', unwrap: { status: 'idle' } });
+  wiring.generateStore.replace({ status: 'idle', unwrap: { status: 'idle' } });
   wiring.engineArgs = wiring.hostArgs = wiring.generateArgs = wiring.leaveArgs = undefined;
   wiring.exportProjectArg = undefined;
   wiring.thumbnailCalls = [];
@@ -159,18 +182,37 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ProjectView', () => {
-  it('R10 the status bar shows the project\'s triangle and vertex counts and its UV status', () => {
+  it('R10 the viewport corner shows the project\'s triangle and vertex counts, and there is no status bar', () => {
     render(view());
-    const status = within(screen.getByTestId('shell-status'));
-    expect(status.getByText(/UV: from file/)).toBeTruthy();
-    expect(status.getByText(/1,?200/)).toBeTruthy();
-    expect(status.getByText(/700/)).toBeTruthy();
+    const stats = within(within(screen.getByTestId('viewport-corner')).getByTestId('viewport-stats'));
+    expect(stats.getByText('Triangles 1,200')).toBeTruthy();
+    expect(stats.getByText('Vertices 700')).toBeTruthy();
+    expect(screen.queryByTestId('shell-status')).toBeNull();
+    expect(screen.queryByText(/UV:/)).toBeNull();
   });
 
-  it('R10 with no model loaded the status bar shows UV: none', () => {
+  it('R10 with no model loaded the viewport shows no counts', () => {
     wiring.project = null;
     render(view());
-    expect(within(screen.getByTestId('shell-status')).getByText(/UV: none/)).toBeTruthy();
+    expect(screen.queryByTestId('viewport-stats')).toBeNull();
+  });
+
+  it('R31 the viewport says "Loading model" while the model is being read, and not otherwise', () => {
+    wiring.loading = true;
+    const { unmount } = render(view());
+    expect(within(within(screen.getByTestId('viewport-canvas')).getByTestId('loading-overlay')).getByText('Loading model')).toBeTruthy();
+    unmount();
+    wiring.loading = false;
+    render(view());
+    expect(screen.queryByTestId('loading-overlay')).toBeNull();
+  });
+
+  it('R31 the viewport says "Generating UVs" with the unwrap\'s progress while UVs are generated', () => {
+    wiring.generateStore.replace({ status: 'idle', unwrap: { status: 'running', fraction: 0.5 } });
+    render(view());
+    const overlay = within(screen.getByTestId('loading-overlay'));
+    expect(overlay.getByText('Generating UVs')).toBeTruthy();
+    expect(overlay.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50');
   });
 
   it('R9 the right panel holds the Generate panel with the wiring\'s props once it is ready, and not before', () => {
@@ -236,12 +278,18 @@ describe('ProjectView', () => {
     expect(IDLE_HOST.discard).toHaveBeenCalledTimes(1);
   });
 
-  it('generate R10 the atlas preview of a running Generate is drawn over the viewport and goes when the run ends', () => {
-    wiring.generateStore.replace({ atlasPreview: wiring.atlasBlob, status: 'running', unwrap: { status: 'idle' } });
+  it('generate R28 nothing of a running Generate is drawn over the viewport', () => {
+    wiring.generateStore.replace({ status: 'running', unwrap: { status: 'idle' } });
     render(view());
-    expect(within(screen.getByTestId('viewport-canvas')).getByTestId('atlas-preview').textContent).toBe('atlas-blob');
-    act(() => runGenerateTask('idle'));
-    expect(screen.getByTestId('atlas-preview').textContent).toBe('none');
+    expect(within(screen.getByTestId('viewport-canvas')).queryByTestId('atlas-preview')).toBeNull();
+    expect(screen.queryByTestId('atlas-preview')).toBeNull();
+  });
+
+  it('generate R23 the Generate panel is given the open project, and a different one for another project', () => {
+    const { rerender } = render(view('p1'));
+    expect(screen.getByTestId('generate-panel').getAttribute('data-project-id')).toBe('p1');
+    rerender(view('p2'));
+    expect(screen.getByTestId('generate-panel').getAttribute('data-project-id')).toBe('p2');
   });
 
   it('mode R33 a project another tab holds shows the read-only banner and cannot be written; one this tab holds shows none', () => {
@@ -268,7 +316,7 @@ describe('ProjectView', () => {
     wiring.host = { ...IDLE_HOST, marker: 'host' };
     render(view('p9'));
     expect(wiring.engineArgs).toMatchObject({ store: STORE, project: PROJECT });
-    expect(wiring.hostArgs).toMatchObject({ store: STORE, projectId: 'p9', viewport: wiring.viewport, engineModel: wiring.engineModel, canWrite: true, taskRunning: false, reportFull: wiring.storage.reportFull, reloadModel: wiring.reloadModel });
+    expect(wiring.hostArgs).toMatchObject({ store: STORE, projectId: 'p9', viewport: wiring.viewport, engineModel: wiring.engineModel, canWrite: true, taskRunning: false, reportFull: wiring.storage.reportFull, materials: wiring.materials });
     expect(wiring.generateArgs).toMatchObject({ store: STORE, projectId: 'p9', viewport: wiring.viewport, engineModel: wiring.engineModel, project: PROJECT, canWrite: true, reloadModel: wiring.reloadModel, reportFull: wiring.storage.reportFull });
     expect(wiring.generateArgs?.['host']).toBe(wiring.host);
     expect(wiring.exportProjectArg).toEqual({ id: 'p9', name: 'Elder' });
@@ -294,12 +342,43 @@ describe('ProjectView', () => {
     expect(alerts).toEqual(['Export failed.', 'Settings were not saved.', 'The bake failed.']);
   });
 
+  it('textures R15 the Download model button runs the download, which gets the shown project and its materials', () => {
+    render(view('p6'));
+    expect(wiring.downloadArgs).toMatchObject({ store: STORE, project: PROJECT, materials: wiring.materials, blockReason: null });
+    fireEvent.click(button('Download model'));
+    expect(wiring.modelDownload.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('textures R16 Download model is busy while it runs, shows its reason when off, and its failure is an alert in the right panel', () => {
+    wiring.modelDownload.downloading = true;
+    wiring.modelDownload.disabledReason = 'The model is not shown yet.';
+    wiring.modelDownload.message = 'The model uses KTX2 textures.';
+    render(view());
+    expect(button('Download model').getAttribute('aria-busy')).toBe('true');
+    expect(button('Download model').disabled).toBe(true);
+    expect(button('Download model').getAttribute('aria-description')).toBe('The model is not shown yet.');
+    expect(within(screen.getByTestId('right-panel')).getByRole('alert').textContent).toBe('The model uses KTX2 textures.');
+  });
+
+  it('textures R16 a set that is open or a task that runs keeps Download model off with the task reason, and a project held by another tab does not', () => {
+    wiring.host = OPEN_HOST;
+    const { rerender } = render(view());
+    expect(wiring.downloadArgs).toMatchObject({ blockReason: TASK_REASON });
+    wiring.host = { ...IDLE_HOST };
+    wiring.lock = 'read-only';
+    rerender(view());
+    expect(wiring.downloadArgs).toMatchObject({ blockReason: null });
+    wiring.lock = 'held';
+    act(() => runGenerateTask('running'));
+    expect(wiring.downloadArgs).toMatchObject({ blockReason: TASK_REASON });
+  });
+
   it('projects R13 the top bar blocks Export while a set is open, says why, and still allows Settings', () => {
     wiring.host = OPEN_HOST;
     render(view());
     expect(button('Export project').disabled).toBe(true);
     expect(button('Settings').disabled).toBe(false);
-    expect(within(screen.getByTestId('top-bar')).getByText(EXIT_REASON)).toBeTruthy();
+    expect(button('Export project').getAttribute('title')).toContain(EXIT_REASON);
     expect(wiring.leaveArgs).toMatchObject({ isSetOpen: true });
   });
 
@@ -307,11 +386,12 @@ describe('ProjectView', () => {
     ['a Generate run', 'running', 'idle'],
     ['an unwrap', 'idle', 'running'],
   ])('projects R13 the top bar blocks Export and Settings while %s runs, and tells the host a task is running', (_name, status, unwrap) => {
-    wiring.generateStore.replace({ atlasPreview: null, status, unwrap: { status: unwrap } });
+    wiring.generateStore.replace({ status, unwrap: { status: unwrap } });
     render(view());
     expect(button('Export project').disabled).toBe(true);
     expect(button('Settings').disabled).toBe(true);
-    expect(within(screen.getByTestId('top-bar')).getByText(TASK_REASON)).toBeTruthy();
+    expect(button('Export project').getAttribute('title')).toContain(TASK_REASON);
+    expect(button('Settings').getAttribute('title')).toContain(TASK_REASON);
     expect(wiring.hostArgs).toMatchObject({ taskRunning: true });
   });
 
@@ -319,20 +399,18 @@ describe('ProjectView', () => {
     wiring.host = OPEN_HOST;
     runGenerateTask('running');
     render(view());
-    expect(within(screen.getByTestId('top-bar')).getByText(EXIT_REASON)).toBeTruthy();
+    expect(button('Export project').getAttribute('title')).toContain(EXIT_REASON);
     expect(button('Settings').disabled).toBe(true);
   });
 
-  it('projects R13 the top bar buttons run Export, Settings, Open project and Reset view', async () => {
+  it('projects R13 the top bar buttons run Export, Settings and Projects', async () => {
     render(view());
     fireEvent.click(button('Export project'));
     fireEvent.click(button('Settings'));
-    fireEvent.click(button('Open project'));
-    fireEvent.click(button('Reset view'));
+    fireEvent.click(button('Projects'));
     expect(wiring.exportStart).toHaveBeenCalledTimes(1);
     expect(wiring.leave.showSettings).toHaveBeenCalledTimes(1);
     expect(wiring.leave.showProjectList).toHaveBeenCalledTimes(1);
-    expect(wiring.viewport.resetView).toHaveBeenCalledTimes(1);
   });
 
   it('projects R13 an export in progress shows on the Export button', () => {
@@ -358,19 +436,65 @@ describe('ProjectView', () => {
     expect(wiring.rememberOpenProject).toHaveBeenCalledWith(STORE, 'p1');
   });
 
-  it('R4 the shading mode chosen in the top bar reaches the viewport once it exists', () => {
+  it('R6 the shading mode chosen in the Materials tab reaches the viewport once it exists', () => {
     render(view());
     expect(wiring.viewport.setShadingMode).toHaveBeenCalledWith('lit');
-    fireEvent.click(screen.getByRole('radio', { name: 'Albedo' }));
+    fireEvent.click(button('show albedo'));
     expect(wiring.viewport.setShadingMode).toHaveBeenLastCalledWith('albedo');
   });
 
-  it('R6 an enlarged texture closes when another project is shown', () => {
-    const { rerender } = render(view('p1'));
-    fireEvent.click(button('open texture'));
-    expect(screen.getByTestId('textures-tab').textContent).toContain('open=2');
-    rerender(view('p2'));
-    expect(screen.getByTestId('textures-tab').textContent).toContain('open=null');
+  it('textures R13 the pictures in force are laid over the shown model: the hook gets the store, the project, its materials, the model key and the viewport', () => {
+    render(view('p3'));
+    expect(wiring.appliedArgs).toMatchObject({ store: STORE, projectId: 'p3', project: PROJECT, materials: wiring.materials, modelKey: 4, viewport: wiring.viewport });
+  });
+
+  it('textures R13 the Materials tab gets the project name, the pictures the model could not show, and a way to read the pictures again', async () => {
+    render(view());
+    const tab = screen.getByTestId('textures-tab').textContent;
+    expect(tab).toContain('name=Elder');
+    expect(tab).toContain('unreadable=bad-picture');
+    expect(tab).toContain('materials=true');
+    fireEvent.click(button('refresh pictures'));
+    expect(wiring.refreshProject).toHaveBeenCalledTimes(1);
+  });
+
+  it('textures R12 a Bake that stored a picture has the project\'s pictures read again, and no longer reloads the model', async () => {
+    render(view());
+    (wiring.hostArgs?.['onPicturesChanged'] as () => void)();
+    expect(wiring.refreshProject).toHaveBeenCalledTimes(1);
+    expect(wiring.reloadModel).not.toHaveBeenCalled();
+  });
+
+  it('textures R18 pictures can be changed only in a project this tab holds, with no set open and no task running', () => {
+    const { rerender } = render(view());
+    const lock = (): string | null => screen.getByTestId('textures-tab').getAttribute('data-lock');
+    expect(lock()).toBe('none');
+    wiring.lock = 'read-only';
+    rerender(view());
+    expect(lock()).toBe('This project is open in another tab.');
+    wiring.lock = 'held';
+    wiring.host = { ...OPEN_HOST };
+    rerender(view());
+    act(() => shellStore.getState().setLeftTab('textures')); // opening a set switches to Projections; the Materials tab can still be chosen
+    expect(lock()).toBe(TASK_REASON);
+    wiring.host = { ...IDLE_HOST, busy: true };
+    rerender(view());
+    expect(lock()).toBe(TASK_REASON);
+    wiring.host = { ...IDLE_HOST };
+    act(() => runGenerateTask('running'));
+    expect(lock()).toBe(TASK_REASON);
+  });
+
+  it('textures R17 the leftover picture files are swept only for a shown project this tab can write', () => {
+    const { rerender } = render(view('p5'));
+    expect(wiring.sweepArgs).toMatchObject({ store: STORE, projectId: 'p5', enabled: true });
+    wiring.lock = 'read-only';
+    rerender(view('p5'));
+    expect(wiring.sweepArgs).toMatchObject({ enabled: false });
+    wiring.lock = 'held';
+    wiring.modelError = 'The model file for this project is missing.';
+    rerender(view('p5'));
+    expect(wiring.sweepArgs).toMatchObject({ enabled: false });
   });
 
   it('projects R3 a loaded, writable project saves a thumbnail for it once the viewport exists, then re-checks the storage', async () => {

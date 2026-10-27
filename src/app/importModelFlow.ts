@@ -1,8 +1,7 @@
 import type { loadModel as loadModelGeometry, MeshRecord } from '../projection/engine';
-import type { NewProjectInput, NewTextureInput, ProjectStore } from '../projects/ProjectStore';
+import type { NewProjectInput, ProjectStore } from '../projects/ProjectStore';
 import type { GenerateSettingsRecord, ProjectRecord } from '../projects/records/projectRecords';
 import type { loadModelAsset as loadModelTextures } from '../viewport/loadModelAsset';
-import type { ModelTextureRecord } from '../viewport/modelTextures';
 
 type ImportModelErrorCode ='unreadable' | 'invalid-model' | 'store-failed';
 
@@ -17,6 +16,7 @@ export interface ImportModelDeps {
   store: Pick<ProjectStore, 'createProject'>;
   loadModel: typeof loadModelGeometry;
   loadModelAsset: typeof loadModelTextures;
+  name?: string; // the name the person typed; without one the project is named after the file
 }
 
 interface ModelFile {
@@ -43,7 +43,7 @@ function nameFromFileName(fileName: string): string {
 }
 
 /**
- * Creates a project from a GLB: the geometry and UVs come from the engine, the textures from the viewport loader, both from their own copy of the file's bytes.
+ * Creates a project from a GLB: the geometry and UVs come from the engine, and the viewport loader checks the model can be shown, both from their own copy of the file's bytes.
  * Nothing is stored unless both read the model. Returns the new project record; the caller opens it.
  */
 export async function importModelFlow(file: ModelFile, deps: ImportModelDeps): Promise<ImportModelResult> {
@@ -60,7 +60,7 @@ export async function importModelFlow(file: ModelFile, deps: ImportModelDeps): P
     const asset = await deps.loadModelAsset(bytes.slice(0));
     if (!asset.ok) return failure('invalid-model', asset.error.message);
     try {
-      return await storeProject(file.name, bytes, geometry.value.meshRecord, asset.value.textures, deps.store);
+      return await storeProject(deps.name ?? nameFromFileName(file.name), bytes, geometry.value.meshRecord, deps.store);
     } finally {
       asset.value.dispose();
     }
@@ -69,27 +69,12 @@ export async function importModelFlow(file: ModelFile, deps: ImportModelDeps): P
   }
 }
 
-async function storeProject(fileName: string, bytes: ArrayBuffer, mesh: MeshRecord, infos: ModelTextureRecord[], store: ImportModelDeps['store']): Promise<ImportModelResult> {
-  const textures: NewTextureInput[] = [];
-  try {
-    for (const info of infos) {
-      textures.push({
-        materialName: info.materialName,
-        channel: info.channel,
-        width: info.width,
-        height: info.height,
-        colorSpace: info.colorSpace === 'srgb' ? 'srgb' : 'linear',
-        blob: await info.bytes(),
-      });
-    }
-  } catch {
-    return failure('invalid-model', 'A texture in this model could not be read.');
-  }
+// The model's own textures stay inside the stored GLB (textures R17); the project keeps no copy of them.
+async function storeProject(name: string, bytes: ArrayBuffer, mesh: MeshRecord, store: ImportModelDeps['store']): Promise<ImportModelResult> {
   const input: NewProjectInput = {
-    name: nameFromFileName(fileName),
+    name,
     mesh,
     model: new Blob([bytes], { type: 'model/gltf-binary' }),
-    textures,
     generate: { ...NEW_PROJECT_GENERATE_SETTINGS },
   };
   try {

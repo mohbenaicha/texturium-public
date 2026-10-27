@@ -25,17 +25,17 @@ describe('settingsSections', () => {
 
   it('settings R2 Back goes to the list when no project is remembered', async () => {
     const s = store({ lastOpenProjectId: null });
-    expect(await findSettingsBackHash(s)).toBe('#/');
+    expect(await findSettingsBackHash(s)).toBe('#/projects');
     expect(s.loadProject).not.toHaveBeenCalled();
   });
 
   it('settings R2 Back goes to the list when the settings cannot be read', async () => {
-    expect(await findSettingsBackHash(store('unreadable'))).toBe('#/');
+    expect(await findSettingsBackHash(store('unreadable'))).toBe('#/projects');
   });
 
   it('settings R2 Back goes to the list and forgets a project that no longer exists', async () => {
     const s = store({ lastOpenProjectId: 'gone' }, vi.fn(async () => storeFailure('not-found', 'gone') as never));
-    expect(await findSettingsBackHash(s)).toBe('#/');
+    expect(await findSettingsBackHash(s)).toBe('#/projects');
     expect(s.saveAppSettings).toHaveBeenCalledWith({ lastOpenProjectId: null });
   });
 

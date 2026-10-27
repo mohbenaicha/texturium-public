@@ -1,11 +1,10 @@
 .app-shell {
   display: grid;
-  grid-template-columns: 296px minmax(0, 1fr) 288px;
-  grid-template-rows: 56px minmax(0, 1fr) 30px;
+  grid-template-columns: var(--panel-left, 296px) minmax(0, 1fr) var(--panel-right, 288px);
+  grid-template-rows: 56px minmax(0, 1fr);
   grid-template-areas:
     'top top top'
-    'left viewport right'
-    'status status status';
+    'left viewport right';
   gap: var(--space-1);
   width: 100vw;
   height: 100vh;
@@ -31,8 +30,4 @@
 .app-shell__right {
   grid-area: right;
   min-height: 0;
-}
-
-.app-shell__status {
-  grid-area: status;
 }

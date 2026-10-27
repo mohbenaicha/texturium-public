@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMigrationSteps, migrateProjectRecord } from '../../../src/projects/records/migrateProjectRecord';
-import { CURRENT_SCHEMA_VERSION } from '../../../src/projects/records/projectRecords';
+import { PROJECT_SCHEMA_VERSION } from '../../../src/projects/records/projectRecords';
 import { omit, roundTripped, sampleProjectRecord } from '../projectFixtures';
 
 const REMOVE = Symbol('remove');
@@ -28,9 +28,9 @@ describe('migrateProjectRecord', () => {
     expect(result).toEqual({ ok: true, value: record });
   });
 
-  it('R3 optional parts may be missing: no active set, thumbnail, unwrap report or set id on a texture', () => {
+  it('R3 optional parts may be missing: no active set, thumbnail, unwrap report, pictures or slots', () => {
     const base = sampleProjectRecord();
-    const record = { ...omit(base, 'activeSetId', 'thumbnailKey'), mesh: omit(base.mesh, 'unwrap'), setIds: [], textures: base.textures.slice(0, 2) };
+    const record = { ...omit(base, 'activeSetId', 'thumbnailKey'), mesh: omit(base.mesh, 'unwrap'), setIds: [], pictures: [], slots: [] };
     expect(migrateProjectRecord(roundTripped(record))).toEqual({ ok: true, value: record });
   });
 
@@ -55,7 +55,9 @@ describe('migrateProjectRecord', () => {
     const raw = roundTripped(sampleProjectRecord());
     setAt(raw, ['futureThing'], { a: 1 });
     setAt(raw, ['mesh', 'extra'], true);
-    setAt(raw, ['textures', 0, 'extra'], 'x');
+    setAt(raw, ['pictures', 0, 'extra'], 'x');
+    setAt(raw, ['pictures', 0, 'origin', 'extra'], 'x');
+    setAt(raw, ['slots', 0, 'extra'], 'x');
     setAt(raw, ['generate', 'extra'], 3);
     setAt(raw, ['generate', 'referenceImages', 0, 'extra'], 4);
     const result = migrateProjectRecord(raw);
@@ -69,9 +71,25 @@ describe('migrateProjectRecord', () => {
   });
 
   it('R4 a project saved by a newer app is refused with schema-too-new and its version in the message', () => {
-    const error = failureOf({ ...(roundTripped(sampleProjectRecord()) as object), schemaVersion: CURRENT_SCHEMA_VERSION + 1 });
+    const error = failureOf({ ...(roundTripped(sampleProjectRecord()) as object), schemaVersion: PROJECT_SCHEMA_VERSION + 1 });
     expect(error.code).toBe('schema-too-new');
-    expect(error.message).toContain(String(CURRENT_SCHEMA_VERSION + 1));
+    expect(error.message).toContain(String(PROJECT_SCHEMA_VERSION + 1));
+  });
+
+  it('textures R22 a project of version 1 is refused with schema-too-old and the message to delete it', () => {
+    const error = failureOf({ ...(roundTripped(sampleProjectRecord()) as object), schemaVersion: 1 });
+    expect(error.code).toBe('schema-too-old');
+    expect(error.message).toBe('This project was made by an older version of the app and cannot be opened. Delete it.');
+  });
+
+  it('textures R17 a bad picture makes the project corrupt, a bad slot is ignored', () => {
+    const bad = roundTripped(sampleProjectRecord());
+    setAt(bad, ['pictures', 0, 'width'], 0);
+    expect(failureOf(bad).message).toContain('pictures[0].width');
+    const slots = roundTripped(sampleProjectRecord());
+    setAt(slots, ['slots', 0, 'pictureId'], 'unknown');
+    const read = migrateProjectRecord(slots);
+    expect(read.ok && read.value.slots).toEqual([]);
   });
 
   it('R3 anything that is not a record with a whole, positive version is corrupt', () => {
@@ -95,12 +113,12 @@ describe('migrateProjectRecord', () => {
     ['mesh.vertexCount', ['mesh', 'vertexCount'], 1.5],
     ['mesh.unwrap', ['mesh', 'unwrap'], { ms: 3 }],
     ['modelBlobKey', ['modelBlobKey'], '../model.glb'],
-    ['textures', ['textures'], 'none'],
-    ['textures[1].channel', ['textures', 1, 'channel'], 'height'],
-    ['textures[0].colorSpace', ['textures', 0, 'colorSpace'], 'p3'],
-    ['textures[0].source', ['textures', 0, 'source'], 'cloud'],
-    ['textures[2].blobKey', ['textures', 2, 'blobKey'], '/abs/bake.png'],
-    ['textures[0].width', ['textures', 0, 'width'], 0],
+    ['pictures', ['pictures'], 'none'],
+    ['pictures[0].channel', ['pictures', 0, 'channel'], 'height'],
+    ['pictures[0].origin', ['pictures', 0, 'origin'], { kind: 'upload' }],
+    ['pictures[0].blobKey', ['pictures', 0, 'blobKey'], '/abs/bake.png'],
+    ['pictures[0].width', ['pictures', 0, 'width'], 0],
+    ['pictures[0].createdAt', ['pictures', 0, 'createdAt'], 'long ago'],
     ['generate', ['generate'], REMOVE],
     ['generate.provider', ['generate', 'provider'], 'stability'],
     ['generate.resolutionKey', ['generate', 'resolutionKey'], '8K'],

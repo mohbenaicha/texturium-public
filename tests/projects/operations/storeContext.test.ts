@@ -67,7 +67,7 @@ describe('readProjectOrAbort', () => {
     const { database } = await contextAt('2026-10-20T08:00:00.000Z');
     await database.run(['projects'], 'readwrite', async (tx) => {
       await tx.put('projects', { id: 'newer', schemaVersion: 99 } as never);
-      await tx.put('projects', { id: 'damaged', schemaVersion: 1, name: 7 } as never);
+      await tx.put('projects', { id: 'damaged', schemaVersion: 2, name: 7 } as never);
     });
     const newer = await database.run(['projects'], 'readonly', (tx) => readProjectOrAbort(tx, 'newer'));
     const damaged = await database.run(['projects'], 'readonly', (tx) => readProjectOrAbort(tx, 'damaged'));

@@ -38,7 +38,13 @@ describe('importModelFlow', () => {
     expect(input.model.size).toBe(glb.byteLength);
     expect(input.mesh).toMatchObject({ vertexCount: 4, triangleCount: 2, uvSource: 'file' });
     expect(input.generate).toEqual({ prompt: '', referenceImages: [], channel: 'albedo', provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', atlasKey: '2K', quality: 'medium' });
-    expect(input.textures).toEqual([]);
+    expect(input).not.toHaveProperty('textures');
+  });
+
+  it('projects R9 a name the person typed is the project name, whatever the file is called', async () => {
+    const { store, created } = fakeStore();
+    await importModelFlow(fileOf('Orc helmet.glb', buildGlb([QUAD])), depsWith(store, { name: 'My orc' }));
+    expect(created[0]!.name).toBe('My orc');
   });
 
   it('projects R9 a file with no usable name becomes Untitled', async () => {
@@ -53,43 +59,23 @@ describe('importModelFlow', () => {
     expect(created[0]!.mesh.uvSource).toBe('none');
   });
 
-  it('projects R9 textures from the viewport are stored with their colour space as srgb or linear', async () => {
+  it('textures R17 the model\'s own textures stay inside the stored file: none are copied into the project, and the loaded model is freed', async () => {
     const { store, created } = fakeStore();
-    const png = (label: string) => new Blob([label], { type: 'image/png' });
+    const png = new Blob(['x'], { type: 'image/png' });
+    const bytes = vi.fn(async () => png);
     const fakeAsset: ModelAsset = {
       root: {} as ModelAsset['root'],
+      materials: [],
+      sourceMaterials: [],
       bounds: { center: {} as never, radius: 1 },
       dispose: vi.fn(),
-      textures: [
-        { materialName: 'Body', materialIndex: 0, channel: 'albedo', width: 512, height: 256, colorSpace: 'srgb', bytes: async () => png('a') },
-        { materialName: 'Body', materialIndex: 0, channel: 'normal', width: 512, height: 256, colorSpace: 'srgb-linear', bytes: async () => png('n') },
-        { materialName: 'Body', materialIndex: 0, channel: 'rough', width: 64, height: 64, colorSpace: '', bytes: async () => png('r') },
-      ],
+      textures: [{ materialName: 'Body', materialIndex: 0, channel: 'albedo', width: 8, height: 8, colorSpace: 'srgb', bytes, thumbnail: async () => png }],
     };
     const result = await importModelFlow(fileOf('t.glb', buildGlb([QUAD])), depsWith(store, { loadModelAsset: async () => ({ ok: true, value: fakeAsset }) }));
     expect(result.ok).toBe(true);
-    expect(created[0]!.textures.map(({ materialName, channel, width, height, colorSpace }) => ({ materialName, channel, width, height, colorSpace }))).toEqual([
-      { materialName: 'Body', channel: 'albedo', width: 512, height: 256, colorSpace: 'srgb' },
-      { materialName: 'Body', channel: 'normal', width: 512, height: 256, colorSpace: 'linear' },
-      { materialName: 'Body', channel: 'rough', width: 64, height: 64, colorSpace: 'linear' },
-    ]);
-    expect(await created[0]!.textures[0]!.blob.text()).toBe('a');
+    expect(created[0]).not.toHaveProperty('textures');
+    expect(bytes).not.toHaveBeenCalled();
     expect(fakeAsset.dispose).toHaveBeenCalled();
-  });
-
-  it('projects R9 a texture that cannot be encoded returns an error, stores nothing and frees the loaded model', async () => {
-    const { store, createProject } = fakeStore();
-    const dispose = vi.fn();
-    const brokenAsset: ModelAsset = {
-      root: {} as ModelAsset['root'],
-      bounds: { center: {} as never, radius: 1 },
-      dispose,
-      textures: [{ materialName: 'Body', materialIndex: 0, channel: 'albedo', width: 8, height: 8, colorSpace: 'srgb', bytes: async () => Promise.reject(new Error('encode failed')) }],
-    };
-    const result = await importModelFlow(fileOf('t.glb', buildGlb([QUAD])), depsWith(store, { loadModelAsset: async () => ({ ok: true, value: brokenAsset }) }));
-    expect(result).toMatchObject({ ok: false, error: { code: 'invalid-model' } });
-    expect(createProject).not.toHaveBeenCalled();
-    expect(dispose).toHaveBeenCalled();
   });
 
   it('projects R9 a store that throws returns a store-failed error', async () => {

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import type { ModelTextureRecord } from '../../viewport';
+import type { PicturePreview } from './usePicturePreviews';
 
 interface TextureUrlState {
   url: string | null;
   failed: boolean;
 }
 
-// Decodes one picture into an address an <img> can show. Nothing is decoded until a picture is given; the address is released when it changes or the caller goes away.
-export function useTextureUrl(info: ModelTextureRecord | undefined): TextureUrlState {
+// Decodes one picture into an address an <img> can show: the kept thumbnail for the grid, the full-size picture (or its channel) for the enlarged card. Nothing is decoded until a picture is given; the address is released when it changes or the caller goes away.
+export function useTextureUrl(info: PicturePreview | undefined, size: 'thumbnail' | 'full' = 'full'): TextureUrlState {
   const [state, setState] = useState<TextureUrlState>({ url: null, failed: false });
 
   useEffect(() => {
@@ -15,7 +15,7 @@ export function useTextureUrl(info: ModelTextureRecord | undefined): TextureUrlS
     let cancelled = false;
     let url: string | null = null;
     setState({ url: null, failed: false });
-    info.bytes().then(
+    (size === 'thumbnail' ? info.thumbnail : (info.preview ?? info.bytes))().then(
       (blob) => {
         if (cancelled) return;
         url = URL.createObjectURL(blob);
@@ -29,7 +29,7 @@ export function useTextureUrl(info: ModelTextureRecord | undefined): TextureUrlS
       cancelled = true;
       if (url !== null) URL.revokeObjectURL(url);
     };
-  }, [info]);
+  }, [info, size]);
 
   return state;
 }

@@ -55,7 +55,7 @@ describe('startApp', () => {
     });
     expect(root.querySelector('[data-testid="list-view"]')).not.toBeNull();
     expect(root.textContent).toContain('That project no longer exists.');
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/projects');
   });
 
   it('R5 an address changed while the start decision is being read is the one that is shown', async () => {

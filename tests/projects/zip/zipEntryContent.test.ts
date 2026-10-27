@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CURRENT_SCHEMA_VERSION } from '../../../src/projects/records/projectRecords';
+import { SCHEMA_TOO_OLD_MESSAGE } from '../../../src/projects/records/migrateProjectRecord';
+import { PROJECT_SCHEMA_VERSION } from '../../../src/projects/records/projectRecords';
 import type { ZipEntry } from '../../../src/projects/zip/readZipEntries';
 import { concatEntryBytes, parseJsonEntry, readManifestEntry } from '../../../src/projects/zip/zipEntryContent';
 import { StoreAbort } from '../../../src/projects/storeError';
@@ -13,7 +14,7 @@ function entryOf(name: string, ...chunks: (string | Uint8Array)[]): ZipEntry {
 }
 
 const manifestJson = (overrides: Record<string, unknown> = {}): string =>
-  JSON.stringify({ app: 'texture-lab', schemaVersion: CURRENT_SCHEMA_VERSION, exportedAt: '2026-10-18T10:00:00.000Z', projectId: 'p1', files: [{ path: 'project.json', bytes: 120 }], ...overrides });
+  JSON.stringify({ app: 'texture-lab', schemaVersion: PROJECT_SCHEMA_VERSION, exportedAt: '2026-10-18T10:00:00.000Z', projectId: 'p1', files: [{ path: 'project.json', bytes: 120 }], ...overrides });
 
 /** The store error a function rejects with, or undefined when it does not. */
 function rejectionOf(work: () => unknown) {
@@ -68,7 +69,7 @@ describe('parseJsonEntry', () => {
 describe('readManifestEntry', () => {
   it('projects R12 a manifest of this app and version is returned as it was written', () => {
     const manifest = readManifestEntry(entryOf('manifest.json', manifestJson()));
-    expect(manifest).toMatchObject({ app: 'texture-lab', schemaVersion: CURRENT_SCHEMA_VERSION, projectId: 'p1', files: [{ path: 'project.json', bytes: 120 }] });
+    expect(manifest).toMatchObject({ app: 'texture-lab', schemaVersion: PROJECT_SCHEMA_VERSION, projectId: 'p1', files: [{ path: 'project.json', bytes: 120 }] });
   });
 
   it('projects R12 a manifest listing no files is accepted', () => {
@@ -86,9 +87,14 @@ describe('readManifestEntry', () => {
   });
 
   it('projects R12 a zip from a newer version is refused as schema-too-new, while the current version is accepted', () => {
-    const newer = rejectionOf(() => readManifestEntry(entryOf('manifest.json', manifestJson({ schemaVersion: CURRENT_SCHEMA_VERSION + 1 }))));
+    const newer = rejectionOf(() => readManifestEntry(entryOf('manifest.json', manifestJson({ schemaVersion: PROJECT_SCHEMA_VERSION + 1 }))));
     expect(newer).toEqual({ code: 'schema-too-new', message: 'This zip was made by a newer version of Texture Lab.' });
-    expect(rejectionOf(() => readManifestEntry(entryOf('manifest.json', manifestJson({ schemaVersion: CURRENT_SCHEMA_VERSION }))))).toBeUndefined();
+    expect(rejectionOf(() => readManifestEntry(entryOf('manifest.json', manifestJson({ schemaVersion: PROJECT_SCHEMA_VERSION }))))).toBeUndefined();
+  });
+
+  it('textures R22 a zip of a project made before pictures existed (version 1) is refused as schema-too-old with the delete message', () => {
+    const older = rejectionOf(() => readManifestEntry(entryOf('manifest.json', manifestJson({ schemaVersion: 1 }))));
+    expect(older).toEqual({ code: 'schema-too-old', message: SCHEMA_TOO_OLD_MESSAGE });
   });
 
   it('projects R12 a manifest with no project id, no file list or a file list over the entry limit is damaged', () => {

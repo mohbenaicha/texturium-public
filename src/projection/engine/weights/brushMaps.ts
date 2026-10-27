@@ -9,6 +9,7 @@ import {
   RGBAFormat,
   WebGLArrayRenderTarget,
   WebGLRenderTarget,
+  type ShaderMaterial,
   type Texture,
   type WebGLRenderer,
 } from 'three';
@@ -41,6 +42,8 @@ export interface BrushMaps {
   clearAll(): void;
   acquireScratch(): WebGLArrayRenderTarget; // the stamps' second buffer, made on first use
   releaseScratch(): void;
+  // A pass material made on the first ask for `name` and kept until dispose: disposing a material after every stamp makes the GPU link its program again each time.
+  passMaterial(name: string, make: () => ShaderMaterial): ShaderMaterial;
   dispose(): void;
 }
 
@@ -85,6 +88,7 @@ export function createBrushMaps(renderer: WebGLRenderer, mapSizePx: number, ledg
   });
   const writeMaterial = createBrushPassMaterial(brushTileWriteFragment, { uTile: { value: null }, uOrigin: { value: [0, 0] } });
   let scratch: WebGLArrayRenderTarget | undefined;
+  const keptMaterials = new Map<string, ShaderMaterial>();
 
   const maps: BrushMaps = {
     texture: target.texture,
@@ -135,12 +139,22 @@ export function createBrushMaps(renderer: WebGLRenderer, mapSizePx: number, ledg
       scratch = undefined;
       ledger.untrack(SCRATCH_NAME);
     },
+    passMaterial(name, make) {
+      let material = keptMaterials.get(name);
+      if (!material) {
+        material = make();
+        keptMaterials.set(name, material);
+      }
+      return material;
+    },
     dispose() {
       maps.releaseScratch();
       target.dispose();
       tileTarget.dispose();
       readMaterial.dispose();
       writeMaterial.dispose();
+      keptMaterials.forEach((material) => material.dispose());
+      keptMaterials.clear();
       for (const name of [MAPS_NAME, TILE_BUFFER_NAME]) ledger.untrack(name);
     },
   };

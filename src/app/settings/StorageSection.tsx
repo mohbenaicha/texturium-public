@@ -1,19 +1,23 @@
 import { useState } from 'react';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import { describeStorageShortage, formatBytes } from '../../projects/storage/storageText';
-import { ImportProjectButton, type ProjectImportState } from '../../projects/ui/ImportProjectButton';
-import { Button } from '../../ui-kit';
+import { ImportProjectButton, ImportProjectStatus, type ProjectImportState } from '../../projects/ui/ImportProjectButton';
+import { Button, ConfirmDialog } from '../../ui-kit';
 import { useStorageWarning } from '../useStorageWarning';
+import { usePurgeAllProjects } from './usePurgeAllProjects';
+import { SettingsGroup } from './SettingsGroup';
+import { SettingsPage } from './SettingsPage';
+import { SettingsRow } from './SettingsRow';
 
 interface StorageSectionProps {
-  store: Pick<ProjectStore, 'estimateStorage' | 'requestPersistence'>;
+  store: Pick<ProjectStore, 'estimateStorage' | 'requestPersistence' | 'listProjects' | 'deleteProjects' | 'saveAppSettings'>;
   projectImport: ProjectImportState; // the app's single import, shared with the project list
 }
 
 const KEPT = "Your browser will keep this site's data.";
 const NOT_KEPT = 'The browser did not agree (or does not support it). Export your projects to keep copies.';
 
-// Settings R10 and R11: browser storage usage, asking the browser to keep the data, and the shared Import control.
+// Settings R10, R11 and R13: browser storage usage and deleting all of it, asking the browser to keep the data, and the shared Import control.
 export function StorageSection({ store, projectImport }: StorageSectionProps): React.JSX.Element {
   const storage = useStorageWarning(store);
   const [asking, setAsking] = useState(false);
@@ -26,25 +30,55 @@ export function StorageSection({ store, projectImport }: StorageSectionProps): R
     setAsking(false);
   };
 
+  const purge = usePurgeAllProjects(store, storage.check);
   const { estimate } = storage;
   return (
-    <section aria-labelledby="storage-section-title">
-      <h2 className="settings-view__heading" id="storage-section-title">
-        Storage
-      </h2>
-      <p>{estimate === null ? 'Usage unknown' : `${formatBytes(estimate.usedBytes)} of ${formatBytes(estimate.quotaBytes)} used`}</p>
-      {storage.warn && <p role="status">{describeStorageShortage(estimate, storage.full)}</p>}
-      <div className="settings-row">
-        <Button loading={asking} onClick={() => void keepData()}>
-          Keep my data
-        </Button>
-        {answer !== null && <p role="status">{answer}</p>}
-      </div>
-      <p className="settings-note">
-        Browsers may delete site data when space runs low. Use Export project in the top bar of an open project to make a copy of it.
-      </p>
-      <ImportProjectButton state={projectImport} />
-      <p className="settings-note">Imported projects appear in the project list.</p>
-    </section>
+    <SettingsPage title="Storage" description="How much browser storage your projects use, and how to keep them safe.">
+      <SettingsGroup
+        title="Usage"
+        messages={
+          <>
+            {storage.warn && <p role="status">{describeStorageShortage(estimate, storage.full)}</p>}
+            {purge.message !== null && <p role="status">{purge.message}</p>}
+          </>
+        }
+      >
+        <SettingsRow label="Storage used">
+          <div className="storage-usage">
+            <span>{estimate === null ? 'Usage unknown' : `${formatBytes(estimate.usedBytes)} of ${formatBytes(estimate.quotaBytes)} used`}</span>
+            <Button loading={purge.checking} onClick={() => void purge.ask()}>
+              Delete all data
+            </Button>
+          </div>
+        </SettingsRow>
+      </SettingsGroup>
+      <ConfirmDialog
+        open={purge.asking !== null}
+        title={`Delete all ${purge.asking ?? 0} ${purge.asking === 1 ? 'project' : 'projects'}?`}
+        confirmLabel="Delete all"
+        busy={purge.deleting}
+        {...(purge.progress !== null && { status: `Deleted ${purge.progress.done} of ${purge.progress.total}` })}
+        onConfirm={() => void purge.confirm()}
+        onCancel={purge.cancel}
+      >
+        <p>Every project, with its models, textures, projection sets and thumbnails, is removed from this browser. Settings and the saved API keys stay. This cannot be undone.</p>
+      </ConfirmDialog>
+      <SettingsGroup
+        title="Keep my data"
+        hint="Browsers may delete site data when space runs low. Use Export project in the top bar of an open project to make a copy of it."
+        messages={answer !== null && <p role="status">{answer}</p>}
+        actions={
+          <Button loading={asking} onClick={() => void keepData()}>
+            Keep my data
+          </Button>
+        }
+      />
+      <SettingsGroup
+        title="Import project"
+        hint="Imported projects appear in the project list."
+        messages={<ImportProjectStatus state={projectImport} />}
+        actions={<ImportProjectButton state={projectImport} showStatus={false} />}
+      />
+    </SettingsPage>
   );
 }

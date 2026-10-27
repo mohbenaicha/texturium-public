@@ -53,7 +53,12 @@ Object.assign(window, {
     flash: async (hex: number): Promise<number[][]> => {
       drawn.length = 0;
       recording = true;
-      await viewport.flashMaterial(unlit(hex));
+      const tint = unlit(hex);
+      tint.transparent = true; // the flash moves the opacity, so the tint is laid over the look
+      tint.depthWrite = false;
+      tint.polygonOffset = true;
+      tint.polygonOffsetFactor = -2;
+      await viewport.flashMaterial(tint);
       await new Promise((resolve) => requestAnimationFrame(resolve));
       recording = false;
       return drawn.map((pixel) => [...pixel]);

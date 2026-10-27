@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProjectStore } from '../projects/ProjectStore';
 import type { ProjectRecord } from '../projects/records/projectRecords';
-import type { ModelTextureRecord, Viewport } from '../viewport';
-import { listBakedTextures } from './textures/listBakedTextures';
+import type { ModelMaterialRecord, ModelTextureRecord, Viewport } from '../viewport';
 
 export type ModelViewport = Pick<Viewport, 'loadModelAsset'>;
 
 interface ProjectModelState {
   project: ProjectRecord | null;
   error: string | null;
-  textures: ModelTextureRecord[] | null; // the shown model's pictures, then the project's baked textures; null until the model is shown
+  textures: ModelTextureRecord[] | null; // the shown model's own pictures; null until the model is shown
+  materials: ModelMaterialRecord[] | null; // the shown model's materials, as the slots count them
+  modelKey: number; // changes every time a model is shown: a new model has none of the pictures laid over the old one
 }
 
 interface ProjectModel extends ProjectModelState {
-  reload: () => Promise<string | null>; // reads the project and its model again (after a bake or a model swap); settles when the model is shown (null) or could not be (the message)
+  loading: boolean; // the model is being read or shown, from the start and again during a reload
+  reload: () => Promise<string | null>; // reads the project and its model again (after a model swap); settles when the model is shown (null) or could not be (the message)
+  refreshProject: () => Promise<void>; // re-reads the record and replaces only the store-owned fields (pictures, slots, set ids); the model stays shown
 }
 
 /**
@@ -21,13 +24,16 @@ interface ProjectModel extends ProjectModelState {
  * Waits for the viewport, and does nothing more once the view has been left.
  */
 export function useProjectModel(store: Pick<ProjectStore, 'loadProject' | 'readBlob'>, projectId: string, viewport: ModelViewport | null): ProjectModel {
-  const [state, setState] = useState<ProjectModelState>({ project: null, error: null, textures: null });
+  const [state, setState] = useState<ProjectModelState>({ project: null, error: null, textures: null, materials: null, modelKey: 0 });
+  const [loading, setLoading] = useState(true);
   const [reloads, setReloads] = useState(0);
+  const shownCount = useRef(0);
   const waiting = useRef<((problem: string | null) => void)[]>([]); // reload callers waiting for the next shown (or failed) model
   const reload = useCallback(
     () =>
       new Promise<string | null>((resolve) => {
         waiting.current.push(resolve);
+        setLoading(true);
         setReloads((count) => count + 1);
       }),
     [],
@@ -39,28 +45,45 @@ export function useProjectModel(store: Pick<ProjectStore, 'loadProject' | 'readB
     [],
   );
 
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const refreshProject = useCallback(async (): Promise<void> => {
+    const loaded = await store.loadProject(projectId);
+    if (!loaded.ok || !alive.current) return;
+    const { pictures, slots, setIds } = loaded.value;
+    setState((current) => (current.project === null ? current : { ...current, project: { ...current.project, pictures, slots, setIds } }));
+  }, [store, projectId]);
+
   useEffect(() => {
     if (viewport === null) return;
     let cancelled = false;
-    const settle = (next: ProjectModelState): void => {
-      setState(next);
+    setLoading(true);
+    const settle = (next: Omit<ProjectModelState, 'modelKey'>): void => {
+      if (next.error === null) shownCount.current += 1;
+      setState({ ...next, modelKey: shownCount.current });
+      setLoading(false);
       for (const resolve of waiting.current.splice(0)) resolve(next.error);
     };
     const show = async (): Promise<void> => {
       const loaded = await store.loadProject(projectId);
       if (cancelled) return;
-      if (!loaded.ok) return settle({ project: null, error: loaded.error.message, textures: null });
+      if (!loaded.ok) return settle({ project: null, error: loaded.error.message, textures: null, materials: null });
       const project = loaded.value;
       const blob = await store.readBlob(projectId, project.modelBlobKey);
       if (cancelled) return;
-      if (blob === null) return settle({ project, error: 'The model file for this project is missing.', textures: null });
+      if (blob === null) return settle({ project, error: 'The model file for this project is missing.', textures: null, materials: null });
       const bytes = await blob.arrayBuffer();
       if (cancelled) return;
       const shown = await viewport.loadModelAsset(bytes);
       if (cancelled) return;
       settle(shown.ok
-        ? { project, error: null, textures: [...shown.value.textures, ...listBakedTextures(project, store.readBlob)] }
-        : { project, error: shown.error.message, textures: null });
+        ? { project, error: null, textures: shown.value.textures, materials: shown.value.materials }
+        : { project, error: shown.error.message, textures: null, materials: null });
     };
     void show();
     return () => {
@@ -68,5 +91,5 @@ export function useProjectModel(store: Pick<ProjectStore, 'loadProject' | 'readB
     };
   }, [store, projectId, viewport, reloads]);
 
-  return { ...state, reload };
+  return { ...state, loading, reload, refreshProject };
 }

@@ -1,28 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { createPictureOperations } from '../../../src/projects/operations/pictureOperations';
 import { createProjectOperations } from '../../../src/projects/operations/projectOperations';
 import { createSetOperations } from '../../../src/projects/operations/setOperations';
 import { blobBytes, bytes, sampleNewProject, sampleNewSet } from '../store/storeFixtures';
 import { createOperationsTest, createOperationsTestWithProject } from './operationsFixtures';
 
 describe('createProject', () => {
-  it('projects R9 stores the model and textures under the new id and lists a record that points to exactly those files', async () => {
+  it('projects R9 stores the model under the new id and lists a record that points to exactly that file, with no pictures or slots', async () => {
     const { context, blobs } = await createOperationsTest();
     const created = await createProjectOperations(context).createProject(sampleNewProject({ name: '  Helmet  ' }));
     if (!created.ok) throw new Error('create failed');
-    expect(created.value).toMatchObject({ id: 'op-1', name: 'Helmet', modelBlobKey: 'model.glb', setIds: [], createdAt: '2026-10-18T10:00:00.000Z', updatedAt: '2026-10-18T10:00:00.000Z' });
-    expect(created.value.textures.map((texture) => [texture.channel, texture.source])).toEqual([
-      ['albedo', 'file'],
-      ['normal', 'file'],
-    ]);
-    expect(await blobs.list('op-1')).toEqual(['model.glb', ...created.value.textures.map((texture) => texture.blobKey)].sort());
-    expect(await blobBytes(await blobs.get('op-1', 'model.glb'))).toEqual([1, 2, 3, 4]);
-  });
-
-  it('projects R9 a project with no textures is created with the model alone', async () => {
-    const { context, blobs } = await createOperationsTest();
-    const created = await createProjectOperations(context).createProject(sampleNewProject({ textures: [] }));
-    expect(created.ok && created.value.textures).toEqual([]);
+    expect(created.value).toMatchObject({ id: 'op-1', name: 'Helmet', modelBlobKey: 'model.glb', setIds: [], pictures: [], slots: [], createdAt: '2026-10-18T10:00:00.000Z', updatedAt: '2026-10-18T10:00:00.000Z' });
     expect(await blobs.list('op-1')).toEqual(['model.glb']);
+    expect(await blobBytes(await blobs.get('op-1', 'model.glb'))).toEqual([1, 2, 3, 4]);
   });
 
   it('projects R9 a bad name is refused before any id is drawn or any file is written', async () => {
@@ -34,11 +24,11 @@ describe('createProject', () => {
     expect(next.ok && next.value.id).toBe('op-1');
   });
 
-  it('projects R1 a failure after some files were written removes them again and lists no project', async () => {
+  it('projects R1 a model file that cannot be written leaves no file and lists no project', async () => {
     const { context, blobs } = await createOperationsTest();
     const put = blobs.put.bind(blobs);
     let writes = 0;
-    blobs.put = async (projectId, key, blob) => (++writes === 2 ? { ok: false, error: { code: 'quota-exceeded', message: 'full' } } : put(projectId, key, blob));
+    blobs.put = async (projectId, key, blob) => (++writes === 1 ? { ok: false, error: { code: 'quota-exceeded', message: 'full' } } : put(projectId, key, blob));
     const projects = createProjectOperations(context);
     const failed = await projects.createProject(sampleNewProject());
     expect(failed).toMatchObject({ ok: false, error: { code: 'quota-exceeded' } });
@@ -48,20 +38,21 @@ describe('createProject', () => {
 });
 
 describe('saveProject and replaceProjectModel', () => {
-  it('projects R3 saving keeps the set ids, textures, model and thumbnail marker the store owns and takes the edited settings', async () => {
+  it('projects R3 saving keeps the set ids, pictures, slots, model and thumbnail marker the store owns and takes the edited settings', async () => {
     const { context, projectId } = await createOperationsTestWithProject();
     const projects = createProjectOperations(context);
     await createSetOperations(context).saveSet(projectId, sampleNewSet('set-1'));
+    await createSetOperations(context).saveBake('set-1', bytes(5), 512);
     await projects.saveThumbnail(projectId, bytes(1));
     const stored = await projects.loadProject(projectId);
     if (!stored.ok) throw new Error('load failed');
-    const edited = { ...stored.value, generate: { ...stored.value.generate, prompt: 'new prompt' }, setIds: [], textures: [], modelBlobKey: 'other.glb' };
+    const edited = { ...stored.value, generate: { ...stored.value.generate, prompt: 'new prompt' }, setIds: [], pictures: [], modelBlobKey: 'other.glb' };
     delete edited.thumbnailKey;
     expect(await projects.saveProject(edited)).toEqual({ ok: true, value: undefined });
     const after = await projects.loadProject(projectId);
     expect(after.ok && after.value.generate.prompt).toBe('new prompt');
     expect(after.ok && after.value.setIds).toEqual(['set-1']);
-    expect(after.ok && after.value.textures).toHaveLength(2);
+    expect(after.ok && after.value.pictures).toHaveLength(1);
     expect(after.ok && after.value.modelBlobKey).toBe('model.glb');
     expect(after.ok && after.value.thumbnailKey).toBe('thumbnail.jpg');
   });
@@ -79,18 +70,21 @@ describe('saveProject and replaceProjectModel', () => {
     expect(kept.ok && kept.value.name).toBe('Visor');
   });
 
-  it('projects R3 replacing the model keeps the baked textures and drops the file textures of the old model', async () => {
+  it('projects R3 replacing the model keeps the pictures and clears the slots made for the old model', async () => {
     const { context, projectId } = await createOperationsTestWithProject();
     const projects = createProjectOperations(context);
     const sets = createSetOperations(context);
     await sets.saveSet(projectId, sampleNewSet('set-1'));
-    await sets.saveBake('set-1', bytes(1), 512);
+    const baked = await sets.saveBake('set-1', bytes(1), 512);
+    if (!baked.ok) throw new Error('bake failed');
+    await createPictureOperations(context).applyPicture(projectId, baked.value.id, [{ materialIndex: 0, materialName: 'Body' }]);
     const mesh = { id: 'mesh-2', name: 'unwrapped', vertexCount: 5, triangleCount: 3, uvSource: 'generated' as const };
     expect(await projects.replaceProjectModel(projectId, { modelBlobKey: 'model-op-9.glb', mesh })).toEqual({ ok: true, value: undefined });
     const after = await projects.loadProject(projectId);
     expect(after.ok && after.value.modelBlobKey).toBe('model-op-9.glb');
     expect(after.ok && after.value.mesh).toEqual(mesh);
-    expect(after.ok && after.value.textures.map((texture) => texture.source)).toEqual(['baked']);
+    expect(after.ok && after.value.pictures.map((picture) => picture.origin.kind)).toEqual(['bake']);
+    expect(after.ok && after.value.slots).toEqual([]);
   });
 });
 

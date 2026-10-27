@@ -4,6 +4,7 @@ import type { ProjectStore } from '../projects/ProjectStore';
 import { openProjectList } from './openProjectList';
 import { forgetOpenProject } from './openProjectMemory';
 import { openSettings } from './openSettings';
+import { allowNextMove } from './routeGuard';
 import { listHash, settingsHash } from './router';
 import { saveThumbnailFlow } from './saveThumbnailFlow';
 
@@ -53,6 +54,7 @@ export function useLeaveProject({ store, projectId, viewport, canSaveThumbnail, 
           },
           forgetOpenProject: () => forgetOpenProject(store),
           showList: () => {
+            allowNextMove();
             window.location.hash = listHash();
           },
           isStillOpen: () => mounted.current,
@@ -67,6 +69,7 @@ export function useLeaveProject({ store, projectId, viewport, canSaveThumbnail, 
         leaveSet,
         isStillOpen: () => mounted.current,
         show: () => {
+          allowNextMove();
           window.location.hash = settingsHash('api-keys');
         },
       }),

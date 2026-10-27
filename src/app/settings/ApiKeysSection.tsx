@@ -1,5 +1,6 @@
 import { KeySettingsSection, type Provider } from '../../keys';
 import { useAppBackends } from '../backends/AppBackendsProvider';
+import { SettingsPage } from './SettingsPage';
 import type { RejectedKeyFlags } from './useKeyCheck';
 
 interface ApiKeysSectionProps {
@@ -10,5 +11,9 @@ interface ApiKeysSectionProps {
 // Settings R3: the key section of api-keys, with the vault and the password question the app owns.
 export function ApiKeysSection({ rejectedKeys, onKeySaved }: ApiKeysSectionProps): React.JSX.Element {
   const backends = useAppBackends();
-  return <KeySettingsSection vault={backends.keys} prompt={backends.passwordPrompt} rejectedKeys={rejectedKeys} onKeySaved={onKeySaved} />;
+  return (
+    <SettingsPage title="API keys" description="The keys that let the app use the image and text services. They are encrypted and stay in this browser.">
+      <KeySettingsSection vault={backends.keys} prompt={backends.passwordPrompt} rejectedKeys={rejectedKeys} onKeySaved={onKeySaved} />
+    </SettingsPage>
+  );
 }

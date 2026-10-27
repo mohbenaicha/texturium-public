@@ -27,7 +27,8 @@ const providerCalls: ProviderCall[] = [];
 
 // A sphere, with UVs unless `?model=nouv` asks for none (the Generate UV flow).
 function buildSphereGlb(withUvs: boolean): ArrayBuffer {
-  const sphere = new SphereGeometry(1, 32, 24);
+  const segments = Number(new URLSearchParams(window.location.search).get('segments')); // `?segments=512` is a dense sphere (about 390k triangles)
+  const sphere = Number.isFinite(segments) && segments >= 8 ? new SphereGeometry(1, segments, Math.round(segments * 0.75)) : new SphereGeometry(1, 32, 24);
   return buildGlb([
     {
       name: 'Sphere',
@@ -56,6 +57,19 @@ const discoverFakeModels: NonNullable<AppBackends['discoverModels']> = async (pr
   fault === 'key-rejected'
     ? { ok: false, error: { category: 'auth', retryable: false, message: 'The provider rejected the API key.' } }
     : { ok: true, value: KNOWN_MODELS.filter((model) => model.provider === provider) };
+
+// `?image=colour`: the image model returns the atlas painted over with a diagonal rainbow, so each layer shows its own colours on the model (a hand check of the blend).
+const COLOURED_IMAGE = new URLSearchParams(window.location.search).get('image') === 'colour';
+async function paintRainbowOver(atlas: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(atlas);
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  const context = canvas.getContext('2d')!;
+  const gradient = context.createLinearGradient(0, 0, bitmap.width, bitmap.height);
+  ['#ff3b30', '#ffd60a', '#34c759', '#0a84ff', '#bf5af2', '#ff3b30'].forEach((colour, index, all) => gradient.addColorStop(index / (all.length - 1), colour));
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, bitmap.width, bitmap.height);
+  return canvas.convertToBlob({ type: 'image/png' });
+}
 
 const providerFailure = (message: string) => ({ ok: false as const, error: { category: 'server' as const, retryable: true, message } });
 let imageCalls = 0;
@@ -88,7 +102,7 @@ const backends = (): AppBackends => ({
         await new Promise<void>((resolve) => context.signal.addEventListener('abort', () => resolve(), { once: true }));
         return { ok: false, error: { category: 'aborted', retryable: false, message: 'Cancelled.' } };
       }
-      return { ok: true, value: { blob: request.atlas, mimeType: 'image/png' } };
+      return { ok: true, value: { blob: COLOURED_IMAGE ? await paintRainbowOver(request.atlas) : request.atlas, mimeType: 'image/png' } };
     },
   }),
 });
@@ -143,7 +157,10 @@ async function seedVault(): Promise<void> {
 async function seedProject(store: ProjectStore, withUvs: boolean): Promise<void> {
   const existing = await store.listProjects();
   if (!existing.ok || existing.value.length > 0) return;
-  const created = await importModelFlow({ name: 'Harness sphere.glb', arrayBuffer: async () => buildSphereGlb(withUvs) }, { store, loadModel, loadModelAsset });
+  // `?model=fixture:<file>` seeds one of the real models of tests/fixtures/models instead of the sphere (a hand check on a real mesh).
+  const fixture = new URLSearchParams(window.location.search).get('model')?.match(/^fixture:(.+\.glb)$/)?.[1];
+  const source = fixture === undefined ? { name: 'Harness sphere.glb', arrayBuffer: async () => buildSphereGlb(withUvs) } : { name: fixture, arrayBuffer: async () => (await fetch(`/tests/fixtures/models/${encodeURIComponent(fixture)}`)).arrayBuffer() };
+  const created = await importModelFlow(source, { store, loadModel, loadModelAsset });
   if (!created.ok) throw new Error(created.error.message);
   window.location.hash = projectHash(created.value.id);
 }
@@ -175,7 +192,7 @@ function createProbe(store: ProjectStore) {
         const set = await store.loadSet(id);
         const tiles = await store.loadBrushTiles(id);
         if (!set.ok) throw new Error(set.error.message);
-        const bakeKey = project.value.textures.find((texture) => texture.source === 'baked' && texture.setId === id)?.blobKey;
+        const bakeKey = project.value.pictures.find((picture) => picture.origin.kind === 'bake' && picture.origin.setId === id)?.blobKey;
         const bake = bakeKey === undefined ? null : await store.readBlob(project.value.id, bakeKey);
         sets.push({
           id,

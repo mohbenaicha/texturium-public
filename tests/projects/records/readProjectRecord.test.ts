@@ -25,20 +25,24 @@ describe('readProjectRecord', () => {
     const raw = rawSample();
     raw['extra'] = 1;
     (raw['mesh'] as RawRecord)['extra'] = 2;
-    ((raw['textures'] as RawRecord[])[0] as RawRecord)['extra'] = 3;
+    ((raw['pictures'] as RawRecord[])[0] as RawRecord)['extra'] = 3;
     (raw['generate'] as RawRecord)['extra'] = 4;
     expect(readProjectRecord(raw)).toEqual(sampleProjectRecord());
   });
 
-  it('projects R3 optional parts may be absent: active set, thumbnail, unwrap report and a texture\'s set id stay absent', () => {
+  it('projects R3 optional parts may be absent: active set, thumbnail and unwrap report stay absent', () => {
     const raw = omit(rawSample(), 'activeSetId', 'thumbnailKey');
     delete (raw['mesh'] as RawRecord)['unwrap'];
     const record = readProjectRecord(raw);
     expect(record).not.toHaveProperty('activeSetId');
     expect(record).not.toHaveProperty('thumbnailKey');
     expect(record.mesh).not.toHaveProperty('unwrap');
-    expect(record.textures[0]).not.toHaveProperty('setId');
-    expect(record.textures[2]?.setId).toBe('set-1');
+  });
+
+  it('textures R17 slots are optional (none stored reads as no overrides); pictures are required', () => {
+    const raw = omit(rawSample(), 'slots');
+    expect(readProjectRecord(raw).slots).toEqual([]);
+    expect(refusedPath(omit(rawSample(), 'pictures'))).toBe('pictures');
   });
 
   it('projects R3 the stored name is trimmed like a new one', () => {
@@ -84,10 +88,10 @@ describe('readProjectRecord', () => {
       ['mesh.unwrap.options.resolution', (raw) => void ((((raw['mesh'] as RawRecord)['unwrap'] as RawRecord)['options'] as RawRecord)['resolution'] = 512)],
       ['mesh.unwrap.ms', (raw) => void (((raw['mesh'] as RawRecord)['unwrap'] as RawRecord)['ms'] = -5)],
       ['modelBlobKey', (raw) => void (raw['modelBlobKey'] = '../model.glb')],
-      ['textures', (raw) => void (raw['textures'] = 'none')],
-      ['textures[1].channel', (raw) => void (((raw['textures'] as RawRecord[])[1] as RawRecord)['channel'] = 'height')],
-      ['textures[0].width', (raw) => void (((raw['textures'] as RawRecord[])[0] as RawRecord)['width'] = 0)],
-      ['textures[2].setId', (raw) => void (((raw['textures'] as RawRecord[])[2] as RawRecord)['setId'] = '')],
+      ['pictures', (raw) => void (raw['pictures'] = 'none')],
+      ['pictures[0].channel', (raw) => void (((raw['pictures'] as RawRecord[])[0] as RawRecord)['channel'] = 'height')],
+      ['pictures[0].width', (raw) => void (((raw['pictures'] as RawRecord[])[0] as RawRecord)['width'] = 0)],
+      ['pictures[0].origin.setId', (raw) => void ((((raw['pictures'] as RawRecord[])[0] as RawRecord)['origin'] as RawRecord)['setId'] = '')],
       ['generate.provider', (raw) => void ((raw['generate'] as RawRecord)['provider'] = 'claude')],
       ['generate.channel', (raw) => void ((raw['generate'] as RawRecord)['channel'] = 'normal')],
       ['generate.referenceImages[0].blobKey', (raw) => void ((((raw['generate'] as RawRecord)['referenceImages'] as RawRecord[])[0] as RawRecord)['blobKey'] = '/abs.png')],

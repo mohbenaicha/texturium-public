@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { canLeaveRoute, setRouteGuard } from '../../src/app/routeGuard';
 import { useLeaveProject } from '../../src/app/useLeaveProject';
 import type { ProjectStore } from '../../src/projects/ProjectStore';
 import type { Viewport } from '../../src/viewport';
@@ -27,7 +28,7 @@ describe('useLeaveProject', () => {
     await act(() => hook.result.current.showProjectList());
     expect(store.saveThumbnail).toHaveBeenCalledWith('a', expect.any(Blob));
     expect(store.saveAppSettings).toHaveBeenCalledWith({ lastOpenProjectId: null });
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/projects');
   });
 
   it('projects R7 a project that cannot save a thumbnail (read-only, no model) still reaches the list without one', async () => {
@@ -35,7 +36,7 @@ describe('useLeaveProject', () => {
     await act(() => hook.result.current.showProjectList());
     expect(viewport.captureThumbnail).not.toHaveBeenCalled();
     expect(store.saveThumbnail).not.toHaveBeenCalled();
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/projects');
   });
 
   it('projects R5 an open set is left first, and when it cannot be saved the person stays on the project', async () => {
@@ -75,6 +76,18 @@ describe('useLeaveProject', () => {
       await leaving;
     });
     expect(hook.result.current.leavingForList).toBe(false);
+  });
+
+  it('projects R15 the buttons have already left the project, so the address guard lets their own move through once and then asks again', async () => {
+    const { hook } = harness({ isSetOpen: true });
+    setRouteGuard(async () => false);
+    await act(() => hook.result.current.showProjectList());
+    expect(await canLeaveRoute()).toBe(true);
+    expect(await canLeaveRoute()).toBe(false);
+    window.location.hash = '#/p/a';
+    await act(() => hook.result.current.showSettings());
+    expect(await canLeaveRoute()).toBe(true);
+    setRouteGuard(null);
   });
 
   it('projects R5 a view that was left while the set was saving does not move the address', async () => {

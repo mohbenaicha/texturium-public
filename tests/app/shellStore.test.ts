@@ -21,15 +21,6 @@ describe('shell store', () => {
     expect(store.getState().shadingMode).toBe('rough');
   });
 
-  it('R6 no texture card is open at first; opening one remembers which, closing clears it', () => {
-    const store = createShellStore();
-    expect(store.getState().textureOverlay).toBeNull();
-    store.getState().openTexture(3);
-    expect(store.getState().textureOverlay).toBe(3);
-    store.getState().closeTexture();
-    expect(store.getState().textureOverlay).toBeNull();
-  });
-
   it('R7 the UV zoom starts at 100% with no overlay, and both can be changed', () => {
     const store = createShellStore();
     expect(store.getState().uvZoom).toBe(100);

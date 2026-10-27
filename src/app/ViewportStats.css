@@ -1,0 +1,12 @@
+.viewport-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--text-dim);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  text-shadow: 0 0 3px var(--bg-page);
+  pointer-events: none; /* text only: the mouse goes through to the canvas */
+  user-select: none;
+}

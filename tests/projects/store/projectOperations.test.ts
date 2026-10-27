@@ -2,19 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { blobBytes, bytes, createTestStore, sampleNewProject, sampleNewSet } from './storeFixtures';
 
 describe('creating and loading projects', () => {
-  it('R3 a created project stores the model and every texture, and loads back equal', async () => {
+  it('R3 a created project stores the model only, and loads back equal', async () => {
     const { store, blobs } = await createTestStore();
     const created = await store.createProject(sampleNewProject());
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const project = created.value;
-    expect(project).toMatchObject({ schemaVersion: 1, id: 'id-1', name: 'Skarrik helmet', modelBlobKey: 'model.glb', setIds: [] });
-    expect(project.textures.map((texture) => [texture.materialName, texture.channel, texture.blobKey, texture.source])).toEqual([
-      ['Body', 'albedo', 'textures/Body-albedo.png', 'file'],
-      ['Body', 'normal', 'textures/Body-normal.png', 'file'],
-    ]);
+    expect(project).toMatchObject({ schemaVersion: 2, id: 'id-1', name: 'Skarrik helmet', modelBlobKey: 'model.glb', setIds: [], pictures: [], slots: [] });
     expect(await blobBytes(await blobs.get('id-1', 'model.glb'))).toEqual([1, 2, 3, 4]);
-    expect(await blobBytes(await blobs.get('id-1', 'textures/Body-albedo.png'))).toEqual([10]);
+    expect(await blobs.list('id-1')).toEqual(['model.glb']);
     expect(await store.loadProject('id-1')).toEqual({ ok: true, value: project });
   });
 
@@ -28,20 +24,6 @@ describe('creating and loading projects', () => {
     }
     expect((await store.listProjects())).toMatchObject({ ok: true, value: [{ id: 'id-1' }] });
     expect(await blobs.list('id-2')).toEqual([]);
-  });
-
-  it('R3 textures with clashing names get separate blobs', async () => {
-    const { store, blobs } = await createTestStore();
-    const created = await store.createProject(
-      sampleNewProject({
-        textures: [
-          { materialName: 'a/b', channel: 'albedo', width: 8, height: 8, colorSpace: 'srgb', blob: bytes(1) },
-          { materialName: 'a_b', channel: 'albedo', width: 8, height: 8, colorSpace: 'srgb', blob: bytes(2) },
-        ],
-      }),
-    );
-    expect(created.ok).toBe(true);
-    expect(await blobs.list('id-1', 'textures/')).toEqual(['textures/a_b-albedo-2.png', 'textures/a_b-albedo.png']);
   });
 
   it('R1 when the record cannot be saved the blobs already written are removed again', async () => {
@@ -123,7 +105,7 @@ describe('changing projects', () => {
     expect(again.ok && again.value.name).toBe('New name');
   });
 
-  it('R3 save writes the editable parts and sets updatedAt, but keeps set ids, baked textures and the thumbnail marker the store owns', async () => {
+  it('R3 save writes the editable parts and sets updatedAt, but keeps set ids, pictures and the thumbnail marker the store owns', async () => {
     const { store, advance } = await createTestStore();
     const created = await store.createProject(sampleNewProject());
     if (!created.ok) throw new Error('create failed');
@@ -139,7 +121,7 @@ describe('changing projects', () => {
     expect(loaded.value.generate.prompt).toBe('rusty metal');
     expect(loaded.value.activeSetId).toBe('set-1');
     expect(loaded.value.setIds).toEqual(['set-1']);
-    expect(loaded.value.textures.filter((texture) => texture.source === 'baked')).toHaveLength(1);
+    expect(loaded.value.pictures).toHaveLength(1);
     expect(loaded.value.thumbnailKey).toBe('thumbnail.jpg');
     expect(loaded.value.updatedAt).toBe('2026-10-18T10:00:10.000Z');
   });
@@ -176,23 +158,23 @@ describe('replacing the model of a project (generate R17)', () => {
     return { ...fixture, stale: created.value };
   }
 
-  it('R17 sets the model key and mesh, drops the file textures and keeps settings, set ids, bakes and the thumbnail', async () => {
+  it('R17 sets the model key and mesh, clears the slots and keeps settings, set ids, pictures and the thumbnail', async () => {
     const { store, advance } = await projectWithSetAndBake();
     advance(10);
     expect(await store.replaceProjectModel('id-1', { modelBlobKey: 'model-new.glb', mesh: generatedMesh })).toEqual({ ok: true, value: undefined });
     const loaded = await store.loadProject('id-1');
     if (!loaded.ok) throw new Error('load failed');
     expect(loaded.value).toMatchObject({ modelBlobKey: 'model-new.glb', mesh: generatedMesh, setIds: ['set-1'], thumbnailKey: 'thumbnail.jpg', updatedAt: '2026-10-18T10:00:10.000Z' });
-    expect(loaded.value.textures.filter((texture) => texture.source === 'file')).toEqual([]);
-    expect(loaded.value.textures.filter((texture) => texture.source === 'baked')).toHaveLength(1);
+    expect(loaded.value.slots).toEqual([]);
+    expect(loaded.value.pictures).toHaveLength(1);
     expect(loaded.value.generate).toEqual(sampleNewProject().generate);
   });
 
-  it('R17 the old model and texture files stay in storage', async () => {
+  it('R17 the old model and the picture files stay in storage', async () => {
     const { store, blobs } = await projectWithSetAndBake();
     await store.replaceProjectModel('id-1', { modelBlobKey: 'model-new.glb', mesh: generatedMesh });
     expect(await blobBytes(await blobs.get('id-1', 'model.glb'))).toEqual([1, 2, 3, 4]);
-    expect(await blobBytes(await blobs.get('id-1', 'textures/Body-albedo.png'))).toEqual([10]);
+    expect(await blobBytes(await blobs.get('id-1', 'pictures/id-2.png'))).toEqual([7]);
   });
 
   it('R17 an unknown project is not-found and nothing is created', async () => {
@@ -210,16 +192,15 @@ describe('replacing the model of a project (generate R17)', () => {
     const loaded = await store.loadProject('id-1');
     if (!loaded.ok) throw new Error('load failed');
     expect(loaded.value).toMatchObject({ modelBlobKey: 'model-new.glb', mesh: generatedMesh });
-    expect(loaded.value.textures.filter((texture) => texture.source === 'file')).toEqual([]);
     expect(loaded.value.generate.prompt).toBe('rusty metal');
   });
 
-  it('R17 a save without any replace still keeps the stored file textures', async () => {
+  it('R17 a save without any replace still keeps the stored pictures', async () => {
     const { store, stale } = await projectWithSetAndBake();
-    expect((await store.saveProject({ ...stale, textures: [] })).ok).toBe(true);
+    expect((await store.saveProject({ ...stale, pictures: [] })).ok).toBe(true);
     const loaded = await store.loadProject('id-1');
     if (!loaded.ok) throw new Error('load failed');
-    expect(loaded.value.textures.filter((texture) => texture.source === 'file')).toHaveLength(2);
+    expect(loaded.value.pictures).toHaveLength(1);
   });
 });
 

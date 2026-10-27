@@ -23,4 +23,4 @@ export type ModeSession = Pick<
 >;
 
 // The part of the viewport that mode uses: the camera, the picking handle (never disposed by mode) and the two material calls.
-export type ModeViewport = Pick<Viewport, 'camera' | 'flashMaterial' | 'setProjectionMaterial'> & { handle: Omit<ViewportHandle, 'dispose'> };
+export type ModeViewport = Pick<Viewport, 'camera' | 'flashMaterial' | 'setProjectionMaterial' | 'invalidate'> & { handle: Omit<ViewportHandle, 'dispose'> };

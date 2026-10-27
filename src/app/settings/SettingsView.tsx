@@ -15,7 +15,7 @@ import './SettingsSections.css';
 import './SettingsView.css';
 
 interface SettingsViewProps {
-  store: Pick<ProjectStore, 'loadAppSettings' | 'saveAppSettings' | 'loadProject' | 'estimateStorage' | 'requestPersistence'>;
+  store: Pick<ProjectStore, 'loadAppSettings' | 'saveAppSettings' | 'loadProject' | 'estimateStorage' | 'requestPersistence' | 'listProjects' | 'deleteProjects'>;
   section: SettingsSection;
   projectImport: ProjectImportState; // the app's single import, shared with the project list (settings R11)
 }
@@ -35,7 +35,7 @@ function SectionContent({ section, store, projectImport, keyCheck, refresh }: Se
   if (section === 'viewport') return <ViewportSection store={store} />;
   if (section === 'shortcuts') return <ShortcutsSection />;
   if (section === 'storage') return <StorageSection store={store} projectImport={projectImport} />;
-  return <h2 className="settings-view__heading">{SECTION_LABELS[section]}</h2>;
+  return <h2 className="settings-page__title">{SECTION_LABELS[section]}</h2>;
 }
 
 // Settings R2: the left navigation, Back, and the section the address names.
@@ -63,8 +63,10 @@ export function SettingsView({ store, section, projectImport }: SettingsViewProp
           ))}
         </ul>
       </nav>
-      <div className="settings-view__content">
-        <SectionContent section={section} store={store} projectImport={projectImport} keyCheck={keyCheck} refresh={refresh} />
+      <div className="settings-view__scroll">
+        <div className="settings-view__content">
+          <SectionContent section={section} store={store} projectImport={projectImport} keyCheck={keyCheck} refresh={refresh} />
+        </div>
       </div>
     </main>
   );

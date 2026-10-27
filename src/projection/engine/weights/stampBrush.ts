@@ -69,38 +69,45 @@ export function stampBrush(
   beforeWrite?.(tiles);
 
   const scratch = brush.acquireScratch();
-  const stampMaterial = createBrushPassMaterial(`${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${brushStampFragment}`, {
-    ...createLayerUniforms(core),
-    uBrush: { value: brush.texture },
-    uLayer: { value: 0 },
-    uActive: { value: Array.from({ length: LAYER_COUNT }, (_, i) => (activeLayers[i] ? 1 : 0)) },
-    uLayerValue: { value: Array.from({ length: LAYER_COUNT }, (_, i) => layerValues[i] ?? 0.5) },
-    uRmax: { value: REACH_CAP_FRACTION * core.mapSizePx },
-    uSharp: { value: SHARPNESS_EXPONENT },
-    uBackground: { value: BACKGROUND_DEPTH },
-    uPoint: { value: new Vector3(...stamp.point) },
-    uRadius: { value: radius },
-    uHardness: { value: Math.min(1, Math.max(0, finiteOr(stamp.hardness, 1))) },
-    uStrength: { value: Math.min(1, Math.max(0, finiteOr(stamp.strength, 0))) },
-    uOp: { value: OPS[stamp.op] },
-    uMinGain: { value: MIN_GAIN },
-    uMaxGain: { value: MAX_GAIN },
+  // The two materials outlive the stamp: a program is linked once per set, and each stamp only sets the uniforms that change.
+  const stampMaterial = brush.passMaterial('stamp', () =>
+    createBrushPassMaterial(`${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${brushStampFragment}`, {
+      ...createLayerUniforms(core),
+      uBrush: { value: brush.texture },
+      uLayer: { value: 0 },
+      uActive: { value: new Array<number>(LAYER_COUNT).fill(0) },
+      uLayerValue: { value: new Array<number>(LAYER_COUNT).fill(0.5) },
+      uRmax: { value: REACH_CAP_FRACTION * core.mapSizePx },
+      uSharp: { value: SHARPNESS_EXPONENT },
+      uBackground: { value: BACKGROUND_DEPTH },
+      uPoint: { value: new Vector3() },
+      uRadius: { value: 0 },
+      uHardness: { value: 1 },
+      uStrength: { value: 0 },
+      uOp: { value: 0 },
+      uMinGain: { value: MIN_GAIN },
+      uMaxGain: { value: MAX_GAIN },
+    }),
+  );
+  const copyMaterial = brush.passMaterial('copy', () => createBrushPassMaterial(brushCopyFragment, { uSource: { value: scratch.texture }, uLayer: { value: 0 } }));
+  const uniforms = stampMaterial.uniforms;
+  uniforms.uActive!.value = Array.from({ length: LAYER_COUNT }, (_, i) => (activeLayers[i] ? 1 : 0));
+  uniforms.uLayerValue!.value = Array.from({ length: LAYER_COUNT }, (_, i) => layerValues[i] ?? 0.5);
+  (uniforms.uPoint!.value as Vector3).set(...stamp.point);
+  uniforms.uRadius!.value = radius;
+  uniforms.uHardness!.value = Math.min(1, Math.max(0, finiteOr(stamp.hardness, 1)));
+  uniforms.uStrength!.value = Math.min(1, Math.max(0, finiteOr(stamp.strength, 0)));
+  uniforms.uOp!.value = OPS[stamp.op];
+  copyMaterial.uniforms.uSource!.value = scratch.texture; // the scratch buffer is made again after each stroke
+  rects.forEach((rect, layer) => {
+    if (!rect) return;
+    uniforms.uLayer!.value = layer;
+    renderBrushPass(renderer, scratch, layer, rect, stampMaterial);
   });
-  const copyMaterial = createBrushPassMaterial(brushCopyFragment, { uSource: { value: scratch.texture }, uLayer: { value: 0 } });
-  try {
-    rects.forEach((rect, layer) => {
-      if (!rect) return;
-      stampMaterial.uniforms.uLayer!.value = layer;
-      renderBrushPass(renderer, scratch, layer, rect, stampMaterial);
-    });
-    rects.forEach((rect, layer) => {
-      if (!rect) return;
-      copyMaterial.uniforms.uLayer!.value = layer;
-      renderBrushPass(renderer, brush.target, layer, rect, copyMaterial);
-    });
-  } finally {
-    stampMaterial.dispose();
-    copyMaterial.dispose();
-  }
+  rects.forEach((rect, layer) => {
+    if (!rect) return;
+    copyMaterial.uniforms.uLayer!.value = layer;
+    renderBrushPass(renderer, brush.target, layer, rect, copyMaterial);
+  });
   return tiles;
 }

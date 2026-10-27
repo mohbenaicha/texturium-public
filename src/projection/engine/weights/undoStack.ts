@@ -13,6 +13,9 @@ export interface TileKey {
 export interface TileStorage {
   readTile(key: TileKey): Uint16Array;
   writeTile(key: TileKey, halfFloats: Uint16Array): void;
+  // The tile as of the last write or commit, when the storage keeps a copy that is cheaper than readTile (the GPU stalls on every
+  // read): the stroke asks here for the contents before its first touch and, once the caller committed, after its last.
+  readSettledTile?(key: TileKey): Uint16Array;
 }
 
 interface TileChange {
@@ -77,7 +80,7 @@ export class UndoStack {
     if (!this.open) return;
     for (const key of keys) {
       const name = nameOf(key);
-      if (!this.open.before.has(name)) this.open.before.set(name, { key: { ...key }, before: this.storage.readTile(key) });
+      if (!this.open.before.has(name)) this.open.before.set(name, { key: { ...key }, before: this.readSettled(key) });
     }
   }
 
@@ -87,7 +90,7 @@ export class UndoStack {
     if (!stroke) return false;
     const tiles: TileChange[] = [];
     for (const { key, before } of stroke.before.values()) {
-      const after = this.storage.readTile(key); // a failed read leaves the stroke open so it can be rolled back
+      const after = this.readSettled(key); // a failed read leaves the stroke open so it can be rolled back
       if (!sameTile(before, after)) tiles.push({ key, before, after });
     }
     this.open = undefined;
@@ -139,5 +142,9 @@ export class UndoStack {
     for (const { key, after } of entry.tiles) this.storage.writeTile(key, after);
     this.undoEntries.push(entry);
     return copyValues(entry.valuesAfter);
+  }
+
+  private readSettled(key: TileKey): Uint16Array {
+    return this.storage.readSettledTile ? this.storage.readSettledTile(key) : this.storage.readTile(key);
   }
 }

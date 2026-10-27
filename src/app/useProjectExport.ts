@@ -8,7 +8,11 @@ interface ProjectExport {
   start(): Promise<void>;
 }
 
-/** Exports the open project as a zip the user keeps; one export at a time, a failure becomes a message. */
+/** Textures R17: the export went through without pictures whose files were missing, and says so. */
+const describeOmittedPictures = (count: number): string =>
+  count === 1 ? '1 picture was left out of the zip because its file is missing.' : `${count} pictures were left out of the zip because their files are missing.`;
+
+/** Exports the open project as a zip the user keeps; one export at a time, a failure or a left-out picture becomes a message. */
 export function useProjectExport(source: ExportSource, project: { id: string; name: string } | null, download: typeof downloadProjectZip = downloadProjectZip): ProjectExport {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +35,7 @@ export function useProjectExport(source: ExportSource, project: { id: string; na
     try {
       const result = await download(source, { id: project.id, name: project.name });
       if (!result.ok) message = result.error.message;
+      else if (result.value.omittedPictures > 0) message = describeOmittedPictures(result.value.omittedPictures);
     } catch {
       message = 'The project could not be exported.';
     }

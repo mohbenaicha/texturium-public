@@ -6,12 +6,25 @@ const catalog = { fetchedAt: '2026-10-18T09:00:00.000Z', gemini: [{ id: 'gemini-
 describe('app settings record', () => {
   it('R5 anything missing or not an object gives the defaults', () => {
     for (const raw of [undefined, null, 'text', 5, [], {}]) expect(readAppSettings(raw), String(raw)).toEqual(DEFAULT_APP_SETTINGS);
-    expect(DEFAULT_APP_SETTINGS).toEqual({ schemaVersion: 1, lastOpenProjectId: null, enhancer: null, catalog: null, viewport: {} });
+    expect(DEFAULT_APP_SETTINGS).toEqual({ schemaVersion: 1, lastOpenProjectId: null, enhancer: null, catalog: null, viewport: {}, panels: { leftPx: null, rightPx: null } });
   });
 
   it('R5 a complete record reads back equal', () => {
-    const full = { schemaVersion: 1, lastOpenProjectId: 'p1', enhancer: { provider: 'openai', modelId: 'gpt-5' }, catalog, viewport: { hdri: 'studio', wireframe: true } };
+    const full = {
+      schemaVersion: 1,
+      lastOpenProjectId: 'p1',
+      enhancer: { provider: 'openai', modelId: 'gpt-5' },
+      catalog,
+      viewport: { hdri: 'studio', wireframe: true },
+      panels: { leftPx: 320, rightPx: 300 },
+    };
     expect(readAppSettings(full)).toEqual(full);
+  });
+
+  it('viewport-layout R25 a panel width that is not a finite number reads as the default, and the other width is kept', () => {
+    expect(readAppSettings({ panels: { leftPx: '300', rightPx: 288 } }).panels).toEqual({ leftPx: null, rightPx: 288 });
+    expect(readAppSettings({ panels: { leftPx: Number.NaN, rightPx: Number.POSITIVE_INFINITY } }).panels).toEqual({ leftPx: null, rightPx: null });
+    expect(readAppSettings({ panels: 'wide' }).panels).toEqual({ leftPx: null, rightPx: null });
   });
 
   it('R5 each wrong part falls back to its own default and the rest is kept', () => {
@@ -20,6 +33,7 @@ describe('app settings record', () => {
       enhancer: { provider: 'nobody', modelId: 'x' },
       catalog: { fetchedAt: 'never', gemini: [], openai: [] },
       viewport: 'wide',
+      panels: 7,
     });
     expect(read).toEqual(DEFAULT_APP_SETTINGS);
     expect(readAppSettings({ lastOpenProjectId: 'p9', enhancer: 'bad' })).toEqual({ ...DEFAULT_APP_SETTINGS, lastOpenProjectId: 'p9' });

@@ -10,6 +10,11 @@ Object.assign(window, { cornerPatches: patches });
 function Harness(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<ViewportSettings>(DEFAULT_VIEWPORT_SETTINGS);
+  const change = (viewport: Viewport) => (patch: Partial<ViewportSettings>): void => {
+    patches.push(patch);
+    setSettings((current) => ({ ...current, ...patch }));
+    viewport.setSettings(patch);
+  };
   return (
     <ViewportCanvas
       onReady={(viewport: Viewport | null) => {
@@ -31,16 +36,9 @@ function Harness(): React.JSX.Element {
           viewport={viewport}
           settingsOpen={settingsOpen}
           onSettingsOpenChange={setSettingsOpen}
-          settingsPanel={
-            <ViewportSettingsPanel
-              settings={settings}
-              onChange={(patch) => {
-                patches.push(patch);
-                setSettings((current) => ({ ...current, ...patch }));
-                viewport.setSettings(patch);
-              }}
-            />
-          }
+          settingsPanel={<ViewportSettingsPanel settings={settings} onChange={change(viewport)} />}
+          gridShown={settings.grid}
+          onGridShownChange={(grid) => change(viewport)({ grid })}
         />
       )}
     />

@@ -48,10 +48,10 @@ describe('shortcutMap', () => {
     expect(keysOf('redo')).toBe('Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y');
   });
 
-  it('R23, R11 the drag shortcuts: Shift+drag and Alt+drag in Brush mode, Ctrl+drag in Layer mode', () => {
-    expect(findShortcut('brush-size-drag')).toMatchObject({ keys: 'Shift+drag left/right', scope: 'brush' });
-    expect(findShortcut('brush-strength-softness-drag')).toMatchObject({ keys: 'Alt+drag', scope: 'brush' });
-    expect(findShortcut('layer-drag')).toMatchObject({ keys: 'Ctrl+drag', scope: 'layer' });
+  it('R23, R11 the movement shortcuts (no button): Shift+move and Alt+move in Brush mode, Ctrl+move in Layer mode', () => {
+    expect(findShortcut('brush-size-drag')).toMatchObject({ keys: 'Shift+move left/right', scope: 'brush' });
+    expect(findShortcut('brush-strength-softness-drag')).toMatchObject({ keys: 'Alt+move', scope: 'brush' });
+    expect(findShortcut('layer-drag')).toMatchObject({ keys: 'Ctrl+move', scope: 'layer' });
   });
 
   it('R20 the viewport entries list the camera gestures: orbit, pan and zoom', () => {

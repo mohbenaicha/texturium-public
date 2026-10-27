@@ -56,8 +56,9 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
       onEdited: () => isCurrent() && latest.current.onEdited(),
       onError: (error) => isCurrent() && latest.current.onError(error),
       isBlocked: () => latest.current.blocked,
+      redraw: () => viewport.invalidate(),
     });
-  }, [store, session, handle, clock]);
+  }, [store, session, handle, clock, viewport]);
   const viewDirections = useMemo(() => layers.map((layer) => layer.viewDirection), [layers]);
 
   // R27, R4: entering a set (or moving to another session) activates only the layer nearest the orbit camera.

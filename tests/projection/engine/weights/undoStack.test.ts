@@ -22,6 +22,8 @@ class FakeTiles implements TileStorage {
   }
 }
 
+const super_readTile = (storage: SettledTiles, key: TileKey): Uint16Array => FakeTiles.prototype.readTile.call(storage, key);
+
 const A: TileKey = { layer: 0, tx: 0, ty: 0 };
 const B: TileKey = { layer: 3, tx: 1, ty: 2 };
 const valuesOf = (v: number): LayerValues => ({ v: Array.from({ length: 6 }, () => v) });
@@ -34,7 +36,53 @@ function paint(stack: UndoStack, storage: FakeTiles, keys: TileKey[], value: num
   return stack.endStroke(after);
 }
 
+// Like the real store: tile contents as of the last commit are known without asking the GPU, which stalls for every tile it is asked about.
+class SettledTiles extends FakeTiles {
+  gpuReads = 0;
+  private readonly settled = new Map<string, Uint16Array>();
+  override readTile(key: TileKey): Uint16Array {
+    this.gpuReads += 1;
+    return super.readTile(key);
+  }
+  readSettledTile(key: TileKey): Uint16Array {
+    return (this.settled.get(`${key.layer}/${key.tx}/${key.ty}`) ?? new Uint16Array(64 * 64).fill(0x3c00)).slice();
+  }
+  commit(key: TileKey): void {
+    this.settled.set(`${key.layer}/${key.tx}/${key.ty}`, super.readTile(key));
+  }
+  // A stamp writes the maps directly: the settled copy learns of it at the commit.
+  stamp(key: TileKey, value: number): void {
+    super.fill(key, value);
+  }
+  override writeTile(key: TileKey, halfFloats: Uint16Array): void {
+    super.writeTile(key, halfFloats);
+    this.settled.set(`${key.layer}/${key.tx}/${key.ty}`, halfFloats.slice());
+  }
+  override fill(key: TileKey, value: number): void {
+    this.writeTile(key, new Uint16Array(64 * 64).fill(value));
+  }
+}
+
 describe('UndoStack', () => {
+  it('R29 a stroke reads the before and after of its tiles from the settled copy, never from the GPU, and undo still puts the exact bytes back', () => {
+    const storage = new SettledTiles();
+    const stack = new UndoStack(storage);
+    const original = storage.readSettledTile(A);
+    storage.gpuReads = 0;
+    stack.beginStroke(createDefaultLayerValues());
+    stack.captureBefore([A]);
+    storage.stamp(A, 0x4000);
+    stack.captureBefore([A]);
+    storage.commit(A);
+    expect(stack.endStroke(createDefaultLayerValues())).toBe(true);
+    expect(storage.gpuReads).toBe(0);
+    stack.undo();
+    expect(storage.readSettledTile(A)).toEqual(original);
+    expect(super_readTile(storage, A)).toEqual(original);
+    stack.redo();
+    expect(super_readTile(storage, A)).toEqual(new Uint16Array(64 * 64).fill(0x4000));
+  });
+
   it('R29 undo puts back the exact bytes of the tiles a stroke changed, redo puts back the result', () => {
     const storage = new FakeTiles();
     const stack = new UndoStack(storage);

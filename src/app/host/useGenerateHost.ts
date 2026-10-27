@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { StoreApi } from 'zustand';
-import type { GenerateState, UvOptions } from '../../generation';
+import { makeImagePreview, runLogStore, type GenerateState, type RunLogActions, type UvOptions } from '../../generation';
 import {
   captureAtlas,
   chooseCameras,
@@ -16,8 +16,8 @@ import type { ProjectStore } from '../../projects/ProjectStore';
 import type { ProjectRecord } from '../../projects/records/projectRecords';
 import type { Viewport } from '../../viewport';
 import type { ResolvedBackends } from '../backends/appBackends';
-import { runGenerateAction } from '../generateAction';
-import { runGenerate, type GenerateCheckpoint } from '../generateFlow';
+import { runGenerateAction, type RetryState } from '../generateAction';
+import { runGenerate } from '../generateFlow';
 import { runGenerateUvAction } from '../generateUvAction';
 import type { ProjectionHost } from './useProjectionHost';
 
@@ -35,6 +35,7 @@ interface GenerateHostDeps {
     exportModelGlb: typeof exportModelGlb;
   };
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
+  makePreview: (image: Blob, maxSide: number) => Promise<Blob>;
   newId: () => string;
   now: () => Date;
 }
@@ -44,6 +45,7 @@ const defaultDeps: GenerateHostDeps = {
   runUv: runGenerateUvAction,
   engine: { chooseCameras, captureAtlas, validateReturned, createSession, createDefaultLayerValues, loadModel, ensureUvs, exportModelGlb },
   decodeImage: (blob) => createImageBitmap(blob),
+  makePreview: makeImagePreview,
   newId: () => crypto.randomUUID(),
   now: () => new Date(),
 };
@@ -59,6 +61,7 @@ export interface GenerateHostOptions {
   host: Pick<ProjectionHost, 'enterGenerated' | 'open' | 'busy'>;
   canWrite: boolean;
   reloadModel: () => Promise<string | null>; // the project's model changed (Generate UV): read and show it again; the message when it could not be shown
+  runLog?: Pick<RunLogActions, 'begin' | 'resume' | 'setAtlas' | 'setEnhancedPrompt' | 'setImage' | 'finish'>; // the session's run log (generate R25); defaults to the app's
   deps?: GenerateHostDeps;
 }
 
@@ -80,11 +83,11 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
   latest.current = options;
   const visit = useRef(0);
   const controller = useRef<AbortController | null>(null);
-  const checkpoint = useRef<GenerateCheckpoint | null>(null);
+  const retry = useRef<RetryState | null>(null);
 
   useEffect(() => {
     visit.current += 1;
-    checkpoint.current = null;
+    retry.current = null;
     return () => {
       visit.current += 1;
       controller.current?.abort();
@@ -101,8 +104,8 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
     panel.getState().setSceneState({ hasModel: hasProject && hasEngineModel, hasUvs: uvSource !== 'none', readOnly: !canWrite, setOpen, setBusy });
   }, [panel, hasProject, hasEngineModel, uvSource, canWrite, setOpen, setBusy]);
 
-  const startRun = useCallback(async (resume: GenerateCheckpoint | null): Promise<void> => {
-    const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, deps = defaultDeps } = latest.current;
+  const startRun = useCallback(async (resume: RetryState | null): Promise<void> => {
+    const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, runLog, deps = defaultDeps } = latest.current;
     if (viewport === null || model === null) return;
     const mine = new AbortController();
     controller.current = mine;
@@ -125,17 +128,19 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
       signal: mine.signal,
       enterGenerated: (set, session) => latest.current.host.enterGenerated(set, session),
       isCurrentRun: () => visit.current === token,
+      log: runLog ?? runLogStore.getState(),
+      makePreview: deps.makePreview,
       ...(resume === null ? {} : { resume }),
     });
-    if (visit.current === token) checkpoint.current = kept;
+    if (visit.current === token) retry.current = kept;
     if (controller.current === mine) controller.current = null;
   }, []);
 
   const onGenerate = useCallback(() => {
-    checkpoint.current = null;
+    retry.current = null;
     void startRun(null);
   }, [startRun]);
-  const onRetry = useCallback(() => void startRun(checkpoint.current), [startRun]);
+  const onRetry = useCallback(() => void startRun(retry.current), [startRun]);
   const onCancel = useCallback(() => controller.current?.abort(), []);
 
   const onGenerateUv = useCallback((uvOptions: UvOptions) => {

@@ -1,4 +1,5 @@
-/* Placed inside the element that holds the canvas, whose corner is the canvas corner; the circles are drawn around the svg's own origin. */
+/* Placed inside the element that holds the canvas, whose corner is the canvas corner; the circles are drawn around the svg's own origin.
+   The svg is 1 x 1 with visible overflow: an outer svg of size 0 is not rendered at all, so its circles would never be painted. */
 .brush-cursor {
   position: absolute;
   z-index: 4;

@@ -1,25 +1,25 @@
 import { Button, Dialog } from '../../ui-kit';
-import type { ModelTextureRecord } from '../../viewport';
-import { channelLabel } from './channelLabels';
+import type { PicturePreview } from './usePicturePreviews';
 import { useTextureUrl } from './useTextureUrl';
 
 interface TextureOverlayCardProps {
-  info: ModelTextureRecord;
+  title: string; // "Body - Albedo" for a model picture, "albedo - 2026-10-26 10:05" for a generated one
+  preview: PicturePreview;
   onClose: () => void;
 }
 
-// One picture shown large, with its material, channel, size and colour space.
-export function TextureOverlayCard({ info, onClose }: TextureOverlayCardProps): React.JSX.Element {
-  const { url, failed } = useTextureUrl(info);
-  const label = channelLabel(info.channel);
+// One picture shown large, with its size and colour space.
+export function TextureOverlayCard({ title, preview, onClose }: TextureOverlayCardProps): React.JSX.Element {
+  const { url, failed } = useTextureUrl(preview);
   return (
-    <Dialog open title={`${info.materialName} - ${label}`} onClose={onClose} actions={<Button onClick={onClose}>Close</Button>}>
+    <Dialog open title={title} onClose={onClose} actions={<Button onClick={onClose}>Close</Button>}>
       <div className="textures-tab__enlarged">
-        {url !== null && <img src={url} alt={`${label} of ${info.materialName}`} />}
+        {url !== null && <img src={url} alt={title} />}
         {failed && <span className="textures-tab__failed">Preview unavailable</span>}
       </div>
-      <span>Size: {info.width} x {info.height}</span>
-      <span>Colour space: {info.colorSpace === 'srgb' ? 'sRGB' : 'Linear'}</span>
+      {preview.shows !== undefined && <span>{preview.shows}</span>}
+      <span>Size: {preview.width} x {preview.height}</span>
+      <span>Colour space: {preview.colorSpace === 'srgb' ? 'sRGB' : 'Linear'}</span>
     </Dialog>
   );
 }

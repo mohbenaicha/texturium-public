@@ -18,8 +18,8 @@ export interface LeaveFailure {
 export interface HostState {
   rows: SavedSetRow[];
   open: OpenSet | null;
-  busy: boolean; // an Enter or a leave is running
-  enterError: RunError | null; // shown in the saved-sets list
+  busy: boolean; // an Enter, a leave or a set delete is running
+  enterError: RunError | null; // shown in the saved-sets list (a failed entry or a failed delete)
   leaveFailure: LeaveFailure | null; // shown over the viewport with Retry
   modeError: string | null; // an engine error the open mode reported (a failed stroke or bake)
 }
@@ -29,6 +29,8 @@ type HostAction =
   | { type: 'entering' }
   | { type: 'entered'; set: SavedSetRecord; session: ProjectionSession }
   | { type: 'enter-failed'; error: RunError }
+  | { type: 'deleting' }
+  | { type: 'deleted' }
   | { type: 'leaving' }
   | { type: 'leave-failed'; kind: 'exit' | 'bake'; bake?: BakeResult; error: RunError }
   | { type: 'left' }
@@ -59,6 +61,10 @@ export function reduceHostState(state: HostState, action: HostAction): HostState
       return { ...state, busy: false, open: { set: action.set, session: action.session }, modeError: null };
     case 'enter-failed':
       return { ...state, busy: false, enterError: action.error };
+    case 'deleting':
+      return { ...state, busy: true, enterError: null };
+    case 'deleted':
+      return { ...state, busy: false };
     case 'leaving':
       return { ...state, busy: true, leaveFailure: null };
     case 'leave-failed':

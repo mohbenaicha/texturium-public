@@ -4,7 +4,7 @@ import type { LeftTab } from './shellStore';
 import './LeftPanel.css';
 
 const TAB_OPTIONS: TabOption<LeftTab>[] = [
-  { value: 'textures', label: 'Textures' },
+  { value: 'textures', label: 'Materials' },
   { value: 'uv', label: 'UV' },
   { value: 'projections', label: 'Projections' },
 ];

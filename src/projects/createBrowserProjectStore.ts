@@ -1,3 +1,4 @@
+import { createPictureOperations } from './operations/pictureOperations';
 import { createProjectOperations } from './operations/projectOperations';
 import { createRestoreOperations } from './operations/restoreOperations';
 import { createSetOperations } from './operations/setOperations';
@@ -21,7 +22,7 @@ interface ProjectStoreParts {
 export function createBrowserProjectStore(parts: ProjectStoreParts): ProjectStore {
   const context: StoreContext = { database: parts.database, blobs: parts.blobs, newId: parts.newId ?? (() => crypto.randomUUID()), now: parts.now ?? (() => new Date()) };
   const storage = parts.storage ?? (typeof navigator === 'undefined' ? undefined : navigator.storage);
-  return { ...createProjectOperations(context), ...createSetOperations(context), ...createRestoreOperations(context), ...createSettingsOperations(context), ...createStorageOperations(storage) };
+  return { ...createProjectOperations(context), ...createSetOperations(context), ...createPictureOperations(context), ...createRestoreOperations(context), ...createSettingsOperations(context), ...createStorageOperations(storage) };
 }
 
 // The real store: IndexedDB for records, OPFS for files.

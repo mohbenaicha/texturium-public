@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listHash, parseHash, projectHash, settingsHash, SETTINGS_SECTIONS } from '../../src/app/router';
+import { classifyAddress, listHash, parseHash, projectHash, settingsHash, SETTINGS_SECTIONS } from '../../src/app/router';
 
 describe('router: hashes and routes', () => {
   it('R6 the list, a project and each settings section parse back from the hash built for them', () => {
@@ -8,8 +8,8 @@ describe('router: hashes and routes', () => {
     for (const section of SETTINGS_SECTIONS) expect(parseHash(settingsHash(section))).toEqual({ view: 'settings', section });
   });
 
-  it('R6 the hashes look like #/, #/p/<id> and #/settings/<section>', () => {
-    expect(listHash()).toBe('#/');
+  it('R6 the hashes look like #/projects, #/p/<id> and #/settings/<section>', () => {
+    expect(listHash()).toBe('#/projects');
     expect(projectHash('abc')).toBe('#/p/abc');
     expect(settingsHash('storage')).toBe('#/settings/storage');
     expect(SETTINGS_SECTIONS).toEqual(['api-keys', 'models', 'viewport', 'shortcuts', 'storage']);
@@ -42,5 +42,23 @@ describe('router: hashes and routes', () => {
 
   it('R6 a percent-encoded settings section name still opens that section', () => {
     expect(parseHash('#/settings/api%2Dkeys')).toEqual({ view: 'settings', section: 'api-keys' });
+  });
+});
+
+describe('router: classifyAddress', () => {
+  it('R5 R6 the bare address (empty, #, #/, /) is the start address', () => {
+    for (const hash of ['', '#', '#/', '/']) expect(classifyAddress(hash), hash).toBe('start');
+  });
+
+  it('R6 the list, a project and a settings address are each their own kind, with or without a trailing slash', () => {
+    expect(classifyAddress('#/projects')).toBe('list');
+    expect(classifyAddress('#/projects/')).toBe('list');
+    expect(classifyAddress(projectHash('abc'))).toBe('project');
+    expect(classifyAddress('#/settings')).toBe('settings');
+    expect(classifyAddress(settingsHash('models'))).toBe('settings');
+  });
+
+  it('R15 anything the app cannot use is unknown', () => {
+    for (const hash of ['#/nonsense', '#/p', '#/p/', '#/p/..', '#/p/a%2Fb', '#/projects/abc', '#/settings/%E0%A4%A', 'p/abc']) expect(classifyAddress(hash), hash).toBe('unknown');
   });
 });

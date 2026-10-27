@@ -42,6 +42,37 @@ test.describe('viewport core (R18)', () => {
     await expect.poll(() => size(page)).toMatchObject({ cssWidth: 900, cssHeight: 500 });
   });
 
+  test('viewport-layout R29 a resize is drawn in the same frame it happens in, so the cleared canvas is never painted empty', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 480 });
+    await expect.poll(() => size(page)).toMatchObject({ cssWidth: 640 });
+    await page.waitForTimeout(100); // the first draws are done
+    const drawnBeforeNextFrame = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const { container, frames } = window.viewportHarness as unknown as { container: HTMLElement; frames: () => number };
+          requestAnimationFrame(() => {
+            const before = frames();
+            container.style.width = '420px'; // resized between frames: the observer runs in this frame, before it is painted
+            requestAnimationFrame(() => resolve(frames() - before)); // this callback runs ahead of any frame the viewport asked for during that observer
+          });
+        }),
+    );
+    expect(drawnBeforeNextFrame).toBeGreaterThanOrEqual(1);
+  });
+
+  test('viewport-layout R24 after a thumbnail is taken the view is drawn again, so the picture left on screen has its grid', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 480 });
+    await page.waitForTimeout(150);
+    const { before, drawnInTheCall } = await page.evaluate(() => {
+      const harness = window.viewportHarness;
+      const first = harness.frames();
+      void (harness.viewport as unknown as { captureThumbnail(): Promise<Blob> }).captureThumbnail();
+      return { before: first, drawnInTheCall: harness.frames() - first }; // only the grid-less draw of the capture has happened so far
+    });
+    expect(drawnInTheCall).toBe(1);
+    await expect.poll(async () => (await frames(page)) - before).toBe(2);
+  });
+
   test('R18 a container hidden then shown returns to the right size and is never zero-sized', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 480 });
     await expect.poll(() => size(page)).toMatchObject({ cssWidth: 640 });

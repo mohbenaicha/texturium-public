@@ -4,32 +4,36 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { shellStore } from '../../src/app/shellStore';
 import { useShellPanels } from '../../src/app/useShellPanels';
 
-beforeEach(() => shellStore.setState({ leftTab: 'textures', shadingMode: 'lit', textureOverlay: null, uvZoom: 100, uvOverlay: 'none' }));
+beforeEach(() => shellStore.setState({ leftTab: 'textures', shadingMode: 'lit', uvZoom: 100, uvOverlay: 'none' }));
 afterEach(cleanup);
 
 describe('useShellPanels', () => {
-  it('R5 R4 the panel state starts as Textures tab, lit shading, no enlarged picture, 100% UV zoom and no overlay', () => {
+  it('R5 R4 the panel state starts as Textures tab and lit shading', () => {
     const { result } = renderHook(() => useShellPanels());
-    expect(result.current).toMatchObject({ leftTab: 'textures', shadingMode: 'lit', textureOverlay: null, uvZoom: 100, uvOverlay: 'none' });
+    expect(result.current).toMatchObject({ leftTab: 'textures', shadingMode: 'lit' });
   });
 
-  it('R5 R7 the setters change what the view reads', () => {
+  it('R5 the setters change what the view reads', () => {
     const { result } = renderHook(() => useShellPanels());
     act(() => {
       result.current.setLeftTab('uv');
       result.current.setShadingMode('normal');
-      result.current.setUvZoom(250);
-      result.current.setUvOverlay('coverage');
     });
-    expect(result.current).toMatchObject({ leftTab: 'uv', shadingMode: 'normal', uvZoom: 250, uvOverlay: 'coverage' });
+    expect(result.current).toMatchObject({ leftTab: 'uv', shadingMode: 'normal' });
   });
 
-  it('R6 opening a picture shows its index and closing it clears it', () => {
-    const { result } = renderHook(() => useShellPanels());
-    act(() => result.current.openTexture(3));
-    expect(result.current.textureOverlay).toBe(3);
-    act(() => result.current.closeTexture());
-    expect(result.current.textureOverlay).toBeNull();
+  it('R7 a UV zoom or overlay change does not re-render the project view', () => {
+    let renders = 0;
+    renderHook(() => {
+      renders += 1;
+      return useShellPanels();
+    });
+    const before = renders;
+    act(() => {
+      shellStore.getState().setUvZoom(250);
+      shellStore.getState().setUvOverlay('coverage');
+    });
+    expect(renders).toBe(before);
   });
 
   it('R5 a change made outside the hook (another part of the app) reaches it', () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ViewportSection } from '../../../src/app/settings/ViewportSection';
 import { loadViewportSettings } from '../../../src/app/viewportSettingsPersistence';
@@ -14,6 +14,22 @@ afterEach(() => {
 const wireframe = (): HTMLInputElement => screen.getByRole('switch', { name: 'Wireframe' }) as HTMLInputElement;
 
 describe('ViewportSection', () => {
+  it('settings R12 it is a titled page with a description and one card per subsection, and Reset to defaults is the action of the last card', async () => {
+    const { store } = await createTestStore();
+    render(<ViewportSection store={store} saveDelayMs={5} />);
+    await waitFor(() => expect(wireframe().disabled).toBe(false));
+    const page = screen.getByRole('region', { name: 'Viewport' });
+    expect(within(page).getByText(/defaults every project starts with/)).toBeTruthy();
+    const groups = within(page).getAllByRole('group').filter((group) => group.classList.contains('settings-card'));
+    expect(groups.map((group) => group.querySelector('h3')?.textContent)).toEqual(['Light', 'HDRI', 'Metal', 'Roughness', 'Normal', 'Shading', 'Mesh', 'Defaults']);
+    const reset = within(groups[groups.length - 1]!).getByRole('button', { name: 'Reset to defaults' });
+    expect(reset.closest('[data-actions]')).not.toBeNull();
+    expect(within(groups[0]!).getByRole('switch', { name: 'Auto rotate' })).toBeTruthy();
+    expect(within(groups[4]!).getByRole('slider', { name: 'Strength' })).toBeTruthy();
+    expect(within(groups[6]!).getByRole('switch', { name: 'Wireframe' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Grid' })).toBeNull(); // viewport-layout R24: only the corner button
+  });
+
   it('settings R8 shows the gear popover controls on the saved settings', async () => {
     const { store } = await createTestStore();
     await store.saveAppSettings({ viewport: { ...DEFAULT_VIEWPORT_SETTINGS, wireframe: true } });

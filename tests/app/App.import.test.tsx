@@ -28,7 +28,7 @@ const cards = (): number => root.querySelectorAll('[data-testid="project-card"]'
 async function zipOf(source: Awaited<ReturnType<typeof storeWithFullProject>>): Promise<File> {
   const out = collectingSink();
   const exported = await exportProjectZip(source.store, source.projectId, out.sink);
-  expect(exported).toEqual({ ok: true, value: undefined });
+  expect(exported).toEqual({ ok: true, value: { omittedPictures: 0 } });
   const data = out.bytes();
   return Object.assign(new File([data as BlobPart], 'Skarrik helmet.texturelab.zip'), { stream: () => streamOf(data) }); // jsdom's File has no stream()
 }

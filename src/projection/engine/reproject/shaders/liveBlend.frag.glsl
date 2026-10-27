@@ -16,7 +16,9 @@ uniform vec3 uBg;
 uniform float uUnlit;
 
 void main() {
-  vec3 N = normalize(vN);
+  // A mesh without normals has vN = 0: its face normal (toward the viewer, from the screen derivatives) stands in.
+  vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  vec3 N = dot(vN, vN) > 1e-12 ? normalize(vN) : faceN;
   vec3 acc = vec3(0.0);
   float wsum = 0.0;
   float gsum = 0.0;

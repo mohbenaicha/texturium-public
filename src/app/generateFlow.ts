@@ -64,7 +64,8 @@ export interface GenerateDeps {
   decodeImage: (image: Blob) => Promise<ImageBitmap>;
   report: (step: RunStep, fraction: number) => void;
   onEnhancedPrompt: (text: string) => void;
-  onAtlasCaptured: (atlasPng: Blob) => void; // the composite atlas, once captured (also after a Retry that reuses it): the panel docks it in the viewport (R10)
+  onAtlasCaptured: (atlasPng: Blob) => void; // the composite atlas, once captured (also after a Retry that reuses it): the run log row keeps it (R24, R25)
+  onImageReturned: (image: GeneratedImage) => void; // the image the model returned, before it is validated (also after a Retry that reuses it): the run log row keeps a preview of it (R25)
   signal: AbortSignal;
   newId: () => string;
   now: () => Date;
@@ -116,6 +117,7 @@ export async function runGenerate(given: GenerateInputs, deps: GenerateDeps): Pr
     if (failed) return stop(failed.error);
   }
   const image = checkpoint.image!;
+  deps.onImageReturned(image);
 
   const interrupted = begin('validate');
   if (interrupted) return stop(interrupted.error);

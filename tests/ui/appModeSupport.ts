@@ -127,15 +127,16 @@ async function canvasMiddle(page: Page): Promise<{ x: number; y: number; width: 
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width };
 }
 
-// A left-button drag across the middle of the canvas: paints in Brush mode; with Ctrl held it changes the active layers' weights in Layer mode.
+// A button drag across the middle of the canvas: paints in Brush mode. With `ctrl` no button is pressed: Ctrl is held and the mouse only moves,
+// which changes the active layers' weights in Layer mode (mode R11).
 export async function dragAcrossModel(page: Page, options: { ctrl?: boolean; button?: 'left' | 'right'; dx?: number } = {}): Promise<void> {
   const { ctrl = false, button = 'left', dx = 100 } = options;
   const middle = await canvasMiddle(page);
   if (ctrl) await page.keyboard.down('Control');
   await page.mouse.move(middle.x - dx / 2, middle.y);
-  await page.mouse.down({ button });
+  if (!ctrl) await page.mouse.down({ button });
   await page.mouse.move(middle.x + dx / 2, middle.y, { steps: 12 });
-  await page.mouse.up({ button });
+  if (!ctrl) await page.mouse.up({ button });
   if (ctrl) await page.keyboard.up('Control');
 }
 

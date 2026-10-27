@@ -75,7 +75,7 @@ export function BrushCursor({ handle, store = modeStore, strokeRadiusWorld, cloc
   const outer = spot.point === null ? brush.sizePx : handle.pixelsAt(spot.point, strokeRadiusWorld() ?? handle.worldRadiusAt(spot.point, brush.sizePx));
   const inner = outer * (1 - brush.softness);
   return (
-    <svg className="brush-cursor" data-testid="brush-cursor" style={{ left: `${spot.x}px`, top: `${spot.y}px`, pointerEvents: 'none' }} width={0} height={0} aria-hidden="true">
+    <svg className="brush-cursor" data-testid="brush-cursor" style={{ left: `${spot.x}px`, top: `${spot.y}px`, pointerEvents: 'none' }} width={1} height={1} aria-hidden="true">
       <circle data-part="outer" r={outer} />
       <circle data-part="inner" r={inner} />
       <text textAnchor="middle" dominantBaseline="central">

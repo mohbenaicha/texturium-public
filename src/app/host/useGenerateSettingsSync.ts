@@ -70,7 +70,6 @@ export function useGenerateSettingsSync({ store, projectId, panel, ready, canWri
       const state = panel.getState();
       state.clearRun();
       state.clearUnwrap();
-      state.setEnhancedPrompt(null);
       state.restoreSettings(settings);
       state.setNotice(missing.length === 0 ? null : 'Some saved reference images could not be read and are not shown.');
       setSeeded(true);

@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { PanelGutter } from './PanelGutter';
+import type { usePanelWidths } from './usePanelWidths';
 import './AppShell.css';
 
 interface AppShellProps {
@@ -6,13 +8,14 @@ interface AppShellProps {
   left: ReactNode;
   viewport: ReactNode;
   right: ReactNode;
-  status: ReactNode;
+  panels: Pick<ReturnType<typeof usePanelWidths>, 'widths' | 'resize' | 'commit' | 'reset' | 'limits'>;
 }
 
-// The window frame: a top bar, a left panel, the viewport, a right panel and a status bar (specs/app/viewport-layout architecture, Shell).
-export function AppShell({ topBar, left, viewport, right, status }: AppShellProps): React.JSX.Element {
+// The window frame: a top bar, a left panel, the viewport and a right panel, with a draggable gutter beside each side panel (specs/app/viewport-layout architecture, Shell).
+export function AppShell({ topBar, left, viewport, right, panels }: AppShellProps): React.JSX.Element {
+  const style = { '--panel-left': `${panels.widths.left}px`, '--panel-right': `${panels.widths.right}px` } as CSSProperties;
   return (
-    <div className="app-shell" data-testid="app-shell">
+    <div className="app-shell" data-testid="app-shell" style={style}>
       <div className="app-shell__top" data-testid="shell-top">
         {topBar}
       </div>
@@ -25,9 +28,17 @@ export function AppShell({ topBar, left, viewport, right, status }: AppShellProp
       <div className="app-shell__right" data-testid="shell-right">
         {right}
       </div>
-      <div className="app-shell__status" data-testid="shell-status">
-        {status}
-      </div>
+      {(['left', 'right'] as const).map((side) => (
+        <PanelGutter
+          key={side}
+          side={side}
+          widthPx={panels.widths[side]}
+          limits={panels.limits(side)}
+          onResize={(px) => panels.resize(side, px)}
+          onCommit={panels.commit}
+          onReset={() => panels.reset(side)}
+        />
+      ))}
     </div>
   );
 }

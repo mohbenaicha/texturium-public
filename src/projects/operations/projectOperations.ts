@@ -1,7 +1,8 @@
 import type { NewProjectInput, ProjectStore } from '../ProjectStore';
-import { MODEL_BLOB_KEY, THUMBNAIL_MARKER, textureBlobKey } from '../records/blobKeys';
-import { migrateProjectRecord } from '../records/migrateProjectRecord';
-import { CURRENT_SCHEMA_VERSION, normalizeProjectName, summarizeProject, type ProjectRecord, type ProjectSummary, type TextureRecord } from '../records/projectRecords';
+import { MODEL_BLOB_KEY, THUMBNAIL_MARKER } from '../records/blobKeys';
+import { isRawRecord } from '../records/fieldReaders';
+import { SCHEMA_TOO_OLD_MESSAGE, isTooOldProjectRecord, migrateProjectRecord } from '../records/migrateProjectRecord';
+import { PROJECT_SCHEMA_VERSION, normalizeProjectName, summarizeProject, type ProjectRecord, type ProjectSummary } from '../records/projectRecords';
 import { StoreAbort, storeFailure } from '../storeError';
 import { readProjectOrAbort, storeSucceeded, timestampOf, type StoreContext } from './storeContext';
 
@@ -11,6 +12,20 @@ type ProjectMethods = Pick<
 >;
 
 const badNameFailure = () => storeFailure('corrupt', 'A project name needs 1 to 120 characters.');
+
+/** A list row for a record of an older version: what can be read of it, with the reason it cannot be opened (textures R22). */
+function summarizeUnreadable(raw: unknown): ProjectSummary | null {
+  if (!isRawRecord(raw) || typeof raw['id'] !== 'string') return null;
+  const mesh = raw['mesh'];
+  const triangles = isRawRecord(mesh) ? mesh['triangleCount'] : undefined;
+  return {
+    id: raw['id'],
+    name: typeof raw['name'] === 'string' && raw['name'].trim() !== '' ? raw['name'] : 'Untitled project',
+    updatedAt: typeof raw['updatedAt'] === 'string' ? raw['updatedAt'] : '',
+    triangleCount: typeof triangles === 'number' ? triangles : 0,
+    unreadable: SCHEMA_TOO_OLD_MESSAGE,
+  };
+}
 
 export function createProjectOperations(context: StoreContext): ProjectMethods {
   const { database, blobs } = context;
@@ -36,6 +51,10 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
       for (const raw of stored.value) {
         const loaded = migrateProjectRecord(raw);
         if (loaded.ok) summaries.push(summarizeProject(loaded.value));
+        else if (isTooOldProjectRecord(raw)) {
+          const row = summarizeUnreadable(raw);
+          if (row) summaries.push(row);
+        }
       }
       return { ok: true, value: summaries };
     },
@@ -45,32 +64,24 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
       if (name === null) return badNameFailure();
       const id = context.newId();
       const stamp = timestampOf(context);
-      const textures: TextureRecord[] = [];
-      const files: [string, Blob][] = [[MODEL_BLOB_KEY, input.model]];
-      for (const texture of input.textures) {
-        const blobKey = textureBlobKey(texture.materialName, texture.channel, textures.map((record) => record.blobKey));
-        textures.push({ materialName: texture.materialName, channel: texture.channel, blobKey, width: texture.width, height: texture.height, colorSpace: texture.colorSpace, source: 'file' });
-        files.push([blobKey, texture.blob]);
-      }
       const record: ProjectRecord = {
-        schemaVersion: CURRENT_SCHEMA_VERSION,
+        schemaVersion: PROJECT_SCHEMA_VERSION,
         id,
         name,
         createdAt: stamp,
         updatedAt: stamp,
         mesh: input.mesh,
         modelBlobKey: MODEL_BLOB_KEY,
-        textures,
+        pictures: [],
+        slots: [],
         generate: input.generate,
         setIds: [],
       };
-      // Files first, record last: a project is listed only once everything it points to is stored.
-      for (const [key, blob] of files) {
-        const written = await blobs.put(id, key, blob);
-        if (!written.ok) {
-          await blobs.deleteProject(id);
-          return written;
-        }
+      // File first, record last: a project is listed only once everything it points to is stored.
+      const written = await blobs.put(id, MODEL_BLOB_KEY, input.model);
+      if (!written.ok) {
+        await blobs.deleteProject(id);
+        return written;
       }
       const saved = await database.run(['projects'], 'readwrite', (tx) => tx.put('projects', record));
       if (!saved.ok) {
@@ -90,12 +101,13 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
         const next: ProjectRecord = {
           ...record,
           name,
-          schemaVersion: CURRENT_SCHEMA_VERSION,
+          schemaVersion: PROJECT_SCHEMA_VERSION,
           setIds: stored.setIds,
-          // The model, its mesh record and its file textures belong to the store (`replaceProjectModel`), like the set ids and the bakes.
+          // The model and its mesh record belong to the store (`replaceProjectModel`), and so do the pictures and slots, like the set ids.
           modelBlobKey: stored.modelBlobKey,
           mesh: stored.mesh,
-          textures: stored.textures,
+          pictures: stored.pictures,
+          slots: stored.slots,
           updatedAt: timestampOf(context),
         };
         if (stored.thumbnailKey === undefined) delete next.thumbnailKey;
@@ -110,7 +122,7 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
           ...stored,
           modelBlobKey: model.modelBlobKey,
           mesh: model.mesh,
-          textures: stored.textures.filter((texture) => texture.source === 'baked'), // the file textures belong to the old model
+          slots: [], // the pictures were made for the old UVs (textures R19); they stay as Previously generated
           updatedAt: timestampOf(context),
         });
       }),
