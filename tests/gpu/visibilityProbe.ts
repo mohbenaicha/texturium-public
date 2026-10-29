@@ -30,8 +30,8 @@ void main() {
   vec3 N = normalize(vN);
   bool seen = false;
   for (int i = 0; i < 6; i++) {
-    vec2 uv; float cosine; float reach;
-    if (layerSees(i, vWorld, N, uv, cosine, reach)) seen = true;
+    vec2 uv; float cosine; float reach; float visible;
+    if (layerSees(i, vWorld, N, uv, cosine, reach, visible)) seen = true;
   }
   gl_FragColor = vec4(seen ? 1.0 : 0.0, 0.0, 0.0, 1.0);
 }

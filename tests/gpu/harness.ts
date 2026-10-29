@@ -27,7 +27,9 @@ import { DEFAULT_LAYOUT_POLICY } from '../../src/projection/engine/capture/layou
 import { buildCoreResources } from '../../src/projection/engine/reproject/buildCoreResources';
 import { createLiveBlendMaterial, setLayerValue } from '../../src/projection/engine/reproject/liveBlendMaterial';
 import edgeMultiplierGlsl from '../../src/projection/engine/reproject/shaders/edgeMultiplier.glsl?raw';
+import layerProjectionGlsl from '../../src/projection/engine/reproject/shaders/layerProjection.glsl?raw';
 import { edgeProfile } from '../../src/projection/engine/weights/edgeProfile';
+import { edgeTaper } from '../../src/projection/engine/weights/edgeTaper';
 import { computeFaceAreasAndNormals } from '../../src/projection/engine/rig/computeFaceCoverage';
 import { createSphereModel } from '../support/sphereModel';
 import { accumulateAuxFixture, createConstantAuxTexture } from './auxBaseHarness';
@@ -398,6 +400,7 @@ export interface BlendSphereRequest {
   tileColours: number[][]; // 0-255 RGB per core layer, in layer order
   layerValues?: Record<number, number>;
   auxColour?: number[]; // sRGB 0-255 of one aux view (weight 0.01) standing in for the aux base; none by default
+  taperWidthPx?: number; // overrides the edge taper width (R13); a tiny value switches the taper off so only cos remains
 }
 
 export interface BlendSphereSummary {
@@ -424,6 +427,7 @@ async function blendSphere(request: BlendSphereRequest): Promise<BlendSphereSumm
     const auxTexture = createConstantAuxTexture(request.auxColour);
     const material = createLiveBlendMaterial(core.value, auxTexture);
     material.uniforms.uUnlit!.value = 1;
+    if (request.taperWidthPx !== undefined) material.uniforms.uTaper!.value = request.taperWidthPx;
     for (const [layer, value] of Object.entries(request.layerValues ?? {})) setLayerValue(material, Number(layer), value);
 
     const azimuth = (request.azimuthDeg * Math.PI) / 180;
@@ -461,32 +465,60 @@ async function blendSphere(request: BlendSphereRequest): Promise<BlendSphereSumm
 
 // R40: runs the GLSL edge multiplier on the GPU for each (v, r) pair, beside the CPU function.
 async function edgeProfileOnGpu(samples: [number, number][], rmax: number): Promise<{ gpu: number[]; cpu: number[] }> {
-  const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
-  try {
-    const material = new ShaderMaterial({
-      uniforms: { uV: { value: 0 }, uR: { value: 0 }, uRmax: { value: rmax } },
-      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `uniform float uV; uniform float uR; uniform float uRmax;
+  const gpu = await runScalarShader(
+    `uniform float uV; uniform float uR; uniform float uRmax;
 ${edgeMultiplierGlsl}
 void main() { gl_FragColor = vec4(edgeMultiplier(uV, uR, uRmax), 0.0, 0.0, 1.0); }`,
+    { uRmax: rmax },
+    samples.map(([v, r]) => ({ uV: v, uR: r })),
+  );
+  return { gpu, cpu: samples.map(([v, r]) => edgeProfile(v, r, rmax)) };
+}
+
+// R13: runs the GLSL edge taper from layerProjection.glsl on the GPU for each reach, beside the CPU function.
+async function edgeTaperOnGpu(reaches: number[], width: number): Promise<{ gpu: number[]; cpu: number[] }> {
+  const gpu = await runScalarShader(
+    `uniform float uR;
+${layerProjectionGlsl}
+void main() { gl_FragColor = vec4(edgeTaper(uR), 0.0, 0.0, 1.0); }`,
+    { uTaper: width },
+    reaches.map((r) => ({ uR: r })),
+  );
+  return { gpu, cpu: reaches.map((r) => edgeTaper(r, width)) };
+}
+
+// Renders a fragment shader once per set of per-sample uniforms into a float pixel and returns its red channel.
+async function runScalarShader(
+  fragmentShader: string,
+  fixedUniforms: Record<string, number>,
+  samples: Record<string, number>[],
+): Promise<number[]> {
+  const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
+  try {
+    const uniforms: Record<string, { value: number }> = {};
+    for (const [name, value] of Object.entries(fixedUniforms)) uniforms[name] = { value };
+    for (const name of Object.keys(samples[0] ?? {})) uniforms[name] = { value: 0 };
+    const material = new ShaderMaterial({
+      uniforms,
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader,
     });
     const scene = new Scene();
     scene.add(new Mesh(new PlaneGeometry(2, 2), material));
     const target = new WebGLRenderTarget(1, 1, { type: FloatType, format: RGBAFormat, depthBuffer: false });
-    const gpu: number[] = [];
+    const results: number[] = [];
     renderer.setRenderTarget(target);
-    for (const [v, r] of samples) {
-      material.uniforms.uV!.value = v;
-      material.uniforms.uR!.value = r;
+    for (const sample of samples) {
+      for (const [name, value] of Object.entries(sample)) uniforms[name]!.value = value;
       renderer.render(scene, new Camera());
       const pixel = new Float32Array(4);
       renderer.readRenderTargetPixels(target, 0, 0, 1, 1, pixel);
-      gpu.push(pixel[0]!);
+      results.push(pixel[0]!);
     }
     renderer.setRenderTarget(null);
     target.dispose();
     material.dispose();
-    return { gpu, cpu: samples.map(([v, r]) => edgeProfile(v, r, rmax)) };
+    return results;
   } finally {
     renderer.dispose();
   }
@@ -559,6 +591,7 @@ declare global {
     harness: {
       blendSphere: typeof blendSphere;
       edgeProfileOnGpu: typeof edgeProfileOnGpu;
+      edgeTaperOnGpu: typeof edgeTaperOnGpu;
       measureVisibility: typeof measureVisibility;
       captureFixture: typeof captureFixture;
       captureFillFixture: typeof captureFillFixture;
@@ -627,6 +660,7 @@ window.harness = {
   runFillRoundTrip,
   blendSphere,
   edgeProfileOnGpu,
+  edgeTaperOnGpu,
   measureVisibility,
   accumulateAuxFixture,
   compareDepthStorage,

@@ -1,7 +1,8 @@
 // Fixed engine parameters for reprojection (spec R13-R15, R21; PoC values).
-export const SHARPNESS_EXPONENT = 4; // G = cos^4
+export const SHARPNESS_EXPONENT = 1; // G = cos^1 * edge taper (R13, R21)
 export const DEPTH_TOLERANCE = 3e-3; // of the normalised depth range (Hunyuan)
-export const DEPTH_SLOPE_FACTOR = 1; // slope term sized to the depth-map texel
+export const DEPTH_SLOPE_FACTOR = 4; // slope term of 4 depth-map texels per unit of tan(facing angle) (R14)
+export const TAPER_MAP_SHARE = 0.2; // the edge taper is this share of the depth-map side wide (R13)
 export const EDGE_THRESHOLD = 80; // Sobel magnitude on depth * 255 that counts as a depth edge
 export const BACKGROUND_DEPTH = 0.9999; // normalised depth at or above this is background
 export const NEUTRAL_LAYER_VALUE = 0.5;
@@ -11,12 +12,18 @@ export const AUX_VIEW_WEIGHT = 0.01; // R16: aux views enter the blend at this f
 export const AUX_SKIP_COVERED_FRACTION = 0.99; // R17: skip an aux view when more than this share of its usable texels is covered
 export const AUX_BASE_SIZE_PX = 2048; // T, the side of the aux base (data-model)
 
+const REACH_STORAGE_MAX = 255; // a reach value is one byte
 const MAP_SIZE_SHARE = 0.4;
 const CORE_LAYER_COUNT = 6;
 
 // The side t of each core layer, depth map, reach map and brush map: 0.4 of the atlas side (architecture, 2026-10-17).
 export function computeMapSizePx(atlasSizePx: number): number {
   return Math.round(MAP_SIZE_SHARE * atlasSizePx);
+}
+
+// R13: the width in pixels over which a layer's weight rises from 0 at its edge to full, never more than the 255 px the reach map stores.
+export function computeTaperWidthPx(mapSizePx: number): number {
+  return Math.min(REACH_STORAGE_MAX, Math.round(TAPER_MAP_SHARE * mapSizePx));
 }
 
 // The side L of each colour layer of the core atlas: the largest core square side, so no tile is reduced (R49).

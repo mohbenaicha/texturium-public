@@ -14,7 +14,8 @@ void main() {
   vec2 imageUv;
   float cosine;
   float reach;
-  if (!layerSees(0, vWorld, N, imageUv, cosine, reach)) discard;
+  float visible;
+  if (!layerSees(0, vWorld, N, imageUv, cosine, reach, visible)) discard;
   if (uFlagOnly > 0.5) {
     gl_FragColor = vec4(1.0);
     return;

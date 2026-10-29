@@ -1,11 +1,16 @@
 import {
+  Camera,
   DataUtils,
   DoubleSide,
+  FloatType,
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
+  PlaneGeometry,
   Raycaster,
+  RGBAFormat,
   Scene,
+  ShaderMaterial,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
@@ -19,6 +24,8 @@ import { orthographicCameraFromRecord } from '../../src/projection/engine/rig/or
 import type { RigCameraRecord } from '../../src/projection/engine/rig/rigTypes';
 import { bakeTexture } from '../../src/projection/engine/reproject/bakeTexture';
 import { buildCoreResources, type CoreResources } from '../../src/projection/engine/reproject/buildCoreResources';
+import { createLayerUniforms } from '../../src/projection/engine/reproject/layerUniforms';
+import layerProjectionGlsl from '../../src/projection/engine/reproject/shaders/layerProjection.glsl?raw';
 import { createLiveBlendMaterial } from '../../src/projection/engine/reproject/liveBlendMaterial';
 import { BRUSH_TILE_PX, createBrushMaps, listTilesInRect, type BrushMaps } from '../../src/projection/engine/weights/brushMaps';
 import { createDefaultLayerValues } from '../../src/projection/engine/weights/layerValues';
@@ -89,6 +96,36 @@ function readGain(brush: BrushMaps, record: RigCameraRecord, layer: number, poin
   return DataUtils.fromHalfFloat(tile[(y % BRUSH_TILE_PX) * BRUSH_TILE_PX + (x % BRUSH_TILE_PX)]!);
 }
 
+// R13: the edge taper (GLSL) that each core layer gives a unit-sphere point, 0 where the layer does not see it.
+function readLayerTapers(renderer: WebGLRenderer, core: CoreResources, point: Point): number[] {
+  const normal = new Vector3(...point).normalize();
+  const material = new ShaderMaterial({
+    uniforms: { ...createLayerUniforms(core), uPoint: { value: normal } },
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform vec3 uPoint;
+${layerProjectionGlsl}
+void main() {
+  vec2 uv;
+  float cosine;
+  float reach;
+  float visible;
+  bool sees = layerSees(int(gl_FragCoord.x), uPoint, uPoint, uv, cosine, reach, visible);
+  gl_FragColor = vec4(sees ? edgeTaper(reach) * visible : 0.0, 0.0, 0.0, 1.0);
+}`,
+  });
+  const scene = new Scene();
+  scene.add(new Mesh(new PlaneGeometry(2, 2), material));
+  const target = new WebGLRenderTarget(core.cameras.length, 1, { type: FloatType, format: RGBAFormat, depthBuffer: false });
+  renderer.setRenderTarget(target);
+  renderer.render(scene, new Camera());
+  const pixels = new Float32Array(core.cameras.length * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, core.cameras.length, 1, pixels);
+  renderer.setRenderTarget(null);
+  target.dispose();
+  material.dispose();
+  return core.cameras.map((_, layer) => pixels[layer * 4]!);
+}
+
 const toStamp = (step: BrushStepRequest): BrushStamp => ({
   point: step.point,
   radiusWorld: step.radius,
@@ -118,6 +155,7 @@ export interface BrushScriptSummary {
   errorCode?: string;
   values?: number[]; // the gain at each probe after all steps
   layerCosines?: number[]; // facing of each core layer towards the first step's point (unit sphere: the point is the normal)
+  layerTapers?: number[]; // the R13 edge taper times the R14 visibility share each core layer gives the first step's point, 0 where it does not see it
   changedLayers?: boolean[]; // layers with any tile in a step's rectangle that is no longer all 1
   mapSizePx?: number;
   ledgerAfterStamps?: Record<string, number>;
@@ -148,6 +186,7 @@ export async function brushScript(request: BrushScriptRequest): Promise<BrushScr
       ok: true,
       values: request.probes.map((probe) => readGain(brush, core.cameras[probe.layer]!, probe.layer, probe.point)),
       layerCosines: core.cameras.map((record) => first.dot(basisOf(record).fwd.negate())),
+      layerTapers: readLayerTapers(renderer, core, request.steps[0]?.point ?? [0, 0, 1]),
       changedLayers,
       mapSizePx: brush.mapSizePx,
       ledgerAfterStamps: snapshotLedger(ledger),

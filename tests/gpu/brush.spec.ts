@@ -29,9 +29,9 @@ async function run(page: import('@playwright/test').Page, steps: Step[], options
 }
 
 // The layers whose camera sees a point at the given angle from the front, with their facing cosines.
-async function facing(page: import('@playwright/test').Page, point: Point): Promise<{ layer: number; cosine: number }[]> {
+async function facing(page: import('@playwright/test').Page, point: Point): Promise<{ layer: number; cosine: number; taper: number }[]> {
   const result = await run(page, [step('add', 0, point)]);
-  return result.layerCosines!.map((cosine, layer) => ({ layer, cosine })).filter(({ cosine }) => cosine > CUTOFF_COS);
+  return result.layerCosines!.map((cosine, layer) => ({ layer, cosine, taper: result.layerTapers![layer]! })).filter(({ cosine }) => cosine > CUTOFF_COS);
 }
 
 test('R24 a stamp changes only the layers that see the point, and hidden layers keep every tile', async ({ page }) => {
@@ -125,7 +125,7 @@ test('R25 equalize sets each seeing layer to mean weight over G times m, directl
   expect(seeing).toHaveLength(2); // front and right see this point
   const probes = seeing.map(({ layer }) => ({ layer, point: at(40) }));
   const { values } = await run(page, [step('equalize', 1, at(40))], { probes });
-  const g = seeing.map(({ cosine }) => cosine ** 4);
+  const g = seeing.map(({ cosine, taper }) => cosine * taper); // G = cos * edge taper (R13)
   const mean = (g[0]! + g[1]!) / 2; // layer values are neutral: m = 1 and b = 1
   // The engine takes normals from the depth map, which follow the flat faces of the sphere mesh, so allow 10% on G.
   g.forEach((weight, i) => expect(Math.abs(values![i]! - mean / weight) / (mean / weight)).toBeLessThan(0.1));
@@ -143,7 +143,7 @@ test('R25 equalize uses the layer multipliers: the weights G * m * b agree after
   values[facingLess.layer] = 0.8; // m = 1.6
   const probes = seeing.map(({ layer }) => ({ layer, point: at(40) }));
   const gains = (await run(page, [step('equalize', 1, at(40))], { probes, layerValues: values })).values!;
-  const weights = seeing.map(({ layer, cosine }, i) => cosine ** 4 * 2 * values[layer]! * gains[i]!);
+  const weights = seeing.map(({ layer, cosine, taper }, i) => cosine * taper * 2 * values[layer]! * gains[i]!);
   const mean = (weights[0]! + weights[1]!) / 2;
   expect(Math.abs(weights[0]! - weights[1]!) / mean).toBeLessThan(0.15);
   // The multiplier matters: neutral values would leave the gains at different numbers.

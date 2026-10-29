@@ -7,6 +7,7 @@ import { BACKGROUND_DEPTH, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from '../rep
 import edgeMultiplierGlsl from '../reproject/shaders/edgeMultiplier.glsl?raw';
 import layerProjectionGlsl from '../reproject/shaders/layerProjection.glsl?raw';
 import { listTilesInRect, MAX_GAIN, MIN_GAIN, type BrushMaps } from './brushMaps';
+import { EXCLUSIVE_GAIN_START } from './layerExclusivity';
 import { createBrushPassMaterial, renderBrushPass, type PixelRect } from './brushPass';
 import brushCopyFragment from './shaders/brushCopy.frag.glsl?raw';
 import brushStampFragment from './shaders/brushStamp.frag.glsl?raw';
@@ -87,6 +88,7 @@ export function stampBrush(
       uOp: { value: 0 },
       uMinGain: { value: MIN_GAIN },
       uMaxGain: { value: MAX_GAIN },
+      uExclusiveGain: { value: EXCLUSIVE_GAIN_START },
     }),
   );
   const copyMaterial = brush.passMaterial('copy', () => createBrushPassMaterial(brushCopyFragment, { uSource: { value: scratch.texture }, uLayer: { value: 0 } }));

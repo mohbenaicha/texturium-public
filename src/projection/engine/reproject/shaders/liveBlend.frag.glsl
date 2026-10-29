@@ -1,4 +1,4 @@
-// Live blend of the six core layers: w = G * m * b, blended in linear light (R13, R19, R24), plus the aux base scaled by
+// Live blend of the six core layers: w = G * m * b with G = cos * edge taper, blended in linear light (R13, R19, R24), plus the aux base scaled by
 // rho = sum(G m) / sum(G) so that lowering a layer does not let the aux views take over its texels (R16, R42). The brush gain
 // b is left out of rho on purpose: painting a layer away lets the aux base show (architecture, Brush).
 // colour = (sum(w c) + rho A_wc) / (sum(w) + rho A_w).
@@ -15,6 +15,16 @@ uniform float uSharp;
 uniform vec3 uBg;
 uniform float uUnlit;
 
+uniform float uExclusiveValue; // R52: the layer value at which a layer turns exclusive
+uniform float uExclusiveGain; // R52: the brush gain at which a layer turns exclusive
+uniform float uMaxGain;
+
+// R52: 0 below start, 1 at end, smooth between. Must stay identical to weights/layerExclusivity.ts.
+float exclusiveRamp(float x, float start, float end) {
+  float t = clamp((x - start) / (end - start), 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+
 void main() {
   // A mesh without normals has vN = 0: its face normal (toward the viewer, from the screen derivatives) stands in.
   vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
@@ -23,7 +33,16 @@ void main() {
   float wsum = 0.0;
   float gsum = 0.0;
   float gmsum = 0.0;
+  // First pass: which layers see the point, their weights before exclusivity, and the strongest exclusive layer (R52).
+  float present[6];
+  vec2 uvs[6];
+  float lods[6];
+  float gms[6];
+  float gains[6];
+  float exclusive[6];
+  float strongest = 0.0;
   for (int i = 0; i < 6; i++) {
+    present[i] = 0.0;
     // The mip level comes from derivatives, taken before any branch so they stay defined.
     vec2 imageUv = vec2(dot(vWorld - uPos[i], uRight[i]), dot(vWorld - uPos[i], uUp[i])) / uHalf[i] * 0.5 + 0.5;
     vec2 dx = dFdx(imageUv * uColorSize);
@@ -33,18 +52,31 @@ void main() {
     vec2 uv;
     float cosine;
     float reach;
-    if (!layerSees(i, vWorld, N, uv, cosine, reach)) continue;
-    float g = pow(cosine, uSharp);
+    float visible;
+    if (!layerSees(i, vWorld, N, uv, cosine, reach, visible)) continue;
+    float g = pow(cosine, uSharp) * edgeTaper(reach) * visible; // the taper and the soft depth test are in G, so rho below is not changed by them
     float gm = g * edgeMultiplier(uLayerValue[i], reach, uRmax);
     vec2 brushInset = vec2(0.5 / uMapSize);
-    vec2 colorInset = vec2(0.5 / uColorSize);
-    float w = gm * texture(uBrush, vec3(clamp(uv, brushInset, 1.0 - brushInset), float(i))).r;
-    acc += textureLod(uCoreAtlas, vec3(clamp(uv, colorInset, 1.0 - colorInset), float(i)), lod).rgb * w;
-    wsum += w;
+    float gain = texture(uBrush, vec3(clamp(uv, brushInset, 1.0 - brushInset), float(i))).r;
+    present[i] = 1.0;
+    uvs[i] = uv;
+    lods[i] = lod;
+    gms[i] = gm;
+    gains[i] = gain;
+    exclusive[i] = max(exclusiveRamp(uLayerValue[i], uExclusiveValue, 1.0), exclusiveRamp(gain, uExclusiveGain, uMaxGain)) * visible;
+    strongest = max(strongest, exclusive[i]);
     gsum += g;
     gmsum += gm;
   }
-  float rho = gsum > 1e-8 ? gmsum / gsum : 1.0;
+  // Second pass: an exclusive layer keeps its weight and takes the others' away, gradually below full exclusiveness (R52).
+  vec2 colorInset = vec2(0.5 / uColorSize);
+  for (int i = 0; i < 6; i++) {
+    if (present[i] < 0.5) continue;
+    float w = gms[i] * gains[i] * clamp(1.0 - strongest + exclusive[i], 0.0, 1.0);
+    acc += textureLod(uCoreAtlas, vec3(clamp(uvs[i], colorInset, 1.0 - colorInset), float(i)), lods[i]).rgb * w;
+    wsum += w;
+  }
+  float rho = (gsum > 1e-8 ? gmsum / gsum : 1.0) * (1.0 - strongest); // no aux share where a layer is exclusive
   vec4 aux = texture(uAuxBase, vUv);
   float denominator = wsum + rho * aux.a;
   bool reached = denominator > 1e-8 || aux.a > 1e-8;

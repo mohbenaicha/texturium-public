@@ -34,13 +34,21 @@ describe('addToActiveLayers', () => {
 });
 
 describe('equalizeActiveLayers', () => {
+  it('R52 never moves a layer into the exclusive range, however large its target is', () => {
+    // Layer 0 sees the shared texels at a graze (mean G 0.1) and layer 1 head on (1): the target value is far above 1.
+    const table = createEmptyOverlapTable();
+    overlap(table, 0, 1, 1000, 0.1, 1);
+    const after = equalizeActiveLayers(neutral(), ONLY_FIRST, 1, table);
+    expect(after.v[0]).toBeCloseTo(0.9, 6);
+  });
+
   it('R43 moves each active layer to the value that makes its effective weight equal the other layer (formula, amount 1)', () => {
     // Layer 0 sees the shared texels head on (mean G 1), layer 1 at a slant (0.5); both at multiplier 1.
     const table = createEmptyOverlapTable();
     overlap(table, 0, 1, 1000, 1, 0.5);
     const after = equalizeActiveLayers(neutral(), ALL, 1, table);
     expect(after.v[0]).toBeCloseTo(0.25, 12); // needs multiplier 0.5 * 1 / 1 = 0.5 -> v = 0.25
-    expect(after.v[1]).toBe(1); // needs multiplier 1 * 1 / 0.5 = 2 -> v = 1
+    expect(after.v[1]).toBe(0.9); // needs multiplier 1 * 1 / 0.5 = 2 -> v = 1, held at 0.9 where the exclusive range starts (R52)
     expect(after.v.slice(2)).toEqual([0.5, 0.5, 0.5, 0.5]); // nothing overlaps these
   });
 
@@ -73,7 +81,7 @@ describe('equalizeActiveLayers', () => {
     const table = createEmptyOverlapTable();
     overlap(table, 0, 1, 1000, 1, 0.5);
     const swapped = equalizeActiveLayers(neutral(), [false, true, true, false, false, false], 1, table);
-    expect(swapped.v[1]).toBe(1); // uses layer 0's untouched multiplier 1
+    expect(swapped.v[1]).toBe(0.9); // uses layer 0's untouched multiplier 1; the target 1 is held at 0.9 (R52)
     const both = equalizeActiveLayers(neutral(), ALL, 1, table);
     expect(both.v[1]).toBe(swapped.v[1]);
   });

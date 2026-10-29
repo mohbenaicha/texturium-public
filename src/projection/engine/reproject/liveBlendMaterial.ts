@@ -1,6 +1,8 @@
 import { Color, DataArrayTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, type Texture } from 'three';
 import type { CoreResources } from './buildCoreResources';
 import { createLayerUniforms } from './layerUniforms';
+import { MAX_GAIN } from '../weights/brushMaps';
+import { EXCLUSIVE_GAIN_START, EXCLUSIVE_VALUE_START } from '../weights/layerExclusivity';
 import { NEUTRAL_LAYER_VALUE, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from './reprojectParams';
 import edgeMultiplierGlsl from './shaders/edgeMultiplier.glsl?raw';
 import layerProjectionGlsl from './shaders/layerProjection.glsl?raw';
@@ -28,7 +30,7 @@ function getNeutralBrushTexture(): DataArrayTexture {
 }
 
 // R13, R16, R19-R21, R24, R30, R40, R42: the live viewport material. Every layer value starts at 0.5 (multiplier 1) and every
-// brush gain at 1, so the weight is cos^4. auxBase is the UV-space aux accumulation (texture of accumulateAuxBase). The bake
+// brush gain at 1, so the weight is cos times the edge taper. auxBase is the UV-space aux accumulation (texture of accumulateAuxBase). The bake
 // uses the same material in UV space, so preview and bake share one weight function (R33).
 export function createLiveBlendMaterial(resources: CoreResources, auxBase: Texture, options: LiveBlendOptions = {}): ShaderMaterial {
   return new ShaderMaterial({
@@ -45,6 +47,9 @@ export function createLiveBlendMaterial(resources: CoreResources, auxBase: Textu
       uLayerValue: { value: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE) },
       uRmax: { value: REACH_CAP_FRACTION * resources.mapSizePx },
       uSharp: { value: SHARPNESS_EXPONENT },
+      uExclusiveValue: { value: EXCLUSIVE_VALUE_START },
+      uExclusiveGain: { value: EXCLUSIVE_GAIN_START },
+      uMaxGain: { value: MAX_GAIN },
       uBg: { value: new Color(0x000000) },
       uUnlit: { value: 0 },
     },

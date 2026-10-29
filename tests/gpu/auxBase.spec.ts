@@ -51,7 +51,7 @@ test('R42 with no adjustment the aux view adds its 0.01 weight to the core blend
   );
   expect(result.ok).toBe(true);
   expect(result.pixel).toHaveLength(3);
-  const aux = 0.01 / 1.01; // Front weight cos^4 = 1, aux weight 0.01
+  const aux = 0.01 / 1.01; // Front weight cos = 1, aux weight 0.01
   expect(Math.abs((result.pixel?.[0] ?? 0) - encode(1 - aux))).toBeLessThanOrEqual(1.5);
   expect(Math.abs((result.pixel?.[1] ?? 0) - encode(aux))).toBeLessThanOrEqual(1.5);
 });
@@ -80,15 +80,16 @@ test('R42 when every covering core layer is at 0 the aux base shows', async ({ p
 });
 
 test('R42 with two overlapping layers the aux share follows the unadjusted weights (rho = sum(G m) / sum(G))', async ({ page }) => {
-  // 45 degrees: Front red and Right blue each have G = cos^4(45) = 0.25. Right at 0 gives rho = 0.5.
+  // 45 degrees, edge taper off: Front red and Right blue each have G = cos(45) = 0.7071. Right at 0 gives rho = 0.5.
   const result = await page.evaluate(
-    (c) => window.harness.blendSphere({ azimuthDeg: 45, tileColours: c, auxColour: [0, 255, 0], layerValues: { 1: 0 } }),
+    (c) => window.harness.blendSphere({ azimuthDeg: 45, tileColours: c, auxColour: [0, 255, 0], layerValues: { 1: 0 }, taperWidthPx: 1e-6 }),
     [RED, BLUE, GREY, GREY, GREY, GREY],
   );
   expect(result.ok).toBe(true);
   expect(result.pixel).toHaveLength(3);
-  const denominator = 0.25 + 0.5 * 0.01;
-  expect(Math.abs((result.pixel?.[0] ?? 0) - encode(0.25 / denominator))).toBeLessThanOrEqual(1.5);
+  const front = Math.cos(Math.PI / 4);
+  const denominator = front + 0.5 * 0.01;
+  expect(Math.abs((result.pixel?.[0] ?? 0) - encode(front / denominator))).toBeLessThanOrEqual(1.5);
   expect(Math.abs((result.pixel?.[1] ?? 0) - encode((0.5 * 0.01) / denominator))).toBeLessThanOrEqual(1.5);
   expect(result.pixel?.[2]).toBe(0);
 });

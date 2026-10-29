@@ -1,3 +1,4 @@
+import { EXCLUSIVE_VALUE_START } from './layerExclusivity';
 import { LAYER_COUNT, computeInteriorMultiplier, type LayerValues } from './layerValues';
 import type { OverlapTable } from './overlapTable';
 
@@ -36,7 +37,8 @@ export function equalizeActiveLayers(values: LayerValues, active: boolean[], amo
     v: values.v.map((value, i) => {
       if (!active[i]) return value;
       const target = computeEqualizedTarget(values, overlap, i);
-      return target === undefined ? value : clamp01(value + (target - value) * step);
+      // R52: equalize never writes into the exclusive range.
+      return target === undefined ? value : Math.min(EXCLUSIVE_VALUE_START, clamp01(value + (target - value) * step));
     }),
   };
 }

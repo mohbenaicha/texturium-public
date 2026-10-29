@@ -3,7 +3,7 @@ import { FACING_CUTOFF_DEGREES } from '../rig/rigTypes';
 import type { RigCameraRecord } from '../rig/rigTypes';
 import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import type { CoreResources } from './buildCoreResources';
-import { DEPTH_SLOPE_FACTOR, DEPTH_TOLERANCE } from './reprojectParams';
+import { DEPTH_SLOPE_FACTOR, DEPTH_TOLERANCE, computeTaperWidthPx } from './reprojectParams';
 
 const LAYER_SLOTS = 6;
 
@@ -34,6 +34,7 @@ export function createCameraUniforms(
     uMapSize: { value: mapSizePx },
     uCutCos: { value: Math.cos((FACING_CUTOFF_DEGREES * Math.PI) / 180) },
     uUseReach: { value: 1 },
+    uTaper: { value: computeTaperWidthPx(mapSizePx) },
   };
 }
 

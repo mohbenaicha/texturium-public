@@ -18,6 +18,7 @@ uniform float uStrength;
 uniform int uOp; // 0 add, 1 remove, 2 restore, 3 equalize
 uniform float uMinGain;
 uniform float uMaxGain;
+uniform float uExclusiveGain; // R52: the gain at which a layer turns exclusive; equalize never goes above it
 
 vec3 worldAt(int layer, ivec2 px, float depth) {
   vec2 p = (vec2(px) + 0.5) / uMapSize * 2.0 - 1.0;
@@ -55,7 +56,8 @@ bool layerSeesStampPoint(int layer) {
   vec2 uv;
   float cosine;
   float reach;
-  return layerSees(layer, uPoint, n, uv, cosine, reach);
+  float visible;
+  return layerSees(layer, uPoint, n, uv, cosine, reach, visible);
 }
 
 void main() {
@@ -85,14 +87,17 @@ void main() {
           vec2 uvJ;
           float cosineJ;
           float reachJ;
-          if (!layerSees(j, world, n, uvJ, cosineJ, reachJ)) continue;
+          float visibleJ;
+          if (!layerSees(j, world, n, uvJ, cosineJ, reachJ, visibleJ)) continue;
           float gain = j == uLayer ? old : texture(uBrush, vec3(uvJ, float(j))).r;
-          sum += pow(cosineJ, uSharp) * edgeMultiplier(uLayerValue[j], reachJ, uRmax) * gain;
+          sum += pow(cosineJ, uSharp) * edgeTaper(reachJ) * visibleJ * edgeMultiplier(uLayerValue[j], reachJ, uRmax) * gain;
           count += 1.0;
         }
-        float own = pow(dot(n, -uFwd[uLayer]), uSharp) * edgeMultiplier(uLayerValue[uLayer], reach, uRmax);
+        float own = pow(dot(n, -uFwd[uLayer]), uSharp) * edgeTaper(reach) * edgeMultiplier(uLayerValue[uLayer], reach, uRmax);
         if (count > 0.0 && own > 1e-6) result = mix(old, sum / count / own, clamp(amount, 0.0, 1.0));
       }
     }
   }
-  gl_FragColor = vec4(clamp(result, uMinGain, uMaxGain), 0.0, 0.0, 1.0);}
+  // R52: equalize stops below the exclusive range; the other modes may reach the top.
+  float maxGain = uOp == 3 ? uExclusiveGain : uMaxGain;
+  gl_FragColor = vec4(clamp(result, uMinGain, maxGain), 0.0, 0.0, 1.0);}

@@ -28,21 +28,45 @@ test('R19 midtone input colours are decoded from sRGB before blending (Front (12
   front.forEach((byte, channel) => expect(Math.abs((result.pixel?.[channel] ?? -99) - encode(0.5 * decode(byte)))).toBeLessThanOrEqual(1.5));
 });
 
-test('R13 the blend equals sum(w c) / sum(w) with w = cos^4 and a 75 degree cutoff (red Front, green Right, 20 degrees)', async ({ page }) => {
-  const result = await page.evaluate(() =>
-    window.harness.blendSphere({ azimuthDeg: 20, tileColours: [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255]] }),
+const TILES_20_DEGREES = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255]];
+
+test('R13 the blend equals sum(w c) / sum(w) with w = cos and a 75 degree cutoff once the edge taper is off (red Front, green Right, 20 degrees)', async ({ page }) => {
+  const result = await page.evaluate(
+    (tiles) => window.harness.blendSphere({ azimuthDeg: 20, tileColours: tiles, taperWidthPx: 1e-6 }),
+    TILES_20_DEGREES,
   );
   expect(result.ok).toBe(true);
   expect(result.pixel).toHaveLength(3);
   const radians = Math.PI / 180;
-  const wFront = Math.cos(20 * radians) ** 4;
-  const wRight = Math.cos(70 * radians) ** 4; // 70 degrees is inside the 75 degree cutoff
+  const wFront = Math.cos(20 * radians);
+  const wRight = Math.cos(70 * radians); // 70 degrees is inside the 75 degree cutoff
   const expectedRed = encode(wFront / (wFront + wRight));
   const expectedGreen = encode(wRight / (wFront + wRight));
   expect(Math.abs((result.pixel?.[0] ?? 0) - expectedRed)).toBeLessThanOrEqual(1.5);
   expect(Math.abs((result.pixel?.[1] ?? 0) - expectedGreen)).toBeLessThanOrEqual(1.5);
   expect(result.pixel?.[2]).toBe(0); // the Back and Left layers face away, Top and Bottom are past the cutoff
   expect(decode(result.pixel?.[1] ?? 0)).toBeGreaterThan(0);
+});
+
+test('R13 the edge taper lowers the weight of a layer seen near its own edge (green Right at 70 degrees counts for less)', async ({ page }) => {
+  const [flat, tapered] = await page.evaluate(
+    (tiles) =>
+      Promise.all([
+        window.harness.blendSphere({ azimuthDeg: 20, tileColours: tiles, taperWidthPx: 1e-6 }),
+        window.harness.blendSphere({ azimuthDeg: 20, tileColours: tiles }),
+      ]),
+    TILES_20_DEGREES,
+  );
+  expect(flat?.ok && tapered?.ok).toBe(true);
+  expect(tapered?.pixel?.[1] ?? 255).toBeLessThan((flat?.pixel?.[1] ?? 0) - 5);
+  expect(tapered?.pixel?.[0] ?? 0).toBeGreaterThan(flat?.pixel?.[0] ?? 255);
+});
+
+test('R13 the shader and the CPU edge taper agree within 1e-3', async ({ page }) => {
+  const reaches = [0, 1, 20, 41, 82, 120, 163, 164, 255];
+  const result = await page.evaluate((r) => window.harness.edgeTaperOnGpu(r, 164), reaches);
+  expect(result.gpu).toHaveLength(reaches.length);
+  result.gpu.forEach((value, i) => expect(Math.abs(value - result.cpu[i]!)).toBeLessThan(1e-3));
 });
 
 test('R13 a layer past the 75 degree cutoff adds nothing (green Right at 80 degrees from the view)', async ({ page }) => {
@@ -53,6 +77,42 @@ test('R13 a layer past the 75 degree cutoff adds nothing (green Right at 80 degr
   expect(result.pixel).toHaveLength(3);
   expect(result.pixel?.[1]).toBe(0); // Right is 80 degrees from the view and cos(80) < cos(75)
   expect(result.pixel?.[0]).toBe(255);
+});
+
+const RED_FRONT_BLUE_RIGHT = [[255, 0, 0], [0, 0, 255], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+
+test('R52 a layer at value 1 takes the texel outright although another layer overlaps it (red Front over blue Right, 45 degrees)', async ({ page }) => {
+  const result = await page.evaluate(
+    (tiles) => window.harness.blendSphere({ azimuthDeg: 45, tileColours: tiles, layerValues: { 0: 1 } }),
+    RED_FRONT_BLUE_RIGHT,
+  );
+  expect(result.ok).toBe(true);
+  expect(result.pixel).toEqual([255, 0, 0]);
+});
+
+test('R52 the same holds for the other layer (blue Right at value 1 over red Front)', async ({ page }) => {
+  const result = await page.evaluate(
+    (tiles) => window.harness.blendSphere({ azimuthDeg: 45, tileColours: tiles, layerValues: { 1: 1 } }),
+    RED_FRONT_BLUE_RIGHT,
+  );
+  expect(result.ok).toBe(true);
+  expect(result.pixel).toEqual([0, 0, 255]);
+});
+
+test('R52 below the exclusive range the layers still blend (value 0.9 on Front leaves blue in the pixel), and inside it blue falls away gradually', async ({ page }) => {
+  const blueAt = async (value: number): Promise<number> => {
+    const result = await page.evaluate(
+      ([tiles, v]) => window.harness.blendSphere({ azimuthDeg: 45, tileColours: tiles as number[][], layerValues: { 0: v as number } }),
+      [RED_FRONT_BLUE_RIGHT, value] as const,
+    );
+    expect(result.ok).toBe(true);
+    return result.pixel?.[2] ?? -1;
+  };
+  const [at09, at095, at1] = [await blueAt(0.9), await blueAt(0.95), await blueAt(1)];
+  expect(at09).toBeGreaterThan(0);
+  expect(at095).toBeLessThan(at09);
+  expect(at095).toBeGreaterThan(at1);
+  expect(at1).toBe(0);
 });
 
 test('R20 a layer value of 0 gives the same output as removing that layer', async ({ page }) => {
@@ -68,12 +128,12 @@ test('R20 a layer value of 0 gives the same output as removing that layer', asyn
   for (const channel of result.pixel ?? []) expect(Math.abs(channel - 255)).toBeLessThanOrEqual(1);
 });
 
-test('R21 the defaults are v 0.5 for every layer, sharpness 4 and a 75 degree cutoff', async ({ page }) => {
+test('R21 the defaults are v 0.5 for every layer, sharpness 1 and a 75 degree cutoff', async ({ page }) => {
   const result = await page.evaluate(() =>
     window.harness.blendSphere({ azimuthDeg: 45, tileColours: [[255, 255, 255], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }),
   );
   expect(result.layerValues).toEqual([0.5, 0.5, 0.5, 0.5, 0.5, 0.5]);
-  expect(result.sharpness).toBe(4);
+  expect(result.sharpness).toBe(1);
   expect(result.cutoffDegrees).toBeCloseTo(75, 6);
 });
 

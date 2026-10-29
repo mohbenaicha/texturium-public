@@ -2,7 +2,7 @@ import { DataArrayTexture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { CoreResources } from '../../../../src/projection/engine/reproject/buildCoreResources';
 import { createCameraUniforms, createLayerUniforms } from '../../../../src/projection/engine/reproject/layerUniforms';
-import { DEPTH_SLOPE_FACTOR, DEPTH_TOLERANCE } from '../../../../src/projection/engine/reproject/reprojectParams';
+import { DEPTH_SLOPE_FACTOR, DEPTH_TOLERANCE, computeTaperWidthPx } from '../../../../src/projection/engine/reproject/reprojectParams';
 import type { RigCameraRecord } from '../../../../src/projection/engine/rig/rigTypes';
 import { createCameraRecord } from '../../../support/fakeRenderer';
 
@@ -51,6 +51,11 @@ describe('createCameraUniforms', () => {
     expect(uniforms.uTol!.value).toBe(3e-3);
     expect(uniforms.uSlope!.value).toBe(DEPTH_SLOPE_FACTOR);
     expect(uniforms.uMapSize!.value).toBe(819);
+  });
+
+  it('engine R13 carries the edge taper width of the depth-map size, for every shader that weighs a layer', () => {
+    const uniforms = createCameraUniforms([createCameraRecord('a')], new DataArrayTexture(), new DataArrayTexture(), 819);
+    expect(uniforms.uTaper!.value).toBe(computeTaperWidthPx(819));
   });
 
   it('engine R13 sets the facing cutoff to the cosine of 75 degrees', () => {

@@ -11,9 +11,10 @@ void main() {
   vec2 imageUv;
   float cosine;
   float reach;
+  float visible;
   // A mesh without normals has vN = 0: its face normal (from the screen derivatives) stands in, as in the live blend.
   vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   vec3 N = dot(vN, vN) > 1e-12 ? normalize(vN) : faceN;
-  float seen = layerSees(uLayer, vWorld, N, imageUv, cosine, reach) ? 1.0 : 0.0;
+  float seen = layerSees(uLayer, vWorld, N, imageUv, cosine, reach, visible) ? 1.0 : 0.0;
   gl_FragColor = vec4(uTint * seen, seen * uStrength);
 }

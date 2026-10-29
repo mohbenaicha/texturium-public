@@ -7,8 +7,9 @@ void main() {
   vec2 imageUv;
   float cosine;
   float reach;
+  float visible;
   for (int i = 0; i < 6; i++) {
-    if (layerSees(i, vWorld, N, imageUv, cosine, reach)) {
+    if (layerSees(i, vWorld, N, imageUv, cosine, reach, visible)) {
       gl_FragColor = vec4(1.0);
       return;
     }
