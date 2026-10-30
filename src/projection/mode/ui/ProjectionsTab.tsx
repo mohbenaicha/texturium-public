@@ -2,12 +2,12 @@ import { useState } from 'react';
 import type { StoreApi } from 'zustand';
 import { Disclosure } from '../../../ui-kit';
 import type { Direction } from '../input/pickClosestLayer';
-import { toggleLayerActive } from '../input/toggleLayerActive';
 import { LAYER_NAMES } from '../layerNames';
 import type { ModeSession } from '../modeSession';
 import { modeStore, type ModeState } from '../modeStore';
 import { useSessionSnapshot } from '../useSessionSnapshot';
 import { LayerRow } from './LayerRow';
+import { useLayerClickGate } from './useLayerClickGate';
 import { useModeSelector } from './useModeSelector';
 import './ProjectionsTab.css';
 
@@ -29,6 +29,7 @@ export function ProjectionsTab({ session, store = modeStore, layers, auxCount }:
   const active = useModeSelector(store, (state) => state.activeLayers);
   const snapshot = useSessionSnapshot(session);
   const [auxOpen, setAuxOpen] = useState(false);
+  const clickLayer = useLayerClickGate(store, session);
   return (
     <div className="projections-tab">
       <ul className="projections-tab__rows">
@@ -41,7 +42,7 @@ export function ProjectionsTab({ session, store = modeStore, layers, auxCount }:
             active={active[layer] === true}
             value={snapshot.layerValues.v[layer] ?? 0.5}
             disabled={snapshot.phase !== 'ready'}
-            onToggle={() => toggleLayerActive(store, session, layer)}
+            onToggle={() => clickLayer(layer)}
           />
         ))}
       </ul>

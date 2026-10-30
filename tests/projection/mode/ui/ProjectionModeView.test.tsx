@@ -213,6 +213,19 @@ describe('ProjectionModeView: keys and pointer', () => {
   });
 });
 
+describe('ProjectionModeView: flash requests', () => {
+  it('R19 a flash request in the store flashes that layer in the viewport, once per request', () => {
+    const { store, session, viewport } = setup();
+    const flash = viewport.flashMaterial as ReturnType<typeof vi.fn>;
+    expect(flash).not.toHaveBeenCalled();
+    act(() => store.getState().requestFlash(4));
+    expect(session.callsTo('layerCoverageMaterial').map((call) => call.args)).toEqual([[4]]);
+    expect(flash).toHaveBeenCalledTimes(1);
+    act(() => store.getState().requestFlash(4));
+    expect(flash).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('ProjectionModeView: after a rebuild or a bake', () => {
   it('R28 when the phase returns to ready the six active flags are pushed to the session again', () => {
     const { store, session } = setup();

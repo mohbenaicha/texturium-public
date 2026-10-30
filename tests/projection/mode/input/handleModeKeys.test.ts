@@ -154,11 +154,23 @@ describe('mode keys: undo and redo', () => {
 });
 
 describe('mode keys: 1-6', () => {
-  it('R16 each digit flashes that layer\'s coverage material once per press', () => {
+  it('R17 a single press of each digit toggles that layer once the 300 ms window has passed, and flashes nothing', () => {
+    const { session, flashMaterial, press } = setup();
+    for (const [index, key] of ['1', '2', '3', '4', '5', '6'].entries()) {
+      expect(press(key).defaultPrevented).toBe(true);
+      expect(session.callsTo('setLayerActive')).toHaveLength(index);
+      vi.advanceTimersByTime(300);
+      expect(session.callsTo('setLayerActive').at(-1)?.args).toEqual([index, true]);
+    }
+    expect(flashMaterial).not.toHaveBeenCalled();
+  });
+
+  it('R16 a double press of each digit flashes that layer\'s coverage material', () => {
     const { session, flashMaterial, flashed, press } = setup();
     for (const [index, key] of ['1', '2', '3', '4', '5', '6'].entries()) {
-      vi.advanceTimersByTime(1000); // a pause between keys, so no press is a second press
-      expect(press(key).defaultPrevented).toBe(true);
+      vi.advanceTimersByTime(1000); // a pause between keys, so no press pairs with an earlier one
+      press(key);
+      press(key);
       expect(session.callsTo('layerCoverageMaterial').at(-1)?.args).toEqual([index]);
       expect(flashMaterial).toHaveBeenCalledTimes(index + 1);
     }
@@ -179,75 +191,78 @@ describe('mode keys: 1-6', () => {
     const { session, flashMaterial, press } = setup();
     session.setSnapshot({ phase: 'rebuilding' });
     press('2');
+    press('2');
     expect(flashMaterial).not.toHaveBeenCalled();
     session.setSnapshot({ phase: 'ready' });
     flashMaterial.mockRejectedValueOnce(new Error('lost'));
     vi.advanceTimersByTime(1000);
+    press('2');
     expect(() => press('2')).not.toThrow();
     await vi.advanceTimersByTimeAsync(0);
   });
 
-  it('R17 the same key twice within 300 ms flashes once and then toggles that layer', () => {
+  it('R16 the same key twice within 300 ms flashes the layer and does not toggle it', () => {
     const { store, session, flashMaterial, press } = setup();
     press('3');
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(299);
     press('3');
+    vi.advanceTimersByTime(1000);
     expect(flashMaterial).toHaveBeenCalledTimes(1);
-    expect(store.getState().activeLayers).toEqual([false, false, true, false, false, false]);
-    expect(session.callsTo('setLayerActive').at(-1)?.args).toEqual([2, true]);
+    expect(store.getState().activeLayers).toEqual([false, false, false, false, false, false]);
+    expect(session.callsTo('setLayerActive')).toHaveLength(0);
   });
 
-  it('R28 a double press while the session rebuilds changes nothing: the engine refuses and the store keeps its flag', () => {
+  it('R28 a single press while the session rebuilds changes nothing: the engine refuses and the store keeps its flag', () => {
     const { store, session, press } = setup();
     session.setSnapshot({ phase: 'rebuilding' });
     press('3');
-    press('3');
+    vi.advanceTimersByTime(300);
     expect(store.getState().activeLayers).toEqual([false, false, false, false, false, false]);
     expect(session.getSnapshot().activeLayers[2]).toBe(false);
   });
 
-  it('R17 a pause longer than 300 ms, or a different key between, makes the second press a new first press', () => {
+  it('R17 a pause longer than 300 ms makes the second press a new single press, and a different key does not pair', () => {
     const { store, flashMaterial, press } = setup();
     press('3');
-    vi.advanceTimersByTime(301);
+    vi.advanceTimersByTime(301); // toggled on
     press('3');
-    expect(flashMaterial).toHaveBeenCalledTimes(2);
-    press('4');
+    vi.advanceTimersByTime(301); // toggled off
+    expect(store.getState().activeLayers[2]).toBe(false);
     press('3');
-    expect(flashMaterial).toHaveBeenCalledTimes(4);
-    vi.advanceTimersByTime(1000);
-    press('3');
-    press('e'); // another key of ours also ends the window
-    press('3');
-    expect(flashMaterial).toHaveBeenCalledTimes(6);
-    expect(store.getState().activeLayers.some(Boolean)).toBe(false);
+    press('4'); // the held 3 goes through at once
+    expect(store.getState().activeLayers[2]).toBe(true);
+    vi.advanceTimersByTime(300);
+    expect(store.getState().activeLayers[3]).toBe(true);
+    expect(flashMaterial).not.toHaveBeenCalled();
   });
 
-  it('R17 after a toggle the next press of the key flashes again, and a third quick press does not toggle back', () => {
+  it('R17 after a double press the next press is a new single press', () => {
     const { store, flashMaterial, press } = setup();
     press('1');
-    press('1'); // toggled on
-    press('1'); // new first press
-    expect(flashMaterial).toHaveBeenCalledTimes(2);
+    press('1'); // flash
+    press('1'); // new single press
+    vi.advanceTimersByTime(300);
+    expect(flashMaterial).toHaveBeenCalledTimes(1);
     expect(store.getState().activeLayers[0]).toBe(true);
-    press('1'); // second of that pair: toggled off
-    expect(store.getState().activeLayers[0]).toBe(false);
   });
 
   it('R17 a held key (auto-repeat) is not a double press', () => {
     const { store, flashMaterial, press } = setup();
     press('5');
     press('5', { repeat: true });
-    expect(flashMaterial).toHaveBeenCalledTimes(1);
-    expect(store.getState().activeLayers[4]).toBe(false);
+    vi.advanceTimersByTime(300);
+    expect(flashMaterial).not.toHaveBeenCalled();
+    expect(store.getState().activeLayers[4]).toBe(true);
   });
 
   it('R17 keys that are not ours (Shift, F5) do not end the window', () => {
-    const { store, press } = setup();
+    const { store, flashMaterial, press } = setup();
     press('2');
     press('Shift');
     press('F5');
     press('2');
-    expect(store.getState().activeLayers[1]).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(flashMaterial).toHaveBeenCalledTimes(1);
+    expect(store.getState().activeLayers[1]).toBe(false);
   });
 });

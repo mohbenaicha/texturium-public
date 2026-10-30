@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModeStore } from '../../../../src/projection/mode/modeStore';
 import { LayerBadges } from '../../../../src/projection/mode/ui/LayerBadges';
 import { createFakeProjectionSession } from '../fakeProjectionSession';
@@ -25,13 +25,36 @@ describe('LayerBadges', () => {
     expect(badge(4).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('R19 a badge click flips that layer in the store and tells the session', () => {
-    const { store, session, badge } = setup();
-    fireEvent.click(badge(3));
-    expect(store.getState().activeLayers[2]).toBe(true);
-    expect(session.callsTo('setLayerActive').map((call) => call.args)).toEqual([[2, true]]);
-    fireEvent.click(badge(3));
-    expect(store.getState().activeLayers[2]).toBe(false);
+  it('R19 a single badge click flips that layer in the store and tells the session once the double-click window has passed', () => {
+    vi.useFakeTimers();
+    try {
+      const { store, session, badge } = setup();
+      fireEvent.click(badge(3));
+      expect(store.getState().activeLayers[2]).toBe(false);
+      act(() => void vi.advanceTimersByTime(300));
+      expect(store.getState().activeLayers[2]).toBe(true);
+      expect(session.callsTo('setLayerActive').map((call) => call.args)).toEqual([[2, true]]);
+      fireEvent.click(badge(3));
+      act(() => void vi.advanceTimersByTime(300));
+      expect(store.getState().activeLayers[2]).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('R19 a double badge click asks for a flash of that layer and does not toggle it', () => {
+    vi.useFakeTimers();
+    try {
+      const { store, session, badge } = setup();
+      fireEvent.click(badge(3));
+      fireEvent.click(badge(3));
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(store.getState().flashRequest?.layer).toBe(2);
+      expect(store.getState().activeLayers[2]).toBe(false);
+      expect(session.callsTo('setLayerActive')).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('R19 each badge is named by the layer it stands for', () => {

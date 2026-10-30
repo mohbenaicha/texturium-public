@@ -189,6 +189,24 @@ describe('modeStore: active layers, brush, debug and flash (R8, R17, R19, R27)',
     expect(store.getState().flashing).toBeNull();
   });
 
+  it('R19 a flash request names the layer and each request is a new one, even for the same layer', () => {
+    const store = createModeStore();
+    expect(store.getState().flashRequest).toBeNull();
+    store.getState().requestFlash(3);
+    const first = store.getState().flashRequest;
+    expect(first?.layer).toBe(3);
+    store.getState().requestFlash(3);
+    expect(store.getState().flashRequest?.layer).toBe(3);
+    expect(store.getState().flashRequest?.id).not.toBe(first?.id);
+  });
+
+  it('R19 a flash request for a layer that does not exist is ignored', () => {
+    const store = createModeStore();
+    store.getState().requestFlash(6);
+    store.getState().requestFlash(-1);
+    expect(store.getState().flashRequest).toBeNull();
+  });
+
   it('R5 two stores are independent', () => {
     const a = createModeStore();
     const b = createModeStore();

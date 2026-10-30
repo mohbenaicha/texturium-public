@@ -16,6 +16,11 @@ export interface Flash {
   remaining: number;
 }
 
+export interface FlashRequest {
+  layer: number;
+  id: number; // each request is a new one, so asking for the same layer again flashes again
+}
+
 export interface ModeState {
   mode: Mode;
   operation: Operation;
@@ -23,6 +28,7 @@ export interface ModeState {
   brush: BrushSettings;
   debugOn: boolean;
   flashing: Flash | null;
+  flashRequest: FlashRequest | null; // the layer a click asked to flash (R19); the view carries it out
   enterSet: (activeLayers: boolean[]) => void;
   toggleMode: () => void;
   selectOperation: (operation: Operation) => boolean;
@@ -31,6 +37,7 @@ export interface ModeState {
   setBrush: (patch: Partial<BrushSettings>) => void;
   setDebugOn: (on: boolean) => void;
   setFlashing: (flash: Flash | null) => void;
+  requestFlash: (layer: number) => void;
 }
 
 const DEFAULT_BRUSH: BrushSettings = { sizePx: 60, strength: 60, softness: 0.5 };
@@ -73,6 +80,7 @@ export const createModeStore = () =>
     brush: { ...DEFAULT_BRUSH },
     debugOn: false,
     flashing: null,
+    flashRequest: null,
 
     enterSet: (activeLayers) => {
       if (activeLayers.length !== LAYER_COUNT) return;
@@ -103,6 +111,10 @@ export const createModeStore = () =>
     setBrush: (patch) => set({ brush: readBrushPatch(get().brush, patch) }),
     setDebugOn: (debugOn) => set({ debugOn }),
     setFlashing: (flashing) => set({ flashing }),
+    requestFlash: (layer) => {
+      if (!isLayerIndex(layer)) return;
+      set({ flashRequest: { layer, id: (get().flashRequest?.id ?? 0) + 1 } });
+    },
   }));
 
 export const modeStore = createModeStore();

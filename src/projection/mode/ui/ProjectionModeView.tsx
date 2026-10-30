@@ -74,6 +74,21 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
   useEffect(() => attachModeKeys(document, { store, session, viewport, isBlocked: () => latest.current.blocked }), [store, session, viewport]);
   useEffect(() => attachAltMenuGuard(document), []);
 
+  // R19: a double click on a badge or row asks the store for a flash; the viewport is here, so this is where it is carried out.
+  const handledFlash = useRef(store.getState().flashRequest);
+  useEffect(
+    () =>
+      store.subscribe((state) => {
+        const request = state.flashRequest;
+        if (request === null || request === handledFlash.current) return;
+        handledFlash.current = request;
+        if (latest.current.blocked) return;
+        const material = session.layerCoverageMaterial(request.layer);
+        if (material.ok) viewport.flashMaterial(material.value).catch(() => undefined);
+      }),
+    [store, session, viewport],
+  );
+
   // R28: a rebuild or a bake ends with the engine's own flags; the store's are the ones the user sees, so push them again.
   const previousPhase = useRef(phase);
   useEffect(() => {
