@@ -67,7 +67,7 @@ describe('ModelsSection', () => {
     await show({ keyed: ['gemini'] });
     await waitFor(() => expect(dropdown().disabled).toBe(false));
     const page = screen.getByRole('region', { name: 'Models' });
-    expect(within(page).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['Prompt enhancer', 'Model lists']);
+    expect(within(page).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['Prompt enhancer', 'Max reference image size', 'Model lists']);
     expect(dropdown().closest('[data-control]')).not.toBeNull();
     expect(within(page).getAllByText('Prompt enhancer model').some((text) => text.closest('[data-label]') !== null)).toBe(true);
     expect(screen.getByRole('button', { name: 'Refresh' }).closest('[data-actions]')).not.toBeNull();
@@ -112,6 +112,63 @@ describe('ModelsSection', () => {
     fireEvent.click(dropdown());
     fireEvent.click(screen.getByRole('option', { name: 'Automatic' }));
     await waitFor(async () => expect((await store.loadAppSettings()).enhancer).toBeNull());
+  });
+
+  const enhancerSize = (): HTMLButtonElement => screen.getByRole('combobox', { name: 'Max image size for enhancer' }) as HTMLButtonElement;
+  const referenceSize = (): HTMLButtonElement => screen.getByRole('combobox', { name: 'Reference image size' }) as HTMLButtonElement;
+  const pick = (control: HTMLButtonElement, option: string): void => {
+    fireEvent.click(control);
+    fireEvent.click(screen.getByRole('option', { name: option }));
+  };
+
+  it('settings R14 the enhancer image size sits in the Prompt enhancer card with its hint, defaults to 1024 × 1024 and is enabled without a key', async () => {
+    await show({ keyed: [] });
+    await waitFor(() => expect(enhancerSize().textContent).toContain('1024 × 1024'));
+    expect(enhancerSize().disabled).toBe(false);
+    const card = screen.getByRole('heading', { name: 'Prompt enhancer' }).closest('[role="group"]') as HTMLElement;
+    expect(card.contains(enhancerSize())).toBe(true);
+    expect(within(card).getByText('Smaller images save tokens.')).toBeTruthy();
+    fireEvent.click(enhancerSize());
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((option) => option.textContent)).toEqual(['2048 × 2048', '1024 × 1024', '512 × 512']);
+  });
+
+  it('settings R14 the reference image size is its own card, defaults to 1024 × 1024 and offers the three sizes first', async () => {
+    await show({ keyed: ['gemini'] });
+    await waitFor(() => expect(referenceSize().textContent).toContain('1024 × 1024'));
+    const card = screen.getByRole('heading', { name: 'Max reference image size' }).closest('[role="group"]') as HTMLElement;
+    expect(card.contains(referenceSize())).toBe(true);
+    fireEvent.click(referenceSize());
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((option) => option.textContent)).toEqual(['2048 × 2048', '1024 × 1024', '512 × 512', 'Original size']);
+  });
+
+  it('settings R14 choosing a size saves it at once, and Original saves null', async () => {
+    const { store } = await show({ keyed: ['gemini'] });
+    await waitFor(() => expect(enhancerSize().disabled).toBe(false));
+    pick(enhancerSize(), '512 × 512');
+    await waitFor(async () => expect((await store.loadAppSettings()).enhancerImageMaxPx).toBe(512));
+    pick(referenceSize(), '2048 × 2048');
+    await waitFor(async () => expect((await store.loadAppSettings()).referenceImageMaxPx).toBe(2048));
+    expect(referenceSize().textContent).toContain('2048 × 2048');
+    pick(referenceSize(), 'Original size');
+    await waitFor(async () => expect((await store.loadAppSettings()).referenceImageMaxPx).toBeNull());
+  });
+
+  it('settings R14 saved sizes are shown when the section opens', async () => {
+    const test = await createTestStore();
+    await test.store.saveAppSettings({ enhancerImageMaxPx: 2048, referenceImageMaxPx: 512 });
+    render(<Host store={test.store} vault={fakeVault(['gemini'])} keysLoaded discover={noDiscover} />);
+    await waitFor(() => expect(enhancerSize().textContent).toContain('2048 × 2048'));
+    expect(referenceSize().textContent).toContain('512 × 512');
+  });
+
+  it('settings R14 a failed save shows the reason and the dropdown shows the stored value again', async () => {
+    const test = await createTestStore();
+    vi.spyOn(test.store, 'saveAppSettings').mockResolvedValue({ ok: false, error: { code: 'quota-exceeded', message: 'Browser storage is full.' } });
+    render(<Host store={test.store} vault={fakeVault(['gemini'])} keysLoaded discover={noDiscover} />);
+    await waitFor(() => expect(referenceSize().textContent).toContain('1024 × 1024'));
+    pick(referenceSize(), '512 × 512');
+    expect(await screen.findByText('Browser storage is full.')).toBeTruthy();
+    expect(referenceSize().textContent).toContain('1024 × 1024');
   });
 
   it('settings R5 a stored choice that is not in the list stays selected as "(not in the list)"', async () => {

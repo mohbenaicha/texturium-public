@@ -29,10 +29,12 @@ const inputs = (patch: Partial<GenerateInputs> = {}): GenerateInputs => ({
   quality: 'minimal',
   enhancer: { provider: 'openai', modelId: 'gpt-6-luna' },
   enhancerLevel: 'none',
+  enhancerImageMaxPx: 1024,
+  referenceImageMaxPx: null,
   ...patch,
 });
 
-function harness(patch: { engine?: Partial<GenerateDeps['engine']>; store?: Partial<GenerateDeps['store']>; keys?: Partial<GenerateDeps['keys']>; image?: () => Promise<unknown>; enhance?: () => Promise<unknown>; signal?: AbortSignal } = {}) {
+function harness(patch: { engine?: Partial<GenerateDeps['engine']>; store?: Partial<GenerateDeps['store']>; keys?: Partial<GenerateDeps['keys']>; image?: () => Promise<unknown>; enhance?: () => Promise<unknown>; scale?: (image: Blob, maxPx: number) => Promise<unknown>; signal?: AbortSignal } = {}) {
   const log: string[] = [];
   const saved = new Map<string, unknown>();
   const blobs = new Map<string, Blob>();
@@ -75,6 +77,7 @@ function harness(patch: { engine?: Partial<GenerateDeps['engine']>; store?: Part
       ...patch.store,
     },
     decodeImage: vi.fn(async () => bitmap),
+    scaleImage: vi.fn(patch.scale ?? (async (image: Blob, maxPx: number) => ({ ok: true, value: new Blob([`${image.size}-scaled-to-${maxPx}`], { type: image.type }) }))),
     report: vi.fn(),
     onEnhancedPrompt: vi.fn(),
     onAtlasCaptured: vi.fn(),
@@ -100,7 +103,7 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
   it('R7 the enhancer gets the user prompt and the atlas; the image model gets the enhanced prompt, the atlas and the references', async () => {
     const h = harness();
     await runGenerate(inputs(), h.deps);
-    expect(h.enhanceCalls[0]).toMatchObject({ request: { model: 'gpt-6-luna', prompt: 'weathered steel', atlas: captured.png } });
+    expect(h.enhanceCalls[0]).toMatchObject({ request: { model: 'gpt-6-luna', prompt: 'weathered steel' } });
     expect(h.generateCalls[0]).toMatchObject({ model: 'nano-banana', prompt: 'A scuffed steel plate.', atlas: captured.png, resolutionKey: '1K', sizePx: 1024, quality: 'minimal' });
     expect((h.generateCalls[0] as { references: Blob[] }).references).toHaveLength(1);
   });
@@ -133,6 +136,66 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
     await runGenerate(inputs(), h.deps);
     expect(h.raw.createPromptEnhancer).toHaveBeenCalledWith('openai');
     expect(h.raw.createImageGenerator).toHaveBeenCalledWith('gemini');
+  });
+});
+
+describe('runGenerate: the sizes sent to the providers (R29)', () => {
+  const sizeOf = (blob: unknown): number => (blob as Blob).size;
+
+  it('R29 the enhancer gets the atlas scaled to the enhancer size while the image model gets the full atlas', async () => {
+    const h = harness();
+    await runGenerate(inputs({ enhancerImageMaxPx: 512 }), h.deps);
+    const scaled = callsOf(h.raw.scaleImage).find((call) => call[0] === captured.png);
+    expect(scaled?.[1]).toBe(512);
+    expect((h.enhanceCalls[0] as { request: { atlas: Blob } }).request.atlas).not.toBe(captured.png);
+    expect(sizeOf((h.enhanceCalls[0] as { request: { atlas: Blob } }).request.atlas)).toBe(`${captured.png.size}-scaled-to-512`.length);
+    expect((h.generateCalls[0] as { atlas: Blob }).atlas).toBe(captured.png);
+  });
+
+  it('R29 each reference is scaled to the reference size', async () => {
+    const h = harness();
+    const references = [new Blob(['first-ref'], { type: 'image/png' }), new Blob(['second'], { type: 'image/jpeg' })];
+    await runGenerate(inputs({ references, referenceImageMaxPx: 512 }), h.deps);
+    const sent = (h.generateCalls[0] as { references: Blob[] }).references;
+    expect(sent).toHaveLength(2);
+    expect(sent.map(sizeOf)).toEqual([`${references[0]!.size}-scaled-to-512`.length, `${references[1]!.size}-scaled-to-512`.length]);
+    expect(callsOf(h.raw.scaleImage).filter((call) => references.includes(call[0] as Blob)).map((call) => call[1])).toEqual([512, 512]);
+  });
+
+  it('R29 Original (null) sends the references exactly as they are and scales none of them', async () => {
+    const h = harness();
+    const references = [new Blob(['ref'], { type: 'image/png' })];
+    await runGenerate(inputs({ references, referenceImageMaxPx: null }), h.deps);
+    expect((h.generateCalls[0] as { references: Blob[] }).references[0]).toBe(references[0]);
+    expect(callsOf(h.raw.scaleImage).some((call) => call[0] === references[0])).toBe(false);
+  });
+
+  it('R29 a failed atlas scaling fails the Enhancing prompt step with its text and sends no enhancer request', async () => {
+    const h = harness({ scale: async () => ({ ok: false, error: 'boom' }) });
+    const outcome = await runGenerate(inputs(), h.deps);
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) expect(outcome.error.message).toBe('The atlas could not be resized for the enhancer.');
+    expect(h.enhanceCalls).toHaveLength(0);
+    expect(h.generateCalls).toHaveLength(0);
+  });
+
+  it('R29 a failed reference scaling fails the Generating image step with its text and sends no image request', async () => {
+    const h = harness({ scale: async (image: Blob) => (image === captured.png ? { ok: true, value: image } : { ok: false, error: 'boom' }) });
+    const outcome = await runGenerate(inputs({ referenceImageMaxPx: 512 }), h.deps);
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) expect(outcome.error.message).toBe('A reference image could not be resized.');
+    expect(h.enhanceCalls).toHaveLength(1);
+    expect(h.generateCalls).toHaveLength(0);
+  });
+
+  it('R29 Retry keeps the sizes of the first attempt and does not scale the atlas again once the enhanced prompt exists', async () => {
+    const first = harness({ image: async () => ({ ok: false, error: providerError('server', true) }) });
+    const failed = await runGenerate(inputs({ enhancerImageMaxPx: 512, referenceImageMaxPx: 512 }), first.deps);
+    if (failed.ok) throw new Error('expected a failure');
+    const retry = harness();
+    await runGenerate(inputs({ enhancerImageMaxPx: 2048, referenceImageMaxPx: 2048, resume: failed.checkpoint }), retry.deps);
+    expect(callsOf(retry.raw.scaleImage).filter((call) => call[0] === captured.png)).toHaveLength(0);
+    expect(callsOf(retry.raw.scaleImage).every((call) => call[1] === 512)).toBe(true);
   });
 });
 

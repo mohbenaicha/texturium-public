@@ -6,7 +6,18 @@ const catalog = { fetchedAt: '2026-10-18T09:00:00.000Z', gemini: [{ id: 'gemini-
 describe('app settings record', () => {
   it('R5 anything missing or not an object gives the defaults', () => {
     for (const raw of [undefined, null, 'text', 5, [], {}]) expect(readAppSettings(raw), String(raw)).toEqual(DEFAULT_APP_SETTINGS);
-    expect(DEFAULT_APP_SETTINGS).toEqual({ schemaVersion: 1, lastOpenProjectId: null, enhancer: null, catalog: null, viewport: {}, panels: { leftPx: null, rightPx: null } });
+    expect(DEFAULT_APP_SETTINGS).toEqual({ schemaVersion: 1, lastOpenProjectId: null, enhancer: null, enhancerImageMaxPx: 1024, referenceImageMaxPx: 1024, catalog: null, viewport: {}, panels: { leftPx: null, rightPx: null } });
+  });
+
+  it('settings R14 the enhancer image size reads 512, 1024 or 2048 and anything else as 1024', () => {
+    for (const size of [512, 1024, 2048]) expect(readAppSettings({ enhancerImageMaxPx: size }).enhancerImageMaxPx).toBe(size);
+    for (const bad of [0, 768, '1024', null, undefined, 4096]) expect(readAppSettings({ enhancerImageMaxPx: bad }).enhancerImageMaxPx, String(bad)).toBe(1024);
+  });
+
+  it('settings R14 the reference image size reads 512, 1024, 2048 or null (Original) and anything else as 1024', () => {
+    for (const size of [512, 1024, 2048]) expect(readAppSettings({ referenceImageMaxPx: size }).referenceImageMaxPx).toBe(size);
+    for (const bad of [0, 768, '1024', undefined, 4096]) expect(readAppSettings({ referenceImageMaxPx: bad }).referenceImageMaxPx, String(bad)).toBe(1024);
+    expect(readAppSettings({ referenceImageMaxPx: null }).referenceImageMaxPx).toBeNull();
   });
 
   it('R5 a complete record reads back equal', () => {
@@ -14,6 +25,8 @@ describe('app settings record', () => {
       schemaVersion: 1,
       lastOpenProjectId: 'p1',
       enhancer: { provider: 'openai', modelId: 'gpt-5' },
+      enhancerImageMaxPx: 512,
+      referenceImageMaxPx: 2048,
       catalog,
       viewport: { hdri: 'studio', wireframe: true },
       panels: { leftPx: 320, rightPx: 300 },

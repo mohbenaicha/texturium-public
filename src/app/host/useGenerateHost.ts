@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { StoreApi } from 'zustand';
-import { makeImagePreview, runLogStore, type GenerateState, type RunLogActions, type UvOptions } from '../../generation';
+import { makeImagePreview, runLogStore, scaleImageToMaxSide, type GenerateState, type RunLogActions, type UvOptions } from '../../generation';
 import {
   captureAtlas,
   chooseCameras,
@@ -17,7 +17,7 @@ import type { ProjectRecord } from '../../projects/records/projectRecords';
 import type { Viewport } from '../../viewport';
 import type { ResolvedBackends } from '../backends/appBackends';
 import { runGenerateAction, type RetryState } from '../generateAction';
-import { runGenerate } from '../generateFlow';
+import { runGenerate, type GenerateDeps } from '../generateFlow';
 import { runGenerateUvAction } from '../generateUvAction';
 import type { ProjectionHost } from './useProjectionHost';
 
@@ -35,6 +35,7 @@ interface GenerateHostDeps {
     exportModelGlb: typeof exportModelGlb;
   };
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
+  scaleImage: GenerateDeps['scaleImage'];
   makePreview: (image: Blob, maxSide: number) => Promise<Blob>;
   newId: () => string;
   now: () => Date;
@@ -45,13 +46,14 @@ const defaultDeps: GenerateHostDeps = {
   runUv: runGenerateUvAction,
   engine: { chooseCameras, captureAtlas, validateReturned, createSession, createDefaultLayerValues, loadModel, ensureUvs, exportModelGlb },
   decodeImage: (blob) => createImageBitmap(blob),
+  scaleImage: scaleImageToMaxSide,
   makePreview: makeImagePreview,
   newId: () => crypto.randomUUID(),
   now: () => new Date(),
 };
 
 export interface GenerateHostOptions {
-  store: Pick<ProjectStore, 'saveSet' | 'writeBlob' | 'deleteSet' | 'loadProject' | 'readBlob' | 'replaceProjectModel'>;
+  store: Pick<ProjectStore, 'saveSet' | 'writeBlob' | 'deleteSet' | 'loadProject' | 'readBlob' | 'replaceProjectModel' | 'loadAppSettings'>;
   projectId: string;
   panel: StoreApi<GenerateState>;
   backends: Pick<ResolvedBackends, 'createImageGenerator' | 'createPromptEnhancer' | 'keys'>;
@@ -122,8 +124,13 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
         keys: backends.keys,
         store,
         decodeImage: deps.decodeImage,
+        scaleImage: deps.scaleImage,
         newId: deps.newId,
         now: deps.now,
+      },
+      loadImageSizes: async () => {
+        const settings = await store.loadAppSettings();
+        return { enhancerImageMaxPx: settings.enhancerImageMaxPx, referenceImageMaxPx: settings.referenceImageMaxPx };
       },
       signal: mine.signal,
       enterGenerated: (set, session) => latest.current.host.enterGenerated(set, session),

@@ -2,7 +2,7 @@ import type { StoreApi } from 'zustand';
 import { describeGenerateAvailability, findCatalogModel, type GenerateState, type RunError, type RunLogActions } from '../generation';
 import type { ProjectionSession } from '../projection/engine';
 import type { SavedSetRecord } from '../projects/records/savedSetRecord';
-import { buildGenerateInputs } from './buildGenerateInputs';
+import { buildGenerateInputs, type ImageSizeCaps } from './buildGenerateInputs';
 import type { GenerateCheckpoint, GenerateDeps, GenerateOutcome, runGenerate } from './generateFlow';
 
 // What Retry needs: the failed run's checkpoint and the run log row that run wrote (generate R25).
@@ -20,6 +20,7 @@ export interface GenerateActionDeps {
   isCurrentRun: () => boolean; // false once the project was left (a per-visit token, not the project id): nothing more is written to the panel
   log: Pick<RunLogActions, 'begin' | 'resume' | 'setAtlas' | 'setEnhancedPrompt' | 'setImage' | 'finish'>;
   makePreview: (image: Blob, maxSide: number) => Promise<Blob>; // makeImagePreview: the smaller picture a log row keeps
+  loadImageSizes: () => Promise<ImageSizeCaps>; // the size caps saved on the Settings Models page (generate R29), read as the run starts
   resume?: RetryState; // Retry: what the failed run produced
 }
 
@@ -67,7 +68,7 @@ export async function runGenerateAction(projectId: string, deps: GenerateActionD
   const state = panel.getState();
   const availability = describeGenerateAvailability(state);
   if (!availability.enabled || availability.action !== 'generate') return resume ?? null;
-  const inputs = buildGenerateInputs(projectId, state, resume?.checkpoint);
+  const inputs = buildGenerateInputs(projectId, state, await deps.loadImageSizes(), resume?.checkpoint);
   if (inputs === null) return resume ?? null;
 
   const logId = openLogRow(projectId, state, deps, runDeps.now().getTime());

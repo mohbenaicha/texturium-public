@@ -6,6 +6,7 @@ import type { GenerateUvActionDeps } from '../../../src/app/generateUvAction';
 import { useGenerateHost, type GenerateHostOptions } from '../../../src/app/host/useGenerateHost';
 import { createGenerateStore, KNOWN_MODELS } from '../../../src/generation';
 import { createRunLogStore } from '../../../src/generation/runLogStore';
+import { DEFAULT_APP_SETTINGS } from '../../../src/projects/records/appSettingsRecord';
 import type { RunError } from '../../../src/generation';
 import { sampleProjectRecord } from '../../projects/projectFixtures';
 
@@ -41,7 +42,7 @@ function harness(patch: Partial<GenerateHostOptions> = {}) {
   const host = { enterGenerated: vi.fn(() => true), open: null, busy: false };
   const backends = { createImageGenerator: vi.fn(), createPromptEnhancer: vi.fn(), keys: { ensureUnlocked: vi.fn(), getKey: vi.fn() }, keysLoaded: true };
   const options = {
-    store: { name: 'store' },
+    store: { name: 'store', loadAppSettings: vi.fn(async () => ({ ...DEFAULT_APP_SETTINGS, enhancerImageMaxPx: 512 as const, referenceImageMaxPx: 2048 as const })) },
     projectId: 'a',
     panel,
     backends,
@@ -52,7 +53,7 @@ function harness(patch: Partial<GenerateHostOptions> = {}) {
     canWrite: true,
     reloadModel: vi.fn<GenerateHostOptions['reloadModel']>(async () => null),
     runLog: logStore.getState(),
-    deps: { run, runUv, engine: { name: 'engine' }, decodeImage: vi.fn(), makePreview: vi.fn(async (blob: Blob) => blob), newId: () => 'id', now: () => new Date(0) },
+    deps: { run, runUv, engine: { name: 'engine' }, decodeImage: vi.fn(), scaleImage: vi.fn(), makePreview: vi.fn(async (blob: Blob) => blob), newId: () => 'id', now: () => new Date(0) },
     ...patch,
   } as unknown as GenerateHostOptions;
   return { panel, logStore, session, run, runs, runUv, uvRuns, host, backends, options };
@@ -83,7 +84,7 @@ describe('useGenerateHost: Generate, Cancel and Retry (generate R19)', () => {
     const hook = render(h);
     act(() => hook.result.current.onGenerate());
     await waitFor(() => expect(h.runs).toHaveLength(1));
-    expect(h.runs[0]?.inputs).toMatchObject({ projectId: 'a', prompt: 'a mossy stone' });
+    expect(h.runs[0]?.inputs).toMatchObject({ projectId: 'a', prompt: 'a mossy stone', enhancerImageMaxPx: 512, referenceImageMaxPx: 2048 }); // R29: the sizes saved on the Settings page
     expect(h.runs[0]?.deps).toMatchObject({ renderer: { name: 'renderer' }, model: { name: 'model' }, store: { name: 'store' }, keys: h.backends.keys, createImageGenerator: h.backends.createImageGenerator });
     await act(async () => h.runs[0]?.finish(ok(h.session)));
     expect(h.host.enterGenerated).toHaveBeenCalledWith(SET, h.session);

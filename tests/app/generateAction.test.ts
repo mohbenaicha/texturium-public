@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildGenerateInputs } from '../../src/app/buildGenerateInputs';
+import { buildGenerateInputs as buildInputsWithSizes } from '../../src/app/buildGenerateInputs';
 import { runGenerateAction, type GenerateActionDeps } from '../../src/app/generateAction';
 import type { GenerateCheckpoint, GenerateDeps, GenerateInputs, GenerateOutcome } from '../../src/app/generateFlow';
 import { createGenerateStore, KNOWN_MODELS } from '../../src/generation';
@@ -20,6 +20,9 @@ function readyPanel() {
   s.addReferences([image('r1'), image('r2')]);
   return panel;
 }
+
+const buildGenerateInputs = (projectId: string, state: Parameters<typeof buildInputsWithSizes>[1], resume?: Parameters<typeof buildInputsWithSizes>[3]) =>
+  buildInputsWithSizes(projectId, state, { enhancerImageMaxPx: 1024, referenceImageMaxPx: null }, resume);
 
 describe('buildGenerateInputs (R19)', () => {
   it('R19 takes the prompt, references in order, model, output size, atlas size, quality and the picked enhancer from the panel', () => {
@@ -90,12 +93,27 @@ function setup(outcome: GenerateOutcome | ((deps: GenerateDeps, inputs: Generate
     isCurrentRun: () => true,
     log: runLog.getState(),
     makePreview,
+    loadImageSizes: async () => ({ enhancerImageMaxPx: 1024, referenceImageMaxPx: null }),
     ...patch,
   };
   return { panel, session, run, enterGenerated, deps, runLog, makePreview };
 }
 const rows = (h: { runLog: ReturnType<typeof createRunLogStore> }) => h.runLog.getState().records;
 const success = (session: unknown): GenerateOutcome => ({ ok: true, value: { set: SET, session: session as never, enhancedPrompt: 'enhanced', droppedAuxIds: [] } });
+
+describe('runGenerateAction image sizes (R29)', () => {
+  it('R29 the run\'s inputs carry the sizes read from the settings when the run starts', async () => {
+    const h = setup(success({}), { loadImageSizes: async () => ({ enhancerImageMaxPx: 512, referenceImageMaxPx: 2048 }) });
+    await runGenerateAction('p1', h.deps);
+    expect(h.run.mock.calls[0]?.[0]).toMatchObject({ enhancerImageMaxPx: 512, referenceImageMaxPx: 2048 });
+  });
+
+  it('R29 Original (null) reaches the run as null', async () => {
+    const h = setup(success({}));
+    await runGenerateAction('p1', h.deps);
+    expect(h.run.mock.calls[0]?.[0]).toMatchObject({ enhancerImageMaxPx: 1024, referenceImageMaxPx: null });
+  });
+});
 
 describe('runGenerateAction (R19)', () => {
   it('R19 a refused action (the panel says Generate is disabled) touches nothing and runs nothing', async () => {
@@ -283,7 +301,7 @@ describe('runGenerateAction (R19)', () => {
   });
 
   it('R25 Retry after its row was deleted makes a new row with the prompt the first attempt used, and feeds it the reused parts', async () => {
-    const first = setup({ ok: false, error: failed, step: 'generate', checkpoint: { used: { prompt: 'first prompt', references: [] }, enhancedPrompt: 'enhanced' } });
+    const first = setup({ ok: false, error: failed, step: 'generate', checkpoint: { used: { prompt: 'first prompt', references: [], enhancerImageMaxPx: 1024, referenceImageMaxPx: null }, enhancedPrompt: 'enhanced' } });
     const kept = await runGenerateAction('p1', first.deps);
     first.runLog.getState().remove(kept!.logId);
     expect(rows(first)).toEqual([]);

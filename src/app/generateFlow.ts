@@ -1,5 +1,5 @@
 import type { WebGLRenderer } from 'three';
-import type { EnhancerChoice, GeneratedImage, ImageGenerator, PromptEnhancer, RunError, RunStep } from '../generation';
+import type { EnhancerChoice, GeneratedImage, ImageGenerator, PromptEnhancer, Result, RunError, RunStep } from '../generation';
 import type { KeyVault, Provider } from '../keys';
 import { DEFAULT_SELECTION_OPTIONS } from '../projection/engine';
 import type {
@@ -35,13 +35,15 @@ export interface GenerateInputs {
   quality: string | null;
   enhancer: EnhancerChoice;
   enhancerLevel: string | null; // the enhancer model's table level (R8), null when it has none
+  enhancerImageMaxPx: number; // R29: the longest side of the atlas the enhancer sees
+  referenceImageMaxPx: number | null; // R29: the longest side of each reference sent to the image model; null = as uploaded
   resume?: GenerateCheckpoint;
 }
 type GenerateRequestResolution = Parameters<ImageGenerator['generate']>[0]['resolutionKey'];
 
 // What a failed run produced so far; a Retry passes it back as `resume` so no step is repeated (R9).
 export interface GenerateCheckpoint {
-  used?: { prompt: string; references: Blob[] }; // the prompt and references the first attempt ran with: Retry ignores later edits to them (R9, R19)
+  used?: Pick<GenerateInputs, 'prompt' | 'references' | 'enhancerImageMaxPx' | 'referenceImageMaxPx'>; // what the first attempt ran with: Retry ignores later edits to the prompt and references and later changes to the sizes (R9, R19, R29)
   captured?: { atlas: CapturedAtlas; selection: SelectionResult };
   enhancedPrompt?: string;
   image?: GeneratedImage;
@@ -62,6 +64,7 @@ export interface GenerateDeps {
   keys: Pick<KeyVault, 'ensureUnlocked' | 'getKey'>;
   store: Pick<ProjectStore, 'saveSet' | 'writeBlob' | 'deleteSet'>;
   decodeImage: (image: Blob) => Promise<ImageBitmap>;
+  scaleImage: (image: Blob, maxPx: number) => Promise<Result<Blob, string>>; // R29: scaleImageToMaxSide
   report: (step: RunStep, fraction: number) => void;
   onEnhancedPrompt: (text: string) => void;
   onAtlasCaptured: (atlasPng: Blob) => void; // the composite atlas, once captured (also after a Retry that reuses it): the run log row keeps it (R24, R25)
@@ -84,8 +87,8 @@ const keyMissing = (provider: Provider): StepFailure => failure({ category: 'aut
 // and create the session. Any failure ends the run with no set kept and the checkpoint of what was produced; a cancel is an `aborted` failure.
 export async function runGenerate(given: GenerateInputs, deps: GenerateDeps): Promise<GenerateOutcome> {
   const checkpoint: GenerateCheckpoint = { ...given.resume };
-  checkpoint.used ??= { prompt: given.prompt, references: given.references };
-  const inputs: GenerateInputs = { ...given, prompt: checkpoint.used.prompt, references: checkpoint.used.references };
+  checkpoint.used ??= { prompt: given.prompt, references: given.references, enhancerImageMaxPx: given.enhancerImageMaxPx, referenceImageMaxPx: given.referenceImageMaxPx };
+  const inputs: GenerateInputs = { ...given, ...checkpoint.used };
   let step: RunStep = 'capture';
   const stop = (error: RunError): GenerateOutcome => ({ ok: false, error, step, checkpoint: { ...checkpoint } });
   const begin = (next: RunStep): StepFailure | null => {
@@ -144,7 +147,9 @@ async function capture(inputs: GenerateInputs, deps: GenerateDeps, checkpoint: G
 async function enhance(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
   const apiKey = deps.keys.getKey(inputs.enhancer.provider);
   if (apiKey === null) return keyMissing(inputs.enhancer.provider);
-  const answer = await deps.createPromptEnhancer(inputs.enhancer.provider).enhance({ model: inputs.enhancer.modelId, prompt: inputs.prompt, atlas: atlasPng, level: inputs.enhancerLevel }, { apiKey, signal: deps.signal });
+  const scaled = await deps.scaleImage(atlasPng, inputs.enhancerImageMaxPx);
+  if (!scaled.ok) return failure({ category: 'engine', retryable: true, message: 'The atlas could not be resized for the enhancer.', details: scaled.error });
+  const answer = await deps.createPromptEnhancer(inputs.enhancer.provider).enhance({ model: inputs.enhancer.modelId, prompt: inputs.prompt, atlas: scaled.value, level: inputs.enhancerLevel }, { apiKey, signal: deps.signal });
   if (!answer.ok) return failure(runErrorFromProvider(answer.error));
   checkpoint.enhancedPrompt = answer.value;
   deps.onEnhancedPrompt(answer.value);
@@ -154,13 +159,27 @@ async function enhance(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blo
 async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, prompt: string, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
   const apiKey = deps.keys.getKey(inputs.provider);
   if (apiKey === null) return keyMissing(inputs.provider);
+  const references = await scaleReferences(inputs, deps);
+  if (!references.ok) return failure({ category: 'engine', retryable: true, message: 'A reference image could not be resized.', details: references.error });
   const answer = await deps.createImageGenerator(inputs.provider).generate(
-    { model: inputs.modelId, prompt, atlas: atlasPng, references: inputs.references, resolutionKey: inputs.resolutionKey, sizePx: inputs.sizePx, quality: inputs.quality },
+    { model: inputs.modelId, prompt, atlas: atlasPng, references: references.value, resolutionKey: inputs.resolutionKey, sizePx: inputs.sizePx, quality: inputs.quality },
     { apiKey, signal: deps.signal },
   );
   if (!answer.ok) return failure(runErrorFromProvider(answer.error));
   checkpoint.image = answer.value;
   return null;
+}
+
+// R29: the references as they are sent: each one scaled down to the reference size, or untouched for Original (null).
+async function scaleReferences(inputs: GenerateInputs, deps: GenerateDeps): Promise<{ ok: true; value: Blob[] } | { ok: false; error: string }> {
+  if (inputs.referenceImageMaxPx === null) return { ok: true, value: inputs.references };
+  const sent: Blob[] = [];
+  for (const reference of inputs.references) {
+    const scaled = await deps.scaleImage(reference, inputs.referenceImageMaxPx);
+    if (!scaled.ok) return scaled;
+    sent.push(scaled.value);
+  }
+  return { ok: true, value: sent };
 }
 
 // R49: the saved selection lists only the aux views the atlas kept; the coverage reached by selection stays as it was.
