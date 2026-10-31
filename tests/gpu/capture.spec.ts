@@ -83,3 +83,25 @@ test('R15 captureAtlas returns aborted when cancelled', async ({ page }) => {
   expect(summary.ok).toBe(false);
   expect(summary.errorCode).toBe('aborted');
 });
+
+test('R10 with a snapshot look the tiles show the given scene on the same layout, enter and leave run once, also when cancelled', async ({ page }) => {
+  const summary = await page.evaluate(() => window.harness.snapshotLookFixture('T-skarrik-21k.glb', 1024));
+  expect(summary.ok).toBe(true);
+  expect(summary.redPixelsGrey).toBe(0);
+  expect(summary.redPixels).toBeGreaterThan(50_000);
+  expect(summary.backgroundPixel).toEqual([0x30, 0x30, 0x30, 255]);
+  expect(summary.sameLayout).toBe(true);
+  expect(summary.events).toEqual(['enter', 'leave']);
+  expect(summary.abortedCode).toBe('aborted');
+  expect(summary.abortedEvents).toEqual(['enter', 'leave']);
+});
+
+test('R10 with the wireframe the grey tiles carry dark lines on the same layout, still grey, and a look ignores the wireframe', async ({ page }) => {
+  const summary = await page.evaluate(() => window.harness.snapshotLookFixture('T-skarrik-21k.glb', 1024));
+  expect(summary.ok).toBe(true);
+  expect(summary.darkPixelsGrey).toBe(0);
+  expect(summary.darkPixelsWireframe).toBeGreaterThan(2000);
+  expect(summary.wireframeSameLayout).toBe(true);
+  expect(summary.wireframeNonGreyPixels).toBe(0);
+  expect(summary.wireframeIgnoredWithLook).toBe(true);
+});

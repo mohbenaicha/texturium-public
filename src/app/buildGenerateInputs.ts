@@ -24,6 +24,7 @@ export function buildGenerateInputs(projectId: string, state: GenerateState, siz
     resolutionKey,
     sizePx: output.sizePx,
     atlasSizePx: atlas.sizePx,
+    atlasRender: state.atlasRender,
     quality: state.quality,
     enhancer,
     enhancerLevel,

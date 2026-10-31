@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { StoreApi } from 'zustand';
-import { makeImagePreview, runLogStore, scaleImageToMaxSide, type GenerateState, type RunLogActions, type UvOptions } from '../../generation';
+import { listAtlasSizes, makeImagePreview, runLogStore, scaleImageToMaxSide, type GenerateState, type RunLogActions, type UvOptions } from '../../generation';
 import {
   captureAtlas,
   chooseCameras,
@@ -19,11 +19,13 @@ import type { ResolvedBackends } from '../backends/appBackends';
 import { runGenerateAction, type RetryState } from '../generateAction';
 import { runGenerate, type GenerateDeps } from '../generateFlow';
 import { runGenerateUvAction } from '../generateUvAction';
+import { previewAtlas, type PreviewAtlasOutcome } from '../previewAtlas';
 import type { ProjectionHost } from './useProjectionHost';
 
 interface GenerateHostDeps {
   run: typeof runGenerate;
   runUv: typeof runGenerateUvAction;
+  previewAtlas: typeof previewAtlas;
   engine: {
     chooseCameras: typeof chooseCameras;
     captureAtlas: typeof captureAtlas;
@@ -44,6 +46,7 @@ interface GenerateHostDeps {
 const defaultDeps: GenerateHostDeps = {
   run: runGenerate,
   runUv: runGenerateUvAction,
+  previewAtlas,
   engine: { chooseCameras, captureAtlas, validateReturned, createSession, createDefaultLayerValues, loadModel, ensureUvs, exportModelGlb },
   decodeImage: (blob) => createImageBitmap(blob),
   scaleImage: scaleImageToMaxSide,
@@ -57,7 +60,7 @@ export interface GenerateHostOptions {
   projectId: string;
   panel: StoreApi<GenerateState>;
   backends: Pick<ResolvedBackends, 'createImageGenerator' | 'createPromptEnhancer' | 'keys'>;
-  viewport: Pick<Viewport, 'renderer'> | null;
+  viewport: Pick<Viewport, 'renderer' | 'snapshotLook'> | null;
   engineModel: LoadedModel | null;
   project: ProjectRecord | null;
   host: Pick<ProjectionHost, 'enterGenerated' | 'open' | 'busy'>;
@@ -72,6 +75,7 @@ export interface GenerateHost {
   onRetry: () => void;
   onCancel: () => void;
   onGenerateUv: (options: UvOptions) => void;
+  onPreviewAtlas: () => Promise<PreviewAtlasOutcome>;
 }
 
 /**
@@ -119,6 +123,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
         renderer: viewport.renderer,
         model,
         engine: deps.engine,
+        snapshotLook: () => viewport.snapshotLook(),
         createImageGenerator: backends.createImageGenerator,
         createPromptEnhancer: backends.createPromptEnhancer,
         keys: backends.keys,
@@ -150,6 +155,19 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
   const onRetry = useCallback(() => void startRun(retry.current), [startRun]);
   const onCancel = useCallback(() => controller.current?.abort(), []);
 
+  // R38: the atlas a run with the panel's size and render would send; no run, no provider, no log row.
+  const onPreviewAtlas = useCallback(async (): Promise<PreviewAtlasOutcome> => {
+    const { panel: generatePanel, viewport, engineModel: model, deps = defaultDeps } = latest.current;
+    if (viewport === null || model === null) return { ok: false, error: 'The model is not ready yet.' };
+    const state = generatePanel.getState();
+    const atlas = listAtlasSizes(state.maxTextureSize).find((option) => option.key === state.atlasKey);
+    if (atlas === undefined) return { ok: false, error: 'This device cannot make an atlas of that size.' };
+    return deps.previewAtlas(
+      { atlasSizePx: atlas.sizePx, atlasRender: state.atlasRender },
+      { renderer: viewport.renderer, model, engine: deps.engine, snapshotLook: () => viewport.snapshotLook(), signal: new AbortController().signal },
+    );
+  }, []);
+
   const onGenerateUv = useCallback((uvOptions: UvOptions) => {
     const { store, projectId: id, panel: generatePanel, reloadModel, deps = defaultDeps } = latest.current;
     const token = visit.current;
@@ -166,5 +184,5 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
     });
   }, []);
 
-  return { onGenerate, onRetry, onCancel, onGenerateUv };
+  return { onGenerate, onRetry, onCancel, onGenerateUv, onPreviewAtlas };
 }

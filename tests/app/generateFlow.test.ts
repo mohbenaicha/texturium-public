@@ -18,6 +18,7 @@ const captured: CapturedAtlas = {
   cameras: [{ id: 'c0' }, { id: 'c1' }] as unknown as CapturedAtlas['cameras'],
 };
 const selection = { selection: { options: {} }, cameras: [], curve: [], diagnostics: {} };
+const viewportLook = { scene: {}, enter: () => () => undefined };
 const returnedRecord = { blobKey: 'hash', sha256: 'hash', width: 1024, height: 1024, mime: 'image/jpeg' };
 
 const inputs = (patch: Partial<GenerateInputs> = {}): GenerateInputs => ({
@@ -30,6 +31,7 @@ const inputs = (patch: Partial<GenerateInputs> = {}): GenerateInputs => ({
   resolutionKey: '1K',
   sizePx: 1024,
   atlasSizePx: 2048,
+  atlasRender: 'grey',
   quality: 'minimal',
   enhancer: { provider: 'openai', modelId: 'gpt-6-luna' },
   enhancerLevel: 'none',
@@ -82,6 +84,7 @@ function harness(patch: { engine?: Partial<GenerateDeps['engine']>; store?: Part
     },
     decodeImage: vi.fn(async () => bitmap),
     scaleImage: vi.fn(patch.scale ?? (async (image: Blob, maxPx: number) => ({ ok: true, value: new Blob([`${image.size}-scaled-to-${maxPx}`], { type: image.type }) }))),
+    snapshotLook: vi.fn(() => viewportLook),
     report: vi.fn(),
     onEnhancedPrompt: vi.fn(),
     onAtlasCaptured: vi.fn(),
@@ -606,5 +609,47 @@ describe('runGenerate: keys (R14)', () => {
     const bad = harness({ image: async () => ({ ok: false, error: providerError('server', true, { details: 'busy' }) }) });
     const failed = await runGenerate(inputs(), bad.deps);
     expect(JSON.stringify(failed)).not.toContain('key-0123456789');
+  });
+});
+
+describe('runGenerate: the atlas render (R37, R39)', () => {
+  it('R37 the grey render captures with no option', async () => {
+    const h = harness();
+    await runGenerate(inputs({ atlasRender: 'grey' }), h.deps);
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({});
+    expect(h.raw.snapshotLook).not.toHaveBeenCalled();
+  });
+
+  it('R37 the wireframe render asks the engine for the wireframe and takes no look', async () => {
+    const h = harness();
+    await runGenerate(inputs({ atlasRender: 'wireframe' }), h.deps);
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true });
+    expect(h.raw.snapshotLook).not.toHaveBeenCalled();
+  });
+
+  it('R37 the viewport render captures with the viewport look', async () => {
+    const h = harness();
+    await runGenerate(inputs({ atlasRender: 'viewport' }), h.deps);
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ look: viewportLook });
+  });
+
+  it('R39 the enhancer request carries the focus of the run\'s render', async () => {
+    const grey = harness();
+    await runGenerate(inputs({ atlasRender: 'grey' }), grey.deps);
+    expect((grey.enhanceCalls[0] as { request: { prompt: string } }).request.prompt).toBe(buildEnhancerText(recipeForChannel('albedo', 'grey'), 'weathered steel'));
+    const viewport = harness();
+    await runGenerate(inputs({ atlasRender: 'viewport' }), viewport.deps);
+    expect((viewport.enhanceCalls[0] as { request: { prompt: string } }).request.prompt).toBe(buildEnhancerText(recipeForChannel('albedo', 'viewport'), 'weathered steel'));
+  });
+
+  it('R37 a Retry keeps the render of the first attempt, whatever the new inputs say', async () => {
+    const first = harness({ enhance: async () => ({ ok: false, error: providerError('server', true) }) });
+    const failed = await runGenerate(inputs({ atlasRender: 'viewport' }), first.deps);
+    expect(failed.ok).toBe(false);
+    const checkpoint = (failed as { checkpoint: GenerateCheckpoint }).checkpoint;
+    expect(checkpoint.used?.atlasRender).toBe('viewport');
+    const retry = harness();
+    await runGenerate(inputs({ atlasRender: 'grey', resume: checkpoint }), retry.deps);
+    expect((retry.enhanceCalls[0] as { request: { prompt: string } }).request.prompt).toBe(buildEnhancerText(recipeForChannel('albedo', 'viewport'), 'weathered steel'));
   });
 });

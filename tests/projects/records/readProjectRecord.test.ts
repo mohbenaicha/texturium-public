@@ -119,3 +119,23 @@ describe('readProjectRecord', () => {
     expect(raw['setIds']).toEqual(['set-1', 'set-2']);
   });
 });
+
+describe('readProjectRecord: atlas render (generate R37)', () => {
+  it('generate R37 a project saved before the atlas render existed reads as grey, a stored render is kept, another value is refused', () => {
+    const raw = rawSample();
+    delete (raw['generate'] as RawRecord)['atlasRender'];
+    expect(readProjectRecord(raw).generate.atlasRender).toBe('grey');
+    (raw['generate'] as RawRecord)['atlasRender'] = 'viewport';
+    expect(readProjectRecord(raw).generate.atlasRender).toBe('viewport');
+    (raw['generate'] as RawRecord)['atlasRender'] = 'shiny';
+    expect(refusedPath(raw)).toBe('generate.atlasRender');
+  });
+});
+
+describe('readProjectRecord: the wireframe atlas render (generate R37)', () => {
+  it('generate R37 a stored wireframe render is kept', () => {
+    const raw = rawSample();
+    (raw['generate'] as RawRecord)['atlasRender'] = 'wireframe';
+    expect(readProjectRecord(raw).generate.atlasRender).toBe('wireframe');
+  });
+});

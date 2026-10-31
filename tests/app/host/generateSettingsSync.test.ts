@@ -12,6 +12,7 @@ const base: GenerateSettingsRecord = {
   modelId: 'gemini-3-pro-image',
   resolutionKey: '2K',
   atlasKey: '2K',
+  atlasRender: 'grey',
   quality: 'medium',
 };
 const reference = (id: string): ReferenceImage => ({ id, name: `${id}.png`, width: 8, height: 4, blob: new Blob([id]) });
@@ -22,6 +23,7 @@ const panel = (patch: Partial<SavedPanelSettings> = {}): SavedPanelSettings => (
   modelId: 'gpt-image-2.5-sunburst',
   resolutionKey: '4K',
   atlasKey: '1K',
+  atlasRender: 'grey',
   quality: 'high',
   ...patch,
 });
@@ -36,6 +38,7 @@ describe('recordFromPanelSettings (R22)', () => {
       modelId: 'gpt-image-2.5-sunburst',
       resolutionKey: '4K',
       atlasKey: '1K',
+      atlasRender: 'grey',
       quality: 'high',
     });
   });
@@ -105,5 +108,13 @@ describe('panelSettingsFromRecord (R22)', () => {
     expect(settings.references.map((item) => item.id)).toEqual(['a', 'c']);
     expect(settings.references[0]).toMatchObject({ name: 'a.png', width: 2, height: 2 });
     expect(missing).toEqual(['b']);
+  });
+});
+
+describe('atlas render in the saved settings (R37)', () => {
+  it('R37 the record from the panel keeps the render and the panel from the record gets it back', () => {
+    const record = recordFromPanelSettings(panel({ atlasRender: 'viewport' }), base);
+    expect(record.atlasRender).toBe('viewport');
+    expect(panelSettingsFromRecord(record, () => null).settings.atlasRender).toBe('viewport');
   });
 });

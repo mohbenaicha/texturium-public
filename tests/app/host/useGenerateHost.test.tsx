@@ -39,6 +39,7 @@ function harness(patch: Partial<GenerateHostOptions> = {}) {
         uvRuns.push({ options, deps, finish: resolve });
       }),
   );
+  const previewAtlas = vi.fn(async (_inputs: unknown, _deps: unknown) => ({ ok: true as const, value: new Blob(['atlas']) }));
   const host = { enterGenerated: vi.fn(() => true), open: null, busy: false };
   const backends = { createImageGenerator: vi.fn(), createPromptEnhancer: vi.fn(), keys: { ensureUnlocked: vi.fn(), getKey: vi.fn() }, keysLoaded: true };
   const options = {
@@ -46,17 +47,17 @@ function harness(patch: Partial<GenerateHostOptions> = {}) {
     projectId: 'a',
     panel,
     backends,
-    viewport: { renderer: { name: 'renderer' } },
+    viewport: { renderer: { name: 'renderer' }, snapshotLook: () => ({ name: 'look' }) },
     engineModel: { name: 'model' },
     project: { ...sampleProjectRecord(), mesh: { ...sampleProjectRecord().mesh, uvSource: 'file' } },
     host,
     canWrite: true,
     reloadModel: vi.fn<GenerateHostOptions['reloadModel']>(async () => null),
     runLog: logStore.getState(),
-    deps: { run, runUv, engine: { name: 'engine' }, decodeImage: vi.fn(), scaleImage: vi.fn(), makePreview: vi.fn(async (blob: Blob) => blob), newId: () => 'id', now: () => new Date(0) },
+    deps: { run, runUv, previewAtlas, engine: { name: 'engine' }, decodeImage: vi.fn(), scaleImage: vi.fn(), makePreview: vi.fn(async (blob: Blob) => blob), newId: () => 'id', now: () => new Date(0) },
     ...patch,
   } as unknown as GenerateHostOptions;
-  return { panel, logStore, session, run, runs, runUv, uvRuns, host, backends, options };
+  return { panel, logStore, session, run, runs, runUv, uvRuns, previewAtlas, host, backends, options };
 }
 
 const render = (h: ReturnType<typeof harness>) => renderHook((props: GenerateHostOptions) => useGenerateHost(props), { initialProps: h.options });
@@ -259,5 +260,35 @@ describe('useGenerateHost: Generate UV (generate R17, R19)', () => {
     expect(h.uvRuns[0]?.deps.isActiveProject()).toBe(false);
     hook.rerender({ ...h.options, projectId: 'a' });
     expect(h.uvRuns[0]?.deps.isActiveProject()).toBe(false);
+  });
+});
+
+describe('useGenerateHost: atlas preview (generate R38)', () => {
+  it('R38 the preview captures with the panel\'s atlas size and render, the app\'s renderer and model and the viewport\'s look, and returns the PNG', async () => {
+    const h = harness();
+    h.panel.getState().setAtlasKey('2K');
+    h.panel.getState().setAtlasRender('viewport');
+    const hook = render(h);
+    let result: unknown;
+    await act(async () => {
+      result = await hook.result.current.onPreviewAtlas();
+    });
+    expect(h.previewAtlas).toHaveBeenCalledTimes(1);
+    expect(h.previewAtlas.mock.calls[0]?.[0]).toEqual({ atlasSizePx: 2048, atlasRender: 'viewport' });
+    expect(h.previewAtlas.mock.calls[0]?.[1]).toMatchObject({ renderer: { name: 'renderer' }, model: { name: 'model' } });
+    expect(result).toMatchObject({ ok: true });
+    expect(h.run).not.toHaveBeenCalled();
+    expect(h.logStore.getState().records).toHaveLength(0);
+  });
+
+  it('R38 without the viewport or the engine model the preview answers with a message and captures nothing', async () => {
+    const h = harness({ viewport: null });
+    const hook = render(h);
+    let result: unknown;
+    await act(async () => {
+      result = await hook.result.current.onPreviewAtlas();
+    });
+    expect(result).toMatchObject({ ok: false });
+    expect(h.previewAtlas).not.toHaveBeenCalled();
   });
 });

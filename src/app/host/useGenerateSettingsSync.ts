@@ -17,7 +17,7 @@ export interface GenerateSettingsSyncOptions {
   delayMs?: number;
 }
 
-const WATCHED = ['prompt', 'references', 'provider', 'modelId', 'resolutionKey', 'atlasKey', 'quality'] as const;
+const WATCHED = ['prompt', 'references', 'provider', 'modelId', 'resolutionKey', 'atlasKey', 'atlasRender', 'quality'] as const;
 const snapshotOf = (state: GenerateState): SavedPanelSettings => ({
   prompt: state.prompt,
   references: state.references,
@@ -25,6 +25,7 @@ const snapshotOf = (state: GenerateState): SavedPanelSettings => ({
   modelId: state.modelId,
   resolutionKey: state.resolutionKey,
   atlasKey: state.atlasKey,
+  atlasRender: state.atlasRender,
   quality: state.quality,
 });
 

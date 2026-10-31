@@ -301,7 +301,7 @@ describe('runGenerateAction (R19)', () => {
   });
 
   it('R25 Retry after its row was deleted makes a new row with the prompt the first attempt used, and feeds it the reused parts', async () => {
-    const first = setup({ ok: false, error: failed, step: 'generate', checkpoint: { used: { prompt: 'first prompt', channel: 'albedo', references: [], enhancerImageMaxPx: 1024, referenceImageMaxPx: null }, enhancedPrompt: 'enhanced' } });
+    const first = setup({ ok: false, error: failed, step: 'generate', checkpoint: { used: { prompt: 'first prompt', channel: 'albedo', atlasRender: 'grey', references: [], enhancerImageMaxPx: 1024, referenceImageMaxPx: null }, enhancedPrompt: 'enhanced' } });
     const kept = await runGenerateAction('p1', first.deps);
     first.runLog.getState().remove(kept!.logId);
     expect(rows(first)).toEqual([]);
@@ -437,5 +437,14 @@ describe('runGenerateAction (R19)', () => {
     expect(await runGenerateAction('p1', h.deps)).toBeNull();
     expect(h.panel.getState().error).toBeNull();
     expect(h.panel.getState().status).toBe('running');
+  });
+});
+
+describe('buildGenerateInputs: the atlas render (R37)', () => {
+  it('R37 carries the panel\'s atlas render into the inputs of the run', () => {
+    const panel = readyPanel();
+    expect(buildInputsWithSizes('p1', panel.getState(), { enhancerImageMaxPx: 1024, referenceImageMaxPx: null })).toMatchObject({ atlasRender: 'grey' });
+    panel.getState().setAtlasRender('viewport');
+    expect(buildInputsWithSizes('p1', panel.getState(), { enhancerImageMaxPx: 1024, referenceImageMaxPx: null })).toMatchObject({ atlasRender: 'viewport' });
   });
 });

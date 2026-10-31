@@ -36,7 +36,7 @@ export function sampleNewProject(overrides: Partial<NewProjectInput> = {}): NewP
     name: 'Skarrik helmet',
     mesh: { id: 'mesh-1', name: 'helmet', vertexCount: 120, triangleCount: 200, uvSource: 'file' },
     model: bytes(1, 2, 3, 4),
-    generate: { prompt: '', referenceImages: [], channel: 'albedo', provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', atlasKey: '2K', quality: 'medium' },
+    generate: { prompt: '', referenceImages: [], channel: 'albedo', provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', atlasKey: '2K', atlasRender: 'grey', quality: 'medium' },
     ...overrides,
   };
 }

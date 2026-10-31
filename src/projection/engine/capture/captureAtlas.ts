@@ -4,7 +4,7 @@ import type { ProgressHooks } from '../hooks';
 import type { LoadedModel } from '../model/modelTypes';
 import { requireUvs } from '../model/requireUvs';
 import type { SelectionResult } from '../rig/rigTypes';
-import type { CameraRecord, CapturedAtlas } from './captureTypes';
+import type { CameraRecord, CapturedAtlas, SnapshotOptions } from './captureTypes';
 import { layoutAtlas } from './layout/layoutAtlas';
 import { DEFAULT_LAYOUT_POLICY } from './layout/layoutPolicy';
 import { measureTrimRects } from './measureTrimRects';
@@ -20,14 +20,15 @@ async function encodePng(pixels: Uint8ClampedArray, atlasPx: number): Promise<Bl
   return canvas.convertToBlob({ type: 'image/png' });
 }
 
-// R4, R9, R10, R45, R49: renders the grey snapshots of the chosen cameras, each trimmed to its silhouette and scaled up, into
-// one square atlas PNG.
+// R4, R9, R10, R45, R49: renders the grey snapshots of the chosen cameras (with `options.wireframe` also their triangle edges; with `options.look` that scene drawn instead), each trimmed to
+// its silhouette and scaled up, into one square atlas PNG.
 export async function captureAtlas(
   renderer: WebGLRenderer,
   model: LoadedModel,
   selection: SelectionResult,
   atlasSizePx: number,
   hooks: ProgressHooks = {},
+  options: SnapshotOptions = {},
 ): Promise<Result<CapturedAtlas>> {
   const withUvs = requireUvs(model);
   if (!withUvs.ok) return withUvs;
@@ -47,7 +48,7 @@ export async function captureAtlas(
   );
   if (!layout.ok) return layout;
   const { tiles, layout: kind, shrinkShare, droppedAuxIndices } = layout.value;
-  const pixels = renderGreySnapshots(renderer, model.geometry, selection.cameras, tiles, atlasSizePx, hooks);
+  const pixels = renderGreySnapshots(renderer, model.geometry, selection.cameras, tiles, atlasSizePx, hooks, options);
   if (!pixels.ok) return pixels;
   let png: Blob;
   try {

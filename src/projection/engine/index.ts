@@ -8,7 +8,7 @@ export { ensureUvs } from './model/ensureUvs';
 export { exportModelGlb } from './model/exportModelGlb';
 export { captureAtlas } from './capture/captureAtlas';
 export { validateReturned } from './capture/validateReturned';
-export type { AtlasRecord, CameraRecord, CapturedAtlas, CropRect, ReturnedImageRecord } from './capture/captureTypes';
+export type { AtlasRecord, CameraRecord, CapturedAtlas, CropRect, ReturnedImageRecord, SnapshotLook, SnapshotOptions } from './capture/captureTypes';
 export { chooseCameras } from './rig/chooseCameras';
 export { DEFAULT_SELECTION_OPTIONS } from './rig/rigTypes';
 export type { RigCameraRecord, SelectionOptions, SelectionRecord, SelectionResult } from './rig/rigTypes';

@@ -1,3 +1,4 @@
+import type { Scene } from 'three';
 import type { RigCameraRecord } from '../rig/rigTypes';
 import type { FractionRect } from './layout/layoutTypes';
 
@@ -34,3 +35,16 @@ export interface ReturnedImageRecord {
 
 // Snapshots are drawn on this uniform opaque grey (data-model.md, CapturedAtlas).
 export const SNAPSHOT_BACKGROUND = 0x303030;
+
+// R10: what a caller may change in the snapshots. `wireframe` draws the model's triangle edges over the grey render and is ignored with a `look`.
+export interface SnapshotOptions {
+  look?: SnapshotLook;
+  wireframe?: boolean;
+}
+
+// R10: a scene the snapshots draw instead of the grey render. `enter` is called once before the first tile and the function it returns once after the last
+// (also on a cancel or an error), so a caller can hide what must not be in the picture, such as a grid or a background.
+export interface SnapshotLook {
+  scene: Scene;
+  enter(): () => void;
+}
