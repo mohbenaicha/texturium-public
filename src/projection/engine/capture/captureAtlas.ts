@@ -5,6 +5,7 @@ import type { LoadedModel } from '../model/modelTypes';
 import { requireUvs } from '../model/requireUvs';
 import type { SelectionResult } from '../rig/rigTypes';
 import type { CameraRecord, CapturedAtlas, SnapshotOptions } from './captureTypes';
+import { drawTileBorders } from './drawTileBorders';
 import { layoutAtlas } from './layout/layoutAtlas';
 import { DEFAULT_LAYOUT_POLICY } from './layout/layoutPolicy';
 import { measureTrimRects } from './measureTrimRects';
@@ -50,6 +51,9 @@ export async function captureAtlas(
   const { tiles, layout: kind, shrinkShare, droppedAuxIndices } = layout.value;
   const pixels = renderGreySnapshots(renderer, model.geometry, selection.cameras, tiles, atlasSizePx, hooks, options);
   if (!pixels.ok) return pixels;
+  if (options.tileBorder === true) {
+    drawTileBorders(pixels.value, atlasSizePx, tiles.map((placement) => placement.content));
+  }
   let png: Blob;
   try {
     png = await encodePng(pixels.value, atlasSizePx);

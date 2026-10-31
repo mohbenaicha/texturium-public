@@ -14,6 +14,9 @@ export interface SnapshotLookSummary {
   wireframeSameLayout?: boolean;
   wireframeNonGreyPixels?: number;
   wireframeIgnoredWithLook?: boolean; // asked together with a look, the wireframe adds nothing
+  borderGrey?: TileBorderStats; // the tile border on the grey, the wireframe and the look render (R10)
+  borderWireframe?: TileBorderStats;
+  borderViewport?: TileBorderStats;
   events?: string[]; // enter and leave, in order, over the whole capture
   abortedCode?: string;
   abortedEvents?: string[];
@@ -47,6 +50,44 @@ function countNonGrey(pixels: Uint8ClampedArray): number {
   return count;
 }
 
+export interface TileBorderStats {
+  changedPixels: number; // pixels that differ between the atlas without and with the border
+  changedInsideTiles: number; // of those, pixels inside a tile's content
+  changedFarFromTiles: number; // of those, pixels more than one pixel away from every tile
+  whiteMidEdges: number; // of the four edge midpoints just outside each tile, how many are white
+  expectedMidEdges: number; // four per tile
+  sameLayout: boolean;
+}
+
+// The tile rectangles in pixels come from the crop rects (fractions of the atlas).
+function compareBorder(plain: Uint8ClampedArray, bordered: Uint8ClampedArray, plainCameras: unknown, borderedCameras: { cropRect: { x: number; y: number; w: number; h: number } }[], atlasPx: number): TileBorderStats {
+  const tiles = borderedCameras.map(({ cropRect }) => ({ x: Math.round(cropRect.x * atlasPx), y: Math.round(cropRect.y * atlasPx), w: Math.round(cropRect.w * atlasPx), h: Math.round(cropRect.h * atlasPx) }));
+  const distanceToTile = (x: number, y: number, tile: { x: number; y: number; w: number; h: number }): number => Math.max(tile.x - x, x - (tile.x + tile.w - 1), tile.y - y, y - (tile.y + tile.h - 1));
+  let changedPixels = 0;
+  let changedInsideTiles = 0;
+  let changedFarFromTiles = 0;
+  for (let y = 0; y < atlasPx; y += 1) {
+    for (let x = 0; x < atlasPx; x += 1) {
+      const offset = (y * atlasPx + x) * 4;
+      if (plain[offset] === bordered[offset] && plain[offset + 1] === bordered[offset + 1] && plain[offset + 2] === bordered[offset + 2]) continue;
+      changedPixels += 1;
+      const nearest = Math.min(...tiles.map((tile) => distanceToTile(x, y, tile)));
+      if (nearest <= 0) changedInsideTiles += 1;
+      if (nearest > 1) changedFarFromTiles += 1;
+    }
+  }
+  let whiteMidEdges = 0;
+  for (const tile of tiles) {
+    const midX = tile.x + Math.floor(tile.w / 2);
+    const midY = tile.y + Math.floor(tile.h / 2);
+    for (const [x, y] of [[tile.x - 1, midY], [tile.x + tile.w, midY], [midX, tile.y - 1], [midX, tile.y + tile.h]] as const) {
+      const offset = (y * atlasPx + x) * 4;
+      if (x >= 0 && y >= 0 && x < atlasPx && y < atlasPx && bordered[offset]! >= 250 && bordered[offset + 1]! >= 250 && bordered[offset + 2]! >= 250) whiteMidEdges += 1;
+    }
+  }
+  return { changedPixels, changedInsideTiles, changedFarFromTiles, whiteMidEdges, expectedMidEdges: tiles.length * 4, sameLayout: JSON.stringify(plainCameras) === JSON.stringify(borderedCameras) };
+}
+
 // Engine R10 (snapshot look and wireframe): the same cameras captured twice, grey and with a look that draws the model in red; checks the colours, the layout and the enter and leave calls, also on a cancel.
 export async function snapshotLookFixture(fileName: string, atlasPx: number): Promise<SnapshotLookSummary> {
   const bytes = await (await fetch(`/tests/fixtures/models/${fileName}`)).arrayBuffer();
@@ -78,6 +119,14 @@ export async function snapshotLookFixture(fileName: string, atlasPx: number): Pr
     const viewportPixels = await decode(viewport.value.png);
     const wireframePixels = await decode(wireframe.value.png);
     const bothPixels = await decode(both.value.png);
+    const borderStats = async (plainAtlas: typeof grey, plainPixels: Uint8ClampedArray, extra: Parameters<typeof captureAtlas>[5]): Promise<TileBorderStats | undefined> => {
+      const bordered = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { ...extra, tileBorder: true });
+      if (!bordered.ok || !plainAtlas.ok) return undefined;
+      return compareBorder(plainPixels, await decode(bordered.value.png), plainAtlas.value.cameras, bordered.value.cameras, atlasPx);
+    };
+    const borderGrey = await borderStats(grey, greyPixels, {});
+    const borderWireframe = await borderStats(wireframe, wireframePixels, { wireframe: true });
+    const borderViewport = await borderStats(viewport, viewportPixels, { look: { scene, enter: () => () => undefined } });
 
     const controller = new AbortController();
     const abortedEvents: string[] = [];
@@ -96,6 +145,9 @@ export async function snapshotLookFixture(fileName: string, atlasPx: number): Pr
       wireframeSameLayout: JSON.stringify(wireframe.value.cameras) === JSON.stringify(grey.value.cameras),
       wireframeNonGreyPixels: countNonGrey(wireframePixels),
       wireframeIgnoredWithLook: countDarkerThanBackground(bothPixels) === 0 && countRed(bothPixels) === countRed(viewportPixels),
+      ...(borderGrey ? { borderGrey } : {}),
+      ...(borderWireframe ? { borderWireframe } : {}),
+      ...(borderViewport ? { borderViewport } : {}),
       events,
       abortedCode: aborted.ok ? 'none' : aborted.error.code,
       abortedEvents,

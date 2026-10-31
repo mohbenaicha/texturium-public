@@ -163,7 +163,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
     const atlas = listAtlasSizes(state.maxTextureSize).find((option) => option.key === state.atlasKey);
     if (atlas === undefined) return { ok: false, error: 'This device cannot make an atlas of that size.' };
     return deps.previewAtlas(
-      { atlasSizePx: atlas.sizePx, atlasRender: state.atlasRender },
+      { atlasSizePx: atlas.sizePx, atlasRender: state.atlasRender, tileBorder: state.tileBorder },
       { renderer: viewport.renderer, model, engine: deps.engine, snapshotLook: () => viewport.snapshotLook(), signal: new AbortController().signal },
     );
   }, []);

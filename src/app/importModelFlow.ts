@@ -33,6 +33,7 @@ const NEW_PROJECT_GENERATE_SETTINGS: GenerateSettingsRecord = {
   resolutionKey: '2K',
   atlasKey: '2K',
   atlasRender: 'grey',
+  tileBorder: true,
   quality: 'medium',
 };
 

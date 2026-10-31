@@ -24,6 +24,7 @@ const SAVED: GenerateSettingsRecord = {
   resolutionKey: '4K',
   atlasKey: '1K',
   atlasRender: 'grey',
+  tileBorder: true,
   quality: 'high',
 };
 const image = (id: string): ReferenceImage => ({ id, name: `${id}.png`, width: 4, height: 4, blob: new Blob([id]) });

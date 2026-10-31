@@ -21,7 +21,7 @@ const engineError = (message: string): EngineError => ({ code: 'internal', messa
 describe('previewAtlas', () => {
   it('R38 picks the cameras and captures at the atlas size, like a run, and returns the PNG', async () => {
     const { deps, engine } = setup();
-    const result = await previewAtlas({ atlasSizePx: 2048, atlasRender: 'grey' }, deps);
+    const result = await previewAtlas({ atlasSizePx: 2048, atlasRender: 'grey', tileBorder: false }, deps);
     expect(result).toEqual({ ok: true, value: png });
     expect(engine.chooseCameras).toHaveBeenCalledTimes(1);
     expect((engine.captureAtlas as Mock).mock.calls[0]?.[3]).toBe(2048);
@@ -29,20 +29,31 @@ describe('previewAtlas', () => {
 
   it('R38 the grey render is captured with no option, the wireframe render with the wireframe and the viewport render with the viewport look', async () => {
     const grey = setup();
-    await previewAtlas({ atlasSizePx: 1024, atlasRender: 'grey' }, grey.deps);
+    await previewAtlas({ atlasSizePx: 1024, atlasRender: 'grey', tileBorder: false }, grey.deps);
     expect((grey.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({});
     const wireframe = setup();
-    await previewAtlas({ atlasSizePx: 1024, atlasRender: 'wireframe' }, wireframe.deps);
+    await previewAtlas({ atlasSizePx: 1024, atlasRender: 'wireframe', tileBorder: false }, wireframe.deps);
     expect((wireframe.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ wireframe: true });
     const viewport = setup();
-    await previewAtlas({ atlasSizePx: 1024, atlasRender: 'viewport' }, viewport.deps);
+    await previewAtlas({ atlasSizePx: 1024, atlasRender: 'viewport', tileBorder: false }, viewport.deps);
     expect((viewport.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ look });
+  });
+
+  it('R40 the tile border is asked of the engine with every render when it is on, and left out when it is off', async () => {
+    for (const [atlasRender, expected] of [['grey', {}], ['wireframe', { wireframe: true }], ['viewport', { look }]] as const) {
+      const on = setup();
+      await previewAtlas({ atlasSizePx: 1024, atlasRender, tileBorder: true }, on.deps);
+      expect((on.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ ...expected, tileBorder: true });
+      const off = setup();
+      await previewAtlas({ atlasSizePx: 1024, atlasRender, tileBorder: false }, off.deps);
+      expect((off.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual(expected);
+    }
   });
 
   it('R38 a failure in choosing the cameras or in the capture is returned as the message of the engine error', async () => {
     const choosing = setup({ chooseCameras: vi.fn(() => ({ ok: false as const, error: engineError('no cameras')})) });
-    expect(await previewAtlas({ atlasSizePx: 1024, atlasRender: 'grey' }, choosing.deps)).toEqual({ ok: false, error: 'no cameras' });
+    expect(await previewAtlas({ atlasSizePx: 1024, atlasRender: 'grey', tileBorder: false }, choosing.deps)).toEqual({ ok: false, error: 'no cameras' });
     const capturing = setup({ captureAtlas: vi.fn(async () => ({ ok: false as const, error: engineError('context lost') })) });
-    expect(await previewAtlas({ atlasSizePx: 1024, atlasRender: 'grey' }, capturing.deps)).toEqual({ ok: false, error: 'context lost' });
+    expect(await previewAtlas({ atlasSizePx: 1024, atlasRender: 'grey', tileBorder: false }, capturing.deps)).toEqual({ ok: false, error: 'context lost' });
   });
 });

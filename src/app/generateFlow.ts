@@ -35,6 +35,7 @@ export interface GenerateInputs {
   sizePx: number; // the output size asked of the image model (R4)
   atlasSizePx: number; // the side of the atlas sent in (R16)
   atlasRender: AtlasRender; // how its snapshots are drawn (R37)
+  tileBorder: boolean; // a white border around every tile (R40)
   quality: string | null;
   enhancer: EnhancerChoice;
   enhancerLevel: string | null; // the enhancer model's table level (R8), null when it has none

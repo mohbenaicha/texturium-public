@@ -32,6 +32,7 @@ const inputs = (patch: Partial<GenerateInputs> = {}): GenerateInputs => ({
   sizePx: 1024,
   atlasSizePx: 2048,
   atlasRender: 'grey',
+  tileBorder: false,
   quality: 'minimal',
   enhancer: { provider: 'openai', modelId: 'gpt-6-luna' },
   enhancerLevel: 'none',
@@ -625,6 +626,15 @@ describe('runGenerate: the atlas render (R37, R39)', () => {
     await runGenerate(inputs({ atlasRender: 'wireframe' }), h.deps);
     expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true });
     expect(h.raw.snapshotLook).not.toHaveBeenCalled();
+  });
+
+  it('R40 a run asks the engine for the tile border when it is on, with the chosen render, and not when it is off', async () => {
+    const on = harness();
+    await runGenerate(inputs({ atlasRender: 'wireframe', tileBorder: true }), on.deps);
+    expect(callsOf(on.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true, tileBorder: true });
+    const off = harness();
+    await runGenerate(inputs({ atlasRender: 'wireframe', tileBorder: false }), off.deps);
+    expect(callsOf(off.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true });
   });
 
   it('R37 the viewport render captures with the viewport look', async () => {

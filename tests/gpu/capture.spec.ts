@@ -105,3 +105,16 @@ test('R10 with the wireframe the grey tiles carry dark lines on the same layout,
   expect(summary.wireframeNonGreyPixels).toBe(0);
   expect(summary.wireframeIgnoredWithLook).toBe(true);
 });
+
+test('R10 with the tile border every tile gets a white edge outside it, nothing else changes, and the layout is the same for the grey, wireframe and look renders', async ({ page }) => {
+  const summary = await page.evaluate(() => window.harness.snapshotLookFixture('T-skarrik-21k.glb', 1024));
+  expect(summary.ok).toBe(true);
+  for (const stats of [summary.borderGrey, summary.borderWireframe, summary.borderViewport]) {
+    expect(stats).toBeDefined();
+    expect(stats!.changedPixels).toBeGreaterThan(500);
+    expect(stats!.changedInsideTiles).toBe(0);
+    expect(stats!.changedFarFromTiles).toBe(0);
+    expect(stats!.whiteMidEdges).toBe(stats!.expectedMidEdges);
+    expect(stats!.sameLayout).toBe(true);
+  }
+});

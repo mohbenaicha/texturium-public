@@ -139,3 +139,17 @@ describe('readProjectRecord: the wireframe atlas render (generate R37)', () => {
     expect(readProjectRecord(raw).generate.atlasRender).toBe('wireframe');
   });
 });
+
+describe('readProjectRecord: tile borders (generate R40)', () => {
+  it('generate R40 a project saved before the tile borders existed reads as on, a stored true or false is kept, another value is refused', () => {
+    const raw = rawSample();
+    delete (raw['generate'] as RawRecord)['tileBorder'];
+    expect(readProjectRecord(raw).generate.tileBorder).toBe(true);
+    (raw['generate'] as RawRecord)['tileBorder'] = false;
+    expect(readProjectRecord(raw).generate.tileBorder).toBe(false);
+    (raw['generate'] as RawRecord)['tileBorder'] = true;
+    expect(readProjectRecord(raw).generate.tileBorder).toBe(true);
+    (raw['generate'] as RawRecord)['tileBorder'] = 'yes';
+    expect(refusedPath(raw)).toBe('generate.tileBorder');
+  });
+});

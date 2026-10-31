@@ -33,6 +33,7 @@ export function recordFromPanelSettings(panel: SavedPanelSettings, stored: Gener
     resolutionKey: panel.resolutionKey ?? stored.resolutionKey,
     atlasKey: panel.atlasKey,
     atlasRender: panel.atlasRender,
+    tileBorder: panel.tileBorder,
     quality: panel.quality ?? stored.quality,
   };
 }
@@ -54,6 +55,7 @@ export function panelSettingsFromRecord(record: GenerateSettingsRecord, readFile
     resolutionKey: record.resolutionKey,
     atlasKey: record.atlasKey,
     atlasRender: record.atlasRender,
+    tileBorder: record.tileBorder,
     quality: record.quality,
   };
   return { settings, missing };

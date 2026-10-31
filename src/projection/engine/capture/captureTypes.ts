@@ -36,10 +36,12 @@ export interface ReturnedImageRecord {
 // Snapshots are drawn on this uniform opaque grey (data-model.md, CapturedAtlas).
 export const SNAPSHOT_BACKGROUND = 0x303030;
 
-// R10: what a caller may change in the snapshots. `wireframe` draws the model's triangle edges over the grey render and is ignored with a `look`.
+// R10: what a caller may change in the snapshots. `wireframe` draws the model's triangle edges over the grey render and is ignored with a `look`;
+// `tileBorder` draws a white border around every tile, whatever the render.
 export interface SnapshotOptions {
   look?: SnapshotLook;
   wireframe?: boolean;
+  tileBorder?: boolean;
 }
 
 // R10: a scene the snapshots draw instead of the grey render. `enter` is called once before the first tile and the function it returns once after the last

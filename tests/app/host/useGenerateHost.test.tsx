@@ -274,7 +274,7 @@ describe('useGenerateHost: atlas preview (generate R38)', () => {
       result = await hook.result.current.onPreviewAtlas();
     });
     expect(h.previewAtlas).toHaveBeenCalledTimes(1);
-    expect(h.previewAtlas.mock.calls[0]?.[0]).toEqual({ atlasSizePx: 2048, atlasRender: 'viewport' });
+    expect(h.previewAtlas.mock.calls[0]?.[0]).toEqual({ atlasSizePx: 2048, atlasRender: 'viewport', tileBorder: true });
     expect(h.previewAtlas.mock.calls[0]?.[1]).toMatchObject({ renderer: { name: 'renderer' }, model: { name: 'model' } });
     expect(result).toMatchObject({ ok: true });
     expect(h.run).not.toHaveBeenCalled();

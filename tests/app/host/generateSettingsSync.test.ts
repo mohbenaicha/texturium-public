@@ -13,6 +13,7 @@ const base: GenerateSettingsRecord = {
   resolutionKey: '2K',
   atlasKey: '2K',
   atlasRender: 'grey',
+  tileBorder: true,
   quality: 'medium',
 };
 const reference = (id: string): ReferenceImage => ({ id, name: `${id}.png`, width: 8, height: 4, blob: new Blob([id]) });
@@ -24,6 +25,7 @@ const panel = (patch: Partial<SavedPanelSettings> = {}): SavedPanelSettings => (
   resolutionKey: '4K',
   atlasKey: '1K',
   atlasRender: 'grey',
+  tileBorder: true,
   quality: 'high',
   ...patch,
 });
@@ -39,6 +41,7 @@ describe('recordFromPanelSettings (R22)', () => {
       resolutionKey: '4K',
       atlasKey: '1K',
       atlasRender: 'grey',
+      tileBorder: true,
       quality: 'high',
     });
   });
