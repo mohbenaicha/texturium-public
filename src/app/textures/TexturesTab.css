@@ -7,6 +7,7 @@
 .textures-tab__note {
   margin: 0;
   color: var(--text-hint);
+  overflow-wrap: anywhere;
 }
 
 .textures-tab__grid {
@@ -37,12 +38,16 @@
   color: var(--text-dim);
   font-size: var(--font-size-small);
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .textures-tab__problem {
   margin: 0;
   color: var(--error);
   font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
 }
 
 .textures-tab__frame {
@@ -107,24 +112,32 @@ button.textures-tab__picture:focus-visible {
   object-fit: cover;
 }
 
+/* The caption is over the picture's bottom, bold on a slight dark band, shown with the buttons (textures R6); it takes no height of its own. */
 .textures-tab__caption {
-  color: var(--text-dim);
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: var(--space-1) var(--space-2);
+  overflow: hidden;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  background: var(--surface-over-picture);
+  color: var(--text);
   font-size: var(--font-size-small);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.textures-tab__frame:hover .textures-tab__caption,
+.textures-tab__frame:focus-within .textures-tab__caption {
+  opacity: 1;
 }
 
 .textures-tab__failed {
   padding: var(--space-2);
   text-align: center;
-}
-
-.textures-tab__enlarged {
-  display: flex;
-  justify-content: center;
-}
-
-.textures-tab__enlarged img {
-  max-width: 100%;
-  max-height: 50vh;
-  object-fit: contain;
-  border-radius: var(--radius-control);
 }

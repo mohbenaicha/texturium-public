@@ -126,7 +126,7 @@ describe('Materials tab sections (textures R1-R4)', () => {
     expect(within(section('Previously generated')).getByText('Nothing generated yet. Bake a projection.')).toBeTruthy();
   });
 
-  it('textures R4 an Original section shows the model file\'s pictures with Apply on albedo, normal, rough and metal and none on occlusion, and no Download or Delete', async () => {
+  it('textures R4 an Original section shows the model file\'s pictures with Apply on albedo, normal, rough and metal and none on occlusion, Download on every picture and no Delete', async () => {
     setup(withBake);
     await userEvent.click(screen.getByRole('button', { name: 'Original Body' }));
     const body = section('Original Body');
@@ -134,7 +134,8 @@ describe('Materials tab sections (textures R1-R4)', () => {
     expect(within(body).getByRole('button', { name: 'Apply Body albedo' })).toBeTruthy();
     expect(within(body).getByRole('button', { name: 'Apply Body rough' })).toBeTruthy();
     expect(within(body).queryByRole('button', { name: /Apply Body occlusion/ })).toBeNull();
-    expect(within(body).queryByRole('button', { name: /^(Download|Delete)/ })).toBeNull();
+    for (const name of ['albedo', 'normal', 'rough', 'occlusion']) expect(within(body).getByRole('button', { name: `Download Body ${name}` })).toBeTruthy();
+    expect(within(body).queryByRole('button', { name: /^Delete/ })).toBeNull();
   });
 
   it('textures R4 the grid shows the thumbnail only: neither the whole picture nor the channel preview is made for it', async () => {
@@ -222,6 +223,37 @@ describe('Materials tab pictures (textures R5-R9)', () => {
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]!.name).toBe('Body-rough.png');
     expect(await saved[0]!.blob.text()).toBe('grey');
+  });
+
+  it('textures R8 Download in an Original section saves the same <material>-<channel>.png, the grey picture for roughness', async () => {
+    setup(withBake);
+    await userEvent.click(screen.getByRole('button', { name: 'Original Body' }));
+    await userEvent.click(within(section('Original Body')).getByRole('button', { name: 'Download Body rough' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.name).toBe('Body-rough.png');
+    expect(await saved[0]!.blob.text()).toBe('grey');
+    await userEvent.click(within(section('Original Body')).getByRole('button', { name: 'Download Body occlusion' }));
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(saved[1]!.name).toBe('Body-occlusion.png');
+  });
+
+  it('textures R5 the viewer of a picture has Download in its top-right and saves the same file as the picture\'s own button', async () => {
+    setup(withBake);
+    await userEvent.click(within(section('Active')).getAllByRole('button', { name: 'Open albedo - 2026-10-26 10:30' })[0]!);
+    const card = screen.getByRole('dialog', { name: 'albedo - 2026-10-26 10:30' });
+    await userEvent.click(within(card).getByRole('button', { name: 'Download albedo - 2026-10-26 10:30' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]!.name).toBe('albedo-2026-10-26-103000.png');
+  });
+
+  it('textures R6 a picture\'s caption is inside its frame over the picture (shown on hover), not a line under it, and carries its full text as a tooltip', () => {
+    setup(withBake);
+    const captions = within(section('Active')).getAllByTestId('texture-caption');
+    expect(captions.length).toBeGreaterThan(0);
+    for (const caption of captions) {
+      expect(caption.closest('.textures-tab__frame')).not.toBeNull();
+      expect(caption.getAttribute('title')).toBe(caption.textContent);
+    }
   });
 
   it('textures R9 Delete on an original picture in Active is disabled: it is part of the model', () => {

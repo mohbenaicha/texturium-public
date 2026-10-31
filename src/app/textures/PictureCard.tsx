@@ -15,7 +15,7 @@ interface PictureCardProps {
   onOpen: () => void;
 }
 
-// A picture of the Materials tab: the small picture (a button that opens the card), the buttons over its corner, and its caption.
+// A picture of the Materials tab: the small picture (a button that opens the card), the buttons over its top-right corner, and its caption over its bottom (all three in the frame; the buttons and caption show on hover or focus).
 export function PictureCard({ name, caption, preview, unreadable = false, apply, download, remove, onOpen }: PictureCardProps): React.JSX.Element {
   const sectionOpen = useDisclosureOpen();
   const [wasShown, setWasShown] = useState(sectionOpen);
@@ -28,11 +28,11 @@ export function PictureCard({ name, caption, preview, unreadable = false, apply,
           {url !== null && <img src={url} alt="" />}
           {failed && <span className="textures-tab__failed">Preview unavailable</span>}
         </button>
+        <span className="textures-tab__caption" data-testid="texture-caption" title={caption}>
+          {caption}
+        </span>
         <PictureButtons {...(apply ? { apply } : {})} {...(download ? { download } : {})} {...(remove ? { remove } : {})} />
       </div>
-      <span className="textures-tab__caption" data-testid="texture-caption">
-        {caption}
-      </span>
       {unreadable && <span className="textures-tab__problem">This picture could not be read.</span>}
     </div>
   );

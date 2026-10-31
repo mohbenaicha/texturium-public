@@ -1,11 +1,24 @@
 import { writePicturesZip } from '../../projects/zip/writePicturesZip';
+import type { TextureChannel } from '../../viewport';
 import { saveBlobAsFile } from '../saveBlobAsFile';
+import type { PictureRecord } from '../../projects/records/pictureRecords';
+import { generatedFileName, originalFileName } from './pictureNames';
+import type { PicturePreview } from './usePicturePreviews';
 
 /** A picture to download: its file name and how to read its PNG (read only when the download starts, textures R20). */
 export interface PictureFile {
   name: string;
   read: () => Promise<Blob>;
 }
+
+/** Textures R8: a generated picture as a file, `<channel>-<yyyy-mm-dd-hhmmss>.png`. */
+export const generatedPictureFile = (picture: PictureRecord, preview: PicturePreview): PictureFile => ({ name: generatedFileName(picture), read: preview.bytes });
+
+/** Textures R8: an original picture as a file, `<material>-<channel>.png`; a roughness or metal picture is the grey channel picture the section shows, not the packed file. */
+export const originalPictureFile = (materialName: string, channel: TextureChannel, picture: PicturePreview): PictureFile => ({
+  name: originalFileName(materialName, channel),
+  read: picture.preview ?? picture.bytes,
+});
 
 type Save = (blob: Blob, fileName: string) => void;
 

@@ -35,7 +35,7 @@ const NO_SLOTS: SlotRecord[] = [];
 // The Materials tab (textures R1): the shading control, then Active, Previously generated and one Original section per material, and the large card for the picture that was clicked.
 export function TexturesTab({ store, projectId, projectName, project, originals, materials, unreadable, lockReason, refresh, shadingMode, onShadingModeChange }: TexturesTabProps): React.JSX.Element {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
-  const [card, setCard] = useState<{ title: string; preview: PicturePreview } | null>(null);
+  const [card, setCard] = useState<{ title: string; preview: PicturePreview; file: PictureFile } | null>(null);
   const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
   const pictures = project?.pictures ?? NO_PICTURES;
   const actions = usePictureActions({ store, projectId, materials, pictures, slots: project?.slots ?? NO_SLOTS, lockReason, refresh });
@@ -51,7 +51,7 @@ export function TexturesTab({ store, projectId, projectName, project, originals,
     unreadable,
     lockReason,
     projectName,
-    openCard: (title, preview) => setCard({ title, preview }),
+    openCard: (title, preview, file) => setCard({ title, preview, file }),
     downloadOne: (file: PictureFile) => void downloadPictureFile(file).then(setDownloadMessage),
     downloadMany: (files, zipName) => void downloadPicturesZip(files, zipName).then(setDownloadMessage),
   };
@@ -83,7 +83,7 @@ export function TexturesTab({ store, projectId, projectName, project, originals,
             />
           );
         })}
-      {card !== null && <TextureOverlayCard title={card.title} preview={card.preview} onClose={() => setCard(null)} />}
+      {card !== null && <TextureOverlayCard title={card.title} preview={card.preview} onDownload={() => context.downloadOne(card.file)} onClose={() => setCard(null)} />}
     </div>
   );
 }

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { PictureRecord } from '../../projects/records/pictureRecords';
 import { ConfirmDialog, Disclosure, Icon, IconButton } from '../../ui-kit';
 import { channelLabel } from './channelLabels';
-import { formatMadeAt, generatedFileName, generatedPictureName } from './pictureNames';
+import { generatedPictureFile } from './downloadPictures';
+import { formatMadeAt, generatedPictureName } from './pictureNames';
 import { PictureCard } from './PictureCard';
 import type { PictureSectionContext } from './pictureSectionContext';
 
@@ -41,7 +42,7 @@ export function PreviouslyGeneratedSection({ pictures, open, onOpenChange, conte
               icon={<Icon name="download" size={16} />}
               disabled={empty}
               disabledReason="Nothing generated yet."
-              onClick={() => context.downloadMany(pictures.map((picture) => ({ name: generatedFileName(picture), read: context.previewOf(picture).bytes })), `${context.projectName}-previous.zip`)}
+              onClick={() => context.downloadMany(pictures.map((picture) => generatedPictureFile(picture, context.previewOf(picture))), `${context.projectName}-previous.zip`)}
             />
             <IconButton
               label="Delete all previously generated pictures"
@@ -58,6 +59,7 @@ export function PreviouslyGeneratedSection({ pictures, open, onOpenChange, conte
           {pictures.map((picture) => {
             const name = generatedPictureName(picture);
             const preview = context.previewOf(picture);
+            const file = generatedPictureFile(picture, preview);
             return (
               <PictureCard
                 key={picture.id}
@@ -66,9 +68,9 @@ export function PreviouslyGeneratedSection({ pictures, open, onOpenChange, conte
                 preview={preview}
                 unreadable={context.unreadable.has(picture.id)}
                 apply={{ label: `Apply ${name}`, ...(locked !== undefined ? { disabledReason: locked } : {}), onClick: () => void actions.apply(picture.id) }}
-                download={{ label: `Download ${name}`, onClick: () => context.downloadOne({ name: generatedFileName(picture), read: preview.bytes }) }}
+                download={{ label: `Download ${name}`, onClick: () => context.downloadOne(file) }}
                 remove={{ label: `Delete ${name}`, ...(locked !== undefined ? { disabledReason: locked } : {}), onClick: () => setConfirming([picture.id]) }}
-                onOpen={() => context.openCard(name, preview)}
+                onOpen={() => context.openCard(name, preview, file)}
               />
             );
           })}

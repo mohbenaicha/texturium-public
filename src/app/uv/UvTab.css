@@ -7,6 +7,7 @@
 .uv-tab__note {
   margin: 0;
   color: var(--text-hint);
+  overflow-wrap: anywhere;
 }
 
 .uv-tab__headline {

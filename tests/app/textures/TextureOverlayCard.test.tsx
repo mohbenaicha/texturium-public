@@ -26,6 +26,15 @@ describe('TextureOverlayCard (textures R5)', () => {
     expect((await screen.findByRole('img', { name: 'Skin - Rough' })).getAttribute('src')).toBe('blob:large');
   });
 
+  it('textures R5 the card has Download in its top-right when it is given a download to run', async () => {
+    const onDownload = vi.fn();
+    render(<TextureOverlayCard title="Skin - Rough" preview={preview()} onDownload={onDownload} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Download Skin - Rough' }));
+    expect(onDownload).toHaveBeenCalledOnce();
+    render(<TextureOverlayCard title="Other" preview={preview()} onClose={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Download Other' })).toBeNull();
+  });
+
   it('textures R5 an sRGB picture says sRGB', () => {
     render(<TextureOverlayCard title="albedo - 2026-10-26 10:05" preview={preview({ colorSpace: 'srgb' })} onClose={vi.fn()} />);
     expect(screen.getByText('Colour space: sRGB')).toBeTruthy();

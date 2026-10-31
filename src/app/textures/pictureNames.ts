@@ -1,4 +1,4 @@
-import type { PictureChannel, PictureRecord } from '../../projects/records/pictureRecords';
+import type { PictureRecord } from '../../projects/records/pictureRecords';
 import type { TextureChannel } from '../../viewport';
 
 const two = (value: number): string => String(value).padStart(2, '0');
@@ -20,7 +20,7 @@ export function generatedFileName(picture: PictureRecord): string {
 }
 
 /** Textures R8: Body-albedo.png; characters a file name cannot carry become "_". */
-export const originalFileName = (materialName: string, channel: PictureChannel): string => `${materialName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')}-${channel}.png`;
+export const originalFileName = (materialName: string, channel: TextureChannel): string => `${materialName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')}-${channel}.png`;
 
 /** Textures R5: "normal - 2026-10-26 10:05". */
 export const generatedPictureName = (picture: PictureRecord): string => `${picture.channel} - ${formatMadeAt(picture.createdAt)}`;

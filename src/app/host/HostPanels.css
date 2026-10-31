@@ -43,6 +43,7 @@
 .saved-sets__error {
   margin: 0;
   color: var(--error);
+  overflow-wrap: anywhere;
 }
 
 .host-message {
@@ -63,6 +64,7 @@
 
 .host-message__text {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .host-message__actions {

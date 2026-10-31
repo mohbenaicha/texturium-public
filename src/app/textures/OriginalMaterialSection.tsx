@@ -1,6 +1,7 @@
 import { Disclosure } from '../../ui-kit';
 import { channelLabel, TEXTURE_CHANNELS } from './channelLabels';
 import type { MaterialGroup } from './groupTexturesByMaterial';
+import { originalPictureFile } from './downloadPictures';
 import { originalPictureName } from './pictureNames';
 import { PictureCard } from './PictureCard';
 import type { PictureSectionContext } from './pictureSectionContext';
@@ -14,7 +15,7 @@ interface OriginalMaterialSectionProps {
   context: PictureSectionContext;
 }
 
-// Textures R4: one material's own pictures. Apply puts a picture back in force; there is no Download or Delete here (it is part of the model).
+// Textures R4: one material's own pictures. Apply puts a picture back in force and Download saves it; there is no Delete here (it is part of the model).
 export function OriginalMaterialSection({ group, overridden, open, onOpenChange, context }: OriginalMaterialSectionProps): React.JSX.Element {
   const locked = context.lockReason ?? undefined;
   return (
@@ -26,8 +27,10 @@ export function OriginalMaterialSection({ group, overridden, open, onOpenChange,
           const { info } = entry;
           const name = originalPictureName(group.materialName, channel);
           const caption = `${channelLabel(channel)} ${info.width} x ${info.height}`;
-          const openCard = (): void => context.openCard(`${group.materialName} - ${channelLabel(channel)}`, info);
-          if (channel === 'occlusion') return [<PictureCard key={channel} name={name} caption={caption} preview={info} onOpen={openCard} />]; // it has no slot
+          const file = originalPictureFile(group.materialName, channel, info);
+          const openCard = (): void => context.openCard(`${group.materialName} - ${channelLabel(channel)}`, info, file);
+          const download = { label: `Download ${name}`, onClick: () => context.downloadOne(file) };
+          if (channel === 'occlusion') return [<PictureCard key={channel} name={name} caption={caption} preview={info} download={download} onOpen={openCard} />]; // it has no slot
           const slotChannel: PictureChannel = channel; // occlusion was returned above
           const reason = locked ?? (overridden(info.materialIndex, slotChannel) ? undefined : 'Already in use.');
           return [
@@ -37,6 +40,7 @@ export function OriginalMaterialSection({ group, overridden, open, onOpenChange,
               caption={caption}
               preview={info}
               apply={{ label: `Apply ${name}`, ...(reason === undefined ? {} : { disabledReason: reason }), onClick: () => void context.actions.applyOriginal(info.materialIndex, slotChannel) }}
+              download={download}
               onOpen={openCard}
             />,
           ];
