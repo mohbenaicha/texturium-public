@@ -58,7 +58,7 @@ describe('LayerWeightState', () => {
     both.setActive(1, true);
     both.applyDrag({ op: 'equalize', amount: 1 }, table);
     expect(both.values.v[0]).toBeCloseTo(0.25, 12);
-    expect(both.values.v[1]).toBe(1);
+    expect(both.values.v[1]).toBe(0.9); // equalize stops below the exclusive range (R52)
     const onlyFirst = new LayerWeightState({ v: new Array<number>(LAYER_COUNT).fill(0.5) });
     onlyFirst.setActive(0, true);
     onlyFirst.applyDrag({ op: 'equalize', amount: 1 }, table);

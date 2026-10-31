@@ -116,6 +116,65 @@ describe('createModePointer: painting in Brush mode', () => {
     expect(clock.isWaiting()).toBe(false);
   });
 
+  it('R10 holding still keeps painting: each frame of a held press adds a build-up stamp at the press point', () => {
+    const { press, clock, stamps } = setup();
+    press(100, 100);
+    expect(stamps()).toHaveLength(1);
+    clock.frame(1000); // the first frame has no time before it
+    expect(stamps()).toHaveLength(1);
+    clock.frame(1016);
+    clock.frame(1032);
+    expect(stamps()).toHaveLength(3);
+    const built = stamps().slice(1).map((call) => call.args[0] as { point: number[]; exposure: number });
+    expect(built.map((stamp) => stamp.point)).toEqual([[1, 1, 0], [1, 1, 0]]);
+    built.forEach((stamp) => expect(stamp.exposure).toBeCloseTo(0.016 / 0.5, 9));
+  });
+
+  it('R10 a frame that placed a path stamp places no build-up stamp', () => {
+    const { press, move, clock, stamps } = setup();
+    press(100, 100);
+    clock.frame(1000);
+    move(200, 100);
+    clock.frame(1016);
+    const exposures = stamps().map((call) => (call.args[0] as { exposure: number }).exposure);
+    expect(exposures.length).toBeGreaterThan(2);
+    expect(exposures.every((exposure) => exposure === 0.25)).toBe(true);
+  });
+
+  it('R10 a frame that moved the pointer less than a stamp spacing still builds up at the new point', () => {
+    const { press, move, clock, stamps } = setup();
+    press(100, 100);
+    clock.frame(1000);
+    move(105, 100); // 0.05 of the 0.15 spacing
+    clock.frame(1016);
+    expect(stamps()).toHaveLength(2);
+    expect((stamps()[1]!.args[0] as { point: number[]; exposure: number }).point[0]).toBeCloseTo(1.05, 9);
+    expect((stamps()[1]!.args[0] as { exposure: number }).exposure).toBeCloseTo(0.032, 9);
+  });
+
+  it('R10 the build-up stamps and the path stamps of a press are one stroke, and the release stops the frames', () => {
+    const { press, release, clock, session } = setup();
+    press(100, 100);
+    clock.frame(1000);
+    clock.frame(1016);
+    release();
+    expect(session.callsTo('beginStroke')).toHaveLength(1);
+    expect(session.callsTo('endStroke')).toHaveLength(1);
+    expect(clock.isWaiting()).toBe(false);
+    const before = session.callsTo('stamp').length;
+    clock.frame(1032);
+    expect(session.callsTo('stamp')).toHaveLength(before);
+  });
+
+  it('R10 a press that never reached the model builds nothing up', () => {
+    const { press, clock, session, handle } = setup();
+    handle.hitsModel = () => false;
+    press(100, 100);
+    clock.frame(1000);
+    clock.frame(1016);
+    expect(session.callsTo('stamp')).toHaveLength(0);
+  });
+
   it('R20 the right and middle buttons are never taken (orbit and pan belong to the viewport)', () => {
     const { press, session } = setup();
     press(100, 100, { button: 2 });

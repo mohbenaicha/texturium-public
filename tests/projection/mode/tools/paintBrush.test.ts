@@ -14,7 +14,8 @@ function setup(initial: Parameters<typeof createFakeProjectionSession>[0] = {}) 
   const onEdited = vi.fn();
   const onError = vi.fn();
   const stroke = createBrushStroke({ store, session, handle, onEdited, onError });
-  const stamps = () => session.callsTo('stamp').map((call) => call.args[0] as { point: [number, number, number]; radiusWorld: number; hardness: number; strength: number; op: string });
+  const stamps = () =>
+    session.callsTo('stamp').map((call) => call.args[0] as { point: [number, number, number]; radiusWorld: number; hardness: number; strength: number; exposure: number; op: string });
   return { store, session, handle, onEdited, onError, stroke, stamps };
 }
 
@@ -38,7 +39,16 @@ describe('createBrushStroke: the stroke and its stamps', () => {
     store.getState().setBrush({ sizePx: 60, strength: 80, softness: 0.25 });
     stroke.start(100, 100);
     expect(stamps()).toHaveLength(1);
-    expect(stamps()[0]).toEqual({ point: [1, 1, 0], radiusWorld: 0.6, hardness: 0.75, strength: 0.8, op: 'add' });
+    expect(stamps()[0]).toEqual({ point: [1, 1, 0], radiusWorld: 0.6, hardness: 0.75, strength: 0.8, exposure: 0.25, op: 'add' });
+  });
+
+  it('R10 every path stamp carries exposure 0.25, the travel it stands for in radii, however far the move', () => {
+    const { stroke, stamps } = setup();
+    stroke.start(100, 100);
+    stroke.move(160, 100);
+    stroke.move(160, 400);
+    expect(stamps().length).toBeGreaterThan(10);
+    expect(stamps().every((stamp) => stamp.exposure === 0.25)).toBe(true);
   });
 
   it('R10 each operation reaches the engine under its own name, restore included', () => {
@@ -92,7 +102,7 @@ describe('createBrushStroke: the stroke and its stamps', () => {
     store.getState().selectOperation('restore');
     store.getState().setBrush({ sizePx: 200, strength: 10, softness: 1 });
     stroke.move(120, 100);
-    expect(stamps()).toEqual([{ point: [1.2, 1, 0], radiusWorld: 0.6, hardness: 0.75, strength: 0.8, op: 'add' }]);
+    expect(stamps()).toEqual([{ point: [1.2, 1, 0], radiusWorld: 0.6, hardness: 0.75, strength: 0.8, exposure: 0.25, op: 'add' }]);
   });
 
   it('R10 the engine holds the store\'s active flags while the stroke runs, pushed by the toggle', () => {
@@ -113,7 +123,7 @@ describe('createBrushStroke: the stroke and its stamps', () => {
     handle.pxPerWorld = 200; // zoom in
     store.getState().setBrush({ sizePx: 200, strength: 10, softness: 1 });
     stroke.move(150, 100);
-    expect(stamps().every((stamp) => stamp.radiusWorld === 0.6 && stamp.strength === 0.6 && stamp.hardness === 0.5)).toBe(true);
+    expect(stamps().every((stamp) => stamp.radiusWorld === 0.6 && stamp.strength === 0.5 && stamp.hardness === 0.5)).toBe(true);
   });
 
   it('R22 the next stroke takes the size, strength and softness and the zoom of that moment', () => {
@@ -162,6 +172,84 @@ describe('createBrushStroke: the stroke and its stamps', () => {
     stroke.move(130, 100); // 0.3 from the last stamp: two stamps
     expect(stamps()).toHaveLength(3);
     expect(stroke.isOpen()).toBe(true);
+  });
+});
+
+describe('createBrushStroke: build-up while held', () => {
+  it('R10 a build-up stamp sits at the last point on the model and carries exposure = frame time / 0.5 s', () => {
+    const { stroke, stamps } = setup();
+    stroke.start(100, 100);
+    stroke.move(130, 100);
+    const before = stamps().length;
+    expect(stroke.buildUp(0.05)).toBe(true);
+    expect(stamps()).toHaveLength(before + 1);
+    const built = stamps().at(-1)!;
+    expect(built.point).toEqual([1.3, 1, 0]);
+    expect(built.exposure).toBeCloseTo(0.1, 12);
+    expect(built.strength).toBe(0.5);
+    expect(built.radiusWorld).toBe(0.6);
+  });
+
+  it('R10 a frame counts for at most 0.1 s, so a stalled tab does not stamp a whole second at once', () => {
+    const { stroke, stamps } = setup();
+    stroke.start(100, 100);
+    stroke.buildUp(2);
+    expect(stamps().at(-1)?.exposure).toBeCloseTo(0.2, 12);
+  });
+
+  it('R10 one second of hold at 30 and at 60 frames per second adds the same total exposure', () => {
+    const total = (framesPerSecond: number): number => {
+      const { stroke, stamps } = setup();
+      stroke.start(100, 100);
+      const first = stamps().length;
+      for (let i = 0; i < framesPerSecond; i += 1) stroke.buildUp(1 / framesPerSecond);
+      return stamps().slice(first).reduce((sum, stamp) => sum + stamp.exposure, 0);
+    };
+    expect(total(60)).toBeCloseTo(2, 9); // 1 s / 0.5 s
+    expect(total(30)).toBeCloseTo(total(60), 9);
+  });
+
+  it('R10 there is nothing to build up before a stroke is open, after it closed, or with no time passed', () => {
+    const { session, handle, stroke } = setup();
+    handle.hitsModel = () => false;
+    stroke.start(50, 100);
+    expect(stroke.buildUp(0.05)).toBe(false);
+    expect(session.callsTo('stamp')).toHaveLength(0);
+    handle.hitsModel = () => true;
+    stroke.start(100, 100);
+    expect(stroke.buildUp(0)).toBe(false);
+    stroke.end();
+    expect(stroke.buildUp(0.05)).toBe(false);
+    expect(session.callsTo('stamp')).toHaveLength(1);
+  });
+
+  it('R15 build-up stamps are part of the open stroke: still one beginStroke and one endStroke', () => {
+    const { session, stroke } = setup();
+    stroke.start(100, 100);
+    stroke.buildUp(0.05);
+    stroke.buildUp(0.05);
+    stroke.end();
+    expect(session.callsTo('beginStroke')).toHaveLength(1);
+    expect(session.callsTo('endStroke')).toHaveLength(1);
+    expect(session.callsTo('stamp')).toHaveLength(3);
+  });
+
+  it('R28 no build-up while the session is not ready or after a failed stamp', () => {
+    const { session, stroke } = setup();
+    stroke.start(100, 100);
+    session.setSnapshot({ phase: 'rebuilding' });
+    expect(stroke.buildUp(0.05)).toBe(false);
+    session.setSnapshot({ phase: 'ready' });
+    session.failNext('stamp', { code: 'internal', message: 'bad stamp' });
+    expect(stroke.buildUp(0.05)).toBe(true);
+    expect(stroke.buildUp(0.05)).toBe(false);
+  });
+
+  it('R10 move says whether it placed a stamp', () => {
+    const { stroke } = setup();
+    stroke.start(100, 100);
+    expect(stroke.move(104, 100)).toBe(false); // 0.04 of 0.15
+    expect(stroke.move(120, 100)).toBe(true);
   });
 });
 

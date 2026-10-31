@@ -2,7 +2,7 @@
 export interface ManualClock {
   requestAnimationFrame(callback: FrameRequestCallback): number;
   cancelAnimationFrame(id: number): void;
-  frame(): void; // runs every callback that was waiting, once
+  frame(time?: number): void; // runs every callback that was waiting, once, with the frame timestamp in milliseconds (0 when not given)
   isWaiting(): boolean;
 }
 
@@ -16,10 +16,10 @@ export function createManualClock(): ManualClock {
       return counter;
     },
     cancelAnimationFrame: (id) => void waiting.delete(id),
-    frame() {
+    frame(time = 0) {
       const callbacks = [...waiting.values()];
       waiting.clear();
-      callbacks.forEach((callback) => callback(0));
+      callbacks.forEach((callback) => callback(time));
     },
     isWaiting: () => waiting.size > 0,
   };

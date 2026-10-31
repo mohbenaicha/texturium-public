@@ -131,6 +131,7 @@ const toStamp = (step: BrushStepRequest): BrushStamp => ({
   radiusWorld: step.radius,
   hardness: step.hardness,
   strength: step.strength,
+  ...(step.exposure === undefined ? {} : { exposure: step.exposure }),
   op: step.op,
 });
 
@@ -140,6 +141,8 @@ export interface BrushStepRequest {
   radius: number;
   hardness: number;
   strength: number;
+  exposure?: number; // R53; omitted: a full stamp
+  newStroke?: boolean; // the stroke coverage is dropped before this step (R53): the steps before it were a stroke of their own
 }
 
 export interface BrushScriptRequest {
@@ -159,8 +162,7 @@ export interface BrushScriptSummary {
   changedLayers?: boolean[]; // layers with any tile in a step's rectangle that is no longer all 1
   mapSizePx?: number;
   ledgerAfterStamps?: Record<string, number>;
-  ledgerAfterRelease?: Record<string, number>;
-  ledgerAfterDispose?: Record<string, number>;
+  ledgerAfterRelease?: Record<string, number>;  ledgerAfterDispose?: Record<string, number>;
 }
 
 // R24, R25, R27, R28: runs stamps on a sphere and reads the gain back at the probe points.
@@ -171,7 +173,10 @@ export async function brushScript(request: BrushScriptRequest): Promise<BrushScr
   try {
     const active = request.active ?? ALL_ACTIVE;
     const layerValues = request.layerValues ?? NEUTRAL_VALUES;
-    for (const step of request.steps) stampBrush(renderer, brush, core, toStamp(step), active, layerValues);
+    for (const step of request.steps) {
+      if (step.newStroke) brush.releaseScratch();
+      stampBrush(renderer, brush, core, toStamp(step), active, layerValues);
+    }
 
     const first = new Vector3(...(request.steps[0]?.point ?? [0, 0, 1])).normalize();
     const neutralTile = new Uint16Array(BRUSH_TILE_PX * BRUSH_TILE_PX).fill(NEUTRAL_HALF);
@@ -314,6 +319,7 @@ export async function brushBlendFixture(): Promise<BrushBlendSummary> {
     const before = centre();
     stampBrush(renderer, brush, core, { point: [0, 0, 1], radiusWorld: 0.5, hardness: 1, strength: 1, op: 'remove' }, ALL_ACTIVE, NEUTRAL_VALUES);
     const erased = centre();
+    brush.releaseScratch(); // the second stamp is a stroke of its own (R53)
     stampBrush(renderer, brush, core, { point: [0, 0, 1], radiusWorld: 0.5, hardness: 1, strength: 0.5, op: 'add' }, ALL_ACTIVE, NEUTRAL_VALUES);
     return { ok: true, before, erased, halfErased: centre() };
   } finally {
@@ -367,6 +373,7 @@ export async function brushBakeFixture(fileName: string, sizePx: number): Promis
       for (const point of hits(layer)) {
         stampBrush(renderer, brush.value, core, { point, radiusWorld: radius, hardness: 1, strength: 0.5, op: 'remove' }, ALL_ACTIVE.map((_, i) => i === layer), NEUTRAL_VALUES);
         const gain = readGain(brush.value, core.cameras[layer]!, layer, point);
+        brush.value.releaseScratch(); // every paint is a stroke of its own (R53)
         if (gain < 1) {
           gainsAtHit.push(gain);
           return;

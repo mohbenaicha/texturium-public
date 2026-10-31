@@ -5,12 +5,14 @@ import type { CoreResources } from '../reproject/buildCoreResources';
 import { createLayerUniforms } from '../reproject/layerUniforms';
 import { BACKGROUND_DEPTH, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from '../reproject/reprojectParams';
 import edgeMultiplierGlsl from '../reproject/shaders/edgeMultiplier.glsl?raw';
+import gainWeightGlsl from '../reproject/shaders/gainWeight.glsl?raw';
 import layerProjectionGlsl from '../reproject/shaders/layerProjection.glsl?raw';
 import { listTilesInRect, MAX_GAIN, MIN_GAIN, type BrushMaps } from './brushMaps';
 import { EXCLUSIVE_GAIN_START } from './layerExclusivity';
 import { createBrushPassMaterial, renderBrushPass, type PixelRect } from './brushPass';
 import brushCopyFragment from './shaders/brushCopy.frag.glsl?raw';
 import brushStampFragment from './shaders/brushStamp.frag.glsl?raw';
+import { COVERAGE_FLOW, FULL_EXPOSURE } from './strokeCoverage';
 import type { TileKey } from './undoStack';
 
 const LAYER_COUNT = 6;
@@ -18,13 +20,15 @@ const OPS = { add: 0, remove: 1, restore: 2, equalize: 3 } as const;
 
 type BrushOp =keyof typeof OPS;
 
-// R24: a stamp is a surface point, a radius in world units, hardness (0-1: how much of the radius is full strength), strength
-// and an operation. It acts on every active layer that sees the point.
+// R24, R53: a stamp is a surface point, a radius in world units, hardness (0-1: how much of the radius is full strength), strength,
+// exposure (radii of travel the stamp stands for, or hold time counted as travel) and an operation. It acts on every active layer
+// that sees the point.
 export interface BrushStamp {
   point: [number, number, number];
   radiusWorld: number;
   hardness: number;
   strength: number;
+  exposure?: number; // omitted: a full stamp (FULL_EXPOSURE)
   op: BrushOp;
 }
 
@@ -49,10 +53,11 @@ export function computeStampRect(camera: RigCameraRecord, mapSizePx: number, poi
 
 const finiteOr = (value: number, fallback: number): number => (Number.isFinite(value) ? value : fallback);
 
-// R24, R25, R27: applies one stamp to the brush maps. `activeLayers` and `layerValues` are the six layers' flags and values
-// (equalize weighs layers by G * m * b). Every layer reads the gains from before the stamp: the new gains go to a scratch
-// buffer first and are copied in once all layers are done. `beforeWrite` gets the tiles about to change, before any of them
-// is written, so an undo stack can keep their old contents. Returns those tiles.
+// R24, R25, R27, R53: applies one stamp to the brush maps. `activeLayers` and `layerValues` are the six layers' flags and values
+// (equalize weighs layers by G * m * beta(b)). Every layer reads the gains from before the stamp: the new gains and the new stroke
+// coverage go to a scratch buffer first and are copied in once all layers are done. The coverage buffer lives as long as the scratch,
+// that is one stroke. `beforeWrite` gets the tiles about to change, before any of them is written, so an undo stack can keep their
+// old contents. Returns those tiles.
 export function stampBrush(
   renderer: WebGLRenderer,
   brush: BrushMaps,
@@ -70,11 +75,13 @@ export function stampBrush(
   beforeWrite?.(tiles);
 
   const scratch = brush.acquireScratch();
+  const coverage = brush.acquireCoverage();
   // The two materials outlive the stamp: a program is linked once per set, and each stamp only sets the uniforms that change.
   const stampMaterial = brush.passMaterial('stamp', () =>
-    createBrushPassMaterial(`${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${brushStampFragment}`, {
+    createBrushPassMaterial(`${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${brushStampFragment}`, {
       ...createLayerUniforms(core),
       uBrush: { value: brush.texture },
+      uCoverage: { value: coverage.texture },
       uLayer: { value: 0 },
       uActive: { value: new Array<number>(LAYER_COUNT).fill(0) },
       uLayerValue: { value: new Array<number>(LAYER_COUNT).fill(0.5) },
@@ -85,13 +92,15 @@ export function stampBrush(
       uRadius: { value: 0 },
       uHardness: { value: 1 },
       uStrength: { value: 0 },
+      uExposure: { value: 0 },
       uOp: { value: 0 },
       uMinGain: { value: MIN_GAIN },
       uMaxGain: { value: MAX_GAIN },
       uExclusiveGain: { value: EXCLUSIVE_GAIN_START },
+      uFlow: { value: COVERAGE_FLOW },
     }),
   );
-  const copyMaterial = brush.passMaterial('copy', () => createBrushPassMaterial(brushCopyFragment, { uSource: { value: scratch.texture }, uLayer: { value: 0 } }));
+  const copyMaterial = brush.passMaterial('copy', () => createBrushPassMaterial(brushCopyFragment, { uSource: { value: scratch.texture }, uLayer: { value: 0 }, uChannel: { value: 0 } }));
   const uniforms = stampMaterial.uniforms;
   uniforms.uActive!.value = Array.from({ length: LAYER_COUNT }, (_, i) => (activeLayers[i] ? 1 : 0));
   uniforms.uLayerValue!.value = Array.from({ length: LAYER_COUNT }, (_, i) => layerValues[i] ?? 0.5);
@@ -99,8 +108,10 @@ export function stampBrush(
   uniforms.uRadius!.value = radius;
   uniforms.uHardness!.value = Math.min(1, Math.max(0, finiteOr(stamp.hardness, 1)));
   uniforms.uStrength!.value = Math.min(1, Math.max(0, finiteOr(stamp.strength, 0)));
+  uniforms.uExposure!.value = Math.max(0, finiteOr(stamp.exposure ?? FULL_EXPOSURE, 0));
   uniforms.uOp!.value = OPS[stamp.op];
-  copyMaterial.uniforms.uSource!.value = scratch.texture; // the scratch buffer is made again after each stroke
+  uniforms.uCoverage!.value = coverage.texture; // the scratch and coverage buffers are made again after each stroke
+  copyMaterial.uniforms.uSource!.value = scratch.texture;
   rects.forEach((rect, layer) => {
     if (!rect) return;
     uniforms.uLayer!.value = layer;
@@ -109,7 +120,10 @@ export function stampBrush(
   rects.forEach((rect, layer) => {
     if (!rect) return;
     copyMaterial.uniforms.uLayer!.value = layer;
+    copyMaterial.uniforms.uChannel!.value = 0;
     renderBrushPass(renderer, brush.target, layer, rect, copyMaterial);
+    copyMaterial.uniforms.uChannel!.value = 1;
+    renderBrushPass(renderer, coverage, layer, rect, copyMaterial);
   });
   return tiles;
 }

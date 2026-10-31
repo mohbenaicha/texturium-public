@@ -22,7 +22,7 @@ describe('applyBrushDrag', () => {
   it('R23 a strength drag moves strength up and down and keeps it between 1 and 100', () => {
     const store = createModeStore();
     applyBrushDrag(store, { kind: 'brush-strength', delta: 20, axis: 'y' });
-    expect(store.getState().brush.strength).toBeCloseTo(60 + 20 * STRENGTH_PER_PX, 9);
+    expect(store.getState().brush.strength).toBeCloseTo(50 + 20 * STRENGTH_PER_PX, 9);
     applyBrushDrag(store, { kind: 'brush-strength', delta: 5000, axis: 'y' });
     expect(store.getState().brush.strength).toBe(100);
     applyBrushDrag(store, { kind: 'brush-strength', delta: -5000, axis: 'y' });
@@ -42,7 +42,7 @@ describe('applyBrushDrag', () => {
   it('R23 only the setting of the gesture changes', () => {
     const store = createModeStore();
     applyBrushDrag(store, { kind: 'brush-size', delta: 10, axis: 'x' });
-    expect(store.getState().brush.strength).toBe(60);
+    expect(store.getState().brush.strength).toBe(50);
     expect(store.getState().brush.softness).toBe(0.5);
   });
 

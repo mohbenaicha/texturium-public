@@ -1,4 +1,4 @@
-// Live blend of the six core layers: w = G * m * b with G = cos * edge taper, blended in linear light (R13, R19, R24), plus the aux base scaled by
+// Live blend of the six core layers: w = G * m * beta(b) with G = cos * edge taper and beta the gain weight of gainWeight.glsl, blended in linear light (R13, R19, R24), plus the aux base scaled by
 // rho = sum(G m) / sum(G) so that lowering a layer does not let the aux views take over its texels (R16, R42). The brush gain
 // b is left out of rho on purpose: painting a layer away lets the aux base show (architecture, Brush).
 // colour = (sum(w c) + rho A_wc) / (sum(w) + rho A_w).
@@ -72,7 +72,7 @@ void main() {
   vec2 colorInset = vec2(0.5 / uColorSize);
   for (int i = 0; i < 6; i++) {
     if (present[i] < 0.5) continue;
-    float w = gms[i] * gains[i] * clamp(1.0 - strongest + exclusive[i], 0.0, 1.0);
+    float w = gms[i] * gainWeight(gains[i], uExclusiveGain) * clamp(1.0 - strongest + exclusive[i], 0.0, 1.0);
     acc += textureLod(uCoreAtlas, vec3(clamp(uvs[i], colorInset, 1.0 - colorInset), float(i)), lods[i]).rgb * w;
     wsum += w;
   }

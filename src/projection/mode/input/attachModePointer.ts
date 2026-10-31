@@ -41,6 +41,8 @@ export function createModePointer({ store, session, handle, onEdited, onError, r
   let gesture: Gesture | null = null;
   let latest: DragPoint = { x: 0, y: 0 };
   let frame: number | null = null;
+  let moved = false; // the pointer moved since the last sample went to the brush
+  let lastFrameTime: number | null = null; // the timestamp of the previous frame of the paint loop
   let canvasElement: HTMLCanvasElement | null = null;
   let hoverAdjust: DragState | null = null; // the Shift or Alt movement in progress while no button is down
   let layerRestartBlocked = false; // another key ended the Layer drag: no new one until Ctrl is let go
@@ -56,12 +58,35 @@ export function createModePointer({ store, session, handle, onEdited, onError, r
     return rect !== undefined && (latest.x < rect.left || latest.x > rect.right || latest.y < rect.top || latest.y > rect.bottom);
   };
 
-  // Delivers the latest noted position to the tool of the open gesture.
-  const deliver = (): void => {
-    if (gesture === null || isOutsideCanvas()) return;
-    if (gesture.kind === 'paint') brush.move(latest.x, latest.y);
-    else layer.move(latest);
+  // Delivers the latest noted position to the tool of the open gesture; the brush only gets a position that is new. Returns whether the
+  // brush placed a path stamp.
+  const deliver = (): boolean => {
+    if (gesture === null || isOutsideCanvas()) return false;
+    if (gesture.kind === 'layer') {
+      layer.move(latest);
+      redraw();
+      return false;
+    }
+    if (!moved) return false;
+    moved = false;
+    const placed = brush.move(latest.x, latest.y);
     redraw();
+    return placed;
+  };
+
+  // One frame per animation frame while a gesture is open. A Layer drag only samples after a move. A paint gesture goes on while the button
+  // is held: a frame that placed no path stamp (the pointer is still, or between two stamps) adds a build-up stamp at the last point, so
+  // holding the brush in one place keeps painting (R10).
+  const scheduleFrame = (): void => {
+    frame ??= clock.requestAnimationFrame((time) => {
+      frame = null;
+      const placed = deliver();
+      if (gesture?.kind !== 'paint') return;
+      const seconds = lastFrameTime === null ? 0 : Math.max(0, (time - lastFrameTime) / 1000);
+      lastFrameTime = time;
+      if (!placed && !isOutsideCanvas() && brush.buildUp(seconds)) redraw();
+      scheduleFrame();
+    });
   };
 
   // R23, R24: with no button down, Shift (size) or Alt (strength and softness) turns the movement into a brush change. Letting go of the
@@ -83,6 +108,8 @@ export function createModePointer({ store, session, handle, onEdited, onError, r
     brush.end();
     layer.end();
     gesture = null;
+    moved = false;
+    lastFrameTime = null;
   };
 
   // R11, R25: in Layer mode, Ctrl held + moving the mouse (no button) is the weight drag. It starts at the first such move over the canvas.
@@ -122,8 +149,11 @@ export function createModePointer({ store, session, handle, onEdited, onError, r
       }
     }
     gesture = { kind: 'paint' };
+    moved = false;
+    lastFrameTime = null;
     brush.start(point.x, point.y);
     redraw();
+    scheduleFrame();
   };
 
   const onMove = (event: PointerEvent): void => {
@@ -138,10 +168,8 @@ export function createModePointer({ store, session, handle, onEdited, onError, r
       return;
     }
     latest = { x: event.clientX, y: event.clientY };
-    frame ??= clock.requestAnimationFrame(() => {
-      frame = null;
-      deliver();
-    });
+    moved = true;
+    scheduleFrame();
   };
 
   const onRelease = (event: PointerEvent): void => {

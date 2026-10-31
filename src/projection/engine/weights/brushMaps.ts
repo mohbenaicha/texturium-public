@@ -7,6 +7,7 @@ import {
   NearestFilter,
   RedFormat,
   RGBAFormat,
+  RGFormat,
   WebGLArrayRenderTarget,
   WebGLRenderTarget,
   type ShaderMaterial,
@@ -28,6 +29,7 @@ export const MAX_GAIN = 2;
 const LAYER_COUNT = 6;
 const MAPS_NAME = 'brush maps';
 const SCRATCH_NAME = 'brush scratch (transient)';
+const COVERAGE_NAME = 'brush stroke coverage (transient)';
 const TILE_BUFFER_NAME = 'brush tile buffer';
 
 // The brush gain b of the six core layers (R24): one R16F map per layer in the layer camera's image space, t x t each, all 1
@@ -40,8 +42,9 @@ export interface BrushMaps {
   writeTile(key: TileKey, halfFloats: Uint16Array): void;
   clearLayer(layer: number): void; // R27: delete one layer's brush
   clearAll(): void;
-  acquireScratch(): WebGLArrayRenderTarget; // the stamps' second buffer, made on first use
-  releaseScratch(): void;
+  acquireScratch(): WebGLArrayRenderTarget; // the stamps' second buffer (new gain in red, new coverage in green), made on first use
+  acquireCoverage(): WebGLArrayRenderTarget; // R53: the stroke coverage per layer pixel, 0 when made on first use; lives as long as the scratch
+  releaseScratch(): void; // frees the scratch and the coverage: the next stroke starts at coverage 0
   // A pass material made on the first ask for `name` and kept until dispose: disposing a material after every stamp makes the GPU link its program again each time.
   passMaterial(name: string, make: () => ShaderMaterial): ShaderMaterial;
   dispose(): void;
@@ -61,11 +64,11 @@ export function listTilesInRect(mapSizePx: number, rect: PixelRect): { tx: numbe
   return tiles;
 }
 
-function createGainTarget(sizePx: number, filter: typeof LinearFilter | typeof NearestFilter): WebGLArrayRenderTarget {
+function createGainTarget(sizePx: number, filter: typeof LinearFilter | typeof NearestFilter, format: typeof RedFormat | typeof RGFormat = RedFormat): WebGLArrayRenderTarget {
   const target = new WebGLArrayRenderTarget(sizePx, sizePx, LAYER_COUNT, { depthBuffer: false });
   // The array target makes its own texture and ignores the format options, so they are set on the texture.
   const { texture } = target;
-  texture.format = RedFormat;
+  texture.format = format;
   texture.type = HalfFloatType;
   texture.minFilter = filter;
   texture.magFilter = filter;
@@ -88,6 +91,7 @@ export function createBrushMaps(renderer: WebGLRenderer, mapSizePx: number, ledg
   });
   const writeMaterial = createBrushPassMaterial(brushTileWriteFragment, { uTile: { value: null }, uOrigin: { value: [0, 0] } });
   let scratch: WebGLArrayRenderTarget | undefined;
+  let coverage: WebGLArrayRenderTarget | undefined;
   const keptMaterials = new Map<string, ShaderMaterial>();
 
   const maps: BrushMaps = {
@@ -128,12 +132,25 @@ export function createBrushMaps(renderer: WebGLRenderer, mapSizePx: number, ledg
     },
     acquireScratch() {
       if (!scratch) {
-        scratch = createGainTarget(mapSizePx, NearestFilter);
-        ledger.track(SCRATCH_NAME, { width: mapSizePx, height: mapSizePx, layers: LAYER_COUNT, format: 'R16F' });
+        scratch = createGainTarget(mapSizePx, NearestFilter, RGFormat);
+        ledger.track(SCRATCH_NAME, { width: mapSizePx, height: mapSizePx, layers: LAYER_COUNT, format: 'RG16F' });
       }
       return scratch;
     },
+    acquireCoverage() {
+      if (!coverage) {
+        coverage = createGainTarget(mapSizePx, NearestFilter);
+        for (let layer = 0; layer < LAYER_COUNT; layer += 1) clearBrushLayer(renderer, coverage, layer, 0);
+        ledger.track(COVERAGE_NAME, { width: mapSizePx, height: mapSizePx, layers: LAYER_COUNT, format: 'R16F' });
+      }
+      return coverage;
+    },
     releaseScratch() {
+      if (coverage) {
+        coverage.dispose();
+        coverage = undefined;
+        ledger.untrack(COVERAGE_NAME);
+      }
       if (!scratch) return;
       scratch.dispose();
       scratch = undefined;

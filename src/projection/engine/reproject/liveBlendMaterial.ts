@@ -5,6 +5,7 @@ import { MAX_GAIN } from '../weights/brushMaps';
 import { EXCLUSIVE_GAIN_START, EXCLUSIVE_VALUE_START } from '../weights/layerExclusivity';
 import { NEUTRAL_LAYER_VALUE, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from './reprojectParams';
 import edgeMultiplierGlsl from './shaders/edgeMultiplier.glsl?raw';
+import gainWeightGlsl from './shaders/gainWeight.glsl?raw';
 import layerProjectionGlsl from './shaders/layerProjection.glsl?raw';
 import liveBlendFragment from './shaders/liveBlend.frag.glsl?raw';
 import liveBlendVertex from './shaders/liveBlend.vert.glsl?raw';
@@ -35,7 +36,7 @@ function getNeutralBrushTexture(): DataArrayTexture {
 export function createLiveBlendMaterial(resources: CoreResources, auxBase: Texture, options: LiveBlendOptions = {}): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: liveBlendVertex,
-    fragmentShader: `${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${liveBlendFragment}`,
+    fragmentShader: `${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${liveBlendFragment}`,
     defines: options.uvSpace ? { BAKE_UV: 1 } : {},
     ...(options.uvSpace ? { side: DoubleSide, depthTest: false, depthWrite: false, blending: NoBlending } : {}),
     uniforms: {

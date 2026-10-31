@@ -13,7 +13,7 @@ describe('modeStore: defaults and entering a set', () => {
     const state = createModeStore().getState();
     expect(state.mode).toBe('brush');
     expect(state.operation).toBe('add');
-    expect(state.brush).toEqual({ sizePx: 60, strength: 60, softness: 0.5 });
+    expect(state.brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5 });
     expect(state.debugOn).toBe(false);
     expect(state.flashing).toBeNull();
     expect(state.activeLayers).toEqual([false, false, false, false, false, false]);
@@ -32,7 +32,7 @@ describe('modeStore: defaults and entering a set', () => {
     expect(after.activeLayers).toEqual(closest(4));
     expect(after.mode).toBe('brush');
     expect(after.operation).toBe('add');
-    expect(after.brush).toEqual({ sizePx: 60, strength: 60, softness: 0.5 });
+    expect(after.brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5 });
     expect(after.debugOn).toBe(false);
     expect(after.flashing).toBeNull();
   });
@@ -176,7 +176,7 @@ describe('modeStore: active layers, brush, debug and flash (R8, R17, R19, R27)',
   it('R8 a value that is not a finite number is ignored', () => {
     const store = entered();
     store.getState().setBrush({ sizePx: Number.NaN, strength: Number.POSITIVE_INFINITY, softness: Number.NaN });
-    expect(store.getState().brush).toEqual({ sizePx: 60, strength: 60, softness: 0.5 });
+    expect(store.getState().brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5 });
   });
 
   it('R26 setDebugOn and R16 setFlashing hold what they are given, and null clears the flash', () => {

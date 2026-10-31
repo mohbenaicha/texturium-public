@@ -1,6 +1,6 @@
 // Exact GPU allocation ledger (port of research/poc/memory.js). The browser has no VRAM query,
 // so every texture and buffer the engine creates is recorded here with its byte size.
-type TextureFormat ='R8' | 'R16F' | 'R32F' | 'RGBA8' | 'RGBA16F' | 'RGBA32F' | 'D24' | 'D32F';
+type TextureFormat ='R8' | 'R16F' | 'RG16F' | 'R32F' | 'RGBA8' | 'RGBA16F' | 'RGBA32F' | 'D24' | 'D32F';
 
 interface TextureSpec {
   width: number;
@@ -20,6 +20,7 @@ interface LedgerEntry {
 const BYTES_PER_TEXEL: Record<TextureFormat, number> = {
   R8: 1,
   R16F: 2,
+  RG16F: 4,
   R32F: 4,
   RGBA8: 4,
   RGBA16F: 8,

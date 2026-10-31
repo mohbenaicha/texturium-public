@@ -1,10 +1,12 @@
-// One brush stamp on one layer (R24, R25, R27). Runs over the stamp's rectangle of the layer's image. Each pixel's surface point
+// One brush stamp on one layer (R24, R25, R27, R53). Runs over the stamp's rectangle of the layer's image. Each pixel's surface point
 // comes from the layer's depth map; pixels inside the stamp sphere that the layer uses in the blend (facing within the cutoff,
-// reach above 0) get a new gain, all others keep theirs. The new gains go to a scratch buffer, so every layer of one stamp
-// reads the gains from before the stamp. A layer that does not see the stamp point itself is not written at all. Surface normals
-// come from the depth map (the mesh is not available here), so on a coarse mesh they follow its flat faces. Needs
-// layerProjection.glsl and edgeMultiplier.glsl in front of it.
+// reach above 0) raise their stroke coverage and move their gain toward the operation's target, all others keep both. The new gain
+// (red) and the new coverage (green) go to a scratch buffer, so every layer of one stamp reads the gains from before the stamp.
+// A layer that does not see the stamp point itself is not written at all. Surface normals come from the depth map (the mesh is not
+// available here), so on a coarse mesh they follow its flat faces. Needs layerProjection.glsl, edgeMultiplier.glsl and
+// gainWeight.glsl in front of it.
 uniform sampler2DArray uBrush;
+uniform sampler2DArray uCoverage; // R53: the stroke coverage per layer pixel, 0 when the stroke began
 uniform int uLayer;
 uniform float uActive[6];
 uniform float uLayerValue[6];
@@ -15,10 +17,13 @@ uniform vec3 uPoint;
 uniform float uRadius;
 uniform float uHardness;
 uniform float uStrength;
+uniform float uExposure; // R53: radii of travel (or hold time as travel) this stamp stands for
 uniform int uOp; // 0 add, 1 remove, 2 restore, 3 equalize
 uniform float uMinGain;
 uniform float uMaxGain;
 uniform float uExclusiveGain; // R52: the gain at which a layer turns exclusive; equalize never goes above it
+uniform float uFlow; // R53: the share of the gap to the falloff that one radius of travel closes
+const float COVERAGE_SNAP = 0.001;
 
 vec3 worldAt(int layer, ivec2 px, float depth) {
   vec2 p = (vec2(px) + 0.5) / uMapSize * 2.0 - 1.0;
@@ -60,10 +65,28 @@ bool layerSeesStampPoint(int layer) {
   return layerSees(layer, uPoint, n, uv, cosine, reach, visible);
 }
 
+// R53: the coverage after this stamp. Must stay identical to weights/strokeCoverage.ts (raiseCoverage).
+float raiseCoverage(float coverage, float falloff, float exposure) {
+  if (!(falloff > coverage)) return coverage;
+  float next = coverage + (1.0 - pow(1.0 - uFlow, max(exposure, 0.0))) * (falloff - coverage);
+  return falloff - next < COVERAGE_SNAP ? falloff : next;
+}
+
+// R24: the part of the way to the target that the coverage growing from `before` to `after` moves the gain. Must stay identical to
+// weights/strokeCoverage.ts (computeStepFraction).
+float stepFraction(float strength, float before, float after) {
+  if (!(after > before)) return 0.0;
+  float remaining = 1.0 - strength * before;
+  if (remaining < 1e-6) return 1.0;
+  return clamp(strength * (after - before) / remaining, 0.0, 1.0);
+}
+
 void main() {
   ivec2 px = ivec2(gl_FragCoord.xy);
   float old = texelFetch(uBrush, ivec3(px, uLayer), 0).r;
+  float coverage = texelFetch(uCoverage, ivec3(px, uLayer), 0).r;
   float result = old;
+  float nextCoverage = coverage;
   float depth = texelFetch(uDepth, ivec3(px, uLayer), 0).r;
   float reach = texelFetch(uReach, ivec3(px, uLayer), 0).r * 255.0;
   bool usable = depth < uBackground && !(uUseReach > 0.5 && reach < 0.5) && layerSeesStampPoint(uLayer);
@@ -74,12 +97,13 @@ void main() {
     if (dist <= uRadius && dot(n, -uFwd[uLayer]) > uCutCos) {
       float edge = uHardness * uRadius;
       float falloff = dist <= edge ? 1.0 : 1.0 - smoothstep(edge, uRadius, dist);
-      float amount = uStrength * falloff;
-      if (uOp == 0) result = old + amount;
-      else if (uOp == 1) result = old - amount;
-      else if (uOp == 2) result = mix(old, 1.0, clamp(amount, 0.0, 1.0));
+      nextCoverage = raiseCoverage(coverage, falloff, uExposure);
+      float target = old;
+      if (uOp == 0) target = uMaxGain;
+      else if (uOp == 1) target = uMinGain;
+      else if (uOp == 2) target = 1.0; // the neutral gain
       else {
-        // Equalize: the mean weight G m b of the active layers that see this surface point, over this layer's own G m.
+        // Equalize: the mean weight G m beta(b) of the active layers that see this surface point, over this layer's own G m.
         float sum = 0.0;
         float count = 0.0;
         for (int j = 0; j < 6; j++) {
@@ -90,14 +114,14 @@ void main() {
           float visibleJ;
           if (!layerSees(j, world, n, uvJ, cosineJ, reachJ, visibleJ)) continue;
           float gain = j == uLayer ? old : texture(uBrush, vec3(uvJ, float(j))).r;
-          sum += pow(cosineJ, uSharp) * edgeTaper(reachJ) * visibleJ * edgeMultiplier(uLayerValue[j], reachJ, uRmax) * gain;
+          sum += pow(cosineJ, uSharp) * edgeTaper(reachJ) * visibleJ * edgeMultiplier(uLayerValue[j], reachJ, uRmax) * gainWeight(gain, uExclusiveGain);
           count += 1.0;
         }
         float own = pow(dot(n, -uFwd[uLayer]), uSharp) * edgeTaper(reach) * edgeMultiplier(uLayerValue[uLayer], reach, uRmax);
-        if (count > 0.0 && own > 1e-6) result = mix(old, sum / count / own, clamp(amount, 0.0, 1.0));
+        if (count > 0.0 && own > 1e-6) target = equalizeTarget(sum / count / own, uExclusiveGain);
       }
+      result = old + (target - old) * stepFraction(clamp(uStrength, 0.0, 1.0), coverage, nextCoverage);
     }
   }
-  // R52: equalize stops below the exclusive range; the other modes may reach the top.
-  float maxGain = uOp == 3 ? uExclusiveGain : uMaxGain;
-  gl_FragColor = vec4(clamp(result, uMinGain, maxGain), 0.0, 0.0, 1.0);}
+  gl_FragColor = vec4(clamp(result, uMinGain, uMaxGain), nextCoverage, 0.0, 1.0);
+}

@@ -40,7 +40,7 @@ export interface ModeState {
   requestFlash: (layer: number) => void;
 }
 
-const DEFAULT_BRUSH: BrushSettings = { sizePx: 60, strength: 60, softness: 0.5 };
+const DEFAULT_BRUSH: BrushSettings = { sizePx: 60, strength: 50, softness: 0.5 };
 const NO_LAYERS = (): boolean[] => new Array<boolean>(LAYER_COUNT).fill(false);
 
 const isLayerIndex = (layer: number): boolean => Number.isInteger(layer) && layer >= 0 && layer < LAYER_COUNT;

@@ -1,13 +1,50 @@
 import { expect, test } from '@playwright/test';
 
 type Point = [number, number, number];
-type Step = { op: 'add' | 'remove' | 'equalize' | 'restore'; point: Point; radius: number; hardness: number; strength: number };
+type Step = { op: 'add' | 'remove' | 'equalize' | 'restore'; point: Point; radius: number; hardness: number; strength: number; exposure?: number; newStroke?: boolean };
 
 const CUTOFF_COS = Math.cos((75 * Math.PI) / 180);
 const FRONT: Point = [0, 0, 1];
+const RADIUS = 0.3;
 // A point on the unit sphere `degrees` from the front, in the horizontal plane.
 const at = (degrees: number): Point => [Math.sin((degrees * Math.PI) / 180), 0, Math.cos((degrees * Math.PI) / 180)];
-const step = (op: Step['op'], strength: number, point: Point = FRONT, hardness = 1, radius = 0.3): Step => ({ op, point, radius, hardness, strength });
+// A point on the unit sphere `longitude` degrees to the side and `latitude` degrees up from the front.
+const onSphere = (longitude: number, latitude: number): Point => {
+  const lon = (longitude * Math.PI) / 180;
+  const lat = (latitude * Math.PI) / 180;
+  return [Math.sin(lon) * Math.cos(lat), Math.sin(lat), Math.cos(lon) * Math.cos(lat)];
+};
+const step = (op: Step['op'], strength: number, point: Point = FRONT, hardness = 1, radius = RADIUS): Step => ({ op, point, radius, hardness, strength });
+// The same step as a stroke of its own: the stroke coverage (R53) is dropped before it.
+const stroke = (s: Step): Step => ({ ...s, newStroke: true });
+// R13 and R25: the weight of a gain, and the gain that has a given weight ratio (independent copies of the formulas, not the engine's).
+const beta = (gain: number): number => Math.min(gain, 1.8) / (2 - Math.min(gain, 1.8));
+const targetFor = (ratio: number): number => (2 * Math.min(9, ratio)) / (1 + Math.min(9, ratio));
+// R53: the coverage a straight pass leaves at a pixel `lateral` radii off the path (stamps `spacing` radii apart, exposure = spacing),
+// with the brush falloff of hardness `hardness`; the stamp positions are exact, so this is the idealised value.
+function passCoverage(lateral: number, spacing: number, hardness: number): number {
+  let coverage = 0;
+  for (let along = -1.2; along <= 1.2 + 1e-9; along += spacing) {
+    const distance = Math.hypot(along, lateral);
+    const edge = hardness;
+    const t = Math.min(1, Math.max(0, (distance - edge) / (1 - edge)));
+    const falloff = distance <= edge ? 1 : 1 - t * t * (3 - 2 * t);
+    if (falloff > coverage) {
+      const next = coverage + (1 - Math.pow(0.1, spacing)) * (falloff - coverage);
+      coverage = falloff - next < 0.001 ? falloff : next;
+    }
+  }
+  return coverage;
+}
+// A straight pass over the front of the sphere: stamps along the equator, `spacing` radii apart (chord length), exposure = spacing.
+function passSteps(spacing: number, strength: number, op: Step['op'], hardness: number): Step[] {
+  const stepAngle = (2 * Math.asin((spacing * RADIUS) / 2) * 180) / Math.PI;
+  const steps: Step[] = [];
+  for (let angle = -1.2 * RADIUS * (180 / Math.PI); angle <= 1.2 * RADIUS * (180 / Math.PI); angle += stepAngle) {
+    steps.push({ op, point: at(angle), radius: RADIUS, hardness, strength, exposure: spacing });
+  }
+  return steps;
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/tests/gpu/harness.html');
@@ -61,13 +98,23 @@ test('R24 a stamp writes the active layers only', async ({ page }) => {
   expect(result.changedLayers).toEqual([false, false, false, false, false, false]);
 });
 
-test('R24 add raises and remove lowers the gain by strength times falloff, from a start of 1', async ({ page }) => {
+test('R24 a lone stamp moves the gain toward 2 (add) or 0 (remove) by strength times falloff, from a start of 1', async ({ page }) => {
   test.setTimeout(120_000);
   const [front] = await facing(page, FRONT);
   const probes = [{ layer: front!.layer, point: FRONT }];
   expect((await run(page, [step('add', 0.5)], { probes })).values![0]).toBeCloseTo(1.5, 1);
   expect((await run(page, [step('remove', 0.4)], { probes })).values![0]).toBeCloseTo(0.6, 1);
   expect((await run(page, [], { probes })).values![0]).toBeCloseTo(1, 3); // untouched layers start at 1
+});
+
+test('R24 equal strength add and remove move the visible share by equal amounts', async ({ page }) => {
+  test.setTimeout(120_000);
+  const [front] = await facing(page, FRONT);
+  const probes = [{ layer: front!.layer, point: FRONT }];
+  const share = (gain: number): number => beta(gain) / (beta(gain) + 1); // an even two-layer overlap
+  const added = (await run(page, [step('add', 0.3)], { probes })).values![0]!;
+  const removed = (await run(page, [step('remove', 0.3)], { probes })).values![0]!;
+  expect(share(added) - 0.5).toBeCloseTo(0.5 - share(removed), 2);
 });
 
 test('R24 falloff is 1 inside hardness times radius and eases to 0 at the radius', async ({ page }) => {
@@ -90,14 +137,14 @@ test('R28 gain stays within 0 and 2, however hard the stroke', async ({ page }) 
   expect((await run(page, [step('remove', 1), step('remove', 1)], { probes })).values![0]).toBeCloseTo(0, 2);
 });
 
-test('R28 stamps apply in the order given: the same stamps in another order give another result', async ({ page }) => {
+test('R28 strokes apply in the order given: the same strokes in another order give another result', async ({ page }) => {
   test.setTimeout(120_000);
   const [front] = await facing(page, FRONT);
   const probes = [{ layer: front!.layer, point: FRONT }];
-  const addAddRemove = await run(page, [step('add', 1), step('add', 1), step('remove', 1)], { probes });
-  const removeAddAdd = await run(page, [step('remove', 1), step('add', 1), step('add', 1)], { probes });
-  expect(addAddRemove.values![0]).toBeCloseTo(1, 2); // 1 -> 2 -> 2 (clamped) -> 1
-  expect(removeAddAdd.values![0]).toBeCloseTo(2, 2); // 1 -> 0 -> 1 -> 2
+  const addThenRemove = await run(page, [step('add', 1), stroke(step('remove', 0.5))], { probes });
+  const removeThenAdd = await run(page, [step('remove', 0.5), stroke(step('add', 1))], { probes });
+  expect(addThenRemove.values![0]).toBeCloseTo(1, 2); // 1 -> 2 -> halfway to 0
+  expect(removeThenAdd.values![0]).toBeCloseTo(2, 2); // 1 -> 0.5 -> all the way to 2
 });
 
 test('R28 the same stamps on the same GPU give identical gains', async ({ page }) => {
@@ -114,9 +161,65 @@ test('R27 a restore stamp moves the gain back toward 1 by strength times falloff
   test.setTimeout(120_000);
   const [front] = await facing(page, FRONT);
   const probes = [{ layer: front!.layer, point: FRONT }];
-  expect((await run(page, [step('add', 1), step('restore', 0.5)], { probes })).values![0]).toBeCloseTo(1.5, 1);
-  expect((await run(page, [step('remove', 0.6), step('restore', 1)], { probes })).values![0]).toBeCloseTo(1, 2);
-  expect((await run(page, [step('remove', 0.6), step('restore', 0.5)], { probes })).values![0]).toBeCloseTo(0.7, 1);
+  expect((await run(page, [step('add', 1), stroke(step('restore', 0.5))], { probes })).values![0]).toBeCloseTo(1.5, 1);
+  expect((await run(page, [step('remove', 0.6), stroke(step('restore', 1))], { probes })).values![0]).toBeCloseTo(1, 2);
+  expect((await run(page, [step('remove', 0.6), stroke(step('restore', 0.5))], { probes })).values![0]).toBeCloseTo(0.7, 1);
+});
+
+const lateralDegrees = (lateral: number): number => (2 * Math.asin((lateral * RADIUS) / 2) * 180) / Math.PI;
+
+test('R53 one pass of stamps 0.25 radius apart gives the coverage of the idealised pass: near S on the centre line, falling smoothly to the rim', async ({ page }) => {
+  test.setTimeout(180_000);
+  const [front] = await facing(page, FRONT);
+  const laterals = [0, 0.5, 0.7, 0.9];
+  const probes = laterals.map((lateral) => ({ layer: front!.layer, point: onSphere(0, lateralDegrees(lateral)) }));
+  const { values } = await run(page, passSteps(0.25, 1, 'add', 0.5), { probes });
+  const coverage = values!.map((gain) => gain - 1); // strength 1 and a start of 1: the gain is 1 + coverage
+  laterals.forEach((lateral, i) => expect(Math.abs(coverage[i]! - passCoverage(lateral, 0.25, 0.5))).toBeLessThan(0.07));
+  expect(coverage[0]!).toBeGreaterThan(0.9);
+  expect(coverage[0]!).toBeLessThanOrEqual(1);
+  for (let i = 1; i < coverage.length; i += 1) expect(coverage[i]!).toBeLessThan(coverage[i - 1]!);
+  expect(coverage[2]!).toBeGreaterThan(0.2); // 0.7 radius: inside the soft rim, not already 0 or 1
+  expect(coverage[2]!).toBeLessThan(0.65);
+});
+
+test('R53 a pass gives nearly the same gain at stamp spacing 0.25 radius and 0.05 radius', async ({ page }) => {
+  test.setTimeout(240_000);
+  const [front] = await facing(page, FRONT);
+  const laterals = [0, 0.5, 0.7];
+  const probes = laterals.map((lateral) => ({ layer: front!.layer, point: onSphere(0, lateralDegrees(lateral)) }));
+  const coarse = (await run(page, passSteps(0.25, 0.6, 'remove', 0.5), { probes })).values!;
+  const fine = (await run(page, passSteps(0.05, 0.6, 'remove', 0.5), { probes })).values!;
+  coarse.forEach((gain, i) => expect(Math.abs(gain - fine[i]!)).toBeLessThan(0.05));
+});
+
+test('R53 stamps inside one stroke never move the gain past strength of the way, however many there are', async ({ page }) => {
+  test.setTimeout(120_000);
+  const [front] = await facing(page, FRONT);
+  const probes = [{ layer: front!.layer, point: FRONT }];
+  const many = Array.from({ length: 12 }, () => ({ ...step('add', 0.5), exposure: 0.25 }));
+  const { values } = await run(page, many, { probes });
+  expect(values![0]).toBeLessThanOrEqual(1.5 + 1e-3);
+  expect(values![0]).toBeGreaterThan(1.49);
+});
+
+test('R53 a second stroke builds on the first: two strokes of strength S reach 1 - (1 - S)^2 of the way', async ({ page }) => {
+  test.setTimeout(120_000);
+  const [front] = await facing(page, FRONT);
+  const probes = [{ layer: front!.layer, point: FRONT }];
+  expect((await run(page, [step('add', 0.5), stroke(step('add', 0.5))], { probes })).values![0]).toBeCloseTo(1.75, 2);
+  expect((await run(page, [step('remove', 0.5), stroke(step('remove', 0.5))], { probes })).values![0]).toBeCloseTo(0.25, 2);
+});
+
+test('R53 holding builds up: the same total exposure gives the same gain however it is split into stamps', async ({ page }) => {
+  test.setTimeout(120_000);
+  const [front] = await facing(page, FRONT);
+  const probes = [{ layer: front!.layer, point: FRONT }];
+  const split = (count: number): Step[] => Array.from({ length: count }, () => ({ ...step('add', 0.5), exposure: 0.5 / count }));
+  const expected = 1 + 0.5 * (1 - Math.pow(0.1, 0.5)); // half a radius of exposure on a hard core
+  expect((await run(page, split(10), { probes })).values![0]).toBeCloseTo(expected, 1);
+  expect(Math.abs((await run(page, split(10), { probes })).values![0]! - (await run(page, split(30), { probes })).values![0]!)).toBeLessThan(0.01);
+  expect((await run(page, split(10), { probes })).values![0]!).toBeLessThan((await run(page, split(40).concat(split(40)), { probes })).values![0]!); // more hold, more effect
 });
 
 test('R25 equalize sets each seeing layer to mean weight over G times m, directly from the current weights', async ({ page }) => {
@@ -128,11 +231,12 @@ test('R25 equalize sets each seeing layer to mean weight over G times m, directl
   const g = seeing.map(({ cosine, taper }) => cosine * taper); // G = cos * edge taper (R13)
   const mean = (g[0]! + g[1]!) / 2; // layer values are neutral: m = 1 and b = 1
   // The engine takes normals from the depth map, which follow the flat faces of the sphere mesh, so allow 10% on G.
-  g.forEach((weight, i) => expect(Math.abs(values![i]! - mean / weight) / (mean / weight)).toBeLessThan(0.1));
-  expect(Math.abs(g[0]! * values![0]! - g[1]! * values![1]!) / mean).toBeLessThan(0.15); // the weights G * b now agree
+  g.forEach((weight, i) => expect(Math.abs(values![i]! - targetFor(mean / weight)) / targetFor(mean / weight)).toBeLessThan(0.1));
+  expect(Math.abs(g[0]! * beta(values![0]!) - g[1]! * beta(values![1]!)) / mean).toBeLessThan(0.15); // the weights G * beta(b) now agree
+  values!.forEach((gain) => expect(gain).toBeLessThanOrEqual(1.8 + 1e-3)); // equalize never enters the exclusive range
 });
 
-test('R25 equalize uses the layer multipliers: the weights G * m * b agree afterwards when the layer values are not neutral', async ({ page }) => {
+test('R25 equalize uses the layer multipliers: the weights G * m * beta(b) agree afterwards when the layer values are not neutral', async ({ page }) => {
   test.setTimeout(120_000);
   const seeing = await facing(page, at(40));
   expect(seeing).toHaveLength(2);
@@ -143,7 +247,7 @@ test('R25 equalize uses the layer multipliers: the weights G * m * b agree after
   values[facingLess.layer] = 0.8; // m = 1.6
   const probes = seeing.map(({ layer }) => ({ layer, point: at(40) }));
   const gains = (await run(page, [step('equalize', 1, at(40))], { probes, layerValues: values })).values!;
-  const weights = seeing.map(({ layer, cosine, taper }, i) => cosine * taper * 2 * values[layer]! * gains[i]!);
+  const weights = seeing.map(({ layer, cosine, taper }, i) => cosine * taper * 2 * values[layer]! * beta(gains[i]!));
   const mean = (weights[0]! + weights[1]!) / 2;
   expect(Math.abs(weights[0]! - weights[1]!) / mean).toBeLessThan(0.15);
   // The multiplier matters: neutral values would leave the gains at different numbers.
@@ -155,9 +259,9 @@ test('R24 a strength above 1 counts as 1 for add, remove, restore and equalize',
   test.setTimeout(120_000);
   const [front] = await facing(page, FRONT);
   const probes = [{ layer: front!.layer, point: FRONT }];
-  expect((await run(page, [step('remove', 0.5), step('add', 1.5)], { probes })).values![0]).toBeCloseTo(1.5, 1);
-  expect((await run(page, [step('add', 0.5), step('remove', 1.5)], { probes })).values![0]).toBeCloseTo(0.5, 1);
-  expect((await run(page, [step('remove', 0.5), step('restore', 1.5)], { probes })).values![0]).toBeCloseTo(1, 2);
+  expect((await run(page, [step('remove', 0.5), stroke(step('add', 1.5))], { probes })).values![0]).toBeCloseTo(2, 2);
+  expect((await run(page, [step('add', 0.5), stroke(step('remove', 1.5))], { probes })).values![0]).toBeCloseTo(0, 2);
+  expect((await run(page, [step('remove', 0.5), stroke(step('restore', 1.5))], { probes })).values![0]).toBeCloseTo(1, 2);
 });
 
 test('R25 equalize moves only part of the way when strength is below 1', async ({ page }) => {
@@ -174,7 +278,7 @@ test('R25 equalize is a direct function of the current state: repeating it does 
   const seeing = await facing(page, at(40));
   const probes = seeing.map(({ layer }) => ({ layer, point: at(40) }));
   const once = (await run(page, [step('equalize', 1, at(40))], { probes })).values!;
-  const thrice = (await run(page, [step('equalize', 1, at(40)), step('equalize', 1, at(40)), step('equalize', 1, at(40))], { probes })).values!;
+  const thrice = (await run(page, [step('equalize', 1, at(40)), stroke(step('equalize', 1, at(40))), stroke(step('equalize', 1, at(40)))], { probes })).values!;
   thrice.forEach((value, i) => expect(Math.abs(value - once[i]!)).toBeLessThan(0.02));
 });
 
@@ -207,7 +311,10 @@ test('R35 brush maps are tracked in the ledger, the scratch only while painting,
   const t = result.mapSizePx!;
   expect(result.ledgerAfterStamps!['brush maps']).toBe(6 * t * t * 2);
   expect(Object.keys(result.ledgerAfterStamps!).some((name) => name.startsWith('brush scratch'))).toBe(true);
-  expect(Object.keys(result.ledgerAfterRelease!).some((name) => name.startsWith('brush scratch'))).toBe(false);
+  expect(Object.keys(result.ledgerAfterStamps!).some((name) => name.startsWith('brush stroke coverage'))).toBe(true); // R53
+  expect(result.ledgerAfterStamps!['brush scratch (transient)']).toBe(6 * t * t * 4); // new gain and new coverage, 16-bit floats
+  expect(result.ledgerAfterStamps!['brush stroke coverage (transient)']).toBe(6 * t * t * 2);
+  expect(Object.keys(result.ledgerAfterRelease!).some((name) => name.startsWith('brush scratch') || name.startsWith('brush stroke coverage'))).toBe(false);
   expect(result.ledgerAfterRelease!['brush maps']).toBe(6 * t * t * 2);
   expect(Object.keys(result.ledgerAfterDispose!).some((name) => name.startsWith('brush'))).toBe(false);
 });
