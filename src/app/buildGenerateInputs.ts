@@ -17,6 +17,7 @@ export function buildGenerateInputs(projectId: string, state: GenerateState, siz
   return {
     projectId,
     prompt: state.prompt,
+    channel: state.channel,
     references: state.references.map((reference) => reference.blob),
     provider,
     modelId,

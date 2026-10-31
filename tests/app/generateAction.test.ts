@@ -301,7 +301,7 @@ describe('runGenerateAction (R19)', () => {
   });
 
   it('R25 Retry after its row was deleted makes a new row with the prompt the first attempt used, and feeds it the reused parts', async () => {
-    const first = setup({ ok: false, error: failed, step: 'generate', checkpoint: { used: { prompt: 'first prompt', references: [], enhancerImageMaxPx: 1024, referenceImageMaxPx: null }, enhancedPrompt: 'enhanced' } });
+    const first = setup({ ok: false, error: failed, step: 'generate', checkpoint: { used: { prompt: 'first prompt', channel: 'albedo', references: [], enhancerImageMaxPx: 1024, referenceImageMaxPx: null }, enhancedPrompt: 'enhanced' } });
     const kept = await runGenerateAction('p1', first.deps);
     first.runLog.getState().remove(kept!.logId);
     expect(rows(first)).toEqual([]);

@@ -1,5 +1,6 @@
 import type { WebGLRenderer } from 'three';
-import type { EnhancerChoice, GeneratedImage, ImageGenerator, PromptEnhancer, Result, RunError, RunStep } from '../generation';
+import { buildEnhancerText, buildImagePrompt, recipeForChannel } from '../generation';
+import type { EnhancerChoice, GeneratedImage, ImageGenerator, PromptEnhancer, RecipeChannel, Result, RunError, RunStep } from '../generation';
 import type { KeyVault, Provider } from '../keys';
 import { DEFAULT_SELECTION_OPTIONS } from '../projection/engine';
 import type {
@@ -15,6 +16,7 @@ import type {
 } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
 import { returnedImageBlobKey } from '../projects/records/blobKeys';
+import { logGenerateText } from './logGenerateText';
 import { CURRENT_SCHEMA_VERSION } from '../projects/records/projectRecords';
 import type { SavedSetRecord } from '../projects/records/savedSetRecord';
 import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore } from './generateRunErrors';
@@ -26,6 +28,7 @@ const CHOOSE_SHARE = 0.5;
 export interface GenerateInputs {
   projectId: string;
   prompt: string;
+  channel: RecipeChannel; // the map being made: picks the prompt recipe (generate R30)
   references: Blob[];
   provider: Provider;
   modelId: string;
@@ -43,7 +46,7 @@ type GenerateRequestResolution = Parameters<ImageGenerator['generate']>[0]['reso
 
 // What a failed run produced so far; a Retry passes it back as `resume` so no step is repeated (R9).
 export interface GenerateCheckpoint {
-  used?: Pick<GenerateInputs, 'prompt' | 'references' | 'enhancerImageMaxPx' | 'referenceImageMaxPx'>; // what the first attempt ran with: Retry ignores later edits to the prompt and references and later changes to the sizes (R9, R19, R29)
+  used?: Pick<GenerateInputs, 'prompt' | 'channel' | 'references' | 'enhancerImageMaxPx' | 'referenceImageMaxPx'>; // what the first attempt ran with: Retry ignores later edits to the prompt and references and later changes to the sizes (R9, R19, R29)
   captured?: { atlas: CapturedAtlas; selection: SelectionResult };
   enhancedPrompt?: string;
   image?: GeneratedImage;
@@ -87,7 +90,7 @@ const keyMissing = (provider: Provider): StepFailure => failure({ category: 'aut
 // and create the session. Any failure ends the run with no set kept and the checkpoint of what was produced; a cancel is an `aborted` failure.
 export async function runGenerate(given: GenerateInputs, deps: GenerateDeps): Promise<GenerateOutcome> {
   const checkpoint: GenerateCheckpoint = { ...given.resume };
-  checkpoint.used ??= { prompt: given.prompt, references: given.references, enhancerImageMaxPx: given.enhancerImageMaxPx, referenceImageMaxPx: given.referenceImageMaxPx };
+  checkpoint.used ??= { prompt: given.prompt, channel: given.channel, references: given.references, enhancerImageMaxPx: given.enhancerImageMaxPx, referenceImageMaxPx: given.referenceImageMaxPx };
   const inputs: GenerateInputs = { ...given, ...checkpoint.used };
   let step: RunStep = 'capture';
   const stop = (error: RunError): GenerateOutcome => ({ ok: false, error, step, checkpoint: { ...checkpoint } });
@@ -149,18 +152,23 @@ async function enhance(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blo
   if (apiKey === null) return keyMissing(inputs.enhancer.provider);
   const scaled = await deps.scaleImage(atlasPng, inputs.enhancerImageMaxPx);
   if (!scaled.ok) return failure({ category: 'engine', retryable: true, message: 'The atlas could not be resized for the enhancer.', details: scaled.error });
-  const answer = await deps.createPromptEnhancer(inputs.enhancer.provider).enhance({ model: inputs.enhancer.modelId, prompt: inputs.prompt, atlas: scaled.value, level: inputs.enhancerLevel }, { apiKey, signal: deps.signal });
+  const text = buildEnhancerText(recipeForChannel(inputs.channel), inputs.prompt);
+  logGenerateText('[generate] enhancer request', text); // R35
+  const answer = await deps.createPromptEnhancer(inputs.enhancer.provider).enhance({ model: inputs.enhancer.modelId, prompt: text, atlas: scaled.value, level: inputs.enhancerLevel }, { apiKey, signal: deps.signal });
   if (!answer.ok) return failure(runErrorFromProvider(answer.error));
+  logGenerateText('[generate] enhancer answer', answer.value); // R35
   checkpoint.enhancedPrompt = answer.value;
   deps.onEnhancedPrompt(answer.value);
   return null;
 }
 
-async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, prompt: string, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
+async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, description: string, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
   const apiKey = deps.keys.getKey(inputs.provider);
   if (apiKey === null) return keyMissing(inputs.provider);
   const references = await scaleReferences(inputs, deps);
   if (!references.ok) return failure({ category: 'engine', retryable: true, message: 'A reference image could not be resized.', details: references.error });
+  const prompt = buildImagePrompt({ recipe: recipeForChannel(inputs.channel), description, referenceCount: references.value.length });
+  logGenerateText('[generate] image prompt', prompt); // R35
   const answer = await deps.createImageGenerator(inputs.provider).generate(
     { model: inputs.modelId, prompt, atlas: atlasPng, references: references.value, resolutionKey: inputs.resolutionKey, sizePx: inputs.sizePx, quality: inputs.quality },
     { apiKey, signal: deps.signal },

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { runGenerate, type GenerateCheckpoint, type GenerateDeps, type GenerateInputs } from '../../src/app/generateFlow';
 import type { ProviderError } from '../../src/generation';
+import { buildEnhancerText } from '../../src/generation/prompts/buildEnhancerText';
+import { buildImagePrompt } from '../../src/generation/prompts/buildImagePrompt';
+import { recipeForChannel } from '../../src/generation/prompts/mapRecipes';
 import { migrateSavedSetRecord } from '../../src/projects/records/savedSetRecord';
 import type { CapturedAtlas, EngineError } from '../../src/projection/engine';
 
@@ -20,6 +23,7 @@ const returnedRecord = { blobKey: 'hash', sha256: 'hash', width: 1024, height: 1
 const inputs = (patch: Partial<GenerateInputs> = {}): GenerateInputs => ({
   projectId: 'p1',
   prompt: 'weathered steel',
+  channel: 'albedo',
   references: [new Blob(['ref'], { type: 'image/png' })],
   provider: 'gemini',
   modelId: 'nano-banana',
@@ -103,9 +107,50 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
   it('R7 the enhancer gets the user prompt and the atlas; the image model gets the enhanced prompt, the atlas and the references', async () => {
     const h = harness();
     await runGenerate(inputs(), h.deps);
-    expect(h.enhanceCalls[0]).toMatchObject({ request: { model: 'gpt-6-luna', prompt: 'weathered steel' } });
-    expect(h.generateCalls[0]).toMatchObject({ model: 'nano-banana', prompt: 'A scuffed steel plate.', atlas: captured.png, resolutionKey: '1K', sizePx: 1024, quality: 'minimal' });
+    const recipe = recipeForChannel('albedo');
+    expect(h.enhanceCalls[0]).toMatchObject({ request: { model: 'gpt-6-luna', prompt: buildEnhancerText(recipe, 'weathered steel') } });
+    expect(h.generateCalls[0]).toMatchObject({ model: 'nano-banana', prompt: buildImagePrompt({ recipe, description: 'A scuffed steel plate.', referenceCount: 1 }), atlas: captured.png, resolutionKey: '1K', sizePx: 1024, quality: 'minimal' });
     expect((h.generateCalls[0] as { references: Blob[] }).references).toHaveLength(1);
+  });
+
+  it('R34 the image prompt is built with the number of references the run has, and the stored description is not framed', async () => {
+    const h = harness();
+    await runGenerate(inputs({ references: [] }), h.deps);
+    expect((h.generateCalls[0] as { prompt: string }).prompt).toBe(buildImagePrompt({ recipe: recipeForChannel('albedo'), description: 'A scuffed steel plate.', referenceCount: 0 }));
+    expect((h.saved.get('set-1') as Record<string, unknown>)['enhancedPrompt']).toBe('A scuffed steel plate.');
+  });
+
+  it('R34 a Retry from the image step builds the prompt again from the first run\'s references and channel', async () => {
+    const first = harness({ image: async () => ({ ok: false, error: providerError('server', true) }) });
+    const failed = await runGenerate(inputs(), first.deps);
+    if (failed.ok) throw new Error('expected a failure');
+    expect(failed.checkpoint.used).toMatchObject({ channel: 'albedo' });
+    const retry = harness();
+    await runGenerate(inputs({ references: [], resume: failed.checkpoint }), retry.deps);
+    expect((retry.generateCalls[0] as { prompt: string }).prompt).toBe(buildImagePrompt({ recipe: recipeForChannel('albedo'), description: 'A scuffed steel plate.', referenceCount: 1 }));
+  });
+
+  it('R35 the enhancer request text and the image prompt are written to the console under their labels, and no key is', async () => {
+    const lines: string[] = [];
+    const info = vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => void lines.push(String(args[0])));
+    const group = vi.spyOn(console, 'group').mockImplementation(() => undefined);
+    const groupEnd = vi.spyOn(console, 'groupEnd').mockImplementation(() => undefined);
+    try {
+      const h = harness();
+      await runGenerate(inputs(), h.deps);
+      const recipe = recipeForChannel('albedo');
+      expect(group.mock.calls.map((call) => String(call[0]))).toEqual(['%c[generate] enhancer request', '%c[generate] enhancer answer', '%c[generate] image prompt']);
+      const written = lines.join('\n\n');
+      expect(written).toContain(buildEnhancerText(recipe, 'weathered steel'));
+      expect(written).toContain('A scuffed steel plate.');
+      expect(written).toContain(buildImagePrompt({ recipe, description: 'A scuffed steel plate.', referenceCount: 1 }));
+      expect(written).not.toContain(KEYS.openai);
+      expect(written).not.toContain(KEYS.gemini);
+    } finally {
+      groupEnd.mockRestore();
+      group.mockRestore();
+      info.mockRestore();
+    }
   });
 
   it('R8 the enhancer request carries the level of the inputs, and null when there is none', async () => {
@@ -403,7 +448,7 @@ describe('runGenerate: Retry reuses what was produced (R9)', () => {
     const second = harness();
     await runGenerate(inputs({ resume: failed.checkpoint }), second.deps);
     expect(second.log[0]).toBe('generate');
-    expect(second.generateCalls[0]).toMatchObject({ prompt: 'A scuffed steel plate.' });
+    expect((second.generateCalls[0] as { prompt: string }).prompt).toContain('A scuffed steel plate.');
   });
 
   it('R10 the captured atlas is handed to the panel once it exists, before the enhancer runs, and again when a Retry reuses it', async () => {
@@ -427,7 +472,7 @@ describe('runGenerate: Retry reuses what was produced (R9)', () => {
     const second = harness();
     const result = await runGenerate(edited, second.deps);
     expect(result.ok).toBe(true);
-    expect((second.enhanceCalls[0] as { request: { prompt: string } }).request.prompt).toBe('weathered steel');
+    expect((second.enhanceCalls[0] as { request: { prompt: string } }).request.prompt).toBe(buildEnhancerText(recipeForChannel('albedo'), 'weathered steel'));
     expect((second.generateCalls[0] as { references: Blob[] }).references).toBe(original.references);
     expect([...second.saved.values()][0]).toMatchObject({ prompt: 'weathered steel' });
   });
