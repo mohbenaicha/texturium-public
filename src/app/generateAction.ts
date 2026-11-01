@@ -14,7 +14,7 @@ export interface RetryState {
 export interface GenerateActionDeps {
   panel: StoreApi<GenerateState>;
   run: typeof runGenerate;
-  runDeps: Omit<GenerateDeps, 'signal' | 'report' | 'onEnhancedPrompt' | 'onAtlasCaptured' | 'onImageReturned'>;
+  runDeps: Omit<GenerateDeps, 'signal' | 'report' | 'onEnhancedPrompt' | 'onEnhancerSnapshot' | 'onAtlasCaptured' | 'onImageReturned'>;
   signal: AbortSignal;
   enterGenerated: (set: SavedSetRecord, session: ProjectionSession) => boolean; // false: the host refused and disposed the session
   isCurrentRun: () => boolean; // false once the project was left (a per-visit token, not the project id): nothing more is written to the panel
@@ -89,6 +89,9 @@ export async function runGenerateAction(projectId: string, deps: GenerateActionD
         if (isCurrentRun()) panel.getState().setStep(step, fraction);
       },
       onEnhancedPrompt: (text) => log.setEnhancedPrompt(logId, text),
+      onEnhancerSnapshot: (snapshot) => {
+        if (isCurrentRun()) panel.getState().setEnhancerSnapshot(snapshot); // R41: kept also when the run fails afterwards
+      },
       onAtlasCaptured: (atlasPng) => keepPreview(atlasPng, ATLAS_PREVIEW_SIDE, (preview) => log.setAtlas(logId, preview)),
       onImageReturned: (image) => keepPreview(image.blob, IMAGE_PREVIEW_SIDE, (preview) => log.setImage(logId, preview)),
     });

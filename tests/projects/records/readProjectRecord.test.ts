@@ -140,6 +140,16 @@ describe('readProjectRecord: the wireframe atlas render (generate R37)', () => {
   });
 });
 
+describe('readProjectRecord: the depth atlas renders (generate R37)', () => {
+  it('generate R37 a stored depth or depth-wireframe render is kept', () => {
+    const raw = rawSample();
+    for (const render of ['depth', 'depth-wireframe'] as const) {
+      (raw['generate'] as RawRecord)['atlasRender'] = render;
+      expect(readProjectRecord(raw).generate.atlasRender).toBe(render);
+    }
+  });
+});
+
 describe('readProjectRecord: tile borders (generate R40)', () => {
   it('generate R40 a project saved before the tile borders existed reads as on, a stored true or false is kept, another value is refused', () => {
     const raw = rawSample();

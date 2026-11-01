@@ -30,6 +30,7 @@ export function buildGenerateInputs(projectId: string, state: GenerateState, siz
     enhancer,
     enhancerLevel,
     ...sizes,
+    ...(state.enhancerSnapshot === null ? {} : { enhancerSnapshot: state.enhancerSnapshot }),
     ...(resume === undefined ? {} : { resume }),
   };
 }

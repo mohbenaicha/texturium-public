@@ -16,15 +16,23 @@ export interface CaptureViewsDeps {
 
 export type CaptureViewsResult = { ok: true; value: { atlas: CapturedAtlas; selection: SelectionResult } } | { ok: false; error: EngineError };
 
+const snapshotOptionsFor = (render: AtlasRender, snapshotLook: () => SnapshotLook): SnapshotOptions => {
+  if (render === 'viewport') return { look: snapshotLook() };
+  if (render === 'wireframe') return { wireframe: true };
+  if (render === 'depth') return { depth: true };
+  if (render === 'depth-wireframe') return { depth: true, wireframe: true };
+  return {};
+};
+
 // Generate R7, R37: picks the cameras and captures the atlas, for a run and for the preview alike, so what the preview shows is what a run would send.
-// With the viewport render the snapshots are a drawing of the viewport's scene, with the wireframe render the grey ones carry the triangle edges, and the grey render has no option; with `tileBorder` the engine also draws the white border around every tile (R40).
+// With the viewport render the snapshots are a drawing of the viewport's scene, the wireframe and depth renders map to the engine's `wireframe` and `depth` options, and the grey render has no option; with `tileBorder` the engine also draws the white border around every tile (R40).
 export async function captureViews(request: { atlasSizePx: number; atlasRender: AtlasRender; tileBorder: boolean }, deps: CaptureViewsDeps, onProgress: (fraction: number) => void = () => undefined): Promise<CaptureViewsResult> {
   const chosen = deps.engine.chooseCameras(deps.renderer, deps.model, DEFAULT_SELECTION_OPTIONS, {
     signal: deps.signal,
     onProgress: (update) => onProgress(update.fraction * CHOOSE_SHARE),
   });
   if (!chosen.ok) return chosen;
-  const render: SnapshotOptions = request.atlasRender === 'viewport' ? { look: deps.snapshotLook() } : request.atlasRender === 'wireframe' ? { wireframe: true } : {};
+  const render = snapshotOptionsFor(request.atlasRender, deps.snapshotLook);
   const options: SnapshotOptions = request.tileBorder ? { ...render, tileBorder: true } : render;
   const atlas = await deps.engine.captureAtlas(
     deps.renderer,

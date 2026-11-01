@@ -8,6 +8,7 @@ import {
   Mesh,
   MeshLambertMaterial,
   Scene,
+  ShaderMaterial,
   SRGBColorSpace,
   Vector3,
   WebGLRenderTarget,
@@ -19,10 +20,23 @@ import type { ProgressHooks } from '../hooks';
 import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../rig/rigTypes';
 import { SNAPSHOT_BACKGROUND, type SnapshotOptions } from './captureTypes';
+import { computeDepthRange } from './computeDepthRange';
 import type { TilePlacement } from './layout/layoutTypes';
 
 const MODEL_GREY = 0xb8b8b8;
 const WIREFRAME_COLOR = 0x1a1a1a;
+
+// R10: white where the surface is nearest and black where it is farthest, between the two distances in `uNear` and `uFar` (set per tile).
+// The render target encodes to sRGB on write, so the ramp is raised to 2.2 first to come out as an even ramp in the picture.
+function createDepthMaterial(offset: { polygonOffset: boolean; polygonOffsetFactor: number; polygonOffsetUnits: number }): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { uNear: { value: 0 }, uFar: { value: 1 } },
+    vertexShader: 'varying float vDepth; void main() { vec4 view = modelViewMatrix * vec4(position, 1.0); vDepth = -view.z; gl_Position = projectionMatrix * view; }',
+    fragmentShader:
+      'uniform float uNear; uniform float uFar; varying float vDepth; void main() { float ramp = 1.0 - clamp((vDepth - uNear) / max(uFar - uNear, 0.000001), 0.0, 1.0); gl_FragColor = vec4(vec3(pow(ramp, 2.2)), 1.0); }',
+    ...offset,
+  });
+}
 
 // R10: untextured grey-shaded renders of the model, one per camera, drawn into their atlas tiles on a uniform background.
 // With `options.wireframe` the model's triangle edges are drawn over them; with `options.look` the tiles show that scene instead (the wireframe is then ignored):
@@ -42,8 +56,10 @@ export function renderGreySnapshots(
   }
   const { look } = options;
   const drawWireframe = look === undefined && options.wireframe === true;
+  const drawDepth = look === undefined && options.depth === true;
   // With the wireframe the surface is pushed back a little, so the lines on it are not eaten by it.
-  const material = new MeshLambertMaterial({ color: MODEL_GREY, polygonOffset: drawWireframe, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const offset = { polygonOffset: drawWireframe, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+  const material = drawDepth ? createDepthMaterial(offset) : new MeshLambertMaterial({ color: MODEL_GREY, ...offset });
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   const light = new DirectionalLight(0xffffff, 2.4);
@@ -83,7 +99,11 @@ export function renderGreySnapshots(
       target.viewport.set(x, atlasPx - y - h, w, h);
       target.scissor.copy(target.viewport);
       renderer.setRenderTarget(target); // three reads the target's viewport and scissor only when the target is set
-      if (look === undefined) {
+      if (material instanceof ShaderMaterial) {
+        const { near, far } = computeDepthRange(geometry, record);
+        material.uniforms['uNear']!.value = near;
+        material.uniforms['uFar']!.value = far;
+      } else if (look === undefined) {
         light.position.fromArray(record.position);
         light.target.position.copy(new Vector3().fromArray(record.target));
       }

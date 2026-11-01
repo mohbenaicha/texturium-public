@@ -115,6 +115,39 @@ describe('runGenerateAction image sizes (R29)', () => {
   });
 });
 
+describe('runGenerateAction: the enhancer snapshot (R41)', () => {
+  const snapshot: NonNullable<GenerateInputs['enhancerSnapshot']> = {
+    key: { provider: 'gemini', modelId: 'gemini-3.8-flash', level: 'low', text: 'text', atlasSizePx: 2048, atlasRender: 'grey', tileBorder: true },
+    atlasFingerprint: 'fp',
+    enhancedPrompt: 'kept',
+  };
+
+  it('R41 the run gets the panel\'s snapshot in its inputs', async () => {
+    const h = setup(success({}));
+    h.panel.getState().setEnhancerSnapshot(snapshot);
+    await runGenerateAction('p1', h.deps);
+    expect(h.run.mock.calls[0]?.[0]).toMatchObject({ enhancerSnapshot: snapshot });
+  });
+
+  it('R41 a snapshot reported by the run is stored in the panel, also when the run fails afterwards', async () => {
+    const h = setup(async (deps) => {
+      deps.onEnhancerSnapshot(snapshot);
+      return { ok: false, error: failed, step: 'generate', checkpoint: {} };
+    });
+    await runGenerateAction('p1', h.deps);
+    expect(h.panel.getState().enhancerSnapshot).toBe(snapshot);
+  });
+
+  it('R41 a snapshot reported after the project was left is not stored', async () => {
+    const h = setup(async (deps) => {
+      deps.onEnhancerSnapshot(snapshot);
+      return success({ dispose: vi.fn() });
+    }, { isCurrentRun: () => false });
+    await runGenerateAction('p1', h.deps);
+    expect(h.panel.getState().enhancerSnapshot).toBeNull();
+  });
+});
+
 describe('runGenerateAction (R19)', () => {
   it('R19 a refused action (the panel says Generate is disabled) touches nothing and runs nothing', async () => {
     const h = setup(success({}));

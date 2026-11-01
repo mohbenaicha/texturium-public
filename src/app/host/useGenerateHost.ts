@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { StoreApi } from 'zustand';
-import { listAtlasSizes, makeImagePreview, runLogStore, scaleImageToMaxSide, type GenerateState, type RunLogActions, type UvOptions } from '../../generation';
+import { fingerprintImage, listAtlasSizes, makeImagePreview, runLogStore, scaleImageToMaxSide, type GenerateState, type RunLogActions, type UvOptions } from '../../generation';
 import {
   captureAtlas,
   chooseCameras,
@@ -38,6 +38,7 @@ interface GenerateHostDeps {
   };
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
   scaleImage: GenerateDeps['scaleImage'];
+  fingerprintImage: GenerateDeps['fingerprintImage'];
   makePreview: (image: Blob, maxSide: number) => Promise<Blob>;
   newId: () => string;
   now: () => Date;
@@ -50,6 +51,7 @@ const defaultDeps: GenerateHostDeps = {
   engine: { chooseCameras, captureAtlas, validateReturned, createSession, createDefaultLayerValues, loadModel, ensureUvs, exportModelGlb },
   decodeImage: (blob) => createImageBitmap(blob),
   scaleImage: scaleImageToMaxSide,
+  fingerprintImage,
   makePreview: makeImagePreview,
   newId: () => crypto.randomUUID(),
   now: () => new Date(),
@@ -94,12 +96,13 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
   useEffect(() => {
     visit.current += 1;
     retry.current = null;
+    panel.getState().setEnhancerSnapshot(null); // R41: a snapshot belongs to the project it was made in
     return () => {
       visit.current += 1;
       controller.current?.abort();
       controller.current = null;
     };
-  }, [projectId]);
+  }, [projectId, panel]);
 
   const uvSource = project?.mesh.uvSource ?? 'none';
   const hasProject = project !== null;
@@ -130,6 +133,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
         store,
         decodeImage: deps.decodeImage,
         scaleImage: deps.scaleImage,
+        fingerprintImage: deps.fingerprintImage,
         newId: deps.newId,
         now: deps.now,
       },

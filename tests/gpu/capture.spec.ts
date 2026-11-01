@@ -118,3 +118,14 @@ test('R10 with the tile border every tile gets a white edge outside it, nothing 
     expect(stats!.sameLayout).toBe(true);
   }
 });
+
+test('R10 with depth every tile is a grey depth map using the full range on the same layout, the wireframe adds lines, and a look ignores both', async ({ page }) => {
+  const summary = await page.evaluate(() => window.harness.snapshotLookFixture('T-skarrik-21k.glb', 1024));
+  expect(summary.ok).toBe(true);
+  expect(summary.depthNonGreyPixels).toBe(0);
+  expect(summary.depthDarkest).toBeLessThan(40);
+  expect(summary.depthBrightest).toBeGreaterThan(215);
+  expect(summary.depthSameLayout).toBe(true);
+  expect(summary.depthWireframeDifferentPixels).toBeGreaterThan(2000);
+  expect(summary.depthIgnoredWithLook).toBe(true);
+});

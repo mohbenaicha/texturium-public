@@ -86,8 +86,10 @@ function harness(patch: { engine?: Partial<GenerateDeps['engine']>; store?: Part
     decodeImage: vi.fn(async () => bitmap),
     scaleImage: vi.fn(patch.scale ?? (async (image: Blob, maxPx: number) => ({ ok: true, value: new Blob([`${image.size}-scaled-to-${maxPx}`], { type: image.type }) }))),
     snapshotLook: vi.fn(() => viewportLook),
+    fingerprintImage: vi.fn(async (image: Blob) => `fp:${await image.text()}`),
     report: vi.fn(),
     onEnhancedPrompt: vi.fn(),
+    onEnhancerSnapshot: vi.fn(),
     onAtlasCaptured: vi.fn(),
     onImageReturned: vi.fn(),
     signal: patch.signal ?? new AbortController().signal,
@@ -661,5 +663,99 @@ describe('runGenerate: the atlas render (R37, R39)', () => {
     const retry = harness();
     await runGenerate(inputs({ atlasRender: 'grey', resume: checkpoint }), retry.deps);
     expect((retry.enhanceCalls[0] as { request: { prompt: string } }).request.prompt).toBe(buildEnhancerText(recipeForChannel('albedo', 'viewport'), 'weathered steel'));
+  });
+});
+
+describe('runGenerate: reusing the enhanced prompt (R41)', () => {
+  const snapshotOf = async (patch: Partial<GenerateInputs> = {}, harnessPatch: Parameters<typeof harness>[0] = {}) => {
+    const first = harness(harnessPatch);
+    const outcome = await runGenerate(inputs(patch), first.deps);
+    const reported = callsOf(first.raw.onEnhancerSnapshot);
+    return { first, outcome, snapshot: reported[0]?.[0] as GenerateInputs['enhancerSnapshot'] };
+  };
+
+  it('R41 the enhancer answer is reported as a snapshot with the key, the fingerprint of the scaled atlas and the answer', async () => {
+    const { first, snapshot } = await snapshotOf();
+    expect(callsOf(first.raw.onEnhancerSnapshot)).toHaveLength(1);
+    expect(snapshot).toMatchObject({
+      key: { provider: 'openai', modelId: 'gpt-6-luna', level: 'none', text: buildEnhancerText(recipeForChannel('albedo', 'grey'), 'weathered steel'), atlasSizePx: 2048, atlasRender: 'grey', tileBorder: false },
+      atlasFingerprint: 'fp:11-scaled-to-1024',
+      enhancedPrompt: 'A scuffed steel plate.',
+    });
+  });
+
+  it('R41 a snapshot is reported also when the image step fails afterwards', async () => {
+    const { outcome, snapshot } = await snapshotOf({}, { image: async () => ({ ok: false, error: providerError('server', true) }) });
+    expect(outcome.ok).toBe(false);
+    expect(snapshot?.enhancedPrompt).toBe('A scuffed steel plate.');
+  });
+
+  it('R41 an equal snapshot skips the enhancer: the answer reaches the image model, the set and the run log, and no new snapshot is reported', async () => {
+    const { snapshot } = await snapshotOf();
+    const second = harness();
+    const outcome = await runGenerate(inputs({ enhancerSnapshot: { ...snapshot!, enhancedPrompt: 'Kept from the first run.' } }), second.deps);
+    expect(outcome.ok).toBe(true);
+    expect(second.enhanceCalls).toHaveLength(0);
+    expect(second.log).toEqual(['capture', 'generate', 'validate', 'saveSet', 'writeBlob']);
+    expect(callsOf(second.raw.onEnhancedPrompt)).toEqual([['Kept from the first run.']]);
+    expect(callsOf(second.raw.onEnhancerSnapshot)).toHaveLength(0);
+    expect((second.generateCalls[0] as { prompt: string }).prompt).toBe(buildImagePrompt({ recipe: recipeForChannel('albedo'), description: 'Kept from the first run.', referenceCount: 1 }));
+    expect((second.saved.get('set-1') as Record<string, unknown>)['enhancedPrompt']).toBe('Kept from the first run.');
+    expect(new Set(callsOf(second.raw.report).map((call) => call[0]))).toContain('enhance');
+  });
+
+  it('R41 changing only the image model, quality, size or references still skips the enhancer', async () => {
+    const { snapshot } = await snapshotOf();
+    const second = harness();
+    await runGenerate(inputs({ provider: 'openai', modelId: 'gpt-image-2.5-sunburst', resolutionKey: '2K', sizePx: 2048, quality: 'high', references: [], enhancerSnapshot: snapshot! }), second.deps);
+    expect(second.enhanceCalls).toHaveLength(0);
+  });
+
+  it.each([
+    ['the prompt', { prompt: 'rusty steel' }],
+    ['the enhancer model', { enhancer: { provider: 'gemini' as const, modelId: 'gemini-3.8-flash' } }],
+    ['the enhancer level', { enhancerLevel: 'low' }],
+    ['the atlas size', { atlasSizePx: 1024 }],
+    ['the atlas render', { atlasRender: 'depth' as const }],
+    ['the tile border', { tileBorder: true }],
+  ])('R41 a different %s calls the enhancer and replaces the snapshot', async (_name, patch) => {
+    const { snapshot } = await snapshotOf();
+    const second = harness({ enhance: async () => ({ ok: true, value: 'A fresh answer.' }) });
+    await runGenerate(inputs({ ...patch, enhancerSnapshot: snapshot! }), second.deps);
+    expect(second.enhanceCalls).toHaveLength(1);
+    const reported = callsOf(second.raw.onEnhancerSnapshot);
+    expect(reported).toHaveLength(1);
+    expect((reported[0]?.[0] as NonNullable<GenerateInputs['enhancerSnapshot']>).enhancedPrompt).toBe('A fresh answer.');
+  });
+
+  it('R41 an atlas that looks different (another fingerprint) or a different size cap calls the enhancer', async () => {
+    const { snapshot } = await snapshotOf();
+    const otherLook = harness({ scale: async () => ({ ok: true, value: new Blob(['another-picture']) }) });
+    await runGenerate(inputs({ enhancerSnapshot: snapshot! }), otherLook.deps);
+    expect(otherLook.enhanceCalls).toHaveLength(1);
+    const otherCap = harness();
+    await runGenerate(inputs({ enhancerImageMaxPx: 512, enhancerSnapshot: snapshot! }), otherCap.deps);
+    expect(otherCap.enhanceCalls).toHaveLength(1);
+  });
+
+  it('R41 a Retry that has the enhanced prompt in its checkpoint calls no enhancer, reports no snapshot, and ignores a snapshot that differs', async () => {
+    const first = harness({ image: async () => ({ ok: false, error: providerError('server', true) }) });
+    const failed = await runGenerate(inputs(), first.deps);
+    const checkpoint = (failed as { checkpoint: GenerateCheckpoint }).checkpoint;
+    const { snapshot } = await snapshotOf({ prompt: 'something else' });
+    const retry = harness();
+    const outcome = await runGenerate(inputs({ enhancerSnapshot: snapshot!, resume: checkpoint }), retry.deps);
+    expect(outcome.ok).toBe(true);
+    expect(retry.enhanceCalls).toHaveLength(0);
+    expect(callsOf(retry.raw.onEnhancerSnapshot)).toHaveLength(0);
+    expect((retry.saved.get('set-1') as Record<string, unknown>)['enhancedPrompt']).toBe('A scuffed steel plate.');
+  });
+
+  it('R41 a missing enhancer key still fails the run before any reuse', async () => {
+    const { snapshot } = await snapshotOf();
+    const second = harness({ keys: { getKey: () => null } });
+    const outcome = await runGenerate(inputs({ enhancerSnapshot: snapshot! }), second.deps);
+    expect(outcome.ok).toBe(false);
+    expect(second.enhanceCalls).toHaveLength(0);
   });
 });

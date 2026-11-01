@@ -39,6 +39,16 @@ describe('previewAtlas', () => {
     expect((viewport.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ look });
   });
 
+  it('R37 the depth render asks the engine for depth, the depth + wireframe render for depth and wireframe, and neither takes a look', async () => {
+    const depth = setup();
+    await previewAtlas({ atlasSizePx: 1024, atlasRender: 'depth', tileBorder: false }, depth.deps);
+    expect((depth.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ depth: true });
+    const both = setup();
+    await previewAtlas({ atlasSizePx: 1024, atlasRender: 'depth-wireframe', tileBorder: false }, both.deps);
+    expect((both.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ depth: true, wireframe: true });
+    expect(both.deps.snapshotLook).not.toHaveBeenCalled();
+  });
+
   it('R40 the tile border is asked of the engine with every render when it is on, and left out when it is off', async () => {
     for (const [atlasRender, expected] of [['grey', {}], ['wireframe', { wireframe: true }], ['viewport', { look }]] as const) {
       const on = setup();

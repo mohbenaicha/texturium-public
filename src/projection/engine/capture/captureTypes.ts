@@ -37,10 +37,12 @@ export interface ReturnedImageRecord {
 export const SNAPSHOT_BACKGROUND = 0x303030;
 
 // R10: what a caller may change in the snapshots. `wireframe` draws the model's triangle edges over the grey render and is ignored with a `look`;
+// `depth` makes every tile a depth map (white near, black far, scaled to the model's range in that view) and is ignored with a `look`;
 // `tileBorder` draws a white border around every tile, whatever the render.
 export interface SnapshotOptions {
   look?: SnapshotLook;
   wireframe?: boolean;
+  depth?: boolean;
   tileBorder?: boolean;
 }
 

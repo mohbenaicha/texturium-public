@@ -79,6 +79,33 @@ describe('useGenerateHost: scene state (generate R18, R20)', () => {
   });
 });
 
+describe('useGenerateHost: the enhancer snapshot (generate R41)', () => {
+  const snapshot = {
+    key: { provider: 'gemini' as const, modelId: 'gemini-3.8-flash', level: 'low', text: 'text', atlasSizePx: 2048, atlasRender: 'grey' as const, tileBorder: true },
+    atlasFingerprint: 'fp',
+    enhancedPrompt: 'kept',
+  };
+
+  it('R41 opening another project drops the snapshot, and the same project keeps it', () => {
+    const h = harness();
+    const hook = render(h);
+    act(() => h.panel.getState().setEnhancerSnapshot(snapshot));
+    hook.rerender({ ...h.options });
+    expect(h.panel.getState().enhancerSnapshot).toBe(snapshot);
+    hook.rerender({ ...h.options, projectId: 'b' });
+    expect(h.panel.getState().enhancerSnapshot).toBeNull();
+  });
+
+  it('R41 the run gets the app\'s image fingerprint function', async () => {
+    const fingerprintImage = vi.fn();
+    const h = harness();
+    const hook = render({ ...h, options: { ...h.options, deps: { ...h.options.deps!, fingerprintImage } } });
+    act(() => hook.result.current.onGenerate());
+    await waitFor(() => expect(h.runs).toHaveLength(1));
+    expect(h.runs[0]?.deps.fingerprintImage).toBe(fingerprintImage);
+  });
+});
+
 describe('useGenerateHost: Generate, Cancel and Retry (generate R19)', () => {
   it('R19 Generate runs with the panel\'s fields and the app\'s renderer, model, backends, keys and store, and enters the set', async () => {
     const h = harness();

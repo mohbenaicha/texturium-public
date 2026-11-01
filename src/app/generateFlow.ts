@@ -1,6 +1,6 @@
 import type { WebGLRenderer } from 'three';
-import { buildEnhancerText, buildImagePrompt, recipeForChannel } from '../generation';
-import type { AtlasRender, EnhancerChoice, GeneratedImage, ImageGenerator, PromptEnhancer, RecipeChannel, Result, RunError, RunStep } from '../generation';
+import { buildEnhancerKey, buildImagePrompt, isSameEnhancerKey, recipeForChannel } from '../generation';
+import type { AtlasRender, EnhancerChoice, EnhancerSnapshot, GeneratedImage, ImageGenerator, PromptEnhancer, RecipeChannel, Result, RunError, RunStep } from '../generation';
 import type { KeyVault, Provider } from '../keys';
 import type {
   captureAtlas,
@@ -41,6 +41,7 @@ export interface GenerateInputs {
   enhancerLevel: string | null; // the enhancer model's table level (R8), null when it has none
   enhancerImageMaxPx: number; // R29: the longest side of the atlas the enhancer sees
   referenceImageMaxPx: number | null; // R29: the longest side of each reference sent to the image model; null = as uploaded
+  enhancerSnapshot?: EnhancerSnapshot; // R41: the last enhancer call; its answer is reused when this run would ask the same of the enhancer
   resume?: GenerateCheckpoint;
 }
 type GenerateRequestResolution = Parameters<ImageGenerator['generate']>[0]['resolutionKey'];
@@ -70,8 +71,10 @@ export interface GenerateDeps {
   snapshotLook: () => SnapshotLook; // R37: the viewport's scene as shown, used when the atlas render is 'viewport'
   decodeImage: (image: Blob) => Promise<ImageBitmap>;
   scaleImage: (image: Blob, maxPx: number) => Promise<Result<Blob, string>>; // R29: scaleImageToMaxSide
+  fingerprintImage: (image: Blob) => Promise<string>; // R41: generation's fingerprintImage
   report: (step: RunStep, fraction: number) => void;
   onEnhancedPrompt: (text: string) => void;
+  onEnhancerSnapshot: (snapshot: EnhancerSnapshot) => void; // R41: the enhancer was called: the call, to be kept for the next run
   onAtlasCaptured: (atlasPng: Blob) => void; // the composite atlas, once captured (also after a Retry that reuses it): the run log row keeps it (R24, R25)
   onImageReturned: (image: GeneratedImage) => void; // the image the model returned, before it is validated (also after a Retry that reuses it): the run log row keeps a preview of it (R25)
   signal: AbortSignal;
@@ -146,13 +149,22 @@ async function enhance(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blo
   if (apiKey === null) return keyMissing(inputs.enhancer.provider);
   const scaled = await deps.scaleImage(atlasPng, inputs.enhancerImageMaxPx);
   if (!scaled.ok) return failure({ category: 'engine', retryable: true, message: 'The atlas could not be resized for the enhancer.', details: scaled.error });
-  const text = buildEnhancerText(recipeForChannel(inputs.channel, inputs.atlasRender), inputs.prompt); // R39
-  logGenerateText('[generate] enhancer request', text); // R35
-  const answer = await deps.createPromptEnhancer(inputs.enhancer.provider).enhance({ model: inputs.enhancer.modelId, prompt: text, atlas: scaled.value, level: inputs.enhancerLevel }, { apiKey, signal: deps.signal });
+  const key = buildEnhancerKey(inputs); // R39: its text carries the focus of the run's render
+  const atlasFingerprint = await deps.fingerprintImage(scaled.value);
+  const kept = inputs.enhancerSnapshot;
+  if (kept !== undefined && kept.atlasFingerprint === atlasFingerprint && isSameEnhancerKey(kept.key, key)) {
+    logGenerateText('[generate] enhancer skipped', 'Reusing the enhanced prompt of the last run.'); // R35, R41
+    checkpoint.enhancedPrompt = kept.enhancedPrompt;
+    deps.onEnhancedPrompt(kept.enhancedPrompt);
+    return null;
+  }
+  logGenerateText('[generate] enhancer request', key.text); // R35
+  const answer = await deps.createPromptEnhancer(inputs.enhancer.provider).enhance({ model: inputs.enhancer.modelId, prompt: key.text, atlas: scaled.value, level: inputs.enhancerLevel }, { apiKey, signal: deps.signal });
   if (!answer.ok) return failure(runErrorFromProvider(answer.error));
   logGenerateText('[generate] enhancer answer', answer.value); // R35
   checkpoint.enhancedPrompt = answer.value;
   deps.onEnhancedPrompt(answer.value);
+  deps.onEnhancerSnapshot({ key, atlasFingerprint, enhancedPrompt: answer.value }); // R41
   return null;
 }
 
