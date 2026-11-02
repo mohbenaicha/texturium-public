@@ -13,7 +13,16 @@ const open: HostState = { ...initialHostState, open: { set, session } };
 
 describe('reduceHostState (mode R31, R32)', () => {
   it('R31 starts closed, idle and with no message', () => {
-    expect(initialHostState).toEqual({ rows: [], open: null, busy: false, enterError: null, leaveFailure: null, modeError: null });
+    expect(initialHostState).toEqual({ rows: [], open: null, busy: false, entering: false, enterError: null, leaveFailure: null, modeError: null });
+  });
+
+  it('viewport-layout R35 entering is on from the enter until it opens or fails, and not for a leave or a delete', () => {
+    const entering = reduceHostState(initialHostState, { type: 'entering' });
+    expect(entering.entering).toBe(true);
+    expect(reduceHostState(entering, { type: 'entered', set, session }).entering).toBe(false);
+    expect(reduceHostState(entering, { type: 'enter-failed', error }).entering).toBe(false);
+    expect(reduceHostState(initialHostState, { type: 'leaving' }).entering).toBe(false);
+    expect(reduceHostState(initialHostState, { type: 'deleting' }).entering).toBe(false);
   });
 
   it('R31 an enter marks busy and clears the last failed entry; a success opens the set', () => {

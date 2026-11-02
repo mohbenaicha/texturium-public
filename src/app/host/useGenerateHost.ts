@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { StoreApi } from 'zustand';
+import { waitForPaint } from '../waitForPaint';
 import { fingerprintImage, listAtlasSizes, makeImagePreview, runLogStore, scaleImageToMaxSide, type GenerateState, type RunLogActions, type UvOptions } from '../../generation';
 import {
   captureAtlas,
@@ -39,6 +40,7 @@ interface GenerateHostDeps {
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
   scaleImage: GenerateDeps['scaleImage'];
   fingerprintImage: GenerateDeps['fingerprintImage'];
+  waitForPaint: GenerateDeps['waitForPaint'];
   makePreview: (image: Blob, maxSide: number) => Promise<Blob>;
   newId: () => string;
   now: () => Date;
@@ -52,6 +54,7 @@ const defaultDeps: GenerateHostDeps = {
   decodeImage: (blob) => createImageBitmap(blob),
   scaleImage: scaleImageToMaxSide,
   fingerprintImage,
+  waitForPaint,
   makePreview: makeImagePreview,
   newId: () => crypto.randomUUID(),
   now: () => new Date(),
@@ -134,6 +137,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
         decodeImage: deps.decodeImage,
         scaleImage: deps.scaleImage,
         fingerprintImage: deps.fingerprintImage,
+        waitForPaint: deps.waitForPaint,
         newId: deps.newId,
         now: deps.now,
       },

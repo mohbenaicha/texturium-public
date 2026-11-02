@@ -47,6 +47,7 @@ function harness(patch: { store?: Record<string, unknown>; options?: Partial<Pro
     createSession: vi.fn(async () => ({ ok: true as const, value: session })),
     decodeImage: vi.fn(async () => ({ close: vi.fn() }) as unknown as ImageBitmap),
     encodePng: vi.fn(async () => new Blob(['encoded'])),
+    waitForPaint: vi.fn<() => Promise<void>>(async () => undefined),
   };
   const options = {
     store,
@@ -116,6 +117,27 @@ describe('useProjectionHost context loss (viewport R23)', () => {
     });
     expect(left).toBe(true);
     expect(hook.result.current.open).toBeNull();
+  });
+
+  it('viewport-layout R35 entering is true while the set is built and false once it is open', async () => {
+    let paint: () => void = () => undefined;
+    const h = harness();
+    h.deps.waitForPaint.mockImplementation(() => new Promise<void>((resolve) => void (paint = resolve)));
+    const hook = renderHook((props: ProjectionHostOptions) => useProjectionHost(props), { initialProps: h.options });
+    await waitFor(() => expect(hook.result.current.rows).toHaveLength(1));
+    expect(hook.result.current.entering).toBe(false);
+    let entered: Promise<void> = Promise.resolve();
+    act(() => {
+      entered = hook.result.current.enter('set-1');
+    });
+    await waitFor(() => expect(hook.result.current.entering).toBe(true));
+    expect(h.deps.createSession).not.toHaveBeenCalled(); // the frame is painted first
+    await act(async () => {
+      paint();
+      await entered;
+    });
+    expect(hook.result.current.entering).toBe(false);
+    expect(hook.result.current.open).not.toBeNull();
   });
 
   it('viewport R23 a restore that comes while the set is being left (Exit waiting for storage) starts no rebuild', async () => {

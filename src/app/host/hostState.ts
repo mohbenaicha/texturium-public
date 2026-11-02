@@ -19,6 +19,7 @@ export interface HostState {
   rows: SavedSetRow[];
   open: OpenSet | null;
   busy: boolean; // an Enter, a leave or a set delete is running
+  entering: boolean; // the Enter part of busy: the set is being built (viewport-layout R35)
   enterError: RunError | null; // shown in the saved-sets list (a failed entry or a failed delete)
   leaveFailure: LeaveFailure | null; // shown over the viewport with Retry
   modeError: string | null; // an engine error the open mode reported (a failed stroke or bake)
@@ -37,7 +38,7 @@ type HostAction =
   | { type: 'mode-error'; message: string }
   | { type: 'reset' }; // the project was left: nothing of it stays
 
-export const initialHostState: HostState = { rows: [], open: null, busy: false, enterError: null, leaveFailure: null, modeError: null };
+export const initialHostState: HostState = { rows: [], open: null, busy: false, entering: false, enterError: null, leaveFailure: null, modeError: null };
 
 // Mode R33: why Enter is off, or null when it is on. Read-only comes first: waiting would not help.
 export function describeEnterAvailability({ canWrite, busy }: { canWrite: boolean; busy: boolean }): string | null {
@@ -56,11 +57,11 @@ export function reduceHostState(state: HostState, action: HostAction): HostState
     case 'rows-loaded':
       return { ...state, rows: action.rows };
     case 'entering':
-      return { ...state, busy: true, enterError: null };
+      return { ...state, busy: true, entering: true, enterError: null };
     case 'entered':
-      return { ...state, busy: false, open: { set: action.set, session: action.session }, modeError: null };
+      return { ...state, busy: false, entering: false, open: { set: action.set, session: action.session }, modeError: null };
     case 'enter-failed':
-      return { ...state, busy: false, enterError: action.error };
+      return { ...state, busy: false, entering: false, enterError: action.error };
     case 'deleting':
       return { ...state, busy: true, enterError: null };
     case 'deleted':

@@ -9,6 +9,7 @@ import { runDeleteSet } from './deleteSetFlow';
 import { encodeBakePng } from './encodeBakePng';
 import { runEnterSet } from './enterSetFlow';
 import { computeBakeSizePx, describeEnterAvailability, initialHostState, reduceHostState, type LeaveFailure, type OpenSet } from './hostState';
+import { waitForPaint } from '../waitForPaint';
 import { useContextRebuild } from './useContextRebuild';
 import { runDiscardSet, runLeaveSet, runSwitchAway } from './leaveSetFlow';
 import { loadSavedSetRows, type SavedSetRow } from './loadSavedSetRows';
@@ -18,9 +19,10 @@ interface ProjectionHostDeps {
   createSession: typeof createSession;
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
   encodePng: (result: BakeResult) => Promise<Blob>;
+  waitForPaint: () => Promise<void>;
 }
 
-const defaultDeps: ProjectionHostDeps = { createSession, decodeImage: (blob) => createImageBitmap(blob), encodePng: encodeBakePng };
+const defaultDeps: ProjectionHostDeps = { createSession, decodeImage: (blob) => createImageBitmap(blob), encodePng: encodeBakePng, waitForPaint };
 
 export interface ProjectionHostOptions {
   store: Pick<ProjectStore, 'loadProject' | 'loadSet' | 'deleteSet' | 'readBlob' | 'loadBrushTiles' | 'saveLayerValues' | 'saveBrushTiles' | 'saveBake' | 'applyPicture'>;
@@ -39,6 +41,7 @@ export interface ProjectionHost {
   rows: readonly SavedSetRow[];
   open: OpenSet | null;
   busy: boolean;
+  entering: boolean; // a set is being built for Enter (the viewport shows the projecting overlay)
   enterError: RunError | null;
   leaveFailure: LeaveFailure | null;
   modeError: string | null; // what the open mode reported through onError
@@ -117,7 +120,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       }
       working.current = true;
       dispatch({ type: 'entering' });
-      const outcome = await runEnterSet(projectId, setId, { store, engine: { createSession: deps.createSession }, renderer: viewport.renderer, model: engineModel, decodeImage: deps.decodeImage });
+      const outcome = await runEnterSet(projectId, setId, { store, engine: { createSession: deps.createSession }, renderer: viewport.renderer, model: engineModel, decodeImage: deps.decodeImage, waitForPaint: deps.waitForPaint });
       working.current = false;
       if (!alive.current) {
         if (outcome.ok) outcome.value.session.dispose(); // the project was left meanwhile
@@ -217,6 +220,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
     rows: state.rows,
     open: state.open,
     busy: state.busy,
+    entering: state.entering,
     enterError: state.enterError,
     leaveFailure: state.leaveFailure,
     modeError: state.modeError,

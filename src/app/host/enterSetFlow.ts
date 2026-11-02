@@ -10,6 +10,7 @@ export interface EnterSetDeps {
   renderer: Parameters<typeof createSession>[0];
   model: LoadedModel;
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
+  waitForPaint: () => Promise<void>; // viewport-layout R35: the projecting overlay is on screen before the engine blocks the page
 }
 
 type EnterOutcome ={ ok: true; value: { set: SavedSetRecord; session: ProjectionSession } } | { ok: false; error: RunError };
@@ -39,6 +40,7 @@ export async function runEnterSet(projectId: string, setId: string, deps: EnterS
     return failure(runErrorFromStore(tiles.error));
   }
   try {
+    await deps.waitForPaint();
     const session = await deps.engine.createSession(deps.renderer, deps.model, set, bitmap, tiles.value);
     if (!session.ok) {
       bitmap.close();

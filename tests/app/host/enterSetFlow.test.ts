@@ -21,6 +21,7 @@ function harness(patch: { store?: Partial<EnterSetDeps['store']>; createSession?
     },
     engine: { createSession: vi.fn(patch.createSession ?? (async () => ({ ok: true as const, value: session }))) },
     decodeImage: vi.fn(patch.decodeImage ?? (async () => bitmap)),
+    waitForPaint: vi.fn(async () => undefined),
   };
   const deps = { ...raw, renderer: {}, model: MODEL } as unknown as EnterSetDeps;
   return { raw, deps, bitmap, session };
@@ -34,6 +35,17 @@ describe('runEnterSet (mode R31)', () => {
     expect(h.raw.store.readBlob).toHaveBeenCalledWith('p1', SET.returnedImage.blobKey);
     const args = h.raw.engine.createSession.mock.calls[0] as unknown[];
     expect(args.slice(1)).toEqual([MODEL, SET, h.bitmap, TILES]);
+  });
+
+  it('viewport-layout R35 waits for a painted frame after the reads and before the engine starts its blocking work', async () => {
+    const order: string[] = [];
+    const h = harness({
+      store: { loadBrushTiles: vi.fn(async () => { order.push('loadBrushTiles'); return { ok: true as const, value: TILES }; }) },
+      createSession: async () => { order.push('createSession'); return { ok: true as const, value: {} }; },
+    });
+    h.raw.waitForPaint.mockImplementation(async () => { order.push('waitForPaint'); });
+    await runEnterSet('p1', 'set-1', h.deps);
+    expect(order).toEqual(['loadBrushTiles', 'waitForPaint', 'createSession']);
   });
 
   it('R31 a set of another project is refused before anything else is read', async () => {

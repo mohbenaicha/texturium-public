@@ -23,12 +23,13 @@ interface ViewportOverlayProps {
   vertexCount: number | null;
 }
 
-// What is drawn over the viewport: the corner with the gear popover and the model's counts, the projection tools of the open set, the leave-failure message and, while something is loading, the loading overlay.
+// What is drawn over the viewport: the corner with the gear popover and the model's counts, the projection tools of the open set, the leave-failure message and, while something is loading (the model, UVs or a projection set being built), the loading overlay.
 export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount }: ViewportOverlayProps): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { settings, change } = useViewportSettings(store, viewport);
   const unwrap = useStore(generateStore, (state) => state.unwrap);
-  const busy = describeViewportBusy(modelLoading, unwrap);
+  const buildingGeneratedSet = useStore(generateStore, (state) => (state.status === 'running' && state.step === 'validate' ? state.fraction : null));
+  const busy = describeViewportBusy(modelLoading, unwrap, host.entering ? 0 : buildingGeneratedSet);
   return (
     <>
       <ViewportCorner

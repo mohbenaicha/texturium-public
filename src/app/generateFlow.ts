@@ -72,6 +72,7 @@ export interface GenerateDeps {
   decodeImage: (image: Blob) => Promise<ImageBitmap>;
   scaleImage: (image: Blob, maxPx: number) => Promise<Result<Blob, string>>; // R29: scaleImageToMaxSide
   fingerprintImage: (image: Blob) => Promise<string>; // R41: generation's fingerprintImage
+  waitForPaint: () => Promise<void>; // viewport-layout R35: the projecting overlay is on screen before the engine blocks the page
   report: (step: RunStep, fraction: number) => void;
   onEnhancedPrompt: (text: string) => void;
   onEnhancerSnapshot: (snapshot: EnhancerSnapshot) => void; // R41: the enhancer was called: the call, to be kept for the next run
@@ -268,6 +269,7 @@ async function validateAndKeep(
   }
   const written = await deps.store.writeBlob(inputs.projectId, newSet.returnedImage.blobKey, image.blob);
   if (!written.ok) return abandon(runErrorFromStore(written.error));
+  await deps.waitForPaint();
   const session = await deps.engine.createSession(deps.renderer, deps.model, newSet, bitmap, [], {
     signal: deps.signal,
     onProgress: (update) => deps.report('validate', update.fraction),

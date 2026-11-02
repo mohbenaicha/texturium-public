@@ -87,6 +87,7 @@ function harness(patch: { engine?: Partial<GenerateDeps['engine']>; store?: Part
     scaleImage: vi.fn(patch.scale ?? (async (image: Blob, maxPx: number) => ({ ok: true, value: new Blob([`${image.size}-scaled-to-${maxPx}`], { type: image.type }) }))),
     snapshotLook: vi.fn(() => viewportLook),
     fingerprintImage: vi.fn(async (image: Blob) => `fp:${await image.text()}`),
+    waitForPaint: vi.fn(async () => undefined),
     report: vi.fn(),
     onEnhancedPrompt: vi.fn(),
     onEnhancerSnapshot: vi.fn(),
@@ -108,6 +109,14 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
     expect(h.raw.report.mock.calls.map((call) => call[0])).toEqual(expect.arrayContaining(['capture', 'enhance', 'generate', 'validate']));
     const order = [...new Set(h.raw.report.mock.calls.map((call) => call[0]))];
     expect(order).toEqual(['capture', 'enhance', 'generate', 'validate']);
+  });
+
+  it('viewport-layout R35 waits for a painted frame after the set is saved and before the engine builds it', async () => {
+    const h = harness();
+    h.raw.waitForPaint.mockImplementation(async () => { h.log.push('waitForPaint'); });
+    h.raw.engine.createSession = vi.fn(async () => { h.log.push('createSession'); return { ok: true, value: h.session }; }) as never;
+    await runGenerate(inputs(), h.deps);
+    expect(h.log.slice(-4)).toEqual(['saveSet', 'writeBlob', 'waitForPaint', 'createSession']);
   });
 
   it('R7 the enhancer gets the user prompt and the atlas; the image model gets the enhanced prompt, the atlas and the references', async () => {
