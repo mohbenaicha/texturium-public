@@ -53,7 +53,7 @@ export function SavedSetsList({ rows, disabledReason, enterError, onEnter, onDel
       <ul className="saved-sets__rows" ref={list} tabIndex={-1}>
         {rows.map((row) => {
           const remove = (
-            <IconButton label="Delete set" icon={<Icon name="trash" size={14} />} disabled={disabledReason !== null} onClick={() => setAsking(row)} />
+            <IconButton label="Delete set" icon={<Icon name="trash" />} disabled={disabledReason !== null} onClick={() => setAsking(row)} />
           );
           return row.ok ? (
             <li key={row.set.id} className="saved-sets__row">

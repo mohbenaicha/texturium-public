@@ -46,7 +46,7 @@ export function NewProjectButton({ store, importFlow = importModelFlow, large = 
 
   return (
     <>
-      <Button variant="primary" size={large ? 'large' : 'default'} icon={<Icon name="plus" />} title="New project" onClick={() => setOpen(true)}>
+      <Button variant="primary" size={large ? 'large' : 'default'} icon={<Icon name="plus" size={26} />} title="New project" onClick={() => setOpen(true)}>
         New project
       </Button>
       {open && (

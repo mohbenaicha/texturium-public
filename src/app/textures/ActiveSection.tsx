@@ -42,10 +42,10 @@ export function ActiveSection({ groups, slots, materials, hasModel, open, onOpen
       keepMounted
       actions={
         <>
-          <IconButton label="Download all active pictures" icon={<Icon name="download" size={16} />} disabled={groups.length === 0} disabledReason="Nothing is in use." onClick={downloadAll} />
+          <IconButton label="Download all active pictures" icon={<Icon name="download" />} disabled={groups.length === 0} disabledReason="Nothing is in use." onClick={downloadAll} />
           <IconButton
             label="Delete all active pictures"
-            icon={<Icon name="trash" size={16} />}
+            icon={<Icon name="trash" />}
             disabled={!hasOverride || locked !== undefined}
             disabledReason={locked ?? 'Nothing generated is in use.'}
             onClick={() => void actions.takeOffAll()}

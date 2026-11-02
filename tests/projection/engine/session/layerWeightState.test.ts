@@ -5,6 +5,41 @@ import { LAYER_COUNT } from '../../../../src/projection/engine/weights/layerValu
 
 const inactive = () => new Array<boolean>(LAYER_COUNT).fill(false);
 
+describe('LayerWeightState with layers that have no image (custom R22)', () => {
+  const neutral = () => ({ v: new Array<number>(LAYER_COUNT).fill(0.5) });
+  const without = (...layers: number[]) => Array.from({ length: LAYER_COUNT }, (_, layer) => !layers.includes(layer));
+
+  it('custom R22 every layer is enabled unless told otherwise, and isEnabled says which are not', () => {
+    expect(new LayerWeightState(neutral()).enabled).toEqual(new Array<boolean>(LAYER_COUNT).fill(true));
+    const state = new LayerWeightState(neutral(), without(1, 4));
+    expect(state.enabled).toEqual([true, false, true, true, false, true]);
+    expect([0, 1, 4].map((layer) => state.isEnabled(layer))).toEqual([true, false, false]);
+  });
+
+  it('custom R22 a disabled layer can never become active', () => {
+    const state = new LayerWeightState(neutral(), without(2));
+    state.setActive(2, true);
+    state.setActive(3, true);
+    expect(state.active).toEqual([false, false, false, true, false, false]);
+  });
+
+  it('custom R22 a drag leaves a disabled layer\'s value alone', () => {
+    const state = new LayerWeightState(neutral(), without(2));
+    for (const layer of [0, 1, 3, 4, 5]) state.setActive(layer, true);
+    state.applyDrag({ op: 'add-remove', amount: 0.2 }, createEmptyOverlapTable());
+    expect(state.values.v[2]).toBe(0.5);
+    expect(state.values.v[0]).toBeCloseTo(0.7, 6);
+  });
+
+  it('custom R22 with one layer that has an image, add-remove and equalize drags do nothing', () => {
+    const state = new LayerWeightState(neutral(), without(1, 2, 3, 4, 5));
+    state.setActive(0, true);
+    state.applyDrag({ op: 'add-remove', amount: 0.4 }, createEmptyOverlapTable());
+    state.applyDrag({ op: 'equalize', amount: 0.4 }, createEmptyOverlapTable());
+    expect(state.values).toEqual(neutral());
+  });
+});
+
 describe('LayerWeightState', () => {
   it('engine R21 starts neutral with no layer active, and clamps the values it is given (R23)', () => {
     const state = new LayerWeightState({ v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] });

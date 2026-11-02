@@ -1,5 +1,5 @@
 import type { ProviderError, RunError } from '../generation';
-import type { KeyError } from '../keys';
+import type { KeyError, Provider } from '../keys';
 import type { EngineError, EngineErrorCode } from '../projection/engine';
 import type { StoreError } from '../projects/storeError';
 
@@ -12,6 +12,13 @@ export function runErrorFromProvider(error: ProviderError): RunError {
   if (error.details !== undefined) run.details = error.details;
   if (error.retryAfterMs !== undefined) run.retryAfterMs = error.retryAfterMs;
   return run;
+}
+
+const PROVIDER_NAMES: Record<Provider, string> = { gemini: 'Gemini', openai: 'OpenAI' };
+
+// R14: the key a step needs is not in the vault.
+export function runErrorKeyMissing(provider: Provider): RunError {
+  return { category: 'auth', retryable: false, message: `Add a ${PROVIDER_NAMES[provider]} key in Settings.` };
 }
 
 // R9, R10: an engine failure. An abort is a cancel, a wrong-shaped returned image is a validation error, the rest are engine errors.

@@ -36,7 +36,7 @@ interface ProjectionModeViewProps {
  * open stroke. The app places it where the canvas is and shows `ProjectionsTab` beside it.
  */
 export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEdited, onExit, onBake, onError, inputLocked = false, store = modeStore, clock = window }: ProjectionModeViewProps): React.JSX.Element {
-  const phase = useSessionSnapshot(session).phase;
+  const { phase, enabledLayers } = useSessionSnapshot(session);
   const [pending, setPending] = useState(0); // Exit or Bake handled by the app and not finished (R30)
   const blocked = phase === 'baking' || pending > 0 || inputLocked;
 
@@ -64,7 +64,7 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
   // R27, R4: entering a set (or moving to another session) activates only the layer nearest the orbit camera.
   useEffect(() => {
     const direction = viewport.camera.getWorldDirection(new Vector3());
-    const result = applyEntryLayers({ store, session, orbitViewDirection: { x: direction.x, y: direction.y, z: direction.z }, viewDirections: latest.current.layers.map((layer) => layer.viewDirection) });
+    const result = applyEntryLayers({ store, session, orbitViewDirection: { x: direction.x, y: direction.y, z: direction.z }, viewDirections: latest.current.layers.map((layer) => layer.viewDirection), enabledLayers: session.getSnapshot().enabledLayers });
     if (!result.ok) latest.current.onError(result.error);
     // Only the session decides entry: the camera moving later is not a new entry.
   }, [store, session]);
@@ -97,6 +97,7 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
     if (phase !== 'ready' || (was !== 'rebuilding' && was !== 'baking')) return;
     const flags = store.getState().activeLayers;
     for (let layer = 0; layer < LAYER_COUNT; layer += 1) {
+      if (session.getSnapshot().enabledLayers[layer] === false) continue; // custom R22: the session refuses a layer without an image
       const result = session.setLayerActive(layer, flags[layer] === true);
       if (!result.ok) {
         latest.current.onError(result.error);
@@ -126,7 +127,7 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
         locked={inputLocked}
       />
       <LayerBadges session={session} store={store} disabled={blocked} />
-      <AccentOverlay handle={handle} viewDirections={viewDirections} store={store} />
+      <AccentOverlay handle={handle} viewDirections={viewDirections} enabledLayers={enabledLayers} store={store} />
       <BrushCursor handle={handle} store={store} strokeRadiusWorld={pointer.strokeRadiusWorld} clock={clock} />
     </>
   );

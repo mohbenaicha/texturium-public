@@ -43,6 +43,10 @@
   cursor: default;
 }
 
+.layer-row[data-unassigned='true'] {
+  opacity: 0.45;
+}
+
 .layer-row__number {
   width: 1em;
   color: var(--text-dim);

@@ -8,18 +8,19 @@ interface AppShellProps {
   left: ReactNode;
   viewport: ReactNode;
   right: ReactNode;
+  locked?: boolean; // the custom setup overlay is open (custom R30): the top bar and the left panel cannot be used; the right panel decides for itself what stays live
   panels: Pick<ReturnType<typeof usePanelWidths>, 'widths' | 'resize' | 'commit' | 'reset' | 'limits'>;
 }
 
 // The window frame: a top bar, a left panel, the viewport and a right panel, with a draggable gutter beside each side panel (specs/app/viewport-layout architecture, Shell).
-export function AppShell({ topBar, left, viewport, right, panels }: AppShellProps): React.JSX.Element {
+export function AppShell({ topBar, left, viewport, right, locked = false, panels }: AppShellProps): React.JSX.Element {
   const style = { '--panel-left': `${panels.widths.left}px`, '--panel-right': `${panels.widths.right}px` } as CSSProperties;
   return (
     <div className="app-shell" data-testid="app-shell" style={style}>
-      <div className="app-shell__top" data-testid="shell-top">
+      <div className="app-shell__top" data-testid="shell-top" inert={locked}>
         {topBar}
       </div>
-      <div className="app-shell__left" data-testid="shell-left">
+      <div className="app-shell__left" data-testid="shell-left" inert={locked}>
         {left}
       </div>
       <main className="app-shell__viewport" data-testid="shell-viewport">

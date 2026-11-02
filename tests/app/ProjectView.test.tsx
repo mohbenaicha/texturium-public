@@ -11,8 +11,10 @@ import type { ProjectStore } from '../../src/projects/ProjectStore';
 // shell are the real ones.
 const wiring = vi.hoisted(() => {
   const listeners = new Set<() => void>();
+  const setMode = vi.fn();
   const generateStore = {
-    state: { status: 'idle', unwrap: { status: 'idle' } },
+    setMode,
+    state: { status: 'idle', unwrap: { status: 'idle' }, setMode },
     getState: () => generateStore.state,
     getInitialState: () => generateStore.state,
     subscribe: (listener: () => void) => {
@@ -20,14 +22,14 @@ const wiring = vi.hoisted(() => {
       return () => void listeners.delete(listener);
     },
     replace: (state: { status: string; unwrap: { status: string; fraction?: number } }) => {
-      generateStore.state = state;
+      generateStore.state = { ...state, setMode };
       listeners.forEach((listener) => listener());
     },
   };
   return {
     generateStore,
     viewport: { setShadingMode: vi.fn(), resetView: vi.fn() },
-    engineModel: { id: 'engine-model' },
+    engineModel: { id: 'engine-model' } as { id: string } | null,
     reloadModel: vi.fn(),
     refreshProject: vi.fn(async () => undefined),
     materials: [{ index: 0, name: 'Body' }],
@@ -60,8 +62,14 @@ const wiring = vi.hoisted(() => {
 
 vi.mock('../../src/generation', () => ({
   generateStore: wiring.generateStore,
-  GeneratePanel: (props: { marker?: string; projectId: string }) => <div data-testid="generate-panel" data-project-id={props.projectId}>{props.marker}</div>,
+  GeneratePanel: (props: { marker?: string; projectId: string; onSetUpCustom?: () => void; setupLocked?: boolean }) => (
+    <>
+      <div data-testid="generate-panel" data-project-id={props.projectId} data-setup-locked={String(props.setupLocked === true)}>{props.marker}</div>
+      {props.onSetUpCustom && <button onClick={props.onSetUpCustom}>open custom setup</button>}
+    </>
+  ),
 }));
+vi.mock('../../src/app/generate/SetupOverlayHost', () => ({ SetupOverlayHost: () => <div data-testid="setup-overlay" /> }));
 vi.mock('../../src/projection/engine', () => ({ checkUvOverlap: vi.fn(), loadModel: vi.fn() }));
 vi.mock('../../src/projection/mode', () => ({
   ProjectionModeView: (props: { session: unknown; viewport: unknown; layers: unknown; bakeSizePx: number; inputLocked: boolean; onEdited: () => void; onExit: () => Promise<void>; onBake: (result: unknown) => Promise<void>; onError: (message: string) => void }) => (
@@ -134,6 +142,7 @@ vi.mock('../../src/app/textures/TexturesTab', () => ({
 vi.mock('../../src/app/textures/useAppliedPictures', () => ({ useAppliedPictures: (args: Record<string, unknown>) => { wiring.appliedArgs = args; return { unreadable: wiring.unreadable }; } }));
 vi.mock('../../src/app/useModelDownload', () => ({ useModelDownload: (args: Record<string, unknown>) => { wiring.downloadArgs = args; return wiring.modelDownload; } }));
 vi.mock('../../src/app/textures/useOrphanPictureSweep', () => ({ useOrphanPictureSweep: (args: Record<string, unknown>) => { wiring.sweepArgs = args; } }));
+vi.mock('../../src/app/generate/useOrphanSetFileSweep', () => ({ useOrphanSetFileSweep: () => undefined }));
 vi.mock('../../src/app/uv/UvTab', () => ({ UvTab: () => <div data-testid="uv-tab" /> }));
 vi.mock('../../src/app/uv/useUvLayout', () => ({ useUvLayout: () => ({}) }));
 vi.mock('../../src/app/useLeaveProject', () => ({ useLeaveProject: (args: Record<string, unknown>) => { wiring.leaveArgs = args; return wiring.leave; } }));
@@ -160,6 +169,7 @@ const runGenerateTask = (status: string, unwrapStatus = 'idle') => wiring.genera
 beforeEach(() => {
   shellStore.setState(shellStore.getInitialState(), true);
   wiring.project = PROJECT;
+  wiring.engineModel = { id: 'engine-model' };
   wiring.loading = false;
   wiring.modelError = null;
   wiring.lock = 'held';
@@ -290,6 +300,73 @@ describe('ProjectView', () => {
     expect(screen.getByTestId('generate-panel').getAttribute('data-project-id')).toBe('p1');
     rerender(view('p2'));
     expect(screen.getByTestId('generate-panel').getAttribute('data-project-id')).toBe('p2');
+  });
+
+  describe('the custom setup overlay (custom R2)', () => {
+    const openSetup = () => fireEvent.click(button('open custom setup'));
+
+    it('custom R2 Custom setup opens the overlay over the viewport', () => {
+      render(view());
+      expect(screen.queryByTestId('setup-overlay')).toBeNull();
+      openSetup();
+      expect(within(screen.getByTestId('viewport-canvas')).getByTestId('setup-overlay')).toBeTruthy();
+    });
+
+    it('custom R2 the overlay closes when the engine model is lost and does not come back when the model returns', () => {
+      const { rerender } = render(view());
+      openSetup();
+      wiring.engineModel = null;
+      rerender(view());
+      expect(screen.queryByTestId('setup-overlay')).toBeNull();
+      wiring.engineModel = { id: 'engine-model' };
+      rerender(view());
+      expect(screen.queryByTestId('setup-overlay')).toBeNull();
+    });
+
+    it('custom R2 the overlay closes when another project is shown, and stays closed', () => {
+      const { rerender } = render(view('p1'));
+      openSetup();
+      rerender(view('p2'));
+      expect(screen.queryByTestId('setup-overlay')).toBeNull();
+      rerender(view('p1'));
+      expect(screen.queryByTestId('setup-overlay')).toBeNull();
+    });
+
+    it('custom R30 while the overlay is open the top bar and the left panel are inert and the Generate panel is told to lock; closing unlocks them', () => {
+      const { rerender } = render(view());
+      expect(document.querySelector('[inert]')).toBeNull();
+      openSetup();
+      expect(screen.getByTestId('shell-top').hasAttribute('inert')).toBe(true);
+      expect(screen.getByTestId('shell-left').hasAttribute('inert')).toBe(true);
+      expect(screen.getByTestId('shell-right').hasAttribute('inert')).toBe(false); // the right panel locks itself, all but Additional settings
+      expect(screen.getByTestId('generate-panel').getAttribute('data-setup-locked')).toBe('true');
+      wiring.engineModel = null;
+      rerender(view());
+      expect(screen.getByTestId('shell-top').hasAttribute('inert')).toBe(false);
+      expect(screen.getByTestId('shell-left').hasAttribute('inert')).toBe(false);
+      expect(screen.getByTestId('generate-panel').getAttribute('data-setup-locked')).toBe('false');
+    });
+
+    it('custom R30 an overlay closed by the app, not by Confirm or Cancel, leaves the panel in Standard; one that was never open changes nothing', () => {
+      wiring.generateStore.setMode.mockClear();
+      const { rerender } = render(view());
+      expect(wiring.generateStore.setMode).not.toHaveBeenCalled();
+      openSetup();
+      wiring.engineModel = null;
+      rerender(view());
+      expect(wiring.generateStore.setMode).toHaveBeenCalledWith('standard');
+    });
+
+    it('custom R1 a run or an opened set closes the overlay', () => {
+      const { rerender } = render(view());
+      openSetup();
+      wiring.generateStore.replace({ status: 'running', unwrap: { status: 'idle' } });
+      rerender(view());
+      expect(screen.queryByTestId('setup-overlay')).toBeNull();
+      wiring.generateStore.replace({ status: 'idle', unwrap: { status: 'idle' } });
+      rerender(view());
+      expect(screen.queryByTestId('setup-overlay')).toBeNull();
+    });
   });
 
   it('mode R33 a project another tab holds shows the read-only banner and cannot be written; one this tab holds shows none', () => {

@@ -25,10 +25,10 @@ export interface GenerateActionDeps {
 }
 
 // R24: the longest side a log row keeps of the image and of the atlas.
-const IMAGE_PREVIEW_SIDE = 1024;
+export const IMAGE_PREVIEW_SIDE = 1024;
 const ATLAS_PREVIEW_SIDE = 2048;
 
-const SAVED_NOT_OPENED = 'The set is saved. Open it from the Projections tab.';
+export const SAVED_NOT_OPENED = 'The set is saved. Open it from the Projections tab.';
 
 // Generate R19: what the user is told when required views did not fit in the atlas (engine R50); null when none were dropped.
 function describeDroppedViews(droppedAuxIds: string[]): string | null {
@@ -48,7 +48,7 @@ function openLogRow(projectId: string, state: GenerateState, deps: GenerateActio
 // R25: how long the end of a run waits for its previews; one that is slower is dropped.
 const PREVIEW_WAIT_MS = 5000;
 
-async function waitForPreviews(previews: Promise<void>[]): Promise<void> {
+export async function waitForPreviews(previews: Promise<void>[]): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, PREVIEW_WAIT_MS);
@@ -57,7 +57,7 @@ async function waitForPreviews(previews: Promise<void>[]): Promise<void> {
   clearTimeout(timer);
 }
 
-const describeRunError = (error: RunError): { message: string; details?: string } => ({ message: error.message, ...(error.details === undefined ? {} : { details: error.details }) });
+export const describeRunError = (error: RunError): { message: string; details?: string } => ({ message: error.message, ...(error.details === undefined ? {} : { details: error.details }) });
 
 /**
  * Generate R19: the panel's onGenerate / onRetry. Runs R7 to R12 with the panel's fields, drives the panel around the run and writes the
@@ -69,7 +69,7 @@ export async function runGenerateAction(projectId: string, deps: GenerateActionD
   const availability = describeGenerateAvailability(state);
   if (!availability.enabled || availability.action !== 'generate') return resume ?? null;
   const inputs = buildGenerateInputs(projectId, state, await deps.loadImageSizes(), resume?.checkpoint);
-  if (inputs === null) return resume ?? null;
+  if (inputs === null || panel.getState().status === 'running') return resume ?? null; // R19: a second click while the sizes were being read starts nothing
 
   const logId = openLogRow(projectId, state, deps, runDeps.now().getTime());
   const previews: Promise<void>[] = [];

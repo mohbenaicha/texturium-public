@@ -10,6 +10,7 @@ export type EngineErrorCode =
   | 'context-lost'
   | 'aborted'
   | 'session-active'
+  | 'image-unreadable'
   | 'internal';
 
 export interface EngineError {

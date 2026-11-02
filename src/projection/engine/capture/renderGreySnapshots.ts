@@ -21,7 +21,8 @@ import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecor
 import type { RigCameraRecord } from '../rig/rigTypes';
 import { SNAPSHOT_BACKGROUND, type SnapshotOptions } from './captureTypes';
 import { computeDepthRange } from './computeDepthRange';
-import type { TilePlacement } from './layout/layoutTypes';
+import { toCanvasSize } from './canvasSize';
+import type { CanvasSize, TilePlacement } from './layout/layoutTypes';
 
 const MODEL_GREY = 0xb8b8b8;
 const WIREFRAME_COLOR = 0x1a1a1a;
@@ -47,10 +48,11 @@ export function renderGreySnapshots(
   geometry: BufferGeometry,
   cameras: RigCameraRecord[],
   placements: TilePlacement[],
-  atlasPx: number,
+  canvas: number | CanvasSize,
   hooks: ProgressHooks = {},
   options: SnapshotOptions = {},
 ): Result<Uint8ClampedArray> {
+  const { width, height: canvasHeight } = toCanvasSize(canvas);
   if (renderer.getContext().isContextLost()) {
     return { ok: false, error: { code: 'context-lost', message: 'The graphics context was lost.' } };
   }
@@ -71,20 +73,20 @@ export function renderGreySnapshots(
     greyScene.add(lines);
   }
   const scene = look?.scene ?? greyScene;
-  const target = new WebGLRenderTarget(atlasPx, atlasPx, { depthBuffer: true, generateMipmaps: false, colorSpace: SRGBColorSpace });
+  const target = new WebGLRenderTarget(width, canvasHeight, { depthBuffer: true, generateMipmaps: false, colorSpace: SRGBColorSpace });
 
   const previousTarget = renderer.getRenderTarget();
   const previousAutoClear = renderer.autoClear;
   const previousClearColor = renderer.getClearColor(new Color());
   const previousClearAlpha = renderer.getClearAlpha();
-  const bottomUp = new Uint8Array(atlasPx * atlasPx * 4);
+  const bottomUp = new Uint8Array(width * canvasHeight * 4);
   let aborted = false;
   const leaveLook = look?.enter();
   try {
     renderer.autoClear = false;
     renderer.setRenderTarget(target);
     target.scissorTest = false;
-    target.viewport.set(0, 0, atlasPx, atlasPx);
+    target.viewport.set(0, 0, width, canvasHeight);
     renderer.setClearColor(SNAPSHOT_BACKGROUND, 1);
     renderer.clear();
     target.scissorTest = true;
@@ -96,7 +98,7 @@ export function renderGreySnapshots(
       const placement = placements[position]!;
       const record = cameras[placement.cameraIndex]!;
       const { x, y, w, h } = placement.content;
-      target.viewport.set(x, atlasPx - y - h, w, h);
+      target.viewport.set(x, canvasHeight - y - h, w, h);
       target.scissor.copy(target.viewport);
       renderer.setRenderTarget(target); // three reads the target's viewport and scissor only when the target is set
       if (material instanceof ShaderMaterial) {
@@ -110,7 +112,7 @@ export function renderGreySnapshots(
       renderer.render(scene, orthographicCameraFromRecord(record, placement.window));
       hooks.onProgress?.({ phase: 'Rendering snapshots', fraction: (position + 1) / placements.length });
     }
-    if (!aborted) renderer.readRenderTargetPixels(target, 0, 0, atlasPx, atlasPx, bottomUp);
+    if (!aborted) renderer.readRenderTargetPixels(target, 0, 0, width, canvasHeight, bottomUp);
   } finally {
     leaveLook?.();
     renderer.setRenderTarget(previousTarget);
@@ -124,15 +126,15 @@ export function renderGreySnapshots(
     }
   }
   if (aborted) return { ok: false, error: { code: 'aborted', message: 'Capture was cancelled.' } };
-  return { ok: true, value: flipRows(bottomUp, atlasPx) };
+  return { ok: true, value: flipRows(bottomUp, width, canvasHeight) };
 }
 
 // WebGL reads rows from the bottom; images are stored from the top.
-function flipRows(bottomUp: Uint8Array, atlasPx: number): Uint8ClampedArray {
-  const rowBytes = atlasPx * 4;
+function flipRows(bottomUp: Uint8Array, width: number, height: number): Uint8ClampedArray {
+  const rowBytes = width * 4;
   const topDown = new Uint8ClampedArray(bottomUp.length);
-  for (let row = 0; row < atlasPx; row += 1) {
-    topDown.set(bottomUp.subarray((atlasPx - 1 - row) * rowBytes, (atlasPx - row) * rowBytes), row * rowBytes);
+  for (let row = 0; row < height; row += 1) {
+    topDown.set(bottomUp.subarray((height - 1 - row) * rowBytes, (height - row) * rowBytes), row * rowBytes);
   }
   return topDown;
 }

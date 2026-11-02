@@ -4,6 +4,7 @@ import type { SessionSnapshot } from '../../../../src/projection/engine/session/
 
 const initial: SessionSnapshot = {
   activeLayers: [false, false, false, false, false, false],
+  enabledLayers: [true, true, true, true, true, true],
   layerValues: { v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] },
   canUndo: false,
   canRedo: false,

@@ -5,6 +5,7 @@ import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import { accumulateAuxBase, type AuxBaseResources } from '../reproject/accumulateAuxBase';
 import { buildCoreResources, type CoreResources } from '../reproject/buildCoreResources';
+import type { ImageSource } from '../reproject/imageSource';
 import { createLiveBlendMaterial } from '../reproject/liveBlendMaterial';
 import { measureOverlap } from '../reproject/measureOverlap';
 import { createBrushMaps, type BrushMaps } from '../weights/brushMaps';
@@ -24,8 +25,8 @@ export interface SessionGpu {
 interface SessionGpuInputs {
   geometry: BufferGeometry;
   cameras: CameraRecord[]; // core 0-5 in layer order, then aux
-  returned: ImageBitmap;
-  atlas: AtlasRecord;
+  images: ImageSource;
+  atlases: AtlasRecord[];
   brushTiles: BrushTileRecord[];
   overlap?: OverlapTable; // given on a rebuild: the table does not depend on layer values or the GPU
 }
@@ -33,7 +34,7 @@ interface SessionGpuInputs {
 // Entry-time chain (architecture: ENTER SET): core resources, brush maps with the stored tiles written in, overlap table, aux
 // base. Everything made so far is released if a later step fails. Used by createSession and by rebuild.
 export async function buildSessionGpu(renderer: WebGLRenderer, inputs: SessionGpuInputs, ledger: AllocationLedger, hooks: ProgressHooks = {}): Promise<Result<SessionGpu>> {
-  const core = await buildCoreResources(renderer, inputs.geometry, inputs.cameras, inputs.returned, inputs.atlas, ledger, hooks);
+  const core = await buildCoreResources(renderer, inputs.geometry, inputs.cameras, inputs.images, inputs.atlases, ledger, hooks);
   if (!core.ok) return core;
 
   const brush = createBrushMaps(renderer, core.value.mapSizePx, ledger);
@@ -55,7 +56,7 @@ export async function buildSessionGpu(renderer: WebGLRenderer, inputs: SessionGp
       overlap = measured.value;
     }
 
-    const aux = await accumulateAuxBase(renderer, inputs.geometry, core.value, inputs.cameras.slice(6), inputs.atlas, inputs.returned, ledger, {}, hooks);
+    const aux = await accumulateAuxBase(renderer, inputs.geometry, core.value, inputs.cameras.slice(6), inputs.atlases, inputs.images, ledger, {}, hooks);
     if (!aux.ok) {
       brush.value.dispose();
       core.value.dispose();

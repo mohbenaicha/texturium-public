@@ -9,12 +9,19 @@ export interface LayerDrag {
 
 // The active flags and the value of each core layer of one session: the only writer of both. Arrays and records are replaced, never
 // changed in place, so a snapshot that holds one stays as it was.
+// A layer whose camera has no image (custom R22) is disabled: it can never be active, so no drag or stamp reaches it.
 export class LayerWeightState {
   private current: LayerValues;
   private flags: boolean[] = new Array<boolean>(LAYER_COUNT).fill(false);
+  readonly enabled: boolean[];
 
-  constructor(initial: LayerValues) {
+  constructor(initial: LayerValues, enabled: boolean[] = new Array<boolean>(LAYER_COUNT).fill(true)) {
     this.current = clampLayerValues(initial);
+    this.enabled = enabled;
+  }
+
+  isEnabled(layer: number): boolean {
+    return this.enabled[layer] === true;
   }
 
   get values(): LayerValues {
@@ -30,11 +37,13 @@ export class LayerWeightState {
   }
 
   setActive(layer: number, active: boolean): void {
-    this.flags = this.flags.map((value, i) => (i === layer ? active : value));
+    this.flags = this.flags.map((value, i) => (i === layer ? active && this.isEnabled(i) : value));
   }
 
   // R25: add or remove weight on the active layers, or equalize them (a positive amount) or restore them (a negative one).
+  // With fewer than two layers that have an image there is nothing to share, so a drag does nothing (custom R22).
   applyDrag(drag: LayerDrag, overlap: OverlapTable): void {
+    if (this.enabled.filter(Boolean).length < 2) return;
     const amount = Math.min(1, Math.max(-1, Number.isFinite(drag.amount) ? drag.amount : 0));
     if (drag.op === 'add-remove') this.current = addToActiveLayers(this.current, this.flags, amount);
     else this.current = amount >= 0 ? equalizeActiveLayers(this.current, this.flags, amount, overlap) : restoreActiveLayers(this.current, this.flags, amount);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import type { RunError } from '../../generation';
-import { createSession, type BakeResult, type EngineError, type LoadedModel, type ProjectionSession } from '../../projection/engine';
+import { atlasSidePx, createSession, type BakeResult, type EngineError, type LoadedModel, type ProjectionSession } from '../../projection/engine';
 import { flushOnTabHide } from '../../projects/autosave/flushOnTabHide';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
@@ -214,7 +214,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
     void refreshRows();
   }, [refreshRows]);
 
-  const bakeSizePx = state.open === null || viewport === null ? null : computeBakeSizePx(state.open.set.atlas.sizePx, viewport.renderer.capabilities.maxTextureSize);
+  const bakeSizePx = state.open === null || viewport === null ? null : computeBakeSizePx(Math.max(...state.open.set.atlases.map(atlasSidePx)), viewport.renderer.capabilities.maxTextureSize);
 
   return {
     rows: state.rows,

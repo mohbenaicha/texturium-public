@@ -406,7 +406,7 @@ export async function runTrimExperiment(fileName: string, atlasPx: number, bakeS
         return pixels;
       });
       const bitmap = await createImageBitmap(canvas);
-      const set: ProjectionSetRecord = { id: 'set-1', atlas: captured.value.atlas, cameras: captured.value.cameras, layerValues: createDefaultLayerValues() };
+      const set: ProjectionSetRecord = { id: 'set-1', atlases: [captured.value.atlas], cameras: captured.value.cameras, layerValues: createDefaultLayerValues() };
       for (const bakePx of bakeSizes) {
         const opened = await createSession(renderer, model, set, bitmap, [], {});
         if (!opened.ok) return { ...report, errorCode: opened.error.code, errorMessage: opened.error.message };

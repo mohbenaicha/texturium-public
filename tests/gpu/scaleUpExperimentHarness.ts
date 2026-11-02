@@ -306,12 +306,12 @@ export async function runScaleUpExperiment(fileName: string, atlasPx: number, ba
           const x = (i % 3) * cell;
           const y = Math.floor(i / 3) * cell;
           context.putImageData(new ImageData(new Uint8ClampedArray(pixels), N, N), x, y);
-          return { ...record, cropRect: { x: x / virtualPx, y: y / virtualPx, w: N / virtualPx, h: N / virtualPx }, trimRect: { x: 0, y: 0, w: 1, h: 1 } };
+          return { ...record, cropRect: { x: x / virtualPx, y: y / virtualPx, w: N / virtualPx, h: N / virtualPx }, trimRect: { x: 0, y: 0, w: 1, h: 1 }, imageIndex: 0 };
         });
         const bitmap = await createImageBitmap(canvas);
         const set: ProjectionSetRecord = {
           id: 'set-1',
-          atlas: { sizePx: virtualPx, cameraIds: cameras.map((c) => c.id), squarePx: squares, layout: 'trimmed', shrinkShare: 0, droppedAuxIds: [] },
+          atlases: [{ canvas: { width: virtualPx, height: virtualPx }, kind: 'core', cameraIds: cameras.map((c) => c.id), squarePx: squares, layout: 'trimmed', shrinkShare: 0, droppedAuxIds: [] }],
           cameras,
           layerValues: createDefaultLayerValues(),
         };

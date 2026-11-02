@@ -3,7 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { BufferGeometry, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useProjectionHost, type ProjectionHostOptions } from '../../../src/app/host/useProjectionHost';
-import type { BakeResult, LoadedModel } from '../../../src/projection/engine';
+import type { BakeResult, LoadedModel, SetImages } from '../../../src/projection/engine';
 import type { ProjectStore } from '../../../src/projects/ProjectStore';
 import type { SavedSetRecord } from '../../../src/projects/records/savedSetRecord';
 import { storeFailure, type StoreResult } from '../../../src/projects/storeError';
@@ -44,7 +44,15 @@ function harness(patch: { store?: Record<string, unknown>; options?: Partial<Pro
     ...patch.store,
   };
   const deps = {
-    createSession: vi.fn(async () => ({ ok: true as const, value: session })),
+    // like the engine, it opens the set's images through the given SetImages and fails when one cannot be opened
+    createSession: vi.fn(async (...args: unknown[]) => {
+      const images = args[3] as SetImages;
+      for (let index = 0; index < images.sizes.length; index++) {
+        const opened = await images.open(index);
+        if (!opened.ok) return opened;
+      }
+      return { ok: true as const, value: session };
+    }),
     decodeImage: vi.fn(async () => ({ close: vi.fn() }) as unknown as ImageBitmap),
     encodePng: vi.fn(async () => new Blob(['encoded'])),
     waitForPaint: vi.fn<() => Promise<void>>(async () => undefined),
@@ -86,7 +94,7 @@ describe('useProjectionHost with the real store (projects R10)', () => {
       await hook.result.current.enter('set-1');
     });
     expect(hook.result.current.open?.set.id).toBe('set-1');
-    expect(get.mock.calls.map(([, key]) => key)).toEqual(['sets/set-1/returned.png']);
+    expect(get.mock.calls.map(([, key]) => key)).toEqual(['sets/set-1/images/0']);
   });
 });
 

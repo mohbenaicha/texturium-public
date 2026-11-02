@@ -26,6 +26,9 @@ const SAVED: GenerateSettingsRecord = {
   atlasRender: 'grey',
   tileBorder: true,
   quality: 'high',
+  mode: 'standard',
+  customPlan: null,
+  customSetups: [],
 };
 const image = (id: string): ReferenceImage => ({ id, name: `${id}.png`, width: 4, height: 4, blob: new Blob([id]) });
 
@@ -100,6 +103,21 @@ describe('useGenerateSettingsSync (generate R22)', () => {
     expect(saved.generate).toMatchObject({ prompt: 'mossy brick', atlasKey: '2K', modelId: 'gemini-3.1-flash-image' });
     expect(saved.setIds).toEqual(['set-1']);
     expect(saved.modelBlobKey).toBe(h.record.modelBlobKey);
+  });
+
+  it('custom R28 switching the mode and confirming a plan are saved with the project', async () => {
+    const h = harness();
+    const hook = await seeded(h);
+    const settings = { provider: 'openai' as const, modelId: 'gpt-image-2.5-sunburst', resolutionKey: '1K' as const, quality: 'low' };
+    const plan = { sheets: [{ cameras: [0, 1], settings }], aux: null };
+    act(() => {
+      h.panel.getState().setMode('custom');
+      h.panel.getState().confirmCustomPlan(plan);
+      h.panel.getState().saveCustomSetup('Mine', plan);
+    });
+    await act(async () => hook.result.current.flush());
+    const saved = h.store.saveProject.mock.calls[0]?.[0] as { generate: GenerateSettingsRecord };
+    expect(saved.generate).toMatchObject({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
   });
 
   it('R22 nothing is saved before the delay has passed, and exactly one save when it has', async () => {

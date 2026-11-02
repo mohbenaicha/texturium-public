@@ -24,6 +24,16 @@ describe('computeAccents', () => {
     expect(lit(result.lit)).toEqual([0, 2, 5]);
   });
 
+  it('custom R22 a layer without an image is never lit, and the border channel counts the nearest three among the layers that have one', () => {
+    const enabledLayers = [true, true, false, true, true, true];
+    const flat = computeAccents({ activeLayers: [true, false, true, false, false, false], orbiting: false, orbitViewDirection: null, viewDirections: CORE, enabledLayers });
+    expect(lit(flat.lit)).toEqual([0]);
+    const orbit = computeAccents({ activeLayers: NONE, orbiting: true, orbitViewDirection: unit(0, 0, 1), viewDirections: CORE, enabledLayers });
+    expect(orbit.channel).toBe('border');
+    expect(lit(orbit.lit)).toHaveLength(3);
+    expect(orbit.lit[2]).toBe(false);
+  });
+
   it('R18 when not orbiting with no active layer nothing is lit', () => {
     expect(lit(computeAccents({ activeLayers: NONE, orbiting: false, orbitViewDirection: null, viewDirections: CORE }).lit)).toEqual([]);
   });

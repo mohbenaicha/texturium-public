@@ -44,8 +44,8 @@ export class ProjectionSession {
   constructor(parts: SessionParts) {
     this.renderer = parts.renderer;
     this.releaseSlot = parts.releaseSlot;
-    this.gpuSet = new ResidentGpuSet({ renderer: parts.renderer, geometry: parts.geometry, cameras: parts.set.cameras, atlas: parts.set.atlas, returned: parts.returned, gpu: parts.gpu, ledger: parts.ledger });
-    this.weights = new LayerWeightState(parts.set.layerValues);
+    this.gpuSet = new ResidentGpuSet({ renderer: parts.renderer, geometry: parts.geometry, cameras: parts.set.cameras, atlases: parts.set.atlases, images: parts.images, gpu: parts.gpu, ledger: parts.ledger });
+    this.weights = new LayerWeightState(parts.set.layerValues, parts.set.cameras.slice(0, LAYER_COUNT).map((camera) => camera.imageIndex !== null));
     this.brush = new BrushMapStore(() => this.gpuSet.brushMaps, parts.gpu.brush.mapSizePx, parts.brushTiles);
     this.undoStack = new UndoStack(this.brush);
     this.syncMaterial();
@@ -204,7 +204,9 @@ export class ProjectionSession {
     this.dropOpenStroke();
     this.lifecycle.enterRebuilding();
     this.publish();
-    const built = await this.gpuSet.buildReplacement(this.brush.listTiles(), { ...hooks, onProgress: (update) => { hooks.onProgress?.(update); this.events.emitProgress(update); } });
+    // dispose() cancels the build, so it stops before it opens the next image
+    const signal = hooks.signal ? AbortSignal.any([hooks.signal, this.stopBake.signal]) : this.stopBake.signal;
+    const built = await this.gpuSet.buildReplacement(this.brush.listTiles(), { ...hooks, signal, onProgress: (update) => { hooks.onProgress?.(update); this.events.emitProgress(update); } });
     if (!built.ok) {
       this.events.emitError(built.error); // nothing is delivered once dispose() has closed the events
       return built;
@@ -345,6 +347,7 @@ export class ProjectionSession {
   private buildSnapshot(): SessionSnapshot {
     return {
       activeLayers: this.weights.active,
+      enabledLayers: this.weights.enabled,
       layerValues: this.weights.values,
       canUndo: this.undoStack.canUndo,
       canRedo: this.undoStack.canRedo,
@@ -365,6 +368,7 @@ export class ProjectionSession {
   }
 
   private checkLayer(layer: number): { ok: false; error: EngineError } | undefined {
-    return this.weights.hasLayer(layer) ? undefined : engineFailure('internal', `Layer ${layer} does not exist; layers are 0 to ${LAYER_COUNT - 1}.`);
+    if (!this.weights.hasLayer(layer)) return engineFailure('internal', `Layer ${layer} does not exist; layers are 0 to ${LAYER_COUNT - 1}.`);
+    return this.weights.isEnabled(layer) ? undefined : engineFailure('internal', `Layer ${layer} has no image in this set and cannot be changed.`);
   }
 }

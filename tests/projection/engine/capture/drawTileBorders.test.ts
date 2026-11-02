@@ -81,4 +81,19 @@ describe('drawTileBorders', () => {
     drawTileBorders(pixels, ATLAS_PX, []);
     expect(pixels).toEqual(greyAtlas());
   });
+
+  it('custom R11 a rectangular canvas is addressed by its own width and clipped at its own height', () => {
+    const width = 40;
+    const height = 20;
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    for (let index = 0; index < pixels.length; index += 4) pixels.set([GREY, GREY, GREY, 255], index);
+    drawTileBorders(pixels, { width, height }, [{ x: 10, y: 0, w: 10, h: 19 }]);
+    const at = (x: number, y: number) => pixels[(y * width + x) * 4]!;
+    expect(at(9, 10)).toBe(255); // left of the tile
+    expect(at(20, 10)).toBe(255); // right of the tile
+    expect(at(15, 19)).toBe(255); // the row below the tile, inside the canvas
+    expect(at(15, 18)).toBe(GREY); // inside the tile, untouched
+    expect(at(30, 10)).toBe(GREY);
+    expect(pixels.length).toBe(width * height * 4);
+  });
 });

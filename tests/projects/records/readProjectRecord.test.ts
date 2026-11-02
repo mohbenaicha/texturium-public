@@ -150,6 +150,34 @@ describe('readProjectRecord: the depth atlas renders (generate R37)', () => {
   });
 });
 
+describe('readProjectRecord: the custom generation settings (custom R28)', () => {
+  const settings = { provider: 'openai', modelId: 'gpt-image-2.5-sunburst', resolutionKey: '1K', quality: 'low' };
+  const plan = { sheets: [{ cameras: [0, 1], settings }], aux: { settings } };
+
+  it('custom R28 a project saved before Custom existed reads as Standard with no plan and no setups', () => {
+    const generate = readProjectRecord(rawSample()).generate;
+    expect(generate.mode).toBe('standard');
+    expect(generate.customPlan).toBeNull();
+    expect(generate.customSetups).toEqual([]);
+  });
+
+  it('custom R28 the mode, the active plan and the saved setups are kept', () => {
+    const raw = rawSample();
+    Object.assign(raw['generate'] as RawRecord, { mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
+    const generate = readProjectRecord(raw).generate;
+    expect(generate).toMatchObject({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
+  });
+
+  it('custom R28 a wrong mode or plan is refused with its path', () => {
+    const raw = rawSample();
+    (raw['generate'] as RawRecord)['mode'] = 'fancy';
+    expect(refusedPath(raw)).toBe('generate.mode');
+    (raw['generate'] as RawRecord)['mode'] = 'custom';
+    (raw['generate'] as RawRecord)['customPlan'] = { sheets: [{ cameras: [9], settings }], aux: null };
+    expect(refusedPath(raw)).toBe('generate.customPlan.sheets[0].cameras[0]');
+  });
+});
+
 describe('readProjectRecord: tile borders (generate R40)', () => {
   it('generate R40 a project saved before the tile borders existed reads as on, a stored true or false is kept, another value is refused', () => {
     const raw = rawSample();

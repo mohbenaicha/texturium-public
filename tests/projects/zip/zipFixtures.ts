@@ -46,7 +46,7 @@ export async function storeWithFullProject(): Promise<TestStore & { projectId: s
   const projectId = created.value.id;
   await test.store.writeBlob(projectId, 'refs/r1.png', bytes(7, 7, 7));
   for (const setId of ['set-1', 'set-2']) {
-    await test.store.writeBlob(projectId, `sets/${setId}/returned.png`, bytes(...Array.from({ length: 300 }, (_, i) => (i * (setId === 'set-1' ? 3 : 5)) % 256)));
+    await test.store.writeBlob(projectId, `sets/${setId}/images/0`, bytes(...Array.from({ length: 300 }, (_, i) => (i * (setId === 'set-1' ? 3 : 5)) % 256)));
     await test.store.saveSet(projectId, sampleNewSet(setId));
   }
   const baked = await test.store.saveBake('set-1', bytes(9, 8, 7, 6), 512);

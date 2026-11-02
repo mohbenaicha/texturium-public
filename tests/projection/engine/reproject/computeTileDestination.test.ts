@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { computeTileDestination } from '../../../../src/projection/engine/reproject/computeTileDestination';
-import { computeColorSizePx } from '../../../../src/projection/engine/reproject/reprojectParams';
 
 describe('computeTileDestination', () => {
   it('TestR49_a_full_trim_fills_the_whole_target', () => {
@@ -34,15 +33,5 @@ describe('computeTileDestination', () => {
     const rect = computeTileDestination({ x: 0.9, y: 0.9, w: 0.1, h: 0.1 }, 333, 1000);
     expect(rect.x + rect.w).toBeLessThanOrEqual(1000);
     expect(rect.y + rect.h).toBeLessThanOrEqual(1000);
-  });
-});
-
-describe('computeColorSizePx', () => {
-  it('TestR49_the_colour_layer_side_is_the_largest_core_square_side', () => {
-    expect(computeColorSizePx([1105, 655, 880, 655, 450, 450, 218, 218])).toBe(1105);
-  });
-
-  it('TestR49_aux_squares_do_not_count', () => {
-    expect(computeColorSizePx([300, 200, 100, 100, 100, 100, 900])).toBe(300);
   });
 });

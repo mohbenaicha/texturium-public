@@ -94,7 +94,7 @@ describe('importProjectZip', () => {
     for (const setId of ['set-1', 'set-2']) {
       const [a, b] = await Promise.all([source.store.loadSet(setId), target.store.loadSet(newSetId(setId))]);
       if (!a.ok || !b.ok) throw new Error('set missing');
-      expect(b.value).toEqual({ ...a.value, id: newSetId(setId), projectId: result.value.id, returnedImage: { ...a.value.returnedImage, blobKey: forTarget(a.value.returnedImage.blobKey) } });
+      expect(b.value).toEqual({ ...a.value, id: newSetId(setId), projectId: result.value.id, images: a.value.images.map((image) => ({ ...image, blobKey: forTarget(image.blobKey) })) });
       const [ta, tb] = await Promise.all([source.store.loadBrushTiles(setId), target.store.loadBrushTiles(newSetId(setId))]);
       expect(tb).toEqual(ta);
     }
@@ -158,8 +158,8 @@ describe('importProjectZip', () => {
       const set = await source.store.loadSet(setId);
       if (!set.ok) throw new Error('set missing');
       expect(set.value.projectId).toBe(result.value.id);
-      expect(set.value.returnedImage.blobKey).toBe(`sets/${setId}/returned.png`);
-      expect(await source.store.readBlob(result.value.id, set.value.returnedImage.blobKey)).not.toBeNull();
+      expect(set.value.images[0]!.blobKey).toBe(`sets/${setId}/images/0`);
+      expect(await source.store.readBlob(result.value.id, set.value.images[0]!.blobKey)).not.toBeNull();
     }
     const tileCounts = await Promise.all(result.value.setIds.map(async (setId) => { const tiles = await source.store.loadBrushTiles(setId); return tiles.ok ? tiles.value.length : -1; }));
     expect(tileCounts.sort()).toEqual([1, 2]);

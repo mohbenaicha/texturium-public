@@ -53,6 +53,8 @@ export function chooseCameras(
     coreCount: CORE_COUNT,
     labels: candidates.map((candidate) => candidate.name),
     options,
+    baselineCores: options.enabledCores,
+    minAux: options.minAux,
   });
 
   const used = [...Array.from({ length: CORE_COUNT }, (_, i) => i), ...selection.auxIndices, ...selection.extraIndices];

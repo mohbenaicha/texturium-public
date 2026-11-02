@@ -12,6 +12,8 @@ interface ViewSelectionInput {
   coreCount: number; // the first coreCount candidates are core views and always kept
   labels: string[];
   options: SelectionOptions;
+  baselineCores?: readonly number[] | undefined; // custom R10: the core candidates whose coverage is the baseline (the assigned ones); all by default
+  minAux?: number | undefined; // custom R10: at least this many aux views, taking the next best (even with no gain) after the stop rule fires
 }
 
 interface ViewSelection {
@@ -27,7 +29,7 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 // R6, R7: greedy pick of the aux views that add the most not-yet-covered surface area, until a stop rule fires.
 export function selectViews(input: ViewSelectionInput): ViewSelection {
-  const { coverage, faceAreas, coreCount, labels, options } = input;
+  const { coverage, faceAreas, coreCount, labels, options, baselineCores, minAux } = input;
   const faceCount = faceAreas.length;
   let totalArea = 0;
   for (let face = 0; face < faceCount; face += 1) totalArea += faceAreas[face]!;
@@ -49,7 +51,7 @@ export function selectViews(input: ViewSelectionInput): ViewSelection {
   };
   const percent = (area: number): number => (totalArea > 0 ? round2((100 * area) / totalArea) : 0);
 
-  for (let i = 0; i < coreCount; i += 1) addCoverage(coverage[i]!);
+  for (const i of baselineCores ?? Array.from({ length: coreCount }, (_, core) => core)) addCoverage(coverage[i]!);
   const baseCoveragePct = percent(coveredArea);
   const curve: CurvePoint[] = [{ label: 'Core views only', count: 0, coveragePct: baseCoveragePct, gainPct: baseCoveragePct }];
 
@@ -57,6 +59,7 @@ export function selectViews(input: ViewSelectionInput): ViewSelection {
   const minGainPct = options.minGainPct ?? DEFAULT_SELECTION_OPTIONS.minGainPct!;
   const forcedCount = options.stopRule === 'count' ? (options.count ?? 0) : null;
   const cap = Math.min(MAX_AUX_VIEWS, options.maxAux, forcedCount ?? options.maxAux);
+  const wanted = Math.min(minAux ?? 0, MAX_AUX_VIEWS, options.maxAux);
 
   const remaining = new Set<number>();
   for (let i = coreCount; i < coverage.length; i += 1) remaining.add(i);
@@ -120,6 +123,14 @@ export function selectViews(input: ViewSelectionInput): ViewSelection {
       extraIndices.push(best);
       addCoverage(coverage[best]!);
     }
+  }
+  // Custom R10: the minimum is reached by the next best views, then by the lowest-numbered ones when none adds area.
+  while (auxIndices.length + extraIndices.length < wanted && remaining.size > 0) {
+    const { best } = pickBest();
+    const next = best >= 0 ? best : Math.min(...remaining);
+    remaining.delete(next);
+    extraIndices.push(next);
+    addCoverage(coverage[next]!);
   }
   return { auxIndices, extraIndices, baseCoveragePct, finalCoveragePct, stopReason, curve };
 }

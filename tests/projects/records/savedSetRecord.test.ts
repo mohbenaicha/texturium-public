@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { migrateSavedSetRecord } from '../../../src/projects/records/savedSetRecord';
 import { omit, roundTripped } from '../projectFixtures';
-import { sampleNewSet } from '../store/storeFixtures';
+import { CORE_IDS, sampleNewSet } from '../store/storeFixtures';
 
 const stored = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
-  schemaVersion: 1,
+  schemaVersion: 2,
   projectId: 'p1',
   ...(roundTripped(sampleNewSet('set-1')) as Record<string, unknown>),
   ...overrides,
 });
+const atlasOf = (patch: Record<string, unknown> = {}) => ({
+  canvas: { width: 2048, height: 2048 }, kind: 'core', cameraIds: CORE_IDS, squarePx: CORE_IDS.map(() => 820), layout: 'trimmed', shrinkShare: 0.25, droppedAuxIds: [], ...patch,
+});
+const baseCameras = () => (roundTripped(sampleNewSet('set-1')) as { cameras: Record<string, unknown>[] }).cameras;
 
 describe('stored projection set records', () => {
   it('R4 a stored set reads back equal, including optional prompt and bake parts', () => {
@@ -18,54 +22,45 @@ describe('stored projection set records', () => {
   });
 
   it('R4 fields we do not know are dropped, at the top and inside the parts the store checks', () => {
-    const raw = stored({ futureField: 1, returnedImage: { ...sampleNewSet('set-1').returnedImage, extra: true } });
+    const image = sampleNewSet('set-1').images[0]!;
+    const raw = stored({ futureField: 1, images: [{ ...image, extra: true }] });
     const result = migrateSavedSetRecord(raw);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value).not.toHaveProperty('futureField');
-      expect(result.value.returnedImage).not.toHaveProperty('extra');
+      expect(result.value.images[0]).not.toHaveProperty('extra');
     }
   });
 
   it('R49 the atlas keeps the square side of every camera, the layout kind, the shrink share and the dropped aux views', () => {
-    const atlas = { sizePx: 2048, cameraIds: ['c0', 'c1'], squarePx: [900, 700], layout: 'square', shrinkShare: 0.5, droppedAuxIds: ['aux-3'] };
-    const result = migrateSavedSetRecord(stored({ atlas }));
-    expect(result.ok && result.value.atlas).toEqual(atlas);
+    const atlas = atlasOf({ squarePx: [900, 700, 700, 700, 700, 700], layout: 'square', shrinkShare: 0.5, droppedAuxIds: ['aux-3'] });
+    const result = migrateSavedSetRecord(stored({ atlases: [atlas] }));
+    expect(result.ok && result.value.atlases[0]).toEqual(atlas);
   });
 
   it('R49 the shrink share is pulled back into 0..1 on load', () => {
-    const base = { sizePx: 2048, cameraIds: ['c0', 'c1'], squarePx: [900, 700], layout: 'trimmed', droppedAuxIds: [] };
-    const result = migrateSavedSetRecord(stored({ atlas: { ...base, shrinkShare: 3 } }));
-    expect(result.ok && result.value.atlas.shrinkShare).toBe(1);
+    const result = migrateSavedSetRecord(stored({ atlases: [atlasOf({ shrinkShare: 3 })] }));
+    expect(result.ok && result.value.atlases[0]!.shrinkShare).toBe(1);
   });
 
   it('R49 a set saved with the earlier atlas shape (tile sizes, no trim rectangles) is corrupt, not loaded', () => {
-    const legacyAtlas = { sizePx: 2048, cameraIds: ['c0'], tilePx: { core: [820], aux: 400 } };
-    const result = migrateSavedSetRecord(stored({ atlas: legacyAtlas }));
+    const legacyAtlas = { canvas: { width: 2048, height: 2048 }, kind: 'core', cameraIds: ['c0'], tilePx: { core: [820], aux: 400 } };
+    const result = migrateSavedSetRecord(stored({ atlases: [legacyAtlas] }));
     expect(!result.ok && result.error.code).toBe('corrupt');
-    const withoutTrim = (roundTripped(sampleNewSet('set-1')) as { cameras: Record<string, unknown>[] }).cameras.map((camera) => omit(camera, 'trimRect'));
+    const withoutTrim = baseCameras().map((camera) => omit(camera, 'trimRect'));
     const second = migrateSavedSetRecord(stored({ cameras: withoutTrim }));
     expect(!second.ok && second.error.message).toContain('trimRect');
   });
 
   it('R49 an atlas with no cameras, or with a different number of square sides than cameras, is corrupt', () => {
-    const base = { sizePx: 2048, layout: 'trimmed', shrinkShare: 0, droppedAuxIds: [] };
-    const empty = migrateSavedSetRecord(stored({ atlas: { ...base, cameraIds: [], squarePx: [] } }));
+    const empty = migrateSavedSetRecord(stored({ atlases: [atlasOf({ cameraIds: [], squarePx: [] })] }));
     expect(!empty.ok && empty.error.code).toBe('corrupt');
-    const mismatched = migrateSavedSetRecord(stored({ atlas: { ...base, cameraIds: ['c0', 'c1'], squarePx: [900] } }));
+    const mismatched = migrateSavedSetRecord(stored({ atlases: [atlasOf({ squarePx: [900] })] }));
     expect(!mismatched.ok && mismatched.error.code).toBe('corrupt');
   });
 
-  it('R49 an atlas that lists a different number of cameras than the set holds is corrupt', () => {
-    const cameras = (roundTripped(sampleNewSet('set-1')) as { cameras: Record<string, unknown>[] }).cameras;
-    const atlas = { sizePx: 2048, cameraIds: ['c0'], squarePx: [900], layout: 'trimmed', shrinkShare: 0, droppedAuxIds: [] };
-    expect(cameras.length).toBeGreaterThan(1);
-    const result = migrateSavedSetRecord(stored({ atlas }));
-    expect(!result.ok && result.error.code).toBe('corrupt');
-  });
-
   it('R49 a camera whose trim or crop rectangle is empty, outside the atlas or not numbers is corrupt', () => {
-    const cameras = (roundTripped(sampleNewSet('set-1')) as { cameras: Record<string, unknown>[] }).cameras;
+    const cameras = baseCameras();
     const withCamera = (patch: Record<string, unknown>) => stored({ cameras: [{ ...cameras[0], ...patch }, ...cameras.slice(1)] });
     for (const bad of [{}, { x: 0, y: 0, w: 0, h: 1 }, { x: 0.5, y: 0, w: 0.9, h: 1 }, { x: -0.1, y: 0, w: 1, h: 1 }, { x: 0, y: 0, w: 'wide', h: 1 }]) {
       expect(migrateSavedSetRecord(withCamera({ trimRect: bad })).ok).toBe(false);
@@ -110,8 +105,8 @@ describe('stored projection set records', () => {
       ['status', stored({ status: 'done' })],
       ['layerValues.v', stored({ layerValues: { v: [0.5, 0.5] } })],
       ['layerValues.v[2]', stored({ layerValues: { v: [0.5, 0.5, 'x', 0.5, 0.5, 0.5] } })],
-      ['returnedImage.blobKey', stored({ returnedImage: { ...sampleNewSet('s').returnedImage, blobKey: '../x.png' } })],
-      ['atlas', stored({ atlas: 'big' })],
+      ['images[0].blobKey', stored({ images: [{ ...sampleNewSet('s').images[0]!, blobKey: '../x.png' }] })],
+      ['atlases', stored({ atlases: 'big' })],
       ['cameras', stored({ cameras: {} })],
       ['selection', omit(stored(), 'selection') as Record<string, unknown>],
       ['baked.sizePx', stored({ baked: { sizePx: 0, at: '2026-10-18T11:00:00.000Z' } })],
@@ -130,5 +125,173 @@ describe('stored projection set records', () => {
     const result = migrateSavedSetRecord({ schemaVersion: 99, nothing: 'else' });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('schema-too-new');
+  });
+});
+
+describe('stored projection set records with several images (custom R25, R26)', () => {
+  const image = (index: number) => ({ blobKey: `sets/set-1/images/${index}`, sha256: `hash${index}`, width: 1024, height: 1536, mime: 'image/png' });
+  const request = { provider: 'openai', modelId: 'gpt-image-2.5-sunburst', resolutionKey: '1K', quality: 'low' };
+  const camera = (index: number, imageIndex: number | null): Record<string, unknown> => ({ ...baseCameras()[index]!, imageIndex });
+  const cores = (imageOf: (number | null)[]): Record<string, unknown>[] => imageOf.map((imageIndex, index) => camera(index, imageIndex));
+  const auxCamera = (id: string, imageIndex: number | null) => ({ ...omit(baseCameras()[0]!, 'layerIndex'), id, role: 'aux', imageIndex });
+  const two = (patch: Record<string, unknown> = {}) =>
+    stored({
+      atlases: [atlasOf({ cameraIds: ['c0', 'c1', 'c2'], squarePx: [900, 900, 900] }), atlasOf({ canvas: { width: 1024, height: 1536 }, cameraIds: ['c3', 'c4', 'c5'], squarePx: [700, 700, 700] })],
+      cameras: cores([0, 0, 0, 1, 1, 1]),
+      images: [image(0), image(1)],
+      sheetRequests: [request, request],
+      ...patch,
+    });
+  // one image holding c0 to c4; c5 has no image
+  const oneWithDisabled = (patch: Record<string, unknown> = {}) =>
+    two({ atlases: [atlasOf({ cameraIds: CORE_IDS.slice(0, 5), squarePx: [900, 900, 900, 900, 900] })], cameras: cores([0, 0, 0, 0, 0, null]), images: [image(0)], sheetRequests: [request], ...patch });
+
+  it('custom R25 a two-image set reads back equal: every image, request, canvas and camera image', () => {
+    const raw = two();
+    expect(migrateSavedSetRecord(raw)).toEqual({ ok: true, value: raw });
+  });
+
+  it('custom R22 a camera with no image (null) is allowed and belongs to no atlas', () => {
+    const result = migrateSavedSetRecord(oneWithDisabled());
+    expect(result.ok && result.value.cameras.map((c) => c.imageIndex)).toEqual([0, 0, 0, 0, 0, null]);
+  });
+
+  it('custom R26 images, atlases and sheet requests of different lengths are corrupt', () => {
+    expect(migrateSavedSetRecord(two({ images: [image(0)] })).ok).toBe(false);
+    expect(migrateSavedSetRecord(two({ sheetRequests: [request] })).ok).toBe(false);
+  });
+
+  it('custom R26 an image index outside the images is corrupt', () => {
+    const result = migrateSavedSetRecord(two({ cameras: cores([0, 0, 0, 1, 1, 5]) }));
+    expect(!result.ok && result.error.code).toBe('corrupt');
+  });
+
+  it('custom R26 a camera that is on an atlas other than the one its image index names is corrupt', () => {
+    const result = migrateSavedSetRecord(two({ cameras: cores([1, 0, 0, 0, 1, 1]) }));
+    expect(!result.ok && result.error.code).toBe('corrupt');
+  });
+
+  it('custom R26 an atlas that lists a camera the set does not hold is corrupt', () => {
+    const result = migrateSavedSetRecord(two({ atlases: [atlasOf({ cameraIds: ['c0', 'c1', 'ghost'], squarePx: [900, 900, 900] }), atlasOf({ cameraIds: ['c3', 'c4', 'c5'], squarePx: [700, 700, 700] })] }));
+    expect(!result.ok && result.error.code).toBe('corrupt');
+  });
+
+  it('custom R26 a camera listed on two atlases is corrupt', () => {
+    const result = migrateSavedSetRecord(two({ atlases: [atlasOf({ cameraIds: ['c0', 'c1', 'c2'], squarePx: [900, 900, 900] }), atlasOf({ cameraIds: ['c0', 'c3', 'c4', 'c5'], squarePx: [700, 700, 700, 700] })] }));
+    expect(!result.ok && result.error.code).toBe('corrupt');
+  });
+
+  it('custom R26 an atlas that lists the same camera twice is corrupt', () => {
+    const result = migrateSavedSetRecord(oneWithDisabled({ atlases: [atlasOf({ cameraIds: ['c0', 'c1', 'c2', 'c3', 'c3', 'c4'], squarePx: [900, 900, 900, 900, 900, 900] })] }));
+    expect(!result.ok && result.error.code).toBe('corrupt');
+  });
+
+  it('custom R26 two cameras with the same id are corrupt', () => {
+    const cameras = cores([0, 0, 0, 1, 1, 1]);
+    cameras.push(auxCamera('c5', 1) as never);
+    const result = migrateSavedSetRecord(two({ cameras }));
+    expect(!result.ok && result.error.code).toBe('corrupt');
+  });
+
+  it('custom R26 a set where no camera has an image is corrupt', () => {
+    const raw = two({ atlases: [atlasOf({ cameraIds: ['c0'], squarePx: [900] })], cameras: cores([null, null, null, null, null, null]), images: [image(0)], sheetRequests: [request] });
+    expect(migrateSavedSetRecord(raw).ok).toBe(false);
+  });
+
+  it('custom R26 a set where only auxiliary cameras have an image (no core camera is enabled) is corrupt', () => {
+    const raw = two({
+      atlases: [atlasOf({ kind: 'aux', cameraIds: ['aux-0'], squarePx: [900] })],
+      cameras: [...cores([null, null, null, null, null, null]), auxCamera('aux-0', 0)],
+      images: [image(0)],
+      sheetRequests: [request],
+    });
+    const result = migrateSavedSetRecord(raw);
+    expect(!result.ok && result.error.code).toBe('corrupt');
+  });
+
+  it('custom R26 a set with auxiliary cameras after the six core cameras reads back equal', () => {
+    const raw = two({
+      atlases: [atlasOf({ cameraIds: ['c0', 'c1', 'c2'], squarePx: [900, 900, 900] }), atlasOf({ kind: 'aux', cameraIds: ['aux-0', 'aux-1'], squarePx: [300, 300] })],
+      cameras: [...cores([0, 0, 0, null, null, null]), auxCamera('aux-0', 1), auxCamera('aux-1', 1)],
+    });
+    expect(migrateSavedSetRecord(raw)).toEqual({ ok: true, value: raw });
+  });
+
+  it('custom R26 fewer than six cameras is corrupt', () => {
+    const raw = two({ atlases: [atlasOf({ cameraIds: ['c0', 'c1'], squarePx: [900, 900] })], cameras: cores([0, 0, 0, 0, 0, 0]).slice(0, 2), images: [image(0)], sheetRequests: [request] });
+    expect(migrateSavedSetRecord(raw).ok).toBe(false);
+  });
+
+  it('custom R26 the first six cameras must be the core cameras in layer order', () => {
+    const swapped = cores([0, 0, 0, 1, 1, 1]);
+    [swapped[0], swapped[1]] = [swapped[1]!, swapped[0]!];
+    expect(migrateSavedSetRecord(two({ cameras: swapped })).ok).toBe(false);
+    const wrongLayer = cores([0, 0, 0, 1, 1, 1]);
+    wrongLayer[2] = { ...wrongLayer[2]!, layerIndex: 4 };
+    expect(migrateSavedSetRecord(two({ cameras: wrongLayer })).ok).toBe(false);
+    const noLayer = cores([0, 0, 0, 1, 1, 1]);
+    noLayer[2] = omit(noLayer[2]!, 'layerIndex') as never;
+    expect(migrateSavedSetRecord(two({ cameras: noLayer })).ok).toBe(false);
+  });
+
+  it('custom R26 an auxiliary camera among the first six, or a core camera after them, is corrupt', () => {
+    const auxFirst = cores([0, 0, 0, 1, 1, 1]);
+    auxFirst[5] = auxCamera('c5', 1) as never;
+    expect(migrateSavedSetRecord(two({ cameras: auxFirst })).ok).toBe(false);
+    const coreLast = [...cores([0, 0, 0, 1, 1, 1]), { ...camera(0, 1), id: 'c6' }];
+    expect(migrateSavedSetRecord(two({ cameras: coreLast })).ok).toBe(false);
+  });
+
+  it('custom R26 layer values that are not six numbers are corrupt in a set of several images too', () => {
+    expect(migrateSavedSetRecord(two({ layerValues: { v: [0.5, 0.5, 0.5, 0.5, 0.5] } })).ok).toBe(false);
+    expect(migrateSavedSetRecord(two({ layerValues: { v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5] } })).ok).toBe(false);
+  });
+
+  it('custom R26 a sheet request needs a provider, a model and a resolution key', () => {
+    expect(migrateSavedSetRecord(two({ sheetRequests: [request, { ...request, provider: 'nobody' }] })).ok).toBe(false);
+    expect(migrateSavedSetRecord(two({ sheetRequests: [request, omit(request, 'modelId')] })).ok).toBe(false);
+  });
+});
+
+describe('a version 1 set migrates to version 2 (custom R26)', () => {
+  const v1 = () => {
+    const current = roundTripped(sampleNewSet('set-1')) as Record<string, unknown>;
+    return {
+      ...omit(omit(omit(omit(current, 'atlases'), 'images'), 'sheetRequests'), 'cameras'),
+      schemaVersion: 1,
+      projectId: 'p1',
+      atlas: { sizePx: 2048, cameraIds: CORE_IDS, squarePx: CORE_IDS.map(() => 820), layout: 'trimmed', shrinkShare: 0.25, droppedAuxIds: [] },
+      cameras: baseCameras().map((camera) => omit(camera, 'imageIndex')),
+      returnedImage: { blobKey: 'sets/set-1/returned.png', sha256: 'abc123', width: 1024, height: 1024, mime: 'image/png' },
+    } as Record<string, unknown>;
+  };
+
+  it('custom R26 reads as a one-image set: the returned image is image 0 and keeps its file, every camera is on image 0', () => {
+    const result = migrateSavedSetRecord(v1());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.schemaVersion).toBe(2);
+    expect(result.value.images).toEqual([{ blobKey: 'sets/set-1/returned.png', sha256: 'abc123', width: 1024, height: 1024, mime: 'image/png' }]);
+    expect(result.value.atlases).toHaveLength(1);
+    expect(result.value.atlases[0]).toMatchObject({ canvas: { width: 2048, height: 2048 }, kind: 'core', cameraIds: CORE_IDS, squarePx: CORE_IDS.map(() => 820) });
+    expect(result.value.cameras.map((camera) => camera.imageIndex)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(result.value.sheetRequests).toEqual([{ provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '1K', quality: null }]);
+  });
+
+  it('custom R26 the migrated set has no version 1 fields left', () => {
+    const result = migrateSavedSetRecord(v1());
+    expect(result.ok && result.value).not.toHaveProperty('atlas');
+    expect(result.ok && result.value).not.toHaveProperty('returnedImage');
+    expect(result.ok && result.value.atlases[0]).not.toHaveProperty('sizePx');
+  });
+
+  it('custom R26 migrating the migrated record again gives the same record', () => {
+    const first = migrateSavedSetRecord(v1());
+    expect(first.ok).toBe(true);
+    if (first.ok) expect(migrateSavedSetRecord(first.value)).toEqual(first);
+  });
+
+  it('custom R26 a version 1 set with a broken field is still corrupt', () => {
+    expect(migrateSavedSetRecord({ ...v1(), atlas: 'big' }).ok).toBe(false);
   });
 });

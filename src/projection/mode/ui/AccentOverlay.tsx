@@ -10,6 +10,7 @@ import './AccentOverlay.css';
 interface AccentOverlayProps {
   handle: Pick<ViewportHandle, 'canvasElement' | 'onCameraChange'>;
   viewDirections: readonly Direction[]; // the six core cameras, in layer order
+  enabledLayers?: readonly boolean[]; // custom R22: the layers whose camera has an image; the others are never lit
   store?: StoreApi<ModeState>;
   holdMs?: number; // how long the border channel stays after the right button goes up
 }
@@ -62,14 +63,14 @@ function useOrbiting(canvas: HTMLCanvasElement, holdMs: number): boolean {
  * R18: six numbered chips that show one of two channels, never both. The background channel lights the active layers; while the user orbits
  * (right button held, and a moment after) the border channel lights the up to three core cameras nearest to the orbit camera instead.
  */
-export function AccentOverlay({ handle, viewDirections, store = modeStore, holdMs = 600 }: AccentOverlayProps): React.JSX.Element {
+export function AccentOverlay({ handle, viewDirections, enabledLayers, store = modeStore, holdMs = 600 }: AccentOverlayProps): React.JSX.Element {
   const activeLayers = useModeSelector(store, (state) => state.activeLayers);
   const orbiting = useOrbiting(handle.canvasElement, holdMs);
   const [direction, setDirection] = useState<Direction | null>(null);
 
   useEffect(() => handle.onCameraChange((viewDirection) => setDirection({ x: viewDirection.x, y: viewDirection.y, z: viewDirection.z })), [handle]);
 
-  const { channel, lit } = computeAccents({ activeLayers, orbiting, orbitViewDirection: direction, viewDirections });
+  const { channel, lit } = computeAccents({ activeLayers, orbiting, orbitViewDirection: direction, viewDirections, ...(enabledLayers ? { enabledLayers } : {}) });
   return (
     <div className="accent-overlay" data-testid="accent-overlay" data-channel={channel} aria-hidden="true">
       {lit.map((on, layer) => (

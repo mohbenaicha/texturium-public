@@ -39,7 +39,7 @@ function harness(patch: Partial<GenerateHostOptions> = {}) {
         uvRuns.push({ options, deps, finish: resolve });
       }),
   );
-  const previewAtlas = vi.fn(async (_inputs: unknown, _deps: unknown) => ({ ok: true as const, value: new Blob(['atlas']) }));
+  const previewAtlas = vi.fn<(inputs: unknown, deps: unknown) => Promise<{ ok: true; value: Blob }>>(async () => ({ ok: true, value: new Blob(['atlas']) }));
   const host = { enterGenerated: vi.fn(() => true), open: null, busy: false };
   const backends = { createImageGenerator: vi.fn(), createPromptEnhancer: vi.fn(), keys: { ensureUnlocked: vi.fn(), getKey: vi.fn() }, keysLoaded: true };
   const options = {
@@ -81,7 +81,7 @@ describe('useGenerateHost: scene state (generate R18, R20)', () => {
 
 describe('useGenerateHost: the enhancer snapshot (generate R41)', () => {
   const snapshot = {
-    key: { provider: 'gemini' as const, modelId: 'gemini-3.8-flash', level: 'low', text: 'text', atlasSizePx: 2048, atlasRender: 'grey' as const, tileBorder: true },
+    key: { provider: 'gemini' as const, modelId: 'gemini-3.8-flash', level: 'low', text: 'text', atlasSizePx: 2048, atlasRender: 'grey' as const, tileBorder: true, overviewCameras: [] },
     atlasFingerprint: 'fp',
     enhancedPrompt: 'kept',
   };

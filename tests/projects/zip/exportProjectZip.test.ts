@@ -15,7 +15,7 @@ describe('exportProjectZip', () => {
     const names = Object.keys(files);
     expect(names.slice(0, 5)).toEqual(['manifest.json', 'project.json', 'sets/set-1.json', 'sets/set-2.json', 'brushTiles.bin']);
     expect(names.slice(5).every((name) => name.startsWith('blobs/'))).toBe(true);
-    expect(names.slice(5)).toEqual(expect.arrayContaining(['blobs/model.glb', 'blobs/pictures/id-2.png', 'blobs/refs/r1.png', 'blobs/sets/set-1/returned.png', 'blobs/sets/set-2/returned.png']));
+    expect(names.slice(5)).toEqual(expect.arrayContaining(['blobs/model.glb', 'blobs/pictures/id-2.png', 'blobs/refs/r1.png', 'blobs/sets/set-1/images/0', 'blobs/sets/set-2/images/0']));
     const manifest = text(files['manifest.json']!) as { app: string; schemaVersion: number; projectId: string; files: { path: string; bytes: number }[] };
     expect(manifest).toMatchObject({ app: 'texture-lab', schemaVersion: 2, projectId });
     expect(manifest.files.map((file) => file.path)).toEqual(names.slice(1));
@@ -33,7 +33,7 @@ describe('exportProjectZip', () => {
     expect(Array.from(files[`blobs/${project.pictures[0]!.blobKey}`]!)).toEqual([9, 8, 7, 6]);
     expect(Array.from(files['blobs/model.glb']!)).toEqual([1, 2, 3, 4]);
     expect(Array.from(files['blobs/refs/r1.png']!)).toEqual([7, 7, 7]);
-    expect(files['blobs/sets/set-1/returned.png']!.byteLength).toBe(300);
+    expect(files['blobs/sets/set-1/images/0']!.byteLength).toBe(300);
     expect(Object.keys(files).some((name) => name.includes('thumbnail'))).toBe(false);
   });
 

@@ -45,7 +45,7 @@ export function App({ store, initial }: AppProps): React.JSX.Element {
             status={<ImportProjectStatus state={projectImport} />}
             headerActions={
               <Button
-                icon={<Icon name="gear" />}
+                icon={<Icon name="gear" size={26} />}
                 title="Settings"
                 onClick={() => {
                   window.location.hash = settingsHash('api-keys');

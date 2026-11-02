@@ -17,6 +17,12 @@ export interface PixelRect {
   h: number;
 }
 
+// A canvas in pixels (custom generation R9): what a sheet is drawn on, not necessarily square.
+export interface CanvasSize {
+  width: number;
+  height: number;
+}
+
 export interface TileSize {
   w: number;
   h: number;

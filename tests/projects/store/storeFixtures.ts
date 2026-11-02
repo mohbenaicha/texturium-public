@@ -5,6 +5,7 @@ import { createBrowserProjectStore } from '../../../src/projects/createBrowserPr
 import type { NewProjectInput, NewSetInput, ProjectStore } from '../../../src/projects/ProjectStore';
 import { openProjectsDatabase, type ProjectsDatabase } from '../../../src/projects/storage/indexedDbRecords';
 import { createMemoryBlobStore, type MemoryBlobStore } from '../../../src/projects/storage/memoryBlobStore';
+import { omit } from '../projectFixtures';
 
 export interface TestStore {
   store: ProjectStore;
@@ -36,10 +37,13 @@ export function sampleNewProject(overrides: Partial<NewProjectInput> = {}): NewP
     name: 'Skarrik helmet',
     mesh: { id: 'mesh-1', name: 'helmet', vertexCount: 120, triangleCount: 200, uvSource: 'file' },
     model: bytes(1, 2, 3, 4),
-    generate: { prompt: '', referenceImages: [], channel: 'albedo', provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', atlasKey: '2K', atlasRender: 'grey', tileBorder: true, quality: 'medium' },
+    generate: { prompt: '', referenceImages: [], channel: 'albedo', provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', atlasKey: '2K', atlasRender: 'grey', tileBorder: true, quality: 'medium', mode: 'standard', customPlan: null, customSetups: [] },
     ...overrides,
   };
 }
+
+/** The six core cameras of a set, in layer order (custom R26). */
+export const CORE_IDS = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'];
 
 export function sampleNewSet(id: string, overrides: Partial<NewSetInput> = {}): NewSetInput {
   const camera = (cameraId: string, layerIndex: number) => ({
@@ -54,6 +58,7 @@ export function sampleNewSet(id: string, overrides: Partial<NewSetInput> = {}): 
     target: [0, 0, 0] as [number, number, number],
     cropRect: { x: 0, y: 0, w: 0.4, h: 0.4 },
     trimRect: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 },
+    imageIndex: 0,
   });
   return {
     id,
@@ -61,8 +66,8 @@ export function sampleNewSet(id: string, overrides: Partial<NewSetInput> = {}): 
     prompt: 'green armour',
     provider: 'gemini',
     modelId: 'gemini-3-pro-image',
-    atlas: { sizePx: 2048, cameraIds: ['c0', 'c1'], squarePx: [820, 820], layout: 'trimmed', shrinkShare: 0.25, droppedAuxIds: [] },
-    cameras: [camera('c0', 0), camera('c1', 1)],
+    atlases: [{ canvas: { width: 2048, height: 2048 }, kind: 'core', cameraIds: CORE_IDS, squarePx: CORE_IDS.map(() => 820), layout: 'trimmed', shrinkShare: 0.25, droppedAuxIds: [] }],
+    cameras: CORE_IDS.map((cameraId, layerIndex) => camera(cameraId, layerIndex)),
     selection: {
       options: { stopRule: 'goal', goalPct: 98, minGainPct: 1, maxAux: 30, extraCandidates: false },
       auxCameraIds: [],
@@ -73,10 +78,42 @@ export function sampleNewSet(id: string, overrides: Partial<NewSetInput> = {}): 
       candidateCount: 40,
       idRenderSizePx: 1536,
     },
-    returnedImage: { blobKey: `sets/${id}/returned.png`, sha256: 'abc123', width: 1024, height: 1024, mime: 'image/png' },
+    images: [{ blobKey: `sets/${id}/images/0`, sha256: 'abc123', width: 1024, height: 1024, mime: 'image/png' }],
+    sheetRequests: [{ provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', quality: 'medium' }],
     layerValues: { v: [0.5, 0.25, 0.5, 0.75, 0.5, 0.5] },
     status: 'ready',
     ...overrides,
+  };
+}
+
+/** A two-image set: c0 to c2 on image 0, c3 and c4 on image 1 (a portrait canvas, asked at low quality); c5 has no image (custom R22, R25). */
+export function sampleTwoImageSet(id: string): NewSetInput {
+  const base = sampleNewSet(id);
+  const request = base.sheetRequests[0]!;
+  const imageOf = [0, 0, 0, 1, 1, null];
+  return sampleNewSet(id, {
+    atlases: [
+      { ...base.atlases[0]!, cameraIds: ['c0', 'c1', 'c2'], squarePx: [900, 900, 900] },
+      { ...base.atlases[0]!, canvas: { width: 1024, height: 1536 }, cameraIds: ['c3', 'c4'], squarePx: [700, 700] },
+    ],
+    cameras: base.cameras.map((camera, index) => ({ ...camera, imageIndex: imageOf[index]! })),
+    images: [base.images[0]!, { ...base.images[0]!, blobKey: `sets/${id}/images/1`, sha256: 'def456', width: 1024, height: 1536 }],
+    sheetRequests: [request, { ...request, quality: 'low' }],
+    enhancedPrompt: 'richer',
+  });
+}
+
+/** A set as version 1 of the app stored it: one `atlas` with a square `sizePx`, one `returnedImage`, cameras without an image index. */
+export function sampleStoredV1Set(id: string, projectId: string): Record<string, unknown> {
+  const set = sampleNewSet(id);
+  const { canvas, cameraIds, squarePx, layout, shrinkShare, droppedAuxIds } = set.atlases[0]!;
+  return {
+    ...omit(omit(omit(omit(set, 'atlases'), 'images'), 'sheetRequests'), 'cameras'),
+    schemaVersion: 1,
+    projectId,
+    atlas: { sizePx: canvas.width, cameraIds, squarePx, layout, shrinkShare, droppedAuxIds },
+    cameras: set.cameras.map((camera) => omit(camera, 'imageIndex')),
+    returnedImage: { ...set.images[0]!, blobKey: `sets/${id}/returned.png` },
   };
 }
 

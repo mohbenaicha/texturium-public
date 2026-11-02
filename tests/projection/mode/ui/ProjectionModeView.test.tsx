@@ -345,3 +345,51 @@ describe('ProjectionModeView: after a rebuild or a bake', () => {
     expect(onExit).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ProjectionModeView: a layer without an image (custom R22)', () => {
+  const NO_FIRST = [false, true, true, true, true, true];
+
+  function setupWithoutFirstLayer() {
+    const store = createModeStore();
+    const session = createFakeProjectionSession({ enabledLayers: NO_FIRST });
+    const viewport = createFakeViewport();
+    render(<ProjectionModeView session={session} viewport={viewport} layers={LAYERS} bakeSizePx={512} store={store} onEdited={vi.fn()} onExit={vi.fn()} onBake={vi.fn()} onError={vi.fn()} />);
+    const key = (init: KeyboardEventInit): void => void act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })));
+    return { store, session, key };
+  }
+
+  it('custom R22 entering activates the closest layer that has an image, never the one that has none', () => {
+    const { store, session } = setupWithoutFirstLayer(); // the fake camera looks down -z: layer 0 would be the closest
+    const active = store.getState().activeLayers;
+    expect(active[0]).toBe(false);
+    expect(active.filter(Boolean)).toHaveLength(1);
+    expect(session.callsTo('setLayerActive').some((call) => call.args[0] === 0)).toBe(false);
+  });
+
+  it('custom R22 the key of that layer does nothing, and the key of another layer still works', () => {
+    vi.useFakeTimers(); // a single key press is held for the double-press window before it acts (mode R19)
+    try {
+      const { store, session, key } = setupWithoutFirstLayer();
+      const before = [...store.getState().activeLayers];
+      key({ key: '1' });
+      act(() => void vi.advanceTimersByTime(400));
+      expect(store.getState().activeLayers).toEqual(before);
+      expect(session.getSnapshot().activeLayers[0]).toBe(false);
+      key({ key: '6' });
+      act(() => void vi.advanceTimersByTime(400));
+      expect(store.getState().activeLayers[5]).toBe(!before[5]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('custom R22 after a rebuild the active flags are pushed for the layers that have an image only', () => {
+    const { store, session } = setupWithoutFirstLayer();
+    act(() => store.getState().setActiveLayers([false, true, false, true, false, false]));
+    act(() => session.setSnapshot({ phase: 'rebuilding' }));
+    const before = session.callsTo('setLayerActive').length;
+    act(() => session.setSnapshot({ phase: 'ready' }));
+    const pushed = session.callsTo('setLayerActive').slice(before).map((call) => call.args[0]);
+    expect(pushed).toEqual([1, 2, 3, 4, 5]);
+  });
+});

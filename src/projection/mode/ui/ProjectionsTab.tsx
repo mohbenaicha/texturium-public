@@ -42,6 +42,7 @@ export function ProjectionsTab({ session, store = modeStore, layers, auxCount }:
             active={active[layer] === true}
             value={snapshot.layerValues.v[layer] ?? 0.5}
             disabled={snapshot.phase !== 'ready'}
+            unassigned={snapshot.enabledLayers[layer] === false}
             onToggle={() => clickLayer(layer)}
           />
         ))}

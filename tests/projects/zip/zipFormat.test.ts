@@ -53,8 +53,8 @@ describe('files a project points to', () => {
       pictures: [{ id: 'p1', channel: 'albedo' as const, blobKey: 'pictures/p1.png', width: 1, height: 1, createdAt: '2026-10-18T10:00:00.000Z', origin: { kind: 'bake' as const, setId: 'set-1' } }],
     };
     project.generate.referenceImages = [{ id: 'r1', blobKey: 'refs/r1.png', name: 'ref', width: 1, height: 1 }];
-    const set = { ...sampleNewSet('set-1'), schemaVersion: 1, projectId: 'p', baked: { sizePx: 1, at: '2026-10-18T10:00:00.000Z' } };
-    expect(referencedBlobKeys(project, [set]).sort()).toEqual(['model.glb', 'pictures/p1.png', 'refs/r1.png', 'sets/set-1/returned.png']);
+    const set = { ...sampleNewSet('set-1'), schemaVersion: 2, projectId: 'p', baked: { sizePx: 1, at: '2026-10-18T10:00:00.000Z' } };
+    expect(referencedBlobKeys(project, [set]).sort()).toEqual(['model.glb', 'pictures/p1.png', 'refs/r1.png', 'sets/set-1/images/0']);
   });
 });
 

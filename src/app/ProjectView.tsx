@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { generateStore } from '../generation';
 import { loadModel } from '../projection/engine';
@@ -24,6 +24,7 @@ import { useRouteGuard } from './useRouteGuard';
 import { useShellPanels } from './useShellPanels';
 import { useStorageWarning } from './useStorageWarning';
 import { useAppliedPictures } from './textures/useAppliedPictures';
+import { useOrphanSetFileSweep } from './generate/useOrphanSetFileSweep';
 import { useOrphanPictureSweep } from './textures/useOrphanPictureSweep';
 import { ViewportOverlay } from './ViewportOverlay';
 import './ProjectView.css';
@@ -57,6 +58,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const pictureLockReason = !canWrite ? 'This project is open in another tab.' : setOrTaskBlock;
   const modelDownload = useModelDownload({ store, project: shownProject, materials, blockReason: setOrTaskBlock }); // reads and writes nothing in the project, so read-only does not stop it
   useOrphanPictureSweep({ store, projectId, enabled: modelShown && canWrite });
+  useOrphanSetFileSweep({ store, projectId, enabled: modelShown && canWrite });
   const generate = useGenerateWiring({ store, projectId, viewport, engineModel: engine.model, project: shownProject, host, canWrite, reloadModel, reportFull: storage.reportFull });
   useEffect(() => {
     if (host.open !== null) setLeftTab('projections');
@@ -76,10 +78,22 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   });
   const exportBlock = host.open !== null ? 'Exit projection mode to export.' : taskBlock;
   const layerViews = host.open === null ? null : describeSetLayers(host.open.set);
+  const [setupOpen, setSetupOpen] = useState(false); // the custom generation setup overlay (custom R2)
+  const closeSetup = useCallback(() => setSetupOpen(false), []);
+  const engineModelReady = engine.model !== null;
+  useEffect(() => {
+    if (taskRunning || host.open !== null || !engineModelReady) {
+      // a run, a set opening or a lost model takes the viewport; the overlay does not return with the model, and the panel does not stay in Custom without it (custom R30)
+      if (setupOpen) generateStore.getState().setMode('standard');
+      closeSetup();
+    }
+  }, [taskRunning, host.open, engineModelReady, setupOpen, closeSetup]);
+  useEffect(() => closeSetup(), [projectId, closeSetup]); // the edits belong to the project they were made in
 
   return (
     <AppShell
       panels={panels}
+      locked={setupOpen}
       topBar={
         <TopBar
           projectName={project?.name ?? null}
@@ -108,11 +122,14 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
               modelLoading={loading}
               triangleCount={project?.mesh.triangleCount ?? null}
               vertexCount={project?.mesh.vertexCount ?? null}
+              engineModel={engine.model}
+              setupOpen={setupOpen}
+              onSetupClose={closeSetup}
             />
           )}
         />
       }
-      right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
+      right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} setupLocked={setupOpen} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: () => setSetupOpen(true) })} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
     />
   );
 }

@@ -51,7 +51,7 @@ export async function prepareInputs(fileName?: string, auxCount = 0, atlasPx = A
   const captured = await captureAtlas(renderer, model, chosen.value, atlasPx);
   if (!captured.ok) return { errorCode: captured.error.code };
   const bitmap = await createImageBitmap(await createSolidTileImage(atlasPx, captured.value.cameras, captured.value.cameras.map((_, i) => PALETTE[i] ?? [128, 128, 128])));
-  const set: ProjectionSetRecord = { id: 'set-1', atlas: captured.value.atlas, cameras: captured.value.cameras, layerValues: createDefaultLayerValues() };
+  const set: ProjectionSetRecord = { id: 'set-1', atlases: [captured.value.atlas], cameras: captured.value.cameras, layerValues: createDefaultLayerValues() };
   return {
     renderer,
     model,

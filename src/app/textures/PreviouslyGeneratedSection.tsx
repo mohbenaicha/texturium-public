@@ -39,14 +39,14 @@ export function PreviouslyGeneratedSection({ pictures, open, onOpenChange, conte
           <>
             <IconButton
               label="Download all previously generated pictures"
-              icon={<Icon name="download" size={16} />}
+              icon={<Icon name="download" />}
               disabled={empty}
               disabledReason="Nothing generated yet."
               onClick={() => context.downloadMany(pictures.map((picture) => generatedPictureFile(picture, context.previewOf(picture))), `${context.projectName}-previous.zip`)}
             />
             <IconButton
               label="Delete all previously generated pictures"
-              icon={<Icon name="trash" size={16} />}
+              icon={<Icon name="trash" />}
               disabled={empty || locked !== undefined}
               disabledReason={locked ?? 'Nothing generated yet.'}
               onClick={() => setConfirming(pictures.map((picture) => picture.id))}

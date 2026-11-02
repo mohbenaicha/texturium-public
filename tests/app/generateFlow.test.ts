@@ -14,7 +14,7 @@ const engineError = (code: EngineError['code']): EngineError => ({ code, message
 
 const captured: CapturedAtlas = {
   png: new Blob(['atlas-bytes'], { type: 'image/png' }),
-  atlas: { sizePx: 1024, cameraIds: ['c0', 'c1'], squarePx: [300, 300], layout: 'trimmed', shrinkShare: 0, droppedAuxIds: [] },
+  atlas: { canvas: { width: 1024, height: 1024 }, kind: 'core', cameraIds: ['c0', 'c1'], squarePx: [300, 300], layout: 'trimmed', shrinkShare: 0, droppedAuxIds: [] },
   cameras: [{ id: 'c0' }, { id: 'c1' }] as unknown as CapturedAtlas['cameras'],
 };
 const selection = { selection: { options: {} }, cameras: [], curve: [], diagnostics: {} };
@@ -290,11 +290,11 @@ describe('runGenerate: aux views the layout dropped (R49)', () => {
     // a1, a2 are required views, a3, a4 are fill views.
     const fullRect = { x: 0, y: 0, w: 1, h: 1 };
     const withCapture = (keptAux: string[], droppedAux: string[]): ReturnType<typeof harness> => {
-      const ids = ['c0', 'c1', ...keptAux];
+      const ids = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5', ...keptAux]; // the six core cameras come first, in layer order (custom R26)
       const atlasCapture: CapturedAtlas = {
         ...captured,
         atlas: { ...captured.atlas, cameraIds: ids, squarePx: ids.map(() => 200), droppedAuxIds: droppedAux },
-        cameras: ids.map((id) => ({ id, trimRect: fullRect, cropRect: fullRect })) as unknown as CapturedAtlas['cameras'],
+        cameras: ids.map((id, index) => ({ id, role: id.startsWith('a') ? 'aux' : 'core', layerIndex: index, trimRect: fullRect, cropRect: fullRect, imageIndex: 0 })) as unknown as CapturedAtlas['cameras'],
       };
       const picked = { ...selection, selection: { options: {}, auxCameraIds: ['a1', 'a2', 'a3', 'a4'], requiredAuxCount: 2, finalCoveragePct: 91 } };
       return harness({ engine: { chooseCameras: vi.fn(() => ({ ok: true, value: picked })) as never, captureAtlas: vi.fn(async () => ({ ok: true, value: atlasCapture })) as never } });
@@ -323,7 +323,7 @@ describe('runGenerate: aux views the layout dropped (R49)', () => {
       for (const [kept, dropped] of [[['a1'], ['a2', 'a3', 'a4']], [['a1', 'a2', 'a3'], ['a4']]] as const) {
         const h = withCapture([...kept], [...dropped]);
         await runGenerate(inputs(), h.deps);
-        const reloaded = migrateSavedSetRecord(JSON.parse(JSON.stringify({ schemaVersion: 1, projectId: 'p1', ...(h.saved.get('set-1') as object) })));
+        const reloaded = migrateSavedSetRecord(JSON.parse(JSON.stringify({ schemaVersion: 2, projectId: 'p1', ...(h.saved.get('set-1') as object) })));
         expect(reloaded.ok, JSON.stringify(reloaded)).toBe(true);
       }
     });
@@ -342,9 +342,10 @@ describe('runGenerate: the stored set (R11, R12)', () => {
     expect(result.ok).toBe(true);
     const set = h.saved.get('set-1') as Record<string, unknown>;
     expect(set).toMatchObject({ id: 'set-1', status: 'ready', provider: 'gemini', modelId: 'nano-banana', prompt: 'weathered steel', createdAt: '2026-10-19T10:00:00.000Z' });
-    expect(set['returnedImage']).toMatchObject({ blobKey: 'sets/set-1/returned.png', sha256: 'hash', width: 1024, mime: 'image/jpeg' });
+    expect(set['images']).toMatchObject([{ blobKey: 'sets/set-1/images/0', sha256: 'hash', width: 1024, mime: 'image/jpeg' }]);
+    expect(set['sheetRequests']).toEqual([{ provider: 'gemini', modelId: 'nano-banana', resolutionKey: '1K', quality: 'minimal' }]);
     expect(set['layerValues']).toEqual({ v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] });
-    expect(h.blobs.has('sets/set-1/returned.png')).toBe(true);
+    expect(h.blobs.has('sets/set-1/images/0')).toBe(true);
     expect(callsOf(h.raw.store.saveSet)[0]?.[0]).toBe('p1');
   });
 

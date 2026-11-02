@@ -26,7 +26,8 @@ import type { CoreResources } from './buildCoreResources';
 import { buildReachMaps } from './buildReachMaps';
 import { computeTileDestination } from './computeTileDestination';
 import { createCameraUniforms, createLayerUniforms } from './layerUniforms';
-import { openReturnedImage, type ReturnedImage } from './openReturnedImage';
+import { readTileSquarePx } from './cameraTile';
+import { createImageCursor, type ImageSource } from './imageSource';
 import { readTileBottomUp } from './readTileBottomUp';
 import { AUX_BASE_SIZE_PX, AUX_VIEW_WEIGHT, SHARPNESS_EXPONENT } from './reprojectParams';
 import auxViewFragment from './shaders/auxView.frag.glsl?raw';
@@ -52,9 +53,14 @@ interface AuxBaseOptions {
   sizePx?: number; // T, default 2048
 }
 
-const CORE_COUNT = 6;
 const FLAGS_LEDGER_NAME = 'aux flags (transient)';
 const VIEW_LEDGER_NAMES = ['aux tile (transient)', 'aux depth (transient)', 'aux reach (transient)'];
+
+// The aux views that have an image, grouped by image (in the order the images first appear) so each image is opened once.
+const orderByImage = (cameras: CameraRecord[]): CameraRecord[] => {
+  const withImage = cameras.filter((camera) => camera.imageIndex !== null);
+  return [...new Set(withImage.map((camera) => camera.imageIndex))].flatMap((index) => withImage.filter((camera) => camera.imageIndex === index));
+};
 
 const aborted: Result<never> = { ok: false, error: { code: 'aborted', message: 'Entering projection mode was cancelled.' } };
 
@@ -65,24 +71,24 @@ function failedWith(error: unknown): Result<never> {
 
 // R16, R17, R42: accumulates the aux views into one UV-space base, one view at a time. Each view's depth map, reach map and
 // tile are freed before the next. A view is skipped when more than 99% of its usable texels are already covered by the core
-// layers or an earlier aux view. `returned` is the returned image; `auxCameras` are the cameras after the six core ones and
-// `atlas` says the square side each tile was captured at.
+// layers or an earlier aux view. `auxCameras` are the cameras after the six core ones; each reads its tile from the image it
+// names (custom R23) and `atlases` say the square side every tile was laid out at. Images are opened one at a time, once each,
+// and closed after their views (custom R24); with no aux views none is opened.
 export async function accumulateAuxBase(
   renderer: WebGLRenderer,
   geometry: BufferGeometry,
   core: CoreResources,
   auxCameras: CameraRecord[],
-  atlas: AtlasRecord,
-  returned: ReturnedImage,
+  atlases: AtlasRecord[],
+  source: ImageSource,
   ledger: AllocationLedger,
   options: AuxBaseOptions = {},
   hooks: ProgressHooks = {},
 ): Promise<Result<AuxBaseResources>> {
   if (hooks.signal?.aborted) return aborted;
   const sizePx = options.sizePx ?? AUX_BASE_SIZE_PX;
-  const opened = await openReturnedImage(returned);
-  if (!opened.ok) return opened;
-  const { bitmap } = opened.value;
+  const ordered = orderByImage(auxCameras);
+  const cursor = createImageCursor(source);
 
   const accumulation = new WebGLRenderTarget(sizePx, sizePx, {
     type: HalfFloatType,
@@ -142,12 +148,18 @@ export async function accumulateAuxBase(
     }
     const covered = readFlags();
 
-    for (let k = 0; k < auxCameras.length; k += 1) {
+    for (let k = 0; k < ordered.length; k += 1) {
       if (hooks.signal?.aborted) {
         failure = aborted;
         break;
       }
-      const record = auxCameras[k]!;
+      const record = ordered[k]!;
+      const image = await cursor.open(record.imageIndex!);
+      if (!image.ok) {
+        failure = image;
+        break;
+      }
+      const bitmap = image.value;
       const owned: { dispose(): void }[] = [];
       try {
         const depth = buildDepthMaps(renderer, geometry, [record], core.mapSizePx, ledger, {}, 'aux depth (transient)');
@@ -160,8 +172,8 @@ export async function accumulateAuxBase(
         owned.push(reach);
 
         // The tile is padded back to the camera's full square (n_a, scaled to the returned image) so its uv covers the whole tile.
-        const squarePx = atlas.squarePx[CORE_COUNT + k]!;
-        const tilePx = Math.max(1, Math.round((squarePx * bitmap.width) / atlas.sizePx));
+        const squarePx = readTileSquarePx(record, atlases);
+        const tilePx = Math.max(1, Math.round((squarePx * bitmap.width) / atlases[record.imageIndex!]!.canvas.width));
         const tileBytes = new Uint8Array(tilePx * tilePx * 4);
         const tileContext = new OffscreenCanvas(tilePx, tilePx).getContext('2d', { willReadFrequently: true })!;
         readTileBottomUp(tileContext, bitmap, record.cropRect, computeTileDestination(record.trimRect, squarePx, tilePx), tilePx, tileBytes, 0);
@@ -204,7 +216,7 @@ export async function accumulateAuxBase(
         for (const resource of owned) resource.dispose();
         for (const name of VIEW_LEDGER_NAMES) ledger.untrack(name);
       }
-      hooks.onProgress?.({ phase: 'Building the aux base', fraction: (k + 1) / auxCameras.length });
+      hooks.onProgress?.({ phase: 'Building the aux base', fraction: (k + 1) / ordered.length });
     }
   } catch (error) {
     failure = failedWith(error);
@@ -214,7 +226,7 @@ export async function accumulateAuxBase(
     renderer.autoClear = previousAutoClear;
     flags.dispose();
     ledger.untrack(FLAGS_LEDGER_NAME);
-    opened.value.release();
+    cursor.release();
   }
 
   if (failure) {

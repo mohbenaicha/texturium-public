@@ -1,15 +1,15 @@
 import type { BrushTileRecord } from '../../projection/engine';
 import type { ProjectStore } from '../ProjectStore';
-import { isPlainSetId, setBlobPrefix } from '../records/blobKeys';
+import { isPlainSetId, setBlobPrefix, SETS_BLOB_PREFIX } from '../records/blobKeys';
 import { pictureBlobKey, type PictureRecord } from '../records/pictureRecords';
 import { pictureFileQueueOf } from './pictureFileQueue';
-import { CURRENT_SCHEMA_VERSION, type ProjectRecord } from '../records/projectRecords';
-import { migrateSavedSetRecord } from '../records/savedSetRecord';
+import { type ProjectRecord } from '../records/projectRecords';
+import { migrateSavedSetRecord, SET_SCHEMA_VERSION, type SavedSetRecord } from '../records/savedSetRecord';
 import type { RecordTransaction } from '../storage/indexedDbRecords';
 import { StoreAbort, storeFailure, type StoreResult } from '../storeError';
 import { abortNotFound, readProjectOrAbort, storeSucceeded, timestampOf, touchProject, valueOrAbort, type StoreContext } from './storeContext';
 
-type SetMethods = Pick<ProjectStore, 'saveSet' | 'loadSet' | 'deleteSet' | 'saveLayerValues' | 'saveBrushTiles' | 'loadBrushTiles' | 'markSetsNeedRebake' | 'saveBake' | 'clearOverrides'>;
+type SetMethods = Pick<ProjectStore, 'saveSet' | 'loadSet' | 'deleteSet' | 'sweepOrphanSetFiles' | 'saveLayerValues' | 'saveBrushTiles' | 'loadBrushTiles' | 'markSetsNeedRebake' | 'saveBake' | 'clearOverrides'>;
 
 const TILE_SIZE = 64;
 const LAYER_COUNT = 6;
@@ -44,6 +44,14 @@ async function readRawSetOrAbort(tx: RecordTransaction, setId: string) {
   const raw = await tx.get('sets', setId);
   return raw === undefined ? abortNotFound('projection set') : raw;
 }
+
+/** The stored set as a whole version 2 record (an older one migrated), or a stop with not-found or corrupt. Every write that changes one field starts here (custom R26). */
+async function readWholeSetOrAbort(tx: RecordTransaction, setId: string): Promise<SavedSetRecord> {
+  return valueOrAbort(migrateSavedSetRecord(await readRawSetOrAbort(tx, setId)));
+}
+
+/** True when the layer has no image on this set: its camera is on no sheet (custom R22). */
+const isLayerWithoutImage = (set: SavedSetRecord, layerIndex: number): boolean => set.cameras.some((camera) => camera.role === 'core' && camera.layerIndex === layerIndex && camera.imageIndex === null);
 
 export function createSetOperations(context: StoreContext): SetMethods {
   const { database, blobs } = context;
@@ -89,7 +97,7 @@ export function createSetOperations(context: StoreContext): SetMethods {
         const project = await readProjectOrAbort(tx, projectId);
         const existing = await tx.get('sets', set.id);
         if (existing && existing.projectId !== projectId) throw new StoreAbort(storeFailure('corrupt', 'That projection set belongs to another project.').error);
-        await tx.put('sets', { ...set, schemaVersion: CURRENT_SCHEMA_VERSION, projectId });
+        await tx.put('sets', { ...set, schemaVersion: SET_SCHEMA_VERSION, projectId });
         await tx.put('projects', { ...project, setIds: project.setIds.includes(set.id) ? project.setIds : [...project.setIds, set.id], updatedAt: timestampOf(context) });
       });
     },
@@ -115,11 +123,38 @@ export function createSetOperations(context: StoreContext): SetMethods {
       });
     },
 
+    async sweepOrphanSetFiles(projectId, onlySetId) {
+      const loaded = await database.run(['projects'], 'readonly', (tx) => readProjectOrAbort(tx, projectId));
+      if (!loaded.ok) return loaded;
+      let keys: string[];
+      try {
+        keys = await blobs.list(projectId, onlySetId === undefined ? SETS_BLOB_PREFIX : setBlobPrefix(onlySetId));
+      } catch {
+        return storeFailure('storage-unavailable', 'The browser would not list this project\'s files.');
+      }
+      const folderOf = (key: string): string => key.slice(SETS_BLOB_PREFIX.length).split('/')[0] ?? '';
+      const folders = [...new Set(keys.map(folderOf))];
+      const backed = await database.run(['sets'], 'readonly', async (tx) => {
+        const ids = new Set<string>();
+        for (const id of folders) if ((await tx.get('sets', id))?.projectId === projectId) ids.add(id);
+        return ids;
+      });
+      if (!backed.ok) return backed;
+      let deleted = 0;
+      for (const key of keys) {
+        if (backed.value.has(folderOf(key))) continue;
+        const removed = await blobs.delete(projectId, key);
+        if (!removed.ok) return removed;
+        deleted += 1;
+      }
+      return { ok: true as const, value: { deleted } };
+    },
+
     async saveLayerValues(setId, layerValues) {
       const sixInRange = layerValues.v.length === LAYER_COUNT && layerValues.v.every((value) => Number.isFinite(value) && value >= 0 && value <= 1);
       if (!sixInRange) return storeFailure('corrupt', 'Layer values must be six numbers from 0 to 1.');
       return database.run(['projects', 'sets'], 'readwrite', async (tx) => {
-        const set = await readRawSetOrAbort(tx, setId);
+        const set = await readWholeSetOrAbort(tx, setId);
         await tx.put('sets', { ...set, layerValues: { v: [...layerValues.v] } });
         await touchProject(tx, context, set.projectId);
       });
@@ -128,7 +163,8 @@ export function createSetOperations(context: StoreContext): SetMethods {
     async saveBrushTiles(setId, tiles) {
       if (!tiles.every(isValidTile)) return storeFailure('corrupt', 'A brush tile has the wrong size, layer or position.');
       return database.run(['projects', 'sets', 'brushTiles'], 'readwrite', async (tx) => {
-        const set = await readRawSetOrAbort(tx, setId);
+        const set = await readWholeSetOrAbort(tx, setId);
+        if (tiles.some((tile) => isLayerWithoutImage(set, tile.layerIndex))) throw new StoreAbort(storeFailure('corrupt', 'A brush tile belongs to a layer that has no image.').error); // custom R22
         for (const tile of tiles) {
           if (isNeutralTile(tile)) await tx.remove('brushTiles', [setId, tile.layerIndex, tile.tx, tile.ty]);
           else await tx.put('brushTiles', { setId, layerIndex: tile.layerIndex, tx: tile.tx, ty: tile.ty, size: tile.size, halfFloats: tile.halfFloats });
@@ -144,7 +180,10 @@ export function createSetOperations(context: StoreContext): SetMethods {
 
     markSetsNeedRebake: (projectId) =>
       database.run(['projects', 'sets'], 'readwrite', async (tx) => {
-        for (const set of await tx.listSetsOfProject(projectId)) await tx.put('sets', { ...set, status: 'needs-rebake' });
+        for (const set of await tx.listSetsOfProject(projectId)) {
+          const whole = migrateSavedSetRecord(set); // a set that cannot be read keeps its stored shape and only takes the mark
+          await tx.put('sets', { ...(whole.ok ? whole.value : set), status: 'needs-rebake' });
+        }
         await touchProject(tx, context, projectId);
       }),
 
@@ -162,7 +201,7 @@ export function createSetOperations(context: StoreContext): SetMethods {
         const stamp = timestampOf(context);
         const picture: PictureRecord = { id, channel: 'albedo', blobKey, width: sizePx, height: sizePx, createdAt: stamp, origin: { kind: 'bake', setId } };
         const committed = await database.run(['projects', 'sets'], 'readwrite', async (tx) => {
-          const set = await readRawSetOrAbort(tx, setId);
+          const set = await readWholeSetOrAbort(tx, setId);
           await readProjectOrAbort(tx, projectId);
           await tx.put('sets', { ...set, status: 'ready', baked: { sizePx, at: stamp } });
           await touchProject(tx, context, projectId, (project) => ({ ...project, pictures: [...project.pictures, picture] }));

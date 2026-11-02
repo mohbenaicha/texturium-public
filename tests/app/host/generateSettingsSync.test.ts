@@ -15,6 +15,9 @@ const base: GenerateSettingsRecord = {
   atlasRender: 'grey',
   tileBorder: true,
   quality: 'medium',
+  mode: 'standard',
+  customPlan: null,
+  customSetups: [],
 };
 const reference = (id: string): ReferenceImage => ({ id, name: `${id}.png`, width: 8, height: 4, blob: new Blob([id]) });
 const panel = (patch: Partial<SavedPanelSettings> = {}): SavedPanelSettings => ({
@@ -27,6 +30,9 @@ const panel = (patch: Partial<SavedPanelSettings> = {}): SavedPanelSettings => (
   atlasRender: 'grey',
   tileBorder: true,
   quality: 'high',
+  mode: 'standard',
+  customPlan: null,
+  customSetups: [],
   ...patch,
 });
 
@@ -43,7 +49,18 @@ describe('recordFromPanelSettings (R22)', () => {
       atlasRender: 'grey',
       tileBorder: true,
       quality: 'high',
+      mode: 'standard',
+      customPlan: null,
+      customSetups: [],
     });
+  });
+
+  it('custom R28 the mode, the active plan and the saved setups go into the record and come back out', () => {
+    const settings = { provider: 'openai' as const, modelId: 'gpt-image-2.5-sunburst', resolutionKey: '1K' as const, quality: 'low' };
+    const plan = { sheets: [{ cameras: [0, 1], settings }], aux: { settings } };
+    const saved = recordFromPanelSettings(panel({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] }), base);
+    expect(saved).toMatchObject({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
+    expect(panelSettingsFromRecord(saved, () => null).settings).toMatchObject({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
   });
 
   it('R22 a choice the panel has not made yet keeps the stored value, so the record is always complete', () => {

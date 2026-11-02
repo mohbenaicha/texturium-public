@@ -197,3 +197,43 @@ describe('selectViews', () => {
     expect(result.stopReason).toBe('cap');
   });
 });
+
+describe('selectViews for a custom plan', () => {
+  // Cores cover faces 0-3 one each; aux candidates add faces 4.. one each.
+  const total = 30;
+  const customAreas = new Float32Array(total).fill(1);
+  const coverageOf = (auxCount: number): Uint8Array[] => [
+    flags([0], total), flags([1], total), flags([2], total), flags([3], total), flags([], total), flags([], total),
+    ...Array.from({ length: auxCount }, (_, k) => flags([4 + k], total)),
+  ];
+  const pick = (auxCount: number, extra: { baselineCores?: number[]; options?: Partial<SelectionOptions> }) => {
+    const coverage = coverageOf(auxCount);
+    return selectViews({ coverage, faceAreas: customAreas, coreCount: 6, labels: labels(coverage.length), options: withRule(extra.options ?? {}), baselineCores: extra.baselineCores });
+  };
+
+  it('custom R10 the baseline counts only the cores that are assigned', () => {
+    expect(pick(3, { baselineCores: [0, 1] }).baseCoveragePct).toBeCloseTo((100 * 2) / total, 1);
+    expect(pick(3, {}).baseCoveragePct).toBeCloseTo((100 * 4) / total, 1);
+  });
+
+  it('custom R10 an unassigned core\'s area is left for the aux views to pick up', () => {
+    const result = pick(3, { baselineCores: [0, 1], options: { stopRule: 'count', count: 3 } });
+    expect(result.auxIndices).toHaveLength(3);
+  });
+
+  it('custom R10 minAux takes more views after the gain rule stops, even views that add nothing', () => {
+    // Only 2 aux candidates add area; the rest duplicate face 4 (no gain once it is covered).
+    const coverage = [...coverageOf(0), flags([4], total), flags([5], total), ...Array.from({ length: 12 }, () => flags([4], total))];
+    const result = selectViews({ coverage, faceAreas: customAreas, coreCount: 6, labels: labels(coverage.length), options: withRule({ minGainPct: 0.5 }), minAux: 10 });
+    expect(result.auxIndices.length + result.extraIndices.length).toBe(10);
+    expect(new Set([...result.auxIndices, ...result.extraIndices]).size).toBe(10);
+  });
+
+  it('custom R10 minAux stops when there are not enough candidates and never exceeds maxAux', () => {
+    expect(pick(4, { options: { maxAux: 20 } }).auxIndices.length).toBeLessThanOrEqual(20);
+    const few = selectViews({ coverage: coverageOf(4), faceAreas: customAreas, coreCount: 6, labels: labels(10), options: withRule({}), minAux: 10 });
+    expect(few.auxIndices.length + few.extraIndices.length).toBe(4);
+    const many = selectViews({ coverage: coverageOf(25), faceAreas: customAreas, coreCount: 6, labels: labels(31), options: withRule({ maxAux: 20 }), minAux: 10 });
+    expect(many.auxIndices.length + many.extraIndices.length).toBeLessThanOrEqual(20);
+  });
+});

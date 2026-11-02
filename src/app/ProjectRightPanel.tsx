@@ -10,6 +10,8 @@ interface ProjectRightPanelProps {
   projectId: string; // the Generate panel's run log is this project's
   readOnly: boolean; // another tab holds the project
   generate: ReturnType<typeof useGenerateWiring>;
+  onSetUpCustom?: () => void; // custom R1: opens the setup overlay; absent while the engine model is not ready
+  setupLocked: boolean; // the setup overlay is open (custom R30): only Additional settings can be used
   storage: ReturnType<typeof useStorageWarning>;
   hasProject: boolean;
   projectExport: ReturnType<typeof useProjectExport>;
@@ -20,13 +22,13 @@ interface ProjectRightPanelProps {
 }
 
 // The right column of an open project: the read-only banner, the Generate panel, the storage warning with Export project, and the messages that have nowhere else to go.
-export function ProjectRightPanel({ projectId, readOnly, generate, storage, hasProject, projectExport, exportDisabledReason, modelError, modeError, downloadError }: ProjectRightPanelProps): React.JSX.Element {
+export function ProjectRightPanel({ projectId, readOnly, generate, onSetUpCustom, setupLocked, storage, hasProject, projectExport, exportDisabledReason, modelError, modeError, downloadError }: ProjectRightPanelProps): React.JSX.Element {
   const showsStorageWarning = storage.warn && hasProject;
   return (
     <RightPanel>
-      <div className="right-panel__notes">{readOnly && <ReadOnlyBanner />}</div>
-      {generate.ready && <GeneratePanel key={projectId} projectId={projectId} {...generate.panel} />}
-      <div className="right-panel__notes">
+      <div className="right-panel__notes" inert={setupLocked}>{readOnly && <ReadOnlyBanner />}</div>
+      {generate.ready && <GeneratePanel key={projectId} projectId={projectId} setupLocked={setupLocked} {...generate.panel} {...(onSetUpCustom === undefined ? {} : { onSetUpCustom })} />}
+      <div className="right-panel__notes" inert={setupLocked}>
         {showsStorageWarning && (
           <QuotaWarning estimate={storage.estimate} full={storage.full} onExport={() => void projectExport.start()} exporting={projectExport.exporting} error={projectExport.error} exportDisabledReason={exportDisabledReason} />
         )}

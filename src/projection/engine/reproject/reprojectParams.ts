@@ -14,7 +14,6 @@ export const AUX_BASE_SIZE_PX = 2048; // T, the side of the aux base (data-model
 
 const REACH_STORAGE_MAX = 255; // a reach value is one byte
 const MAP_SIZE_SHARE = 0.4;
-const CORE_LAYER_COUNT = 6;
 
 // The side t of each core layer, depth map, reach map and brush map: 0.4 of the atlas side (architecture, 2026-10-17).
 export function computeMapSizePx(atlasSizePx: number): number {
@@ -24,9 +23,4 @@ export function computeMapSizePx(atlasSizePx: number): number {
 // R13: the width in pixels over which a layer's weight rises from 0 at its edge to full, never more than the 255 px the reach map stores.
 export function computeTaperWidthPx(mapSizePx: number): number {
   return Math.min(REACH_STORAGE_MAX, Math.round(TAPER_MAP_SHARE * mapSizePx));
-}
-
-// The side L of each colour layer of the core atlas: the largest core square side, so no tile is reduced (R49).
-export function computeColorSizePx(squarePx: readonly number[]): number {
-  return Math.max(...squarePx.slice(0, CORE_LAYER_COUNT));
 }

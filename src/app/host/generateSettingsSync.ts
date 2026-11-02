@@ -35,6 +35,9 @@ export function recordFromPanelSettings(panel: SavedPanelSettings, stored: Gener
     atlasRender: panel.atlasRender,
     tileBorder: panel.tileBorder,
     quality: panel.quality ?? stored.quality,
+    mode: panel.mode ?? stored.mode,
+    customPlan: panel.customPlan === undefined ? stored.customPlan : panel.customPlan,
+    customSetups: panel.customSetups ?? stored.customSetups,
   };
 }
 
@@ -57,6 +60,9 @@ export function panelSettingsFromRecord(record: GenerateSettingsRecord, readFile
     atlasRender: record.atlasRender,
     tileBorder: record.tileBorder,
     quality: record.quality,
+    mode: record.mode,
+    customPlan: record.customPlan,
+    customSetups: record.customSetups,
   };
   return { settings, missing };
 }

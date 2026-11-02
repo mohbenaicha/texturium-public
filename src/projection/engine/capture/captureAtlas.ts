@@ -6,6 +6,7 @@ import { requireUvs } from '../model/requireUvs';
 import type { SelectionResult } from '../rig/rigTypes';
 import type { CameraRecord, CapturedAtlas, SnapshotOptions } from './captureTypes';
 import { drawTileBorders } from './drawTileBorders';
+import { encodePng } from './encodePng';
 import { layoutAtlas } from './layout/layoutAtlas';
 import { DEFAULT_LAYOUT_POLICY } from './layout/layoutPolicy';
 import { measureTrimRects } from './measureTrimRects';
@@ -14,12 +15,6 @@ import { renderGreySnapshots } from './renderGreySnapshots';
 const MIN_ATLAS_PX = 1024;
 const MAX_ATLAS_PX = 4096;
 const CORE_COUNT = 6;
-
-async function encodePng(pixels: Uint8ClampedArray, atlasPx: number): Promise<Blob> {
-  const canvas = new OffscreenCanvas(atlasPx, atlasPx);
-  canvas.getContext('2d')!.putImageData(new ImageData(pixels as Uint8ClampedArray<ArrayBuffer>, atlasPx, atlasPx), 0, 0);
-  return canvas.convertToBlob({ type: 'image/png' });
-}
 
 // R4, R9, R10, R45, R49: renders the grey snapshots of the chosen cameras (with `options.wireframe` also their triangle edges; with `options.look` that scene drawn instead), each trimmed to
 // its silhouette and scaled up, into one square atlas PNG.
@@ -68,6 +63,7 @@ export async function captureAtlas(
     ...selection.cameras[placement.cameraIndex]!,
     cropRect: placement.cropRect,
     trimRect: placement.trimRect,
+    imageIndex: 0,
   }));
   return {
     ok: true,
@@ -75,7 +71,8 @@ export async function captureAtlas(
       png,
       cameras,
       atlas: {
-        sizePx: atlasSizePx,
+        canvas: { width: atlasSizePx, height: atlasSizePx },
+        kind: 'core',
         cameraIds: cameras.map((camera) => camera.id),
         squarePx: tiles.map((placement) => placement.squarePx),
         layout: kind,

@@ -132,6 +132,16 @@ describe('restoreActiveLayers', () => {
     expect(restoreActiveLayers(values, ALL, -0.4)).toEqual(restoreActiveLayers(values, ALL, 0.4));
   });
 
+  it('custom R22 equalize over a table where one layer sees nothing (zero area, zero mean G) leaves that layer and the others finite and unchanged without partners', () => {
+    const table = createEmptyOverlapTable();
+    overlap(table, 0, 1, 500, 0.8, 0.4);
+    const values: LayerValues = { v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] };
+    const after = equalizeActiveLayers(values, [true, true, false, false, true, false], 1, table);
+    expect(after.v.every(Number.isFinite)).toBe(true);
+    expect(after.v[4]).toBe(0.5); // no overlap with any other layer: no target
+    expect(after.v[5]).toBe(0.5); // not active
+  });
+
   it('R27 restore is gradual and is not a reset: a small amount leaves the layer away from 0.5', () => {
     expect(restoreActiveLayers({ v: [1, 0.5, 0.5, 0.5, 0.5, 0.5] }, ONLY_FIRST, 0.1).v[0]).toBeCloseTo(0.95, 12);
   });

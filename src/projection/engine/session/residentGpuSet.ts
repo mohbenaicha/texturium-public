@@ -4,6 +4,7 @@ import type { AtlasRecord, CameraRecord } from '../capture/captureTypes';
 import { engineFailure, type Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import { bakeTexture, type BakeResult } from '../reproject/bakeTexture';
+import type { ImageSource } from '../reproject/imageSource';
 import { computeCoverageMask } from '../reproject/coverageMask';
 import { buildDebugProjection, type DebugProjection } from '../reproject/debugProjection';
 import { LayerCoverageMaterials } from '../reproject/layerCoverageMaterial';
@@ -29,8 +30,8 @@ interface ResidentGpuInputs {
   renderer: WebGLRenderer;
   geometry: BufferGeometry;
   cameras: CameraRecord[];
-  atlas: AtlasRecord;
-  returned: ImageBitmap;
+  atlases: AtlasRecord[];
+  images: ImageSource; // opened again by a rebuild; nothing decoded is kept here
   gpu: SessionGpu;
   ledger: AllocationLedger;
 }
@@ -135,9 +136,9 @@ export class ResidentGpuSet {
   // R38, first half of a rebuild: frees the current GPU set and builds a new one from the original inputs and the given brush
   // tiles. Nothing points at the new set until adopt(); a failed build leaves the old one freed (the session stays in `rebuilding`).
   async buildReplacement(brushTiles: BrushTileRecord[], hooks: ProgressHooks): Promise<Result<SessionGpu>> {
-    const { renderer, geometry, cameras, returned, atlas, ledger } = this.inputs;
+    const { renderer, geometry, cameras, images, atlases, ledger } = this.inputs;
     this.discard();
-    return buildSessionGpu(renderer, { geometry, cameras, returned, atlas, brushTiles, overlap: this.current.overlap }, ledger, hooks);
+    return buildSessionGpu(renderer, { geometry, cameras, images, atlases, brushTiles, overlap: this.current.overlap }, ledger, hooks);
   }
 
   // R38, second half: the new set replaces the old one; the live and coverage materials are pointed at it, and the debug view

@@ -14,7 +14,7 @@ describe('saving and loading sets', () => {
     const input = sampleNewSet('set-1', { enhancedPrompt: 'much richer prompt' });
     expect(await store.saveSet('id-1', input)).toEqual({ ok: true, value: undefined });
     const loaded = await store.loadSet('set-1');
-    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 1, projectId: 'id-1' } });
+    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 2, projectId: 'id-1' } });
     const project = await store.loadProject('id-1');
     expect(project.ok && project.value.setIds).toEqual(['set-1']);
   });
@@ -65,7 +65,7 @@ describe('saving layer values only (P15)', () => {
     await store.saveSet('id-1', input);
     expect(await store.saveLayerValues('set-1', NEW_VALUES)).toEqual({ ok: true, value: undefined });
     const loaded = await store.loadSet('set-1');
-    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 1, projectId: 'id-1', layerValues: NEW_VALUES } });
+    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 2, projectId: 'id-1', layerValues: NEW_VALUES } });
   });
 
   it('R4 a layer write after a bake leaves the bake and the ready status intact', async () => {
@@ -277,6 +277,38 @@ describe('deleting a set', () => {
     expect(await store.deleteSet('set-9', 'id-1')).toEqual({ ok: true, value: undefined });
     const project = await store.loadProject('id-1');
     expect(project.ok && project.value.setIds).toEqual(['set-1', 'set-2']);
+  });
+});
+
+describe('sweeping set folders that have no record (custom R20)', () => {
+  async function withStrayFolders() {
+    const test = await storeWithProject();
+    await test.store.saveSet('id-1', sampleNewSet('set-1'));
+    await test.store.writeBlob('id-1', 'sets/set-1/images/0', bytes(1));
+    await test.store.writeBlob('id-1', 'sets/set-8/images/0', bytes(2));
+    await test.store.writeBlob('id-1', 'sets/set-9/images/0', bytes(3));
+    await test.store.writeBlob('id-1', 'sets/set-9/images/1', bytes(4));
+    await test.store.writeBlob('id-1', 'pictures/keep.png', bytes(5));
+    return test;
+  }
+
+  it('custom R20 removes every file of a set folder without a record and keeps saved sets and other files', async () => {
+    const { store, blobs } = await withStrayFolders();
+    expect(await store.sweepOrphanSetFiles('id-1')).toEqual({ ok: true, value: { deleted: 3 } });
+    expect(await blobs.list('id-1', 'sets/')).toEqual(['sets/set-1/images/0']);
+    expect(await blobs.list('id-1', 'pictures/')).toEqual(['pictures/keep.png']);
+  });
+
+  it('custom R20 with a set id only that folder is swept, and only when it has no record', async () => {
+    const { store, blobs } = await withStrayFolders();
+    expect(await store.sweepOrphanSetFiles('id-1', 'set-9')).toEqual({ ok: true, value: { deleted: 2 } });
+    expect(await store.sweepOrphanSetFiles('id-1', 'set-1')).toEqual({ ok: true, value: { deleted: 0 } });
+    expect((await blobs.list('id-1', 'sets/')).sort()).toEqual(['sets/set-1/images/0', 'sets/set-8/images/0']);
+  });
+
+  it('custom R20 an unknown project is not-found', async () => {
+    const { store } = await storeWithProject();
+    expect(await store.sweepOrphanSetFiles('no-such-project')).toMatchObject({ ok: false, error: { code: 'not-found' } });
   });
 });
 

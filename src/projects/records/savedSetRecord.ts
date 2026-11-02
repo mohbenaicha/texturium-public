@@ -1,13 +1,26 @@
 import type { AtlasRecord, CameraRecord, LayerValues, ReturnedImageRecord, SelectionRecord } from '../../projection/engine';
 import { storeFailure, type StoreResult } from '../storeError';
-import { FieldProblem, readBlobKey, readChoice, readCount, readList, readNonEmptyText, readNumber, readObject, readOptional, readText, readTimestamp, type RawRecord } from './fieldReaders';
+import { FieldProblem, isRawRecord, readBlobKey, readChoice, readCount, readList, readNonEmptyText, readNumber, readObject, readOptional, readText, readTimestamp, type RawRecord } from './fieldReaders';
 import { applyMigrationSteps, type MigrationSteps } from './migrateProjectRecord';
-import { CURRENT_SCHEMA_VERSION, type GenerateSettingsRecord } from './projectRecords';
+import { type GenerateSettingsRecord } from './projectRecords';
 
 const LAYER_COUNT = 6;
 const FRACTION_SLACK = 1e-6; // rectangles are stored as fractions that were rounded when written
+const RESOLUTION_KEYS: readonly GenerateSettingsRecord['resolutionKey'][] = ['1K', '2K', '2.8K', '4K'];
+
+/** The set schema: 2 holds several images (custom R25). It is separate from the app-settings and project versions. */
+export const SET_SCHEMA_VERSION = 2;
+
+// What one image was asked for (custom R26); quality is null for a set that was migrated from version 1, which did not record it.
+export interface SheetRequestRecord {
+  provider: GenerateSettingsRecord['provider'];
+  modelId: string;
+  resolutionKey: GenerateSettingsRecord['resolutionKey'];
+  quality: string | null;
+}
 
 // A projection set as stored: everything the engine's ProjectionSetRecord holds (so the engine can read it as one), plus its project.
+// atlases, images and sheetRequests have one entry per image, in the same order; cameras name their image by imageIndex.
 export interface SavedSetRecord {
   schemaVersion: number;
   projectId: string;
@@ -17,18 +30,37 @@ export interface SavedSetRecord {
   enhancedPrompt?: string;
   provider: GenerateSettingsRecord['provider'];
   modelId: string;
-  atlas: AtlasRecord;
+  atlases: AtlasRecord[];
   cameras: CameraRecord[];
   selection: SelectionRecord;
-  returnedImage: ReturnedImageRecord;
+  images: ReturnedImageRecord[];
+  sheetRequests: SheetRequestRecord[];
   layerValues: LayerValues;
   status: 'ready' | 'needs-rebake';
   baked?: { sizePx: number; at: string }; // the picture this made is found through PictureRecord.origin, not from here
 }
 
-const SET_MIGRATION_STEPS: MigrationSteps = {};
+// Version 1 held one atlas, one returned image and no image index: it becomes a one-image set whose image keeps its file (custom R26).
+function upgradeSetFromV1(record: RawRecord): RawRecord {
+  const { atlas, returnedImage, cameras, ...rest } = record;
+  const { sizePx, ...keptAtlas } = readObject(atlas, 'atlas');
+  return {
+    ...rest,
+    atlases: [{ ...keptAtlas, canvas: { width: sizePx, height: sizePx }, kind: 'core' }],
+    cameras: Array.isArray(cameras) ? cameras.map((camera) => (isRawRecord(camera) ? { ...camera, imageIndex: 0 } : camera)) : cameras,
+    images: [returnedImage],
+    sheetRequests: [{ provider: record['provider'], modelId: record['modelId'], resolutionKey: '1K', quality: null }],
+  };
+}
 
-// One square side per camera (six core views first), so the lists must have the same length.
+const SET_MIGRATION_STEPS: MigrationSteps = { 1: upgradeSetFromV1 };
+
+function readCanvas(value: unknown, path: string): AtlasRecord['canvas'] {
+  const raw = readObject(value, path);
+  return { width: readCount(raw['width'], `${path}.width`, 1), height: readCount(raw['height'], `${path}.height`, 1) };
+}
+
+// One square side per placed camera, so the lists must have the same length.
 function readAtlas(value: unknown, path: string): AtlasRecord {
   const raw = readObject(value, path);
   const cameraIds = readList(raw['cameraIds'], `${path}.cameraIds`, readNonEmptyText);
@@ -36,7 +68,8 @@ function readAtlas(value: unknown, path: string): AtlasRecord {
   if (cameraIds.length === 0) throw new FieldProblem(`${path}.cameraIds`);
   if (squarePx.length !== cameraIds.length) throw new FieldProblem(`${path}.squarePx`);
   return {
-    sizePx: readCount(raw['sizePx'], `${path}.sizePx`, 1),
+    canvas: readCanvas(raw['canvas'], `${path}.canvas`),
+    kind: readChoice(raw['kind'], `${path}.kind`, ['core', 'aux'] as const),
     cameraIds,
     squarePx,
     layout: readChoice(raw['layout'], `${path}.layout`, ['trimmed', 'square'] as const),
@@ -59,6 +92,7 @@ function readCamera(value: unknown, path: string): CameraRecord {
   readNonEmptyText(raw['id'], `${path}.id`);
   readFractionRect(raw['trimRect'], `${path}.trimRect`);
   readFractionRect(raw['cropRect'], `${path}.cropRect`);
+  if (raw['imageIndex'] !== null) readCount(raw['imageIndex'], `${path}.imageIndex`); // null: the camera is on no image (custom R22)
   return raw as unknown as CameraRecord;
 }
 
@@ -71,7 +105,7 @@ function readSelection(value: unknown, path: string): SelectionRecord {
   return raw as unknown as SelectionRecord;
 }
 
-function readReturnedImage(value: unknown, path: string): ReturnedImageRecord {
+function readSheetImage(value: unknown, path: string): ReturnedImageRecord {
   const raw = readObject(value, path);
   return {
     blobKey: readBlobKey(raw['blobKey'], `${path}.blobKey`),
@@ -80,6 +114,45 @@ function readReturnedImage(value: unknown, path: string): ReturnedImageRecord {
     height: readCount(raw['height'], `${path}.height`, 1),
     mime: readNonEmptyText(raw['mime'], `${path}.mime`),
   };
+}
+
+function readSheetRequest(value: unknown, path: string): SheetRequestRecord {
+  const raw = readObject(value, path);
+  return {
+    provider: readChoice(raw['provider'], `${path}.provider`, ['gemini', 'openai'] as const),
+    modelId: readNonEmptyText(raw['modelId'], `${path}.modelId`),
+    resolutionKey: readChoice(raw['resolutionKey'], `${path}.resolutionKey`, RESOLUTION_KEYS),
+    quality: raw['quality'] === null ? null : readNonEmptyText(raw['quality'], `${path}.quality`),
+  };
+}
+
+// Custom R26: the six core cameras come first, in layer order (Front, Right, Back, Left, Top, Bottom), then only aux cameras; ids are unique.
+function checkCameraRoster(cameras: CameraRecord[]): void {
+  if (cameras.length < LAYER_COUNT) throw new FieldProblem('cameras');
+  cameras.forEach((camera, index) => {
+    const isCoreSlot = index < LAYER_COUNT;
+    if (isCoreSlot ? camera.role !== 'core' || camera.layerIndex !== index : camera.role !== 'aux') throw new FieldProblem(`cameras[${index}].role`);
+    if (cameras.findIndex((other) => other.id === camera.id) !== index) throw new FieldProblem(`cameras[${index}].id`);
+  });
+}
+
+// Custom R26: one atlas, image and request per image; every camera is on the image it names and in that image's atlas (or on none).
+function checkImagesAgree(record: SavedSetRecord): void {
+  const count = record.images.length;
+  if (record.atlases.length !== count) throw new FieldProblem('atlases');
+  if (record.sheetRequests.length !== count) throw new FieldProblem('sheetRequests');
+  checkCameraRoster(record.cameras);
+  record.atlases.forEach((atlas, index) => {
+    if (new Set(atlas.cameraIds).size !== atlas.cameraIds.length) throw new FieldProblem(`atlases[${index}].cameraIds`);
+    for (const id of atlas.cameraIds) {
+      if (record.cameras.find((camera) => camera.id === id)?.imageIndex !== index) throw new FieldProblem(`atlases[${index}].cameraIds`);
+    }
+  });
+  record.cameras.forEach((camera, index) => {
+    if (camera.imageIndex === null) return;
+    if (camera.imageIndex >= count || !record.atlases[camera.imageIndex]!.cameraIds.includes(camera.id)) throw new FieldProblem(`cameras[${index}].imageIndex`);
+  });
+  if (!record.cameras.some((camera) => camera.role === 'core' && camera.imageIndex !== null)) throw new FieldProblem('cameras'); // at least one core camera is enabled
 }
 
 // Six numbers; anything outside 0..1 is pulled back in (engine data-model: clamped on load).
@@ -97,17 +170,18 @@ function readBaked(value: unknown, path: string): NonNullable<SavedSetRecord['ba
 
 function readSavedSetRecord(raw: RawRecord): SavedSetRecord {
   const record: SavedSetRecord = {
-    schemaVersion: CURRENT_SCHEMA_VERSION,
+    schemaVersion: SET_SCHEMA_VERSION,
     projectId: readNonEmptyText(raw['projectId'], 'projectId'),
     id: readNonEmptyText(raw['id'], 'id'),
     createdAt: readTimestamp(raw['createdAt'], 'createdAt'),
     prompt: readText(raw['prompt'], 'prompt'),
     provider: readChoice(raw['provider'], 'provider', ['gemini', 'openai'] as const),
     modelId: readText(raw['modelId'], 'modelId'),
-    atlas: readAtlas(raw['atlas'], 'atlas'),
+    atlases: readList(raw['atlases'], 'atlases', readAtlas),
     cameras: readList(raw['cameras'], 'cameras', readCamera),
     selection: readSelection(raw['selection'], 'selection'),
-    returnedImage: readReturnedImage(raw['returnedImage'], 'returnedImage'),
+    images: readList(raw['images'], 'images', readSheetImage),
+    sheetRequests: readList(raw['sheetRequests'], 'sheetRequests', readSheetRequest),
     layerValues: readLayerValues(raw['layerValues'], 'layerValues'),
     status: readChoice(raw['status'], 'status', ['ready', 'needs-rebake'] as const),
   };
@@ -115,14 +189,13 @@ function readSavedSetRecord(raw: RawRecord): SavedSetRecord {
   if (enhancedPrompt !== undefined) record.enhancedPrompt = enhancedPrompt;
   const baked = readOptional(raw['baked'], (present) => readBaked(present, 'baked'));
   if (baked) record.baked = baked;
-  // R49: the atlas lists one id and one square side per camera, in the camera order.
-  if (record.cameras.length !== record.atlas.cameraIds.length) throw new FieldProblem('cameras');
+  checkImagesAgree(record);
   return record;
 }
 
 // Loads a stored set: upgrades older versions, refuses newer ones and checks its fields, dropping the ones it does not know.
 export function migrateSavedSetRecord(raw: unknown): StoreResult<SavedSetRecord> {
-  const upgraded = applyMigrationSteps(raw, CURRENT_SCHEMA_VERSION, SET_MIGRATION_STEPS);
+  const upgraded = applyMigrationSteps(raw, SET_SCHEMA_VERSION, SET_MIGRATION_STEPS);
   if (!upgraded.ok) return upgraded;
   try {
     return { ok: true, value: readSavedSetRecord(upgraded.value) };

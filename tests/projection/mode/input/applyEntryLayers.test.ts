@@ -37,6 +37,25 @@ describe('applyEntryLayers', () => {
     expect(store.getState().activeLayers).toEqual([true, false, false, false, false, false]);
   });
 
+  it('custom R22 the closest layer that has an image is activated, and the session is never asked about a layer without one', () => {
+    const store = createModeStore();
+    const session = createFakeProjectionSession({ enabledLayers: [true, true, false, true, true, true] });
+    const result = applyEntryLayers({ store, session, orbitViewDirection: { x: 0.1, y: 0, z: 1 }, viewDirections: CORE, enabledLayers: [true, true, false, true, true, true] });
+    expect(result.ok).toBe(true);
+    expect(store.getState().activeLayers.filter(Boolean)).toHaveLength(1);
+    expect(store.getState().activeLayers[2]).toBe(false);
+    expect(session.callsTo('setLayerActive').map((call) => call.args[0])).toEqual([0, 1, 3, 4, 5]);
+  });
+
+  it('custom R22 a set with no layer that has an image activates nothing', () => {
+    const store = createModeStore();
+    const session = createFakeProjectionSession();
+    const none = [false, false, false, false, false, false];
+    expect(applyEntryLayers({ store, session, orbitViewDirection: { x: 0, y: 0, z: 1 }, viewDirections: CORE, enabledLayers: none }).ok).toBe(true);
+    expect(store.getState().activeLayers).toEqual(none);
+    expect(session.callsTo('setLayerActive')).toHaveLength(0);
+  });
+
   it('R27 entering a set again replaces the flags left from the last visit', () => {
     const store = createModeStore();
     store.getState().setActiveLayers([true, true, true, true, true, true]);

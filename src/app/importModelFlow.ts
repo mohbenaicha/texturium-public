@@ -35,6 +35,9 @@ const NEW_PROJECT_GENERATE_SETTINGS: GenerateSettingsRecord = {
   atlasRender: 'grey',
   tileBorder: true,
   quality: 'medium',
+  mode: 'standard',
+  customPlan: null,
+  customSetups: [],
 };
 
 const failure = (code: ImportModelErrorCode, message: string): ImportModelResult => ({ ok: false, error: { code, message } });

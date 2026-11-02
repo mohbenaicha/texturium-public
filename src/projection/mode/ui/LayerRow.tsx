@@ -7,18 +7,21 @@ interface LayerRowProps {
   active: boolean;
   value: number;
   disabled: boolean;
+  unassigned?: boolean; // custom R22: the layer's camera has no image, so the row is dimmed and does nothing
   onToggle: () => void;
 }
 
-const clampUnit = (value: number): number => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+export const NO_IMAGE_HINT = 'No image for this view';
+
+const clampUnit =(value: number): number => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
 
 // R4, R19: one projection layer: number, thumbnail (a plain box when there is no picture), name and active dot in a button that switches
 // the layer, and beside it the layer's weight as a bar with its value to two decimals.
-export function LayerRow({ layer, name, thumbnailUrl, active, value, disabled, onToggle }: LayerRowProps): React.JSX.Element {
+export function LayerRow({ layer, name, thumbnailUrl, active, value, disabled, unassigned = false, onToggle }: LayerRowProps): React.JSX.Element {
   const weight = clampUnit(value);
   return (
-    <li className="layer-row">
-      <button type="button" className="layer-row__toggle" aria-pressed={active} disabled={disabled} onClick={onToggle}>
+    <li className="layer-row" data-unassigned={unassigned ? 'true' : undefined}>
+      <button type="button" className="layer-row__toggle" aria-pressed={active} disabled={disabled || unassigned} title={unassigned ? NO_IMAGE_HINT : undefined} onClick={onToggle}>
         <span className="layer-row__number">{layer + 1}</span>
         {thumbnailUrl === null ? (
           <span className="layer-row__thumbnail" data-testid="layer-thumbnail-placeholder" />

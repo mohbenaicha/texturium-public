@@ -1,5 +1,5 @@
 import type { WebGLRenderer } from 'three';
-import { buildEnhancerKey, buildImagePrompt, isSameEnhancerKey, recipeForChannel } from '../generation';
+import { buildImagePrompt, recipeForChannel } from '../generation';
 import type { AtlasRender, EnhancerChoice, EnhancerSnapshot, GeneratedImage, ImageGenerator, PromptEnhancer, RecipeChannel, Result, RunError, RunStep } from '../generation';
 import type { KeyVault, Provider } from '../keys';
 import type {
@@ -15,14 +15,14 @@ import type {
   validateReturned,
 } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
-import { returnedImageBlobKey } from '../projects/records/blobKeys';
+import { setImageBlobKey } from '../projects/records/blobKeys';
 import { logGenerateText } from './logGenerateText';
-import { CURRENT_SCHEMA_VERSION } from '../projects/records/projectRecords';
+import { SET_SCHEMA_VERSION } from '../projects/records/savedSetRecord';
 import type { SavedSetRecord } from '../projects/records/savedSetRecord';
 import { captureViews } from './captureViews';
-import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore } from './generateRunErrors';
-
-const PROVIDER_NAMES: Record<Provider, string> = { gemini: 'Gemini', openai: 'OpenAI' };
+import { enhanceFromImage } from './generate/enhanceFromImage';
+import { scaleReferences } from './generate/scaleReferences';
+import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore, runErrorKeyMissing } from './generateRunErrors';
 
 export interface GenerateInputs {
   projectId: string;
@@ -90,7 +90,7 @@ export type GenerateOutcome =
 type StepFailure = { ok: false; error: RunError };
 const failure = (error: RunError): StepFailure => ({ ok: false, error });
 const cancelled = (): StepFailure => failure({ category: 'aborted', retryable: false, message: 'Cancelled.' });
-const keyMissing = (provider: Provider): StepFailure => failure({ category: 'auth', retryable: false, message: `Add a ${PROVIDER_NAMES[provider]} key in Settings.` });
+const keyMissing = (provider: Provider): StepFailure => failure(runErrorKeyMissing(provider));
 
 // R7, R9, R10, R11, R12, R14: one Generate run. Steps: capture views, enhance the prompt, generate the image, then validate, store the set
 // and create the session. Any failure ends the run with no set kept and the checkpoint of what was produced; a cancel is an `aborted` failure.
@@ -146,33 +146,16 @@ async function capture(inputs: GenerateInputs, deps: GenerateDeps, checkpoint: G
 }
 
 async function enhance(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
-  const apiKey = deps.keys.getKey(inputs.enhancer.provider);
-  if (apiKey === null) return keyMissing(inputs.enhancer.provider);
-  const scaled = await deps.scaleImage(atlasPng, inputs.enhancerImageMaxPx);
-  if (!scaled.ok) return failure({ category: 'engine', retryable: true, message: 'The atlas could not be resized for the enhancer.', details: scaled.error });
-  const key = buildEnhancerKey(inputs); // R39: its text carries the focus of the run's render
-  const atlasFingerprint = await deps.fingerprintImage(scaled.value);
-  const kept = inputs.enhancerSnapshot;
-  if (kept !== undefined && kept.atlasFingerprint === atlasFingerprint && isSameEnhancerKey(kept.key, key)) {
-    logGenerateText('[generate] enhancer skipped', 'Reusing the enhanced prompt of the last run.'); // R35, R41
-    checkpoint.enhancedPrompt = kept.enhancedPrompt;
-    deps.onEnhancedPrompt(kept.enhancedPrompt);
-    return null;
-  }
-  logGenerateText('[generate] enhancer request', key.text); // R35
-  const answer = await deps.createPromptEnhancer(inputs.enhancer.provider).enhance({ model: inputs.enhancer.modelId, prompt: key.text, atlas: scaled.value, level: inputs.enhancerLevel }, { apiKey, signal: deps.signal });
-  if (!answer.ok) return failure(runErrorFromProvider(answer.error));
-  logGenerateText('[generate] enhancer answer', answer.value); // R35
+  const answer = await enhanceFromImage(atlasPng, inputs, deps);
+  if (!answer.ok) return failure(answer.error);
   checkpoint.enhancedPrompt = answer.value;
-  deps.onEnhancedPrompt(answer.value);
-  deps.onEnhancerSnapshot({ key, atlasFingerprint, enhancedPrompt: answer.value }); // R41
   return null;
 }
 
 async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, description: string, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
   const apiKey = deps.keys.getKey(inputs.provider);
   if (apiKey === null) return keyMissing(inputs.provider);
-  const references = await scaleReferences(inputs, deps);
+  const references = await scaleReferences(inputs.references, inputs.referenceImageMaxPx, deps.scaleImage);
   if (!references.ok) return failure({ category: 'engine', retryable: true, message: 'A reference image could not be resized.', details: references.error });
   const prompt = buildImagePrompt({ recipe: recipeForChannel(inputs.channel, inputs.atlasRender), description, referenceCount: references.value.length });
   logGenerateText('[generate] image prompt', prompt); // R35
@@ -183,18 +166,6 @@ async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Bl
   if (!answer.ok) return failure(runErrorFromProvider(answer.error));
   checkpoint.image = answer.value;
   return null;
-}
-
-// R29: the references as they are sent: each one scaled down to the reference size, or untouched for Original (null).
-async function scaleReferences(inputs: GenerateInputs, deps: GenerateDeps): Promise<{ ok: true; value: Blob[] } | { ok: false; error: string }> {
-  if (inputs.referenceImageMaxPx === null) return { ok: true, value: inputs.references };
-  const sent: Blob[] = [];
-  for (const reference of inputs.references) {
-    const scaled = await deps.scaleImage(reference, inputs.referenceImageMaxPx);
-    if (!scaled.ok) return scaled;
-    sent.push(scaled.value);
-  }
-  return { ok: true, value: sent };
 }
 
 // R49: the saved selection lists only the aux views the atlas kept; the coverage reached by selection stays as it was.
@@ -249,10 +220,11 @@ async function validateAndKeep(
     enhancedPrompt,
     provider: inputs.provider,
     modelId: inputs.modelId,
-    atlas: captured.atlas.atlas,
+    atlases: [captured.atlas.atlas],
     cameras: captured.atlas.cameras,
     selection: keepOnlyLaidOutAuxViews(captured.selection.selection, captured.atlas.atlas.droppedAuxIds),
-    returnedImage: { ...returned.value, blobKey: returnedImageBlobKey(setId) },
+    images: [{ ...returned.value, blobKey: setImageBlobKey(setId, 0) }],
+    sheetRequests: [{ provider: inputs.provider, modelId: inputs.modelId, resolutionKey: inputs.resolutionKey, quality: inputs.quality }],
     layerValues: deps.engine.createDefaultLayerValues(),
     status: 'ready' as const,
   };
@@ -267,7 +239,7 @@ async function validateAndKeep(
     bitmap.close();
     return failure(runErrorFromStore(recorded.error));
   }
-  const written = await deps.store.writeBlob(inputs.projectId, newSet.returnedImage.blobKey, image.blob);
+  const written = await deps.store.writeBlob(inputs.projectId, newSet.images[0]!.blobKey, image.blob);
   if (!written.ok) return abandon(runErrorFromStore(written.error));
   await deps.waitForPaint();
   const session = await deps.engine.createSession(deps.renderer, deps.model, newSet, bitmap, [], {
@@ -279,5 +251,5 @@ async function validateAndKeep(
     session.value.dispose();
     return abandon(cancelled().error);
   }
-  return { ok: true, value: { set: { ...newSet, schemaVersion: CURRENT_SCHEMA_VERSION, projectId: inputs.projectId }, session: session.value } };
+  return { ok: true, value: { set: { ...newSet, schemaVersion: SET_SCHEMA_VERSION, projectId: inputs.projectId }, session: session.value } };
 }

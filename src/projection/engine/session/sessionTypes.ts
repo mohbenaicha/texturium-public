@@ -17,7 +17,7 @@ export interface BrushTileRecord {
 // The part of a stored projection set the engine reads (data-model: ProjectionSetRecord). The stored record has more fields.
 export interface ProjectionSetRecord {
   id: string;
-  atlas: AtlasRecord;
+  atlases: AtlasRecord[]; // one per image, in image order
   cameras: CameraRecord[]; // core 0-5 in layer order, then aux
   layerValues: LayerValues;
 }
@@ -25,6 +25,7 @@ export interface ProjectionSetRecord {
 // Immutable and cached: a new object only when a value changed (contracts: getSnapshot).
 export interface SessionSnapshot {
   activeLayers: boolean[];
+  enabledLayers: boolean[]; // false: the layer's camera has no image in this set (custom R22); it cannot be changed or made active
   layerValues: LayerValues;
   canUndo: boolean;
   canRedo: boolean;

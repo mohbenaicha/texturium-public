@@ -50,6 +50,18 @@ describe('buildDepthMaps', () => {
     expect(ledger.peakBytes).toBeGreaterThanOrEqual(SIZE * SIZE * (16 + 4)); // the RGBA32F target (16 bytes per texel) and its 24-bit depth buffer
   });
 
+  it('custom R22 a skipped layer is not rendered and stays cleared to background, the others are built as usual', () => {
+    const { renderer, renderCalls } = createFakeRenderer({ fillPixels: (buffer) => new Float32Array(buffer.buffer).fill(0.25) });
+    const result = buildDepthMaps(renderer, triangle(), [createCameraRecord('core-0'), createCameraRecord('core-1'), createCameraRecord('core-2')], SIZE, new AllocationLedger(), {}, 'depth maps', 'float-target', [false, true, false]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(renderCalls()).toBe(2);
+    expect(result.value.layers).toHaveLength(3);
+    expect(result.value.layers[0]![0]).toBeCloseTo(0.25, 6);
+    expect(result.value.layers[1]!.every((depth) => depth === 1)).toBe(true);
+    expect(result.value.layers[2]![0]).toBeCloseTo(0.25, 6);
+  });
+
   it('R35 a failed render leaves nothing tracked in the ledger', () => {
     const { renderer } = createFakeRenderer({ throwOnRender: 1 });
     const ledger = new AllocationLedger();

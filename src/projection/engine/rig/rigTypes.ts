@@ -32,6 +32,8 @@ export interface SelectionOptions {
   minGainPct?: number;
   maxAux: number;
   extraCandidates: boolean;
+  enabledCores?: number[]; // custom R10: the core views that have an image; their coverage is the baseline (all when absent)
+  minAux?: number; // custom R10: at least this many aux views (10 for the aux sheet)
 }
 
 export const DEFAULT_SELECTION_OPTIONS: SelectionOptions = {

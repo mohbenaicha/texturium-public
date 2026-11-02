@@ -1,5 +1,5 @@
 import type { Result } from '../errors';
-import type { AtlasRecord, ReturnedImageRecord } from './captureTypes';
+import { atlasSidePx, type AtlasRecord, type ReturnedImageRecord } from './captureTypes';
 
 type ReadImageSize =(image: Blob) => Promise<{ width: number; height: number }>;
 
@@ -17,11 +17,24 @@ async function computeSha256Hex(image: Blob): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-// R11, R12: the returned image must be as square as the sent atlas; the record carries the content hash.
-// The blob is only read, never changed.
+// Custom generation R17: a sheet is checked against the aspect of the canvas that was sent (width / height).
+export interface ExpectedAspect {
+  aspect: number;
+}
+
+function describeAspect(aspect: number): string {
+  for (let denominator = 1; denominator <= 16; denominator += 1) {
+    const numerator = aspect * denominator;
+    if (Math.abs(numerator - Math.round(numerator)) < 0.02) return `${Math.round(numerator)}:${denominator}`;
+  }
+  return aspect.toFixed(2);
+}
+
+// R11, R12: the returned image must be as square as the sent atlas (or, for a custom sheet, have the sent aspect); the record
+// carries the content hash. The blob is only read, never changed.
 export async function validateReturned(
   image: Blob,
-  atlas: AtlasRecord,
+  sent: AtlasRecord | ExpectedAspect,
   readImageSize: ReadImageSize = readImageSizeWithBrowser,
 ): Promise<Result<ReturnedImageRecord>> {
   let size: { width: number; height: number };
@@ -38,12 +51,20 @@ export async function validateReturned(
     };
   }
   const longest = Math.max(size.width, size.height);
-  if (longest === 0 || Math.abs(size.width - size.height) / longest > ASPECT_TOLERANCE) {
+  if ('aspect' in sent) {
+    const aspect = size.height === 0 ? 0 : size.width / size.height;
+    if (longest === 0 || Math.abs(aspect - sent.aspect) / sent.aspect > ASPECT_TOLERANCE) {
+      return {
+        ok: false,
+        error: { code: 'aspect-mismatch', message: `The returned image is ${size.width}x${size.height}, which is not the ${describeAspect(sent.aspect)} that was sent.` },
+      };
+    }
+  } else if (longest === 0 || Math.abs(size.width - size.height) / longest > ASPECT_TOLERANCE) {
     return {
       ok: false,
       error: {
         code: 'aspect-mismatch',
-        message: `The returned image is ${size.width}x${size.height}, but the ${atlas.sizePx}px atlas that was sent is square.`,
+        message: `The returned image is ${size.width}x${size.height}, but the ${atlasSidePx(sent)}px atlas that was sent is square.`,
       },
     };
   }

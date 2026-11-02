@@ -115,9 +115,28 @@ describe('runGenerateAction image sizes (R29)', () => {
   });
 });
 
+describe('runGenerateAction: one run at a time (R19)', () => {
+  it('R19 two quick Generate clicks start one run: the second finds the panel already running after the sizes were read', async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const h = setup(async () => {
+      await hold;
+      return success({});
+    });
+    const first = runGenerateAction('p1', h.deps);
+    const second = runGenerateAction('p1', h.deps);
+    expect(await second).toBeNull();
+    expect(h.run).toHaveBeenCalledTimes(1);
+    expect(rows(h)).toHaveLength(1);
+    release();
+    await first;
+    expect(h.enterGenerated).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('runGenerateAction: the enhancer snapshot (R41)', () => {
   const snapshot: NonNullable<GenerateInputs['enhancerSnapshot']> = {
-    key: { provider: 'gemini', modelId: 'gemini-3.8-flash', level: 'low', text: 'text', atlasSizePx: 2048, atlasRender: 'grey', tileBorder: true },
+    key: { provider: 'gemini', modelId: 'gemini-3.8-flash', level: 'low', text: 'text', atlasSizePx: 2048, atlasRender: 'grey', tileBorder: true, overviewCameras: [] },
     atlasFingerprint: 'fp',
     enhancedPrompt: 'kept',
   };

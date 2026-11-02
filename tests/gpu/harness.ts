@@ -36,6 +36,9 @@ import { accumulateAuxFixture, createConstantAuxTexture } from './auxBaseHarness
 import { brushBakeFixture, brushBlendFixture, brushScript, brushUndoFixture } from './brushHarness';
 import { brushBench } from './brushBench';
 import { layerCoverageFixture, layerCoverageRebuildFixture } from './layerCoverageHarness';
+import { captureSheetFixture } from './captureSheetHarness';
+import { multiImageSessionFixture } from './multiImageSessionHarness';
+import { runLiveCustomPreset } from './customLiveHarness';
 import { sessionCacheFixture, sessionContextLossFixture, sessionEditFixture, sessionExportFixture, sessionLifecycleFixture, sessionMemoryFixture, sessionPresetFixture, sessionResetUndoFixture, sessionRobustnessFixture, sessionStrokeRollbackFixture, sessionVramFixture } from './sessionHarness';
 import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, overlapFixture } from './bakeHarness';
 import { compareDepthStorage } from './depthStorageHarness';
@@ -58,6 +61,7 @@ import { measureCandidateCoverage } from '../../src/projection/engine/rig/measur
 import { renderTriangleIds } from '../../src/projection/engine/rig/renderTriangleIds';
 import type { CurvePoint, SelectionOptions } from '../../src/projection/engine/rig/rigTypes';
 import { selectViews } from '../../src/projection/engine/rig/selectViews';
+import { imageSourceOfBlob } from './imageSourceOfBlob';
 
 export interface GpuProbe {
   hasWebGl2: boolean;
@@ -424,7 +428,7 @@ async function blendSphere(request: BlendSphereRequest): Promise<BlendSphereSumm
     const captured = await captureAtlas(renderer, model, chosen.value, 2048);
     if (!captured.ok) return { ok: false, errorCode: captured.error.code };
     const returned = await createSolidTileImage(2048, captured.value.cameras, request.tileColours);
-    const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, returned, captured.value.atlas, new AllocationLedger());
+    const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, await imageSourceOfBlob(returned), [captured.value.atlas], new AllocationLedger());
     if (!core.ok) return { ok: false, errorCode: core.error.code };
     const auxTexture = createConstantAuxTexture(request.auxColour);
     const material = createLiveBlendMaterial(core.value, auxTexture);
@@ -571,7 +575,7 @@ async function measureVisibility(fileName: string): Promise<VisibilitySummary> {
     const captured = await captureAtlas(renderer, model, chosen.value, 2048);
     if (!captured.ok) return { ok: false, errorCode: captured.error.code };
     const ledger = new AllocationLedger();
-    const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, captured.value.png, captured.value.atlas, ledger);
+    const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, await imageSourceOfBlob(captured.value.png), [captured.value.atlas], ledger);
     if (!core.ok) return { ok: false, errorCode: core.error.code };
     const summary: VisibilitySummary = {
       ok: true,
@@ -626,6 +630,9 @@ declare global {
       brushUndoFixture: typeof brushUndoFixture;
       brushBlendFixture: typeof brushBlendFixture;
       brushBakeFixture: typeof brushBakeFixture;
+      multiImageSessionFixture: typeof multiImageSessionFixture;
+      runLiveCustomPreset: typeof runLiveCustomPreset;
+      captureSheetFixture: typeof captureSheetFixture;
       sessionLifecycleFixture: typeof sessionLifecycleFixture;
       sessionEditFixture: typeof sessionEditFixture;
       sessionContextLossFixture: typeof sessionContextLossFixture;
@@ -679,6 +686,9 @@ window.harness = {
   brushUndoFixture,
   brushBlendFixture,
   brushBakeFixture,
+  multiImageSessionFixture,
+  runLiveCustomPreset,
+  captureSheetFixture,
   sessionLifecycleFixture,
   sessionEditFixture,
   sessionContextLossFixture,

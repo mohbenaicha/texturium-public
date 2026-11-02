@@ -57,6 +57,8 @@ export interface ProjectStore {
   loadSet(setId: string): Promise<StoreResult<SavedSetRecord>>;
   /** Files first, then tiles, record and the project's id of the set; pictures are never touched (textures R14). A failure while removing files keeps the record (some files may be gone). An unknown id succeeds; with `listedIn`, a project that still lists it loses the id (a row whose record is missing). */
   deleteSet(setId: string, listedIn?: string): Promise<StoreResult<void>>;
+  /** Custom R20: deletes the files of `sets/<id>/` folders that no set record of the project backs (a crashed or failed keep leaves one); with `onlySetId`, only that folder. Call it when a project opens writable. */
+  sweepOrphanSetFiles(projectId: string, onlySetId?: string): Promise<StoreResult<{ deleted: number }>>;
   /** Changed tiles only; a neutral tile (all 1.0) removes the stored one. */
   /** Patches `layerValues` only, so the store-owned `baked` and `status` stay as stored (the autosave of an open set). */
   saveLayerValues(setId: string, layerValues: LayerValues): Promise<StoreResult<void>>;

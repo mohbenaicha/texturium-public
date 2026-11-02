@@ -27,6 +27,27 @@ function setup(options: { initial?: Parameters<typeof createFakeProjectionSessio
   return { store, session, row };
 }
 
+describe('ProjectionsTab with a layer that has no image (custom R22)', () => {
+  const initial = { enabledLayers: [true, true, false, true, true, true] };
+
+  it('custom R22 the row is dimmed, says why, and a click changes nothing', () => {
+    const { store, session, row } = setup({ initial });
+    const back = row('Back');
+    expect((back as HTMLButtonElement).disabled).toBe(true);
+    expect(back.closest('li')?.getAttribute('data-unassigned')).toBe('true');
+    expect(back.getAttribute('title')).toBe('No image for this view');
+    fireEvent.click(back);
+    expect(store.getState().activeLayers[2]).toBe(false);
+    expect(session.callsTo('setLayerActive')).toHaveLength(0);
+  });
+
+  it('custom R22 the other rows stay usable', () => {
+    const { row } = setup({ initial });
+    expect((row('Front') as HTMLButtonElement).disabled).toBe(false);
+    expect(row('Front').closest('li')?.getAttribute('data-unassigned')).toBeNull();
+  });
+});
+
 describe('ProjectionsTab', () => {
   it('R4 shows six rows in order, each with number, name and a weight meter of 0.50 by default', () => {
     setup();

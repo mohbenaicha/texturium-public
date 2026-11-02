@@ -15,6 +15,15 @@ function setup(initial: Parameters<typeof createFakeProjectionSession>[0] = {}) 
   return { store, session, badge };
 }
 
+describe('LayerBadges with a layer that has no image (custom R22)', () => {
+  it('custom R22 its badge is disabled and says why; the others stay usable', () => {
+    const { badge } = setup({ enabledLayers: [true, true, false, true, true, true] });
+    expect((badge(3) as HTMLButtonElement).disabled).toBe(true);
+    expect(badge(3).getAttribute('title')).toBe('No image for this view');
+    expect((badge(1) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
 describe('LayerBadges', () => {
   it('R19 shows badges 1 to 6 and marks the active layers', () => {
     const { store, badge } = setup();

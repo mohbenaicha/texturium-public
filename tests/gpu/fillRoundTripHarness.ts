@@ -1,5 +1,5 @@
 import { WebGLRenderer } from 'three';
-import { ensureUvs, loadModel, type AtlasRecord, type CameraRecord } from '../../src/projection/engine/index';
+import { atlasSidePx, ensureUvs, loadModel, type AtlasRecord, type CameraRecord } from '../../src/projection/engine/index';
 import { AllocationLedger } from '../../src/projection/engine/budget/allocationLedger';
 import { computeTileRect } from '../../src/projection/engine/capture/layout/computeScaleUp';
 import { accumulateAuxBase } from '../../src/projection/engine/reproject/accumulateAuxBase';
@@ -12,6 +12,7 @@ import { createDefaultLayerValues } from '../../src/projection/engine/weights/la
 import type { TilePlacement } from '../../src/projection/engine/capture/layout/layoutTypes';
 import { renderGreySnapshots } from '../../src/projection/engine/capture/renderGreySnapshots';
 import { buildFillLayout } from './fillExperimentHarness';
+import { imageSourceOfBlob } from './imageSourceOfBlob';
 import { createSolidTileImage } from './solidTileImage';
 import { renderView } from './trimExperimentHarness';
 
@@ -158,9 +159,10 @@ interface AuxBaseRead {
 
 async function readAuxBase(renderer: WebGLRenderer, geometry: import('three').BufferGeometry, cameras: CameraRecord[], atlas: AtlasRecord, image: Blob): Promise<AuxBaseRead | string> {
   const ledger = new AllocationLedger();
-  const core = await buildCoreResources(renderer, geometry, cameras, image, atlas, ledger);
+  const images = await imageSourceOfBlob(image);
+  const core = await buildCoreResources(renderer, geometry, cameras, images, [atlas], ledger);
   if (!core.ok) return `core: ${core.error.message}`;
-  const aux = await accumulateAuxBase(renderer, geometry, core.value, cameras.slice(CORE_COUNT), atlas, image, ledger);
+  const aux = await accumulateAuxBase(renderer, geometry, core.value, cameras.slice(CORE_COUNT), [atlas], images, ledger);
   if (!aux.ok) {
     core.value.dispose();
     return `aux: ${aux.error.message}`;
@@ -183,7 +185,7 @@ async function bakeThroughSession(
   greyAtlas: Uint8ClampedArray,
 ): Promise<{ bake: string; projectedAtlas: string; silhouetteMismatchPct: number }> {
   const bitmap = await createImageBitmap(image);
-  const set: ProjectionSetRecord = { id: 'set-1', atlas, cameras, layerValues: createDefaultLayerValues() };
+  const set: ProjectionSetRecord = { id: 'set-1', atlases: [atlas], cameras, layerValues: createDefaultLayerValues() };
   const opened = await createSession(renderer, model, set, bitmap, [], {});
   if (!opened.ok) throw new Error(`session: ${opened.error.message}`);
   const baked = await opened.value.bake({ sizePx: bakePx });
@@ -194,16 +196,17 @@ async function bakeThroughSession(
   canvas.getContext('2d')!.putImageData(flipped, 0, 0);
 
   // The snapshot view: the model textured with the bake, rendered from the same cameras into the same tiles as the grey atlas.
-  const atlasCanvas = new OffscreenCanvas(atlas.sizePx, atlas.sizePx);
+  const atlasSide = atlasSidePx(atlas);
+  const atlasCanvas = new OffscreenCanvas(atlasSide, atlasSide);
   const atlasContext = atlasCanvas.getContext('2d')!;
   atlasContext.fillStyle = '#303030';
-  atlasContext.fillRect(0, 0, atlas.sizePx, atlas.sizePx);
+  atlasContext.fillRect(0, 0, atlasSide, atlasSide);
   placements.forEach((tile, index) => {
     const { x, y, w, h } = tile.content;
     const pixels = renderView(renderer, model.geometry, cameras[index]!, tile.window, w, h, 'textured', { pixels: new Uint8Array(baked.value.pixels), sizePx: bakePx });
     atlasContext.putImageData(new ImageData(new Uint8ClampedArray(pixels), w, h), x, y);
   });
-  const projected = atlasContext.getImageData(0, 0, atlas.sizePx, atlas.sizePx).data;
+  const projected = atlasContext.getImageData(0, 0, atlasSide, atlasSide).data;
   // The grey atlas has a #303030 background; the textured render clears to black. Every unique colour has a channel at 255 or close.
   const isGreyModel = (data: Uint8ClampedArray, at: number) => Math.abs(data[at]! - 48) > 6 || Math.abs(data[at + 1]! - 48) > 6 || Math.abs(data[at + 2]! - 48) > 6;
   const isColourModel = (data: Uint8ClampedArray, at: number) => Math.max(data[at]!, data[at + 1]!, data[at + 2]!) > 24;
@@ -212,7 +215,7 @@ async function bakeThroughSession(
   for (const tile of placements) {
     for (let y = tile.content.y; y < tile.content.y + tile.content.h; y += 1) {
       for (let x = tile.content.x; x < tile.content.x + tile.content.w; x += 1) {
-        const at = 4 * (y * atlas.sizePx + x);
+        const at = 4 * (y * atlasSide + x);
         const grey = isGreyModel(greyAtlas, at);
         const colour = isColourModel(projected, at);
         if (grey || colour) union += 1;
@@ -256,9 +259,10 @@ export async function runFillRoundTrip(fileName: string, atlasPx: number, requir
     const { placements, cameras: picked } = built.value;
     const geometry = withUvs.value.geometry;
 
-    const fillCameras: CameraRecord[] = placements.map((tile) => ({ ...picked[tile.cameraIndex]!, cropRect: tile.cropRect, trimRect: tile.trimRect }));
+    const fillCameras: CameraRecord[] = placements.map((tile) => ({ ...picked[tile.cameraIndex]!, cropRect: tile.cropRect, trimRect: tile.trimRect, imageIndex: 0 }));
     const fillAtlas: AtlasRecord = {
-      sizePx: atlasPx,
+      canvas: { width: atlasPx, height: atlasPx },
+      kind: 'core',
       cameraIds: fillCameras.map((camera) => camera.id),
       squarePx: placements.map((tile) => tile.squarePx),
       layout: 'trimmed',

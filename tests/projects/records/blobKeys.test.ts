@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isPlainSetId, returnedImageBlobKey } from '../../../src/projects/records/blobKeys';
+import { isPlainSetId, setImageBlobKey } from '../../../src/projects/records/blobKeys';
 
 describe('blob key names', () => {
-  it('R3 returned images live in the set folder', () => {
-    expect(returnedImageBlobKey('set-9')).toBe('sets/set-9/returned.png');
+  it('custom R25 a set\'s images live in the set folder, one file per image index', () => {
+    expect(setImageBlobKey('set-9', 0)).toBe('sets/set-9/images/0');
+    expect(setImageBlobKey('set-9', 3)).toBe('sets/set-9/images/3');
   });
 
   it('R3 a set id is a plain name: separators, dot segments, spaces and empty ids are refused', () => {

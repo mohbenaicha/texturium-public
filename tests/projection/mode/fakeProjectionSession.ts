@@ -25,6 +25,7 @@ const OK: Result<void> = { ok: true, value: undefined };
 export function createFakeSnapshot(patch: Partial<SessionSnapshot> = {}): SessionSnapshot {
   return {
     activeLayers: [false, false, false, false, false, false],
+    enabledLayers: [true, true, true, true, true, true],
     layerValues: { v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] },
     canUndo: false,
     canRedo: false,
@@ -78,6 +79,7 @@ export function createFakeProjectionSession(initial: Partial<SessionSnapshot> = 
     if (snapshot.phase === 'disposed') return failed('aborted', 'The projection session was disposed.');
     if (snapshot.phase === 'rebuilding') return failed('context-lost', 'The graphics context was lost; the session is waiting for rebuild().');
     if (layer !== undefined && !(Number.isInteger(layer) && layer >= 0 && layer < LAYER_COUNT)) return failed('internal', `Layer ${layer} does not exist.`);
+    if (layer !== undefined && snapshot.enabledLayers[layer] === false) return failed('internal', `Layer ${layer} has no image in this set and cannot be changed.`);
     return undefined;
   };
   // Records the call, then answers with the session's refusal, or the failure queued for it, if any.

@@ -50,6 +50,7 @@ export function buildDepthMaps(
   hooks: ProgressHooks = {},
   ledgerName = 'depth maps',
   storage: DepthStorage = renderer.extensions.has('EXT_color_buffer_float') ? 'float-target' : 'packed-bytes',
+  skip: readonly boolean[] = [], // custom R22: a layer marked true is not rendered and stays background (a camera with no image)
 ): Result<DepthMaps> {
   if (renderer.getContext().isContextLost()) {
     return { ok: false, error: { code: 'context-lost', message: 'The graphics context was lost.' } };
@@ -93,6 +94,10 @@ export function buildDepthMaps(
       if (aborted) return;
       if (hooks.signal?.aborted) {
         aborted = true;
+        return;
+      }
+      if (skip[layer]) {
+        layers.push(data.subarray(layer * sizePx * sizePx, (layer + 1) * sizePx * sizePx).fill(1));
         return;
       }
       material.uniforms.uPos!.value = new Vector3().fromArray(record.position);

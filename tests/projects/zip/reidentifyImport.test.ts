@@ -4,7 +4,7 @@ import { reidentifyImport, type ImportedParts } from '../../../src/projects/zip/
 import { omit, sampleProjectRecord } from '../projectFixtures';
 import { brushTile, sampleNewSet } from '../store/storeFixtures';
 
-const savedSet = (id: string, extra: Partial<SavedSetRecord> = {}): SavedSetRecord => ({ ...sampleNewSet(id), schemaVersion: 1, projectId: 'zip-project', ...extra });
+const savedSet = (id: string, extra: Partial<SavedSetRecord> = {}): SavedSetRecord => ({ ...sampleNewSet(id), schemaVersion: 2, projectId: 'zip-project', ...extra });
 
 function sampleParts(): ImportedParts {
   const first = savedSet('set-1', { baked: { sizePx: 4096, at: '2026-10-18T10:00:00.000Z' } });
@@ -34,7 +34,7 @@ describe('reidentifyImport', () => {
 
   it('projects R12 a set\'s returned image is re-pointed to its new folder, and a picture made from the set follows its new id', () => {
     const { parts } = reidentifyImport(sampleParts(), IDS);
-    expect(parts.sets[0]!.returnedImage.blobKey).toBe('sets/new-1/returned.png');
+    expect(parts.sets[0]!.images[0]!.blobKey).toBe('sets/new-1/images/0');
     expect(parts.sets[1]!.baked).toBeUndefined();
     expect(parts.project.pictures.map((picture) => picture.origin.setId)).toEqual(['new-1']);
   });
@@ -57,9 +57,9 @@ describe('reidentifyImport', () => {
 
   it('projects R12 the mapper changes a key only when it starts with an old set folder, whole segment included', () => {
     const { mapKey } = reidentifyImport(sampleParts(), IDS);
-    expect(mapKey('sets/set-1/returned.png')).toBe('sets/new-1/returned.png');
+    expect(mapKey('sets/set-1/images/0')).toBe('sets/new-1/images/0');
     expect(mapKey('sets/set-2/nested/bake-x.png')).toBe('sets/new-2/nested/bake-x.png');
-    expect(mapKey('sets/set-10/returned.png')).toBe('sets/set-10/returned.png');
+    expect(mapKey('sets/set-10/images/0')).toBe('sets/set-10/images/0');
     expect(mapKey('sets/set-1')).toBe('sets/set-1');
     expect(mapKey('other/sets/set-1/a.png')).toBe('other/sets/set-1/a.png');
     expect(mapKey('model.glb')).toBe('model.glb');
@@ -70,9 +70,9 @@ describe('reidentifyImport', () => {
     const { parts, mapKey } = reidentifyImport(sampleParts(), swapped);
     expect(mapKey('sets/set-1/a.png')).toBe('sets/set-2/a.png');
     expect(mapKey('sets/set-2/a.png')).toBe('sets/set-1/a.png');
-    expect(parts.sets.map((set) => [set.id, set.returnedImage.blobKey])).toEqual([
-      ['set-2', 'sets/set-2/returned.png'],
-      ['set-1', 'sets/set-1/returned.png'],
+    expect(parts.sets.map((set) => [set.id, set.images[0]!.blobKey])).toEqual([
+      ['set-2', 'sets/set-2/images/0'],
+      ['set-1', 'sets/set-1/images/0'],
     ]);
   });
 

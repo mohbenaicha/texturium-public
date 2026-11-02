@@ -24,6 +24,12 @@ const snapshotOptionsFor = (render: AtlasRender, snapshotLook: () => SnapshotLoo
   return {};
 };
 
+// Generate R37, R40: how the snapshots of a run are drawn, for the standard atlas and the custom sheets alike.
+export function buildSnapshotOptions(render: AtlasRender, tileBorder: boolean, snapshotLook: () => SnapshotLook): SnapshotOptions {
+  const options = snapshotOptionsFor(render, snapshotLook);
+  return tileBorder ? { ...options, tileBorder: true } : options;
+}
+
 // Generate R7, R37: picks the cameras and captures the atlas, for a run and for the preview alike, so what the preview shows is what a run would send.
 // With the viewport render the snapshots are a drawing of the viewport's scene, the wireframe and depth renders map to the engine's `wireframe` and `depth` options, and the grey render has no option; with `tileBorder` the engine also draws the white border around every tile (R40).
 export async function captureViews(request: { atlasSizePx: number; atlasRender: AtlasRender; tileBorder: boolean }, deps: CaptureViewsDeps, onProgress: (fraction: number) => void = () => undefined): Promise<CaptureViewsResult> {
@@ -32,8 +38,7 @@ export async function captureViews(request: { atlasSizePx: number; atlasRender: 
     onProgress: (update) => onProgress(update.fraction * CHOOSE_SHARE),
   });
   if (!chosen.ok) return chosen;
-  const render = snapshotOptionsFor(request.atlasRender, deps.snapshotLook);
-  const options: SnapshotOptions = request.tileBorder ? { ...render, tileBorder: true } : render;
+  const options = buildSnapshotOptions(request.atlasRender, request.tileBorder, deps.snapshotLook);
   const atlas = await deps.engine.captureAtlas(
     deps.renderer,
     deps.model,

@@ -34,6 +34,7 @@ import { UndoStack, type TileKey } from '../../src/projection/engine/weights/und
 import { createOccludedSphereModel, createSphereModel } from '../support/sphereModel';
 import { createConstantAuxTexture } from './auxBaseHarness';
 import { prepareFixture, sha256Hex, snapshotLedger } from './bakeHarness';
+import { imageSourceOfBlob } from './imageSourceOfBlob';
 import { createSolidTileImage } from './solidTileImage';
 
 const NEUTRAL_HALF = 0x3c00; // 1.0 as a half float
@@ -61,7 +62,7 @@ export async function prepareSphere(tileColour = [200, 60, 60], occluder = false
   if (!captured.ok) return { errorCode: captured.error.code };
   const returned = await createSolidTileImage(2048, captured.value.cameras, captured.value.cameras.map(() => tileColour));
   const ledger = new AllocationLedger();
-  const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, returned, captured.value.atlas, ledger);
+  const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, await imageSourceOfBlob(returned), [captured.value.atlas], ledger);
   if (!core.ok) return { errorCode: core.error.code };
   const brush = createBrushMaps(renderer, core.value.mapSizePx, ledger);
   if (!brush.ok) return { errorCode: brush.error.code };

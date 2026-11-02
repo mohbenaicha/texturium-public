@@ -1,13 +1,13 @@
 import type { BufferGeometry, DataArrayTexture, WebGLRenderer } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
-import type { AtlasRecord, CameraRecord } from '../capture/captureTypes';
+import { atlasSidePx, type AtlasRecord, type CameraRecord } from '../capture/captureTypes';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import type { RigCameraRecord } from '../rig/rigTypes';
 import { buildDepthMaps } from './buildDepthMaps';
 import { buildReachMaps } from './buildReachMaps';
-import type { ReturnedImage } from './openReturnedImage';
-import { computeColorSizePx, computeMapSizePx } from './reprojectParams';
+import type { ImageSource } from './imageSource';
+import { computeMapSizePx } from './reprojectParams';
 import { uploadCoreAtlas } from './uploadCoreAtlas';
 
 // The resident GPU data of the six core layers (R35, R44). One t x t layer per core camera in each array.
@@ -21,26 +21,27 @@ export interface CoreResources {
   dispose(): void;
 }
 
-// Builds the core atlas, depth maps and reach maps for the returned image. cameras is the captured atlas's camera list
-// (core 0-5 first); the returned image has the atlas's layout (R49). Pass an already decoded bitmap to decode the image only
-// once across the entry-time steps; the caller then closes it.
+// Builds the core atlas, depth maps and reach maps for the set's images. cameras is the set's camera list (core 0-5 first); each
+// image has its atlas's layout (R49). The maps' side follows the longest canvas side. A core camera with no image (custom R22)
+// gets a cleared depth map, so its reach map is all zero: it is invalid everywhere and nothing reads it.
 export async function buildCoreResources(
   renderer: WebGLRenderer,
   geometry: BufferGeometry,
   cameras: CameraRecord[],
-  returned: ReturnedImage,
-  atlas: AtlasRecord,
+  source: ImageSource,
+  atlases: AtlasRecord[],
   ledger: AllocationLedger,
   hooks: ProgressHooks = {},
 ): Promise<Result<CoreResources>> {
-  const mapSizePx = computeMapSizePx(atlas.sizePx);
+  const mapSizePx = computeMapSizePx(Math.max(...atlases.map(atlasSidePx)));
   const core = cameras.slice(0, 6);
 
-  const coreAtlas = await uploadCoreAtlas(returned, core, atlas, ledger);
+  const coreAtlas = await uploadCoreAtlas(source, core, atlases, ledger, renderer.capabilities?.maxTextureSize, hooks.signal);
   if (!coreAtlas.ok) return coreAtlas;
   hooks.onProgress?.({ phase: 'Uploading the core atlas', fraction: 1 });
 
-  const depth = buildDepthMaps(renderer, geometry, core, mapSizePx, ledger, hooks);
+  const unassigned = core.map((camera) => camera.imageIndex === null);
+  const depth = buildDepthMaps(renderer, geometry, core, mapSizePx, ledger, hooks, undefined, undefined, unassigned);
   if (!depth.ok) {
     coreAtlas.value.dispose();
     ledger.untrack('core atlas');
@@ -56,7 +57,7 @@ export async function buildCoreResources(
       depth: depth.value.texture,
       reach,
       mapSizePx,
-      colorSizePx: computeColorSizePx(atlas.squarePx),
+      colorSizePx: coreAtlas.value.image.width,
       cameras: core,
       dispose() {
         coreAtlas.value.dispose();

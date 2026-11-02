@@ -27,6 +27,16 @@ describe('toggleLayerActive', () => {
     expect(session.callsTo('setLayerActive')).toHaveLength(0);
   });
 
+  it('custom R22 a layer without an image is refused by the session, so a key or a badge changes neither side', () => {
+    const store = createModeStore();
+    const session = createFakeProjectionSession({ enabledLayers: [true, true, false, true, true, true] });
+    expect(toggleLayerActive(store, session, 2).ok).toBe(false);
+    expect(store.getState().activeLayers).toEqual([false, false, false, false, false, false]);
+    expect(session.getSnapshot().activeLayers[2]).toBe(false);
+    expect(toggleLayerActive(store, session, 3).ok).toBe(true);
+    expect(store.getState().activeLayers[3]).toBe(true);
+  });
+
   it('R19 when the engine refuses, the failure comes back and the store keeps the flag it had', () => {
     const store = createModeStore();
     const session = createFakeProjectionSession({ phase: 'rebuilding' });

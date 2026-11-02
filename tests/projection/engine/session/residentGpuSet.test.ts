@@ -2,6 +2,7 @@ import { ShaderMaterial, type BufferGeometry, type WebGLRenderer } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AllocationLedger } from '../../../../src/projection/engine/budget/allocationLedger';
 import type { AtlasRecord } from '../../../../src/projection/engine/capture/captureTypes';
+import { sourceFromBitmap } from '../../../../src/projection/engine/reproject/imageSource';
 import { ResidentGpuSet } from '../../../../src/projection/engine/session/residentGpuSet';
 import type { SessionGpu } from '../../../../src/projection/engine/session/buildSessionResources';
 
@@ -29,8 +30,8 @@ function newSet(ledger: AllocationLedger, log: string[]): ResidentGpuSet {
     renderer: {} as WebGLRenderer,
     geometry: {} as BufferGeometry,
     cameras: [],
-    atlas: {} as AtlasRecord,
-    returned: {} as ImageBitmap,
+    atlases: [{} as AtlasRecord],
+    images: sourceFromBitmap({ width: 64, height: 64 } as ImageBitmap),
     gpu: fakeGpu('first', log),
     ledger,
   });

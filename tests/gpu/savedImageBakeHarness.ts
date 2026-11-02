@@ -70,7 +70,7 @@ function renderTexturedViews(renderer: WebGLRenderer, model: LoadedModel, camera
 
 // Manual: runs a returned image saved from a live run (research/live/<atlas>/runs/<run>/image.png) through the real projection session
 // on the atlas records it was generated for, bakes it, and renders the model with that bake, so a person can judge how it reprojects.
-export async function bakeSavedImage(fileName: string, set: { atlas: AtlasRecord; cameras: CameraRecord[] }, returnedPngBase64: string, bakePx: number): Promise<SavedImageBake> {
+export async function bakeSavedImage(fileName: string, set: { atlases: AtlasRecord[]; cameras: CameraRecord[] }, returnedPngBase64: string, bakePx: number): Promise<SavedImageBake> {
   const loaded = await loadModel(await (await fetch(`/tests/fixtures/models/${fileName}`)).arrayBuffer());
   if (!loaded.ok) return { ok: false, errorCode: loaded.error.code, errorMessage: loaded.error.message };
   let model = loaded.value;
@@ -82,7 +82,7 @@ export async function bakeSavedImage(fileName: string, set: { atlas: AtlasRecord
   const renderer = new WebGLRenderer({ canvas: document.createElement('canvas'), preserveDrawingBuffer: true });
   const bitmap = await createImageBitmap(base64ToBlob(returnedPngBase64));
   try {
-    const opened = await createSession(renderer, model, { id: 'saved-image', atlas: set.atlas, cameras: set.cameras, layerValues: createDefaultLayerValues() }, bitmap, [], {});
+    const opened = await createSession(renderer, model, { id: 'saved-image', atlases: set.atlases, cameras: set.cameras, layerValues: createDefaultLayerValues() }, bitmap, [], {});
     if (!opened.ok) return { ok: false, errorCode: opened.error.code, errorMessage: opened.error.message };
     const baked = await opened.value.bake({ sizePx: bakePx });
     opened.value.dispose();
