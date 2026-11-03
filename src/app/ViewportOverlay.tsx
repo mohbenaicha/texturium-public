@@ -4,13 +4,16 @@ import { generateStore } from '../generation';
 import type { LoadedModel } from '../projection/engine';
 import { ProjectionModeView } from '../projection/mode';
 import type { ProjectStore } from '../projects/ProjectStore';
-import { LoadingOverlay } from '../ui-kit';
+import { meshEditStore } from '../meshEdit/meshEditStore';
+import { MeshEditView } from '../meshEdit/ui/MeshEditView';
+import { Icon, IconButton, LoadingOverlay } from '../ui-kit';
 import { ViewportCorner, ViewportSettingsPanel, type Viewport } from '../viewport';
 import { describeViewportBusy } from './describeViewportBusy';
 import { SetupOverlayHost } from './generate/SetupOverlayHost';
 import type { SetLayerViews } from './host/describeSetLayers';
 import { HostMessage } from './host/HostMessage';
 import type { ProjectionHost } from './host/useProjectionHost';
+import type { MeshEditMode } from './meshEdit/useMeshEditMode';
 import { useViewportSettings } from './useViewportSettings';
 import { ViewportStats } from './ViewportStats';
 
@@ -26,10 +29,11 @@ interface ViewportOverlayProps {
   engineModel: LoadedModel | null; // the model the setup overlay takes its snapshots of; null while there is none
   setupOpen: boolean; // the custom generation setup overlay is shown (custom R2)
   onSetupClose: () => void;
+  meshEdit: MeshEditMode; // the mesh edit mode (spec mesh/edit)
 }
 
 // What is drawn over the viewport: the corner with the gear popover and the model's counts, the projection tools of the open set, the leave-failure message and, while something is loading (the model, UVs or a projection set being built), the loading overlay.
-export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount, engineModel, setupOpen, onSetupClose }: ViewportOverlayProps): React.JSX.Element {
+export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount, engineModel, setupOpen, onSetupClose, meshEdit }: ViewportOverlayProps): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { settings, change } = useViewportSettings(store, viewport);
   const unwrap = useStore(generateStore, (state) => state.unwrap);
@@ -44,6 +48,17 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
         settingsPanel={<ViewportSettingsPanel settings={settings} onChange={change} />}
         gridShown={settings.grid}
         onGridShownChange={(grid) => change({ grid })}
+        moreButtons={
+          <IconButton
+            testId="viewport-edit-mesh"
+            label="Edit mesh"
+            icon={<Icon name="edit-mesh" />}
+            pressed={meshEdit.running !== null}
+            disabled={meshEdit.running === null && meshEdit.entryBlock !== null}
+            {...(meshEdit.entryBlock === null ? {} : { disabledReason: meshEdit.entryBlock })}
+            onClick={meshEdit.enter}
+          />
+        }
       >
         <ViewportStats triangleCount={triangleCount} vertexCount={vertexCount} />
       </ViewportCorner>
@@ -58,6 +73,19 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
           onBake={async (result) => void (await host.leave('bake', result))}
           onError={host.reportModeError}
           inputLocked={inputLocked}
+        />
+      )}
+      {meshEdit.running !== null && (
+        <MeshEditView
+          edit={meshEdit.running}
+          store={meshEditStore}
+          canRestore={meshEdit.canRestore}
+          working={meshEdit.working}
+          onApply={meshEdit.apply}
+          onCancel={meshEdit.close}
+          onRestore={meshEdit.restore}
+          leavePrompt={meshEdit.leavePrompt}
+          onLeaveChoice={meshEdit.answerLeave}
         />
       )}
       <HostMessage failure={host.leaveFailure} onRetry={() => void host.retry()} onDiscard={host.discard} />

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mesh edit harness</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      /* off the page origin, like the canvas in the app next to its panels: a pick that mixes page and canvas coordinates misses */
+      #container { position: relative; width: 640px; height: 480px; margin: 200px 0 0 420px; }
+    </style>
+  </head>
+  <body>
+    <div id="container"></div>
+    <script type="module" src="./meshEdit.harness.ts"></script>
+  </body>
+</html>

@@ -33,7 +33,7 @@ export async function runUnwrap(projectId: string, options: UnwrapOptions, deps:
   try {
     const bytes = await stored.arrayBuffer().catch(() => null);
     if (bytes === null) return failure({ category: 'storage-failed', retryable: false, message: 'The model file for this project could not be read.' });
-    const model = await deps.engine.loadModel(bytes);
+    const model = await deps.engine.loadModel(bytes, { includeHidden: true }); // mesh edit R32: hidden parts are unwrapped too, and the result carries no hidden marks
     if (!model.ok) return failure(runErrorFromEngine(model.error));
     geometries.push(model.value.geometry);
     const unwrapped = await deps.engine.ensureUvs(model.value, options, { onProgress: (update) => deps.report(update.fraction * UNWRAP_SHARE) });

@@ -65,6 +65,7 @@ describe('importModelFlow', () => {
     const bytes = vi.fn(async () => png);
     const fakeAsset: ModelAsset = {
       root: {} as ModelAsset['root'],
+      meshes: [],
       materials: [],
       sourceMaterials: [],
       bounds: { center: {} as never, radius: 1 },

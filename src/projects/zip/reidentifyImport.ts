@@ -36,6 +36,7 @@ export function reidentifyImport(parts: ImportedParts, ids: ImportIdentities): {
     pictures: parts.project.pictures.map((picture) => ({ ...picture, blobKey: mapKey(picture.blobKey), origin: { ...picture.origin, setId: newSetId(picture.origin.setId) } })),
   };
   if (parts.project.activeSetId !== undefined) project.activeSetId = newSetId(parts.project.activeSetId);
+  if (parts.project.originalModelBlobKey !== undefined) project.originalModelBlobKey = mapKey(parts.project.originalModelBlobKey);
   const sets = parts.sets.map((set): SavedSetRecord => ({ ...set, id: newSetId(set.id), projectId: ids.projectId, images: set.images.map((image) => ({ ...image, blobKey: mapKey(image.blobKey) })) }));
   return { parts: { project, sets, tiles: parts.tiles.map((tile) => ({ ...tile, setId: newSetId(tile.setId) })) }, mapKey };
 }

@@ -8,6 +8,8 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { flagsFromRanges, readHiddenMarks } from '../../../meshEdit/model/hiddenMarks';
+import { removeHiddenTriangles } from '../../../meshEdit/model/removeHiddenTriangles';
 import type { Result } from '../errors';
 import type { LoadedModel } from './modelTypes';
 
@@ -96,7 +98,11 @@ function invalid(message: string, detail?: string): Result<LoadedModel> {
   return { ok: false, error: { code: 'model-invalid', message, ...(detail === undefined ? {} : { detail }) } };
 }
 
-export async function loadModel(glb: ArrayBuffer): Promise<Result<LoadedModel>> {
+interface LoadModelOptions {
+  includeHidden?: boolean; // mesh edit R30: Generate UV and the edit mode read the whole model, hidden triangles included
+}
+
+export async function loadModel(glb: ArrayBuffer, options: LoadModelOptions = {}): Promise<Result<LoadedModel>> {
   const externalUri = findExternalBufferUri(glb);
   if (externalUri !== undefined) {
     return invalid('This model refers to an external file. Export it as a single self-contained GLB.', externalUri);
@@ -116,7 +122,12 @@ export async function loadModel(glb: ArrayBuffer): Promise<Result<LoadedModel>> 
     return invalid('Some meshes in this model have UVs and some do not. Give every mesh UVs, or remove them all.');
   }
 
-  const parts = meshes.map(extractMeshGeometry);
+  const hiddenRanges = options.includeHidden ? new Map() : readHiddenMarks(scene.userData);
+  const parts = meshes
+    .map(extractMeshGeometry)
+    .map((part, ordinal) => (hiddenRanges.has(ordinal) ? removeHiddenTriangles(part, flagsFromRanges(hiddenRanges.get(ordinal), part.index!.count / 3)) : part))
+    .filter((part) => part.index!.count > 0);
+  if (parts.length === 0) return invalid('Every part of this model is hidden.');
   const geometry = parts.length === 1 ? parts[0]! : mergeGeometries(parts, false);
   if (!geometry) return invalid('The meshes in this model could not be combined.');
 

@@ -1,5 +1,5 @@
 import type { NewProjectInput, ProjectStore } from '../ProjectStore';
-import { MODEL_BLOB_KEY, THUMBNAIL_MARKER } from '../records/blobKeys';
+import { EDITED_MODEL_PREFIX, MODEL_BLOB_KEY, THUMBNAIL_MARKER } from '../records/blobKeys';
 import { isRawRecord } from '../records/fieldReaders';
 import { SCHEMA_TOO_OLD_MESSAGE, isTooOldProjectRecord, migrateProjectRecord } from '../records/migrateProjectRecord';
 import { PROJECT_SCHEMA_VERSION, normalizeProjectName, summarizeProject, type ProjectRecord, type ProjectSummary } from '../records/projectRecords';
@@ -8,7 +8,7 @@ import { readProjectOrAbort, storeSucceeded, timestampOf, type StoreContext } fr
 
 type ProjectMethods = Pick<
   ProjectStore,
-  'listProjects' | 'createProject' | 'loadProject' | 'saveProject' | 'replaceProjectModel' | 'renameProject' | 'deleteProjects' | 'saveThumbnail' | 'loadThumbnail' | 'readBlob' | 'writeBlob'
+  'listProjects' | 'createProject' | 'loadProject' | 'saveProject' | 'replaceProjectModel' | 'renameProject' | 'deleteProjects' | 'saveThumbnail' | 'loadThumbnail' | 'readBlob' | 'writeBlob' | 'deleteBlob'
 >;
 
 const badNameFailure = () => storeFailure('corrupt', 'A project name needs 1 to 120 characters.');
@@ -112,20 +112,35 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
         };
         if (stored.thumbnailKey === undefined) delete next.thumbnailKey;
         else next.thumbnailKey = stored.thumbnailKey;
+        if (stored.originalModelBlobKey === undefined) delete next.originalModelBlobKey;
+        else next.originalModelBlobKey = stored.originalModelBlobKey;
         await tx.put('projects', next);
       }),
 
-    replaceProjectModel: (id, model) =>
-      database.run(['projects'], 'readwrite', async (tx) => {
+    async replaceProjectModel(id, model) {
+      let replacedKey = '';
+      let originalKey: string | undefined;
+      const updated = await database.run(['projects'], 'readwrite', async (tx) => {
         const stored = await readProjectOrAbort(tx, id);
-        await tx.put('projects', {
+        replacedKey = stored.modelBlobKey;
+        originalKey = model.originalModelBlobKey === undefined ? stored.originalModelBlobKey : (model.originalModelBlobKey ?? undefined);
+        const next: ProjectRecord = {
           ...stored,
           modelBlobKey: model.modelBlobKey,
           mesh: model.mesh,
-          slots: [], // the pictures were made for the old UVs (textures R19); they stay as Previously generated
+          slots: model.slots === 'keep' ? stored.slots : [], // the pictures were made for the old UVs (textures R19); they stay as Previously generated
           updatedAt: timestampOf(context),
-        });
-      }),
+        };
+        if (originalKey === undefined) delete next.originalModelBlobKey;
+        else next.originalModelBlobKey = originalKey;
+        await tx.put('projects', next);
+      });
+      if (!updated.ok) return updated;
+      const restoring = model.originalModelBlobKey === null;
+      const deletable = replacedKey !== model.modelBlobKey && replacedKey !== originalKey && (restoring || replacedKey.startsWith(EDITED_MODEL_PREFIX));
+      if (deletable) await blobs.delete(id, replacedKey); // best effort: a file left behind is only wasted space
+      return updated;
+    },
 
     renameProject: (id, newName) =>
       database.run(['projects'], 'readwrite', async (tx) => {
@@ -165,5 +180,7 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
     },
 
     writeBlob: (projectId, key, blob) => blobs.put(projectId, key, blob),
+
+    deleteBlob: (projectId, key) => blobs.delete(projectId, key),
   };
 }

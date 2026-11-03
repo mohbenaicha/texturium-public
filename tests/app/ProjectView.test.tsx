@@ -28,7 +28,7 @@ const wiring = vi.hoisted(() => {
   };
   return {
     generateStore,
-    viewport: { setShadingMode: vi.fn(), resetView: vi.fn() },
+    viewport: { setShadingMode: vi.fn(), resetView: vi.fn(), modelAsset: vi.fn(() => undefined) },
     engineModel: { id: 'engine-model' } as { id: string } | null,
     reloadModel: vi.fn(),
     refreshProject: vi.fn(async () => undefined),

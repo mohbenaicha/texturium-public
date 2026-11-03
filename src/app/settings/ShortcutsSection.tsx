@@ -1,3 +1,4 @@
+import { meshEditShortcuts } from '../../meshEdit/shortcutTable';
 import { shortcutEntries, type ShortcutEntry } from '../../projection/mode';
 import { groupShortcuts } from './groupShortcuts';
 import { SettingsGroup } from './SettingsGroup';
@@ -5,7 +6,7 @@ import { SettingsPage } from './SettingsPage';
 import './SettingsSections.css';
 
 // Settings R9: every keyboard and drag shortcut, read-only, grouped; it is generated from the one shortcut table.
-export function ShortcutsSection({ entries = shortcutEntries }: { entries?: readonly ShortcutEntry[] }): React.JSX.Element {
+export function ShortcutsSection({ entries = [...shortcutEntries, ...meshEditShortcuts] }: { entries?: readonly ShortcutEntry[] }): React.JSX.Element {
   return (
     <SettingsPage title="Shortcuts" description="Every keyboard and mouse shortcut. This list only shows them; it cannot change them.">
       {groupShortcuts(entries).map((group) => (

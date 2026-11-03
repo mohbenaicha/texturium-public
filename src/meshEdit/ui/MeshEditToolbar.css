@@ -1,0 +1,105 @@
+/* The messages and the toolbar share one stack, so the messages always sit above the toolbar whatever its height (R3). */
+.mesh-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-4);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: max-content; /* with left: 50% an absolute box would otherwise get only half the viewport to size itself in, and wrap early */
+  max-width: calc(100% - var(--space-5) * 2);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.mesh-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text);
+  font-size: var(--font-size-small);
+  pointer-events: auto;
+}
+
+.mesh-toolbar__divider {
+  align-self: stretch;
+  width: 1px;
+  margin: var(--space-1) 0;
+  background: var(--bg-hover);
+}
+
+.mesh-merge {
+  position: relative;
+}
+
+.mesh-merge__panel {
+  position: absolute;
+  bottom: calc(100% + var(--space-3));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  transform: translateX(-50%);
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-overlay);
+}
+
+.mesh-merge__panel input {
+  width: 6rem;
+}
+
+.mesh-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.mesh-status__line {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text);
+  font-size: var(--font-size-small);
+}
+
+.mesh-status__line[data-kind='error'] {
+  color: var(--error);
+}
+
+.mesh-edit-blocker {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  cursor: progress;
+}
+
+.mesh-selection-shape {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.mesh-selection-shape * {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}

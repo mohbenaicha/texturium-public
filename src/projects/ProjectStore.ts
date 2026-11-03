@@ -45,10 +45,14 @@ export interface ProjectStore {
   listProjects(): Promise<StoreResult<ProjectSummary[]>>; // newest change first
   createProject(input: NewProjectInput): Promise<StoreResult<ProjectRecord>>;
   loadProject(id: string): Promise<StoreResult<ProjectRecord>>; // metadata only
-  /** Writes the editable parts; set ids, pictures, slots, the thumbnail marker and the model fields (`modelBlobKey`, `mesh`) stay as stored. */
+  /** Writes the editable parts; set ids, pictures, slots, the thumbnail marker and the model fields (`modelBlobKey`, `originalModelBlobKey`, `mesh`) stay as stored. */
   saveProject(record: ProjectRecord): Promise<StoreResult<void>>;
-  /** Points the project at a model file already written with `writeBlob`, with its mesh record, and clears every slot in the same step (generate R17, textures R19); pictures stay. */
-  replaceProjectModel(projectId: string, model: { modelBlobKey: string; mesh: MeshRecord }): Promise<StoreResult<void>>;
+  /**
+   * Points the project at a model file already written with `writeBlob`, with its mesh record. By default every slot is cleared in the same step (generate R17, textures R19);
+   * `slots: 'keep'` leaves them (mesh edit R25). Pictures stay. `originalModelBlobKey` sets the original (mesh edit R26), `null` clears it, absent keeps it.
+   * The replaced file is deleted afterwards when it is an edit (`model-edit-` prefix), or, when the original is cleared, whatever it was; the original itself never is.
+   */
+  replaceProjectModel(projectId: string, model: { modelBlobKey: string; mesh: MeshRecord; slots?: 'keep' | 'clear'; originalModelBlobKey?: string | null }): Promise<StoreResult<void>>;
   renameProject(id: string, name: string): Promise<StoreResult<void>>;
   /** Irreversible. Unknown ids are skipped; stops at the first failure. */
   deleteProjects(ids: string[], onProgress?: (done: number, total: number) => void): Promise<StoreResult<void>>;
@@ -81,6 +85,8 @@ export interface ProjectStore {
   // blobs and thumbnails
   readBlob(projectId: string, key: string): Promise<Blob | null>;
   writeBlob(projectId: string, key: string, blob: Blob): Promise<StoreResult<void>>;
+  /** Removes one file of the project; a file that is not there counts as removed. For a file written for a record update that then failed. */
+  deleteBlob(projectId: string, key: string): Promise<StoreResult<void>>;
   saveThumbnail(projectId: string, jpeg: Blob): Promise<StoreResult<void>>;
   loadThumbnail(projectId: string): Promise<Blob | null>;
   // import

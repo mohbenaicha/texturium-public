@@ -1,4 +1,4 @@
-export type ShortcutScope = 'projection' | 'brush' | 'layer' | 'viewport';
+export type ShortcutScope = 'projection' | 'brush' | 'layer' | 'viewport' | 'mesh-edit'; // 'mesh-edit' entries live in meshEdit/shortcutTable.ts
 
 export interface ShortcutEntry {
   id: string; // 'toggle-mode', 'op-add', 'brush-size-drag', ...

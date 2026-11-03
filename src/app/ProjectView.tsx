@@ -8,6 +8,7 @@ import { AppShell } from './AppShell';
 import { describeSetLayers } from './host/describeSetLayers';
 import { useEngineModel } from './host/useEngineModel';
 import { useGenerateWiring } from './host/useGenerateWiring';
+import { useMeshEditMode } from './meshEdit/useMeshEditMode';
 import { useProjectionHost } from './host/useProjectionHost';
 import { rememberOpenProject } from './openProjectMemory';
 import { ProjectLeftPanel } from './ProjectLeftPanel';
@@ -67,6 +68,11 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const projectExport = useProjectExport(store, project === null ? null : { id: projectId, name: project.name });
   const leave = useLeaveProject({ store, projectId, viewport, canSaveThumbnail: modelShown && canWrite, isSetOpen: host.open !== null, leaveSet: () => host.leave('exit') });
 
+  const [setupOpen, setSetupOpen] = useState(false); // the custom generation setup overlay (custom R2)
+  const closeSetup = useCallback(() => setSetupOpen(false), []);
+  const meshEdit = useMeshEditMode({ store, projectId, viewport, project: shownProject, modelLoading: loading, canWrite, busy: setOrTaskBlock !== null || setupOpen, reloadModel });
+  const hasHiddenParts = !loading && (viewport?.modelAsset()?.meshes.some((mesh) => mesh.hidden !== undefined) ?? false);
+
   const taskBlock = taskRunning ? 'Wait for the current task to finish.' : null; // leaving would cancel the run; an unwrap replaces the model mid-export
   useRouteGuard(async () => {
     // Back, Forward or a typed address (projects R15): the same leave as the buttons, and a running task refuses the move
@@ -74,12 +80,11 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
       generateStore.getState().setNotice(taskBlock);
       return false;
     }
+    if (!(await meshEdit.requestLeave())) return false; // mesh edit R4: unapplied edits ask Apply, Discard or Stay
     return host.open === null || (await host.leave('exit'));
   });
   const exportBlock = host.open !== null ? 'Exit projection mode to export.' : taskBlock;
   const layerViews = host.open === null ? null : describeSetLayers(host.open.set);
-  const [setupOpen, setSetupOpen] = useState(false); // the custom generation setup overlay (custom R2)
-  const closeSetup = useCallback(() => setSetupOpen(false), []);
   const engineModelReady = engine.model !== null;
   useEffect(() => {
     if (taskRunning || host.open !== null || !engineModelReady) {
@@ -93,7 +98,8 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   return (
     <AppShell
       panels={panels}
-      locked={setupOpen}
+      locked={setupOpen || meshEdit.running !== null}
+      rightLocked={meshEdit.running !== null}
       topBar={
         <TopBar
           projectName={project?.name ?? null}
@@ -125,11 +131,12 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
               engineModel={engine.model}
               setupOpen={setupOpen}
               onSetupClose={closeSetup}
+              meshEdit={meshEdit}
             />
           )}
         />
       }
-      right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} setupLocked={setupOpen} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: () => setSetupOpen(true) })} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
+      right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} {...(hasHiddenParts ? { uvNotice: 'Hidden parts will be shown.' } : {})} setupLocked={setupOpen} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: () => setSetupOpen(true) })} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
     />
   );
 }

@@ -55,6 +55,14 @@ function harness(patch: { store?: Partial<UnwrapDeps['store']>; engine?: Partial
   return { raw, deps, progress };
 }
 
+describe('runUnwrap: hidden parts (mesh edit R32)', () => {
+  it('R32 loads the model with every triangle, hidden ones included, so the whole model is unwrapped', async () => {
+    const h = harness();
+    await runUnwrap('p1', OPTIONS, h.deps);
+    expect(callsOf(h.raw.engine.loadModel)[0]![1]).toEqual({ includeHidden: true });
+  });
+});
+
 describe('runUnwrap: success (generate R17)', () => {
   it('R17 writes the exported GLB under a fresh key, then has the store replace the model with that key and the generated mesh', async () => {
     const h = harness();
