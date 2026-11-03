@@ -86,6 +86,25 @@ describe('useProjectModel', () => {
     expect(result.current.modelKey).toBeGreaterThan(firstKey);
   });
 
+  it('mesh edit R25 adoptProject takes a new project record without reading the model again: no loading, same key, same textures and materials', async () => {
+    const { store, record } = fakeStore();
+    const textures = [{ materialName: 'Skin', materialIndex: 0, channel: 'albedo', width: 4, height: 4, colorSpace: 'srgb', bytes: async () => new Blob() }];
+    const materials = [{ index: 0, name: 'Skin' }];
+    const { viewport, loadModelAsset } = fakeViewport({ ok: true, value: { textures, materials } as never });
+    const { result } = renderHook(() => useProjectModel(store, record.id, viewport));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const before = result.current;
+
+    act(() => result.current.adoptProject({ ...record, modelBlobKey: 'model-edit-1.glb' }));
+
+    expect(result.current.project?.modelBlobKey).toBe('model-edit-1.glb');
+    expect(result.current.loading).toBe(false);
+    expect(result.current.modelKey).toBe(before.modelKey);
+    expect(result.current.textures).toBe(before.textures);
+    expect(result.current.materials).toBe(before.materials);
+    expect(loadModelAsset).toHaveBeenCalledTimes(1);
+  });
+
   it('generate R17 reload gives the message when the viewport cannot show the model again', async () => {
     const { store } = fakeStore();
     const shown = vi.fn<ModelViewport['loadModelAsset']>(async () => ({ ok: true, value: { textures: [], materials: [] } as never }));

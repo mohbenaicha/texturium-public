@@ -5,7 +5,7 @@ import type { ModelAsset } from '../../viewport/loadModelAsset';
 import type { SessionMesh } from './sessionState';
 
 // Views of the session's arrays: the exporter reads them and nothing is copied.
-function fullGeometryOf(mesh: EditableMesh): BufferGeometry {
+export function fullGeometryOf(mesh: EditableMesh): BufferGeometry {
   const geometry = new BufferGeometry();
   for (const [name, { array, itemSize }] of mesh.attributes) geometry.setAttribute(name, new BufferAttribute(array, itemSize));
   geometry.setIndex(new BufferAttribute(mesh.index, 1));

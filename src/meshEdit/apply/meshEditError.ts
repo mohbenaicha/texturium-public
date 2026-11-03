@@ -1,4 +1,4 @@
-export type MeshEditErrorCode = 'extension-lost' | 'materials-changed' | 'export-failed' | 'store-failed' | 'no-original' | 'all-hidden';
+export type MeshEditErrorCode = 'extension-lost' |'export-failed' | 'store-failed' | 'no-original' | 'all-hidden';
 
 export interface MeshEditError {
   code: MeshEditErrorCode;

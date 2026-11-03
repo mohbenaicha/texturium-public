@@ -43,7 +43,6 @@ async function openProject(overrides: Partial<ApplyDeps> = {}): Promise<Fixture>
   let counter = 0;
   const deps: ApplyDeps = {
     store: fixture.store,
-    engine: { loadModel },
     loadModelAsset,
     exportScene: exportSceneGlb,
     session: opened.value,
@@ -150,19 +149,43 @@ describe('R25 R26 Apply with changes', () => {
     expect(await base.fixture.blobs.list('id-1')).toEqual(['model.glb']);
   });
 
-  it('R25 a changed material list refuses the save and writes nothing', async () => {
+  it('R25 the exported file is not read back: the stored model is parsed once, for the scratch copy', async () => {
     const base = await openProject();
     base.session.hide([1]);
     let loads = 0;
-    const reorderingOnReadBack: ApplyDeps['loadModelAsset'] = async (glb, options) => {
-      const result = await loadModelAsset(glb, options);
+    const counting: ApplyDeps['loadModelAsset'] = async (glb, options) => {
       loads += 1;
-      if (result.ok && loads === 2) result.value.materials.reverse(); // the second load is the read-back of the export
-      return result;
+      return loadModelAsset(glb, options);
     };
-    const result = await applyMeshEdits('id-1', { ...base.deps, loadModelAsset: reorderingOnReadBack });
-    expect(result).toMatchObject({ ok: false, error: { code: 'materials-changed' } });
-    expect(await base.fixture.blobs.list('id-1')).toEqual(['model.glb']);
+    expect((await applyMeshEdits('id-1', { ...base.deps, loadModelAsset: counting })).ok).toBe(true);
+    expect(loads).toBe(1);
+  });
+
+  it('R25 the export is asked to carry the file\'s own pictures over as they are', async () => {
+    const base = await openProject();
+    base.session.hide([1]);
+    const seen: unknown[] = [];
+    const watching: ApplyDeps['exportScene'] = async (scene, source, options) => {
+      seen.push(options);
+      return exportSceneGlb(scene, source, options);
+    };
+    expect((await applyMeshEdits('id-1', { ...base.deps, exportScene: watching })).ok).toBe(true);
+    expect(seen).toEqual([{ keepSourceImages: true }]);
+  });
+
+  it('R25 the counts in the mesh record are the ones the engine gives for the stored file', async () => {
+    const { fixture, session, deps } = await openProject();
+    session.hide([1]);
+    session.select('replace', [2]);
+    session.beginTransform();
+    session.previewTransform(new Matrix4().makeTranslation(0, 5, 0));
+    session.commitTransform();
+    const result = await applyMeshEdits('id-1', deps);
+    if (!result.ok) throw new Error(result.error.message);
+    const bytes = await (await fixture.store.readBlob('id-1', 'model-edit-e1.glb'))!.arrayBuffer();
+    const engine = await loadModel(bytes.slice(0));
+    if (!engine.ok) throw new Error('engine refused');
+    expect(result.value.project.mesh).toMatchObject({ vertexCount: engine.value.meshRecord.vertexCount, triangleCount: engine.value.meshRecord.triangleCount });
   });
 
   it('R25 the scratch copy still holds its meshes when it is disposed, so its materials and pictures are freed', async () => {

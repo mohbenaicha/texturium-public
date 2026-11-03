@@ -17,6 +17,7 @@ interface ProjectModel extends ProjectModelState {
   loading: boolean; // the model is being read or shown, from the start and again during a reload
   reload: () => Promise<string | null>; // reads the project and its model again (after a model swap); settles when the model is shown (null) or could not be (the message)
   refreshProject: () => Promise<void>; // re-reads the record and replaces only the store-owned fields (pictures, slots, set ids); the model stays shown
+  adoptProject: (project: ProjectRecord) => void; // the shown model was changed in place (mesh edit Apply): takes the new record, reads and shows nothing
 }
 
 /**
@@ -59,6 +60,10 @@ export function useProjectModel(store: Pick<ProjectStore, 'loadProject' | 'readB
     setState((current) => (current.project === null ? current : { ...current, project: { ...current.project, pictures, slots, setIds } }));
   }, [store, projectId]);
 
+  const adoptProject = useCallback((project: ProjectRecord): void => {
+    setState((current) => (current.project === null ? current : { ...current, project }));
+  }, []);
+
   useEffect(() => {
     if (viewport === null) return;
     let cancelled = false;
@@ -91,5 +96,5 @@ export function useProjectModel(store: Pick<ProjectStore, 'loadProject' | 'readB
     };
   }, [store, projectId, viewport, reloads]);
 
-  return { ...state, loading, reload, refreshProject };
+  return { ...state, loading, reload, refreshProject, adoptProject };
 }

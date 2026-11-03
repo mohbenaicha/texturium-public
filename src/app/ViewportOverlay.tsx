@@ -13,6 +13,7 @@ import { SetupOverlayHost } from './generate/SetupOverlayHost';
 import type { SetLayerViews } from './host/describeSetLayers';
 import { HostMessage } from './host/HostMessage';
 import type { ProjectionHost } from './host/useProjectionHost';
+import { SaveEditsMessage } from './meshEdit/SaveEditsMessage';
 import type { MeshEditMode } from './meshEdit/useMeshEditMode';
 import { useViewportSettings } from './useViewportSettings';
 import { ViewportStats } from './ViewportStats';
@@ -89,6 +90,7 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
         />
       )}
       <HostMessage failure={host.leaveFailure} onRetry={() => void host.retry()} onDiscard={host.discard} />
+      <SaveEditsMessage failure={meshEdit.saveFailure} onAnswer={meshEdit.answerSave} />
       {setupOpen && engineModel !== null && <SetupOverlayHost viewport={viewport} engineModel={engineModel} onClose={onSetupClose} />}
       {busy !== null && <LoadingOverlay {...busy} />}
     </>

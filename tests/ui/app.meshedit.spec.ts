@@ -82,6 +82,91 @@ test('R4 Cancel after an edit asks first and drops the edit', async ({ page }) =
   await expect(toolbar(page)).toHaveCount(0);
 });
 
+test('R25 Apply swaps the edited model in with no loading screen', async ({ page }) => {
+  await openProjectWithModel(page);
+  await editButton(page).click();
+  await hideSomething(page);
+  await page.evaluate(() => {
+    const seen = { loading: false };
+    (window as unknown as { loadingSeen: typeof seen }).loadingSeen = seen;
+    new MutationObserver(() => {
+      if (document.body.innerText.includes('Loading model')) seen.loading = true;
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await page.keyboard.press('Escape');
+  await expect(toolbar(page)).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId('viewport-stats')).toContainText('Triangles 2');
+  await page.waitForTimeout(300); // a reload would show its loading screen about now
+  expect(await page.evaluate(() => (window as unknown as { loadingSeen: { loading: boolean } }).loadingSeen.loading)).toBe(false);
+  await expect(editButton(page)).toBeEnabled(); // the swapped-in model can be edited again
+});
+
+test('R25 the swapped-in model is edited again: Show all and Apply bring every triangle back, and a new hide applies on top', async ({ page }) => {
+  await openProjectWithModel(page);
+  await editButton(page).click();
+  await hideSomething(page);
+  await page.keyboard.press('Escape');
+  await expect(toolbar(page)).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId('viewport-stats')).toContainText('Triangles 2');
+
+  await editButton(page).click();
+  await expect(toolbar(page)).toBeVisible();
+  await toolbar(page).getByRole('button', { name: 'Show all' }).click();
+  await page.keyboard.press('Escape');
+  await expect(toolbar(page)).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId('viewport-stats')).toContainText('Triangles 4');
+
+  await editButton(page).click();
+  await hideSomething(page);
+  await page.keyboard.press('Escape');
+  await expect(toolbar(page)).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId('viewport-stats')).toContainText('Triangles 2');
+});
+
+// The edited model's file cannot be written while window.failEditedWrites is true.
+async function failEditedModelWrites(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    (window as unknown as { failEditedWrites: boolean }).failEditedWrites = true;
+    const original = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (this: FileSystemFileHandle, ...args) {
+      if ((window as unknown as { failEditedWrites: boolean }).failEditedWrites && this.name.startsWith('model-edit-')) return Promise.reject(new Error('disk full'));
+      return original.apply(this, args);
+    };
+  });
+}
+
+test('R33 a failed store keeps the edited model, blocks everything, and Retry stores it', async ({ page }) => {
+  await failEditedModelWrites(page);
+  await openProjectWithModel(page);
+  await editButton(page).click();
+  await hideSomething(page);
+  await page.keyboard.press('Escape');
+  await expect(toolbar(page)).toHaveCount(0, { timeout: 10_000 });
+  const failed = page.getByTestId('mesh-edit-save-failed');
+  await expect(failed).toBeVisible({ timeout: 10_000 });
+  await expect(editButton(page)).toBeDisabled();
+
+  await page.evaluate(() => ((window as unknown as { failEditedWrites: boolean }).failEditedWrites = false));
+  await failed.getByRole('button', { name: 'Retry' }).click();
+  await expect(failed).toHaveCount(0, { timeout: 10_000 });
+  await expect(editButton(page)).toBeEnabled({ timeout: 10_000 });
+  await expect(page.getByTestId('viewport-stats')).toContainText('Triangles 2');
+});
+
+test('R33 Discard edits shows the stored model again', async ({ page }) => {
+  await failEditedModelWrites(page);
+  await openProjectWithModel(page);
+  await editButton(page).click();
+  await hideSomething(page);
+  await page.keyboard.press('Escape');
+  const failed = page.getByTestId('mesh-edit-save-failed');
+  await expect(failed).toBeVisible({ timeout: 10_000 });
+  await failed.getByRole('button', { name: 'Discard edits' }).click();
+  await expect(failed).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByTestId('viewport-stats')).toContainText('Triangles 4', { timeout: 10_000 });
+  await expect(editButton(page)).toBeEnabled({ timeout: 10_000 });
+});
+
 test('R9 R25 R26 Esc applies the edit and closes the mode, and Restore original brings the first model back', async ({ page }) => {
   await openProjectWithModel(page);
   await editButton(page).click();

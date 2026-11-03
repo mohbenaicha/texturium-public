@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { generateStore } from '../generation';
+import { meshEditSaveStore } from '../meshEdit/apply/saveState';
 import { loadModel } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
 import { ViewportCanvas, type Viewport } from '../viewport';
@@ -36,7 +37,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const panels = usePanelWidths(store);
   const { setLeftTab, shadingMode } = shell;
   const [viewport, setViewport] = useState<Viewport | null>(null);
-  const { project, loading, error, textures, materials, modelKey, reload: reloadModel, refreshProject } = useProjectModel(store, projectId, viewport);
+  const { project, loading, error, textures, materials, modelKey, reload: reloadModel, refreshProject, adoptProject } = useProjectModel(store, projectId, viewport);
 
   useEffect(() => {
     void rememberOpenProject(store, projectId);
@@ -55,7 +56,8 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const taskRunning = useStore(generateStore, (state) => state.status === 'running' || state.unwrap.status === 'running');
   const host = useProjectionHost({ store, projectId, viewport, engineModel: engine.model, canWrite, taskRunning, reportFull: storage.reportFull, materials, onPicturesChanged: () => void refreshProject() });
   const { unreadable } = useAppliedPictures({ store, projectId, project: shownProject, materials, modelKey, viewport });
-  const setOrTaskBlock = host.open !== null || host.busy || taskRunning ? 'Wait for the current task to finish.' : null; // textures R16, R18
+  const storingEdits = useStore(meshEditSaveStore, (state) => state.phase !== 'idle'); // mesh edit R33: the applied edits are being stored, or storing failed
+  const setOrTaskBlock = host.open !== null || host.busy || taskRunning || storingEdits ? 'Wait for the current task to finish.' : null; // textures R16, R18
   const pictureLockReason = !canWrite ? 'This project is open in another tab.' : setOrTaskBlock;
   const modelDownload = useModelDownload({ store, project: shownProject, materials, blockReason: setOrTaskBlock }); // reads and writes nothing in the project, so read-only does not stop it
   useOrphanPictureSweep({ store, projectId, enabled: modelShown && canWrite });
@@ -70,7 +72,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
 
   const [setupOpen, setSetupOpen] = useState(false); // the custom generation setup overlay (custom R2)
   const closeSetup = useCallback(() => setSetupOpen(false), []);
-  const meshEdit = useMeshEditMode({ store, projectId, viewport, project: shownProject, modelLoading: loading, canWrite, busy: setOrTaskBlock !== null || setupOpen, reloadModel });
+  const meshEdit = useMeshEditMode({ store, projectId, viewport, project: shownProject, modelLoading: loading, canWrite, busy: setOrTaskBlock !== null || setupOpen, reloadModel, adoptProject });
   const hasHiddenParts = !loading && (viewport?.modelAsset()?.meshes.some((mesh) => mesh.hidden !== undefined) ?? false);
 
   const taskBlock = taskRunning ? 'Wait for the current task to finish.' : null; // leaving would cancel the run; an unwrap replaces the model mid-export
@@ -98,8 +100,8 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   return (
     <AppShell
       panels={panels}
-      locked={setupOpen || meshEdit.running !== null}
-      rightLocked={meshEdit.running !== null}
+      locked={setupOpen || meshEdit.running !== null || storingEdits}
+      rightLocked={meshEdit.running !== null || storingEdits}
       topBar={
         <TopBar
           projectName={project?.name ?? null}
