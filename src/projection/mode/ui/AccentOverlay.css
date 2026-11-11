@@ -1,7 +1,7 @@
 .accent-overlay {
   position: absolute;
-  top: var(--space-4);
-  left: var(--space-4);
+  top: calc(var(--stage-top, 0px) + var(--space-4)); /* viewport-layout R37 */
+  left: calc(var(--stage-left, 0px) + var(--space-4));
   z-index: 4;
   display: flex;
   gap: var(--space-1);

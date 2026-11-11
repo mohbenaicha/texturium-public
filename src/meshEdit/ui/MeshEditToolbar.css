@@ -1,8 +1,8 @@
 /* The messages and the toolbar share one stack, so the messages always sit above the toolbar whatever its height (R3). */
 .mesh-bottom {
   position: absolute;
-  left: 50%;
-  bottom: var(--space-4);
+  left: calc(var(--stage-left, 0px) + (100% - var(--stage-left, 0px) - var(--stage-right, 0px)) / 2); /* viewport-layout R37: centred in the free part */
+  bottom: calc(var(--stage-bottom, 0px) + var(--space-4));
   z-index: 5;
   display: flex;
   flex-direction: column;

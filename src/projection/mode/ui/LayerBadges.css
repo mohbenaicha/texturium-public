@@ -1,7 +1,7 @@
 .layer-badges {
   position: absolute;
-  top: var(--space-4);
-  left: 50%;
+  top: calc(var(--stage-top, 0px) + var(--space-4)); /* viewport-layout R37 */
+  left: calc(var(--stage-left, 0px) + (100% - var(--stage-left, 0px) - var(--stage-right, 0px)) / 2);
   z-index: 5;
   display: flex;
   gap: var(--space-2);
