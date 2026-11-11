@@ -1,8 +1,10 @@
 // Fixed engine parameters for reprojection (spec R13-R15, R21; PoC values).
-export const SHARPNESS_EXPONENT = 1; // G = cos^1 * edge taper (R13, R21)
+export const SHARPNESS_EXPONENT = 2; // G = cos^2 * edge taper (R13, R21); PoC: Materialize's falloff
 export const DEPTH_TOLERANCE = 3e-3; // of the normalised depth range (Hunyuan)
 export const DEPTH_SLOPE_FACTOR = 4; // slope term of 4 depth-map texels per unit of tan(facing angle) (R14)
-export const TAPER_MAP_SHARE = 0.2; // the edge taper is this share of the depth-map side wide (R13)
+export const TAPER_MAP_SHARE = 0.2; // the edge taper is this share of the depth-map side wide (R13); PoC: 0 = no fade, as Materialize (tried, looked poor; width floors at 1 px)
+export const AUX_FADE_START = 0.1; // PoC: below this strongest core weight the aux views count in full
+export const AUX_FADE_END = 0.5; // PoC: from this strongest core weight up the aux views count for nothing; smoothstep between
 export const EDGE_THRESHOLD = 80; // Sobel magnitude on depth * 255 that counts as a depth edge
 export const BACKGROUND_DEPTH = 0.9999; // normalised depth at or above this is background
 export const NEUTRAL_LAYER_VALUE = 0.5;
@@ -22,5 +24,5 @@ export function computeMapSizePx(atlasSizePx: number): number {
 
 // R13: the width in pixels over which a layer's weight rises from 0 at its edge to full, never more than the 255 px the reach map stores.
 export function computeTaperWidthPx(mapSizePx: number): number {
-  return Math.min(REACH_STORAGE_MAX, Math.round(TAPER_MAP_SHARE * mapSizePx));
+  return Math.max(1, Math.min(REACH_STORAGE_MAX, Math.round(TAPER_MAP_SHARE * mapSizePx)));
 }

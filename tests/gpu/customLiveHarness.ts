@@ -1,5 +1,5 @@
 import { WebGLRenderer } from 'three';
-import { createBrowserBackends } from '../../src/app/backends/createBrowserBackends';
+import { createBrowserBackends } from '../../src/shell/backends/createBrowserBackends';
 import { createSheetModels } from '../../src/app/generate/buildCustomGenerateInputs';
 import type { CustomGenerateDeps } from '../../src/app/generate/customTypes';
 import { runCustomGenerate } from '../../src/app/generate/runCustomGenerate';

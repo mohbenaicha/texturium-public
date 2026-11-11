@@ -1,7 +1,7 @@
 import type { ProjectStore } from '../projects/ProjectStore';
 import type { ProjectRecord } from '../projects/records/projectRecords';
 import { exportModelWithPictures, type ModelMaterialRecord } from '../viewport';
-import { saveBlobAsFile } from './saveBlobAsFile';
+import { saveBlobAsFile } from '../shell';
 import { validSlots } from './textures/describePictures';
 
 interface ModelDownloadRequest {

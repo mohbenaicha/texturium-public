@@ -125,7 +125,7 @@ vi.mock('../../src/app/host/SavedSetsList', () => ({
 vi.mock('../../src/app/host/useEngineModel', () => ({ useEngineModel: (args: Record<string, unknown>) => { wiring.engineArgs = args; return { model: wiring.engineModel }; } }));
 vi.mock('../../src/app/host/useGenerateWiring', () => ({ useGenerateWiring: (args: Record<string, unknown>) => { wiring.generateArgs = args; return wiring.generate; } }));
 vi.mock('../../src/app/host/useProjectionHost', () => ({ useProjectionHost: (args: Record<string, unknown>) => { wiring.hostArgs = args; return wiring.host; } }));
-vi.mock('../../src/app/openProjectMemory', () => ({ rememberOpenProject: wiring.rememberOpenProject }));
+vi.mock('../../src/shell/openProjectMemory', () => ({ rememberOpenProject: wiring.rememberOpenProject }));
 vi.mock('../../src/app/saveThumbnailFlow', () => ({
   saveThumbnailFlow: (projectId: string, options: { viewport: unknown; store: unknown; shouldSave: () => boolean }) =>
     new Promise<void>((resolve) => void wiring.thumbnailCalls.push({ projectId, options, finish: resolve })),
@@ -146,14 +146,14 @@ vi.mock('../../src/app/generate/useOrphanSetFileSweep', () => ({ useOrphanSetFil
 vi.mock('../../src/app/uv/UvTab', () => ({ UvTab: () => <div data-testid="uv-tab" /> }));
 vi.mock('../../src/app/uv/useUvLayout', () => ({ useUvLayout: () => ({}) }));
 vi.mock('../../src/app/useLeaveProject', () => ({ useLeaveProject: (args: Record<string, unknown>) => { wiring.leaveArgs = args; return wiring.leave; } }));
-vi.mock('../../src/app/usePanelWidths', () => ({
+vi.mock('../../src/shell/usePanelWidths', () => ({
   usePanelWidths: () => ({ widths: { left: 296, right: 288 }, loaded: true, resize: vi.fn(), commit: vi.fn(), reset: vi.fn(), limits: () => ({ min: 220, max: 560 }) }),
 }));
 vi.mock('../../src/app/useProjectExport', () => ({ useProjectExport: (_store: unknown, project: unknown) => { wiring.exportProjectArg = project; return { start: wiring.exportStart, ...wiring.exportState }; } }));
-vi.mock('../../src/app/useProjectLock', () => ({ useProjectLock: () => wiring.lock }));
+vi.mock('../../src/shell/useProjectLock', () => ({ useProjectLock: () => wiring.lock }));
 vi.mock('../../src/app/useProjectModel', () => ({ useProjectModel: () => ({ project: wiring.project, loading: wiring.loading, error: wiring.modelError, textures: [], materials: wiring.materials, modelKey: 4, reload: wiring.reloadModel, refreshProject: wiring.refreshProject }) }));
-vi.mock('../../src/app/useStorageWarning', () => ({ useStorageWarning: () => wiring.storage }));
-vi.mock('../../src/app/useViewportSettings', () => ({ useViewportSettings: () => ({ settings: {}, change: vi.fn() }) }));
+vi.mock('../../src/shell/useStorageWarning', () => ({ useStorageWarning: () => wiring.storage }));
+vi.mock('../../src/shell/useViewportSettings', () => ({ useViewportSettings: () => ({ settings: {}, change: vi.fn() }) }));
 
 const PROJECT = { name: 'Elder', mesh: { triangleCount: 1200, vertexCount: 700, uvSource: 'file' as const } };
 const IDLE_HOST = { open: null, rows: [], disabledReason: null, enterError: null, enter: vi.fn(), leave: vi.fn(async () => undefined), retry: vi.fn(), discard: vi.fn(), leaveFailure: null, bakeSizePx: null, noteEdited: vi.fn(), reportModeError: vi.fn(), modeError: null };

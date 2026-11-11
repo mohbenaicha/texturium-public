@@ -3,9 +3,7 @@ import { openBrowserProjectStore } from '../projects/createBrowserProjectStore';
 import type { ProjectStore } from '../projects/ProjectStore';
 import type { StoreResult } from '../projects/storeError';
 import { App } from './App';
-import type { AppBackends } from './backends/appBackends';
-import { AppBackendsProvider } from './backends/AppBackendsProvider';
-import { createBrowserBackends } from './backends/createBrowserBackends';
+import { AppBackendsProvider, createBrowserBackends, type AppBackends } from '../shell';
 import { decideStartup } from './startup';
 import '../ui-kit';
 

@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Scene } from 'three';
 import type { EditableMesh } from '../model/editableMesh';
-import { MESH_EDIT_KEY, writeHiddenMarks } from '../model/hiddenMarks';
+import { MESH_EDIT_KEY, writeHiddenMarks } from '../../hiddenMarks';
 import type { ModelAsset } from '../../viewport/loadModelAsset';
 import type { SessionMesh } from './sessionState';
 

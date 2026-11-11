@@ -1,9 +1,8 @@
 import type { BrushTileRecord, LayerValues, MeshRecord } from '../projection/engine';
-import type { AppSettingsRecord } from './records/appSettingsRecord';
 import type { PictureChannel, PictureRecord } from './records/pictureRecords';
-import type { GenerateSettingsRecord, ProjectRecord, ProjectSummary } from './records/projectRecords';
+import type { GenerateSettingsRecord, ProjectRecord } from './records/projectRecords';
 import type { SavedSetRecord } from './records/savedSetRecord';
-import type { StorageEstimate } from './storage/storageHealth';
+import type { SharedProjectStore } from './SharedProjectStore';
 import type { StoreError, StoreResult } from './storeError';
 
 export interface NewProjectInput {
@@ -40,9 +39,8 @@ export interface RestoreParts {
 export type NewSetInput = Omit<SavedSetRecord, 'schemaVersion' | 'projectId'>;
 
 // What the app stores (specs/app/projects/contracts.md). Persistence and storage estimate join in P10; zip export and import are functions over this interface (`zip/`).
-export interface ProjectStore {
-  // projects
-  listProjects(): Promise<StoreResult<ProjectSummary[]>>; // newest change first
+export interface ProjectStore extends SharedProjectStore {
+  // projects (listProjects, rename, delete and the thumbnail read come from SharedProjectStore)
   createProject(input: NewProjectInput): Promise<StoreResult<ProjectRecord>>;
   loadProject(id: string): Promise<StoreResult<ProjectRecord>>; // metadata only
   /** Writes the editable parts; set ids, pictures, slots, the thumbnail marker and the model fields (`modelBlobKey`, `originalModelBlobKey`, `mesh`) stay as stored. */
@@ -53,9 +51,6 @@ export interface ProjectStore {
    * The replaced file is deleted afterwards when it is an edit (`model-edit-` prefix), or, when the original is cleared, whatever it was; the original itself never is.
    */
   replaceProjectModel(projectId: string, model: { modelBlobKey: string; mesh: MeshRecord; slots?: 'keep' | 'clear'; originalModelBlobKey?: string | null }): Promise<StoreResult<void>>;
-  renameProject(id: string, name: string): Promise<StoreResult<void>>;
-  /** Irreversible. Unknown ids are skipped; stops at the first failure. */
-  deleteProjects(ids: string[], onProgress?: (done: number, total: number) => void): Promise<StoreResult<void>>;
   // sets
   saveSet(projectId: string, set: NewSetInput): Promise<StoreResult<void>>;
   loadSet(setId: string): Promise<StoreResult<SavedSetRecord>>;
@@ -88,21 +83,11 @@ export interface ProjectStore {
   /** Removes one file of the project; a file that is not there counts as removed. For a file written for a record update that then failed. */
   deleteBlob(projectId: string, key: string): Promise<StoreResult<void>>;
   saveThumbnail(projectId: string, jpeg: Blob): Promise<StoreResult<void>>;
-  loadThumbnail(projectId: string): Promise<Blob | null>;
   // import
   /**
    * Writes a project, its sets and their tiles in one transaction, checked like stored records, with the current time as its last change and no thumbnail.
    * Refuses (corrupt) an id that is already in use; its files must already be stored under the project's id.
    */
   restoreProject(parts: RestoreParts): Promise<StoreResult<ProjectRecord>>;
-  // app settings
-  /** Always a record: defaults when none is stored or it cannot be read. */
-  loadAppSettings(): Promise<AppSettingsRecord>;
-  /** Merges the named top-level fields onto the stored settings. */
-  saveAppSettings(patch: Partial<AppSettingsRecord>): Promise<StoreResult<void>>;
-  // storage health
-  /** True when the browser keeps (or has just agreed to keep) this origin's storage; false when it refuses, cannot say or has no such API. */
-  requestPersistence(): Promise<boolean>;
-  /** Bytes used and the quota, or null when the browser cannot say. */
-  estimateStorage(): Promise<StorageEstimate | null>;
+  // app settings and storage health: loadAppSettings, saveAppSettings, requestPersistence and estimateStorage come from SharedProjectStore
 }

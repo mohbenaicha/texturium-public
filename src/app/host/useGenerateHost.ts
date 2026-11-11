@@ -20,7 +20,7 @@ import {
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { ProjectRecord } from '../../projects/records/projectRecords';
 import type { Viewport } from '../../viewport';
-import type { ResolvedBackends } from '../backends/appBackends';
+import type { ResolvedBackends } from '../../shell';
 import { runGenerateAction, type RetryState } from '../generateAction';
 import { createSheetModels } from '../generate/buildCustomGenerateInputs';
 import type { CustomGenerateDeps } from '../generate/customTypes';

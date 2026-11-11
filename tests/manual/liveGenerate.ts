@@ -31,8 +31,8 @@ const rawFetch: typeof fetch = async (url, init) => {
 
 const atlas = new Blob([readFileSync(`${folder}/atlas.png`)], { type: 'image/png' });
 const prompt = readFileSync(`${folder}/prompt.txt`, 'utf8').trim();
-const request = { model: modelId, prompt, atlas, references: [], resolutionKey: resolutionKey as ResolutionKey, sizePx: Number(sizePx), quality: quality === 'none' ? null : quality };
-writeFileSync(`${outFolder}/request.json`, JSON.stringify({ provider, ...request, atlas: 'atlas.png', references: [], enhancer: 'skipped: the prompt is sent as written' }, null, 2));
+const request = { model: modelId, prompt, images: [atlas], references: [], resolutionKey: resolutionKey as ResolutionKey, sizePx: Number(sizePx), quality: quality === 'none' ? null : quality };
+writeFileSync(`${outFolder}/request.json`, JSON.stringify({ provider, ...request, images: ['atlas.png'], references: [], enhancer: 'skipped: the prompt is sent as written' }, null, 2));
 
 const result = await createImageGenerator(provider as Provider, rawFetch).generate(request, { apiKey, signal: AbortSignal.timeout(300_000) });
 if (result.ok) {

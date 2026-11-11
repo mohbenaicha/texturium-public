@@ -39,6 +39,7 @@ import { layerCoverageFixture, layerCoverageRebuildFixture } from './layerCovera
 import { captureSheetFixture } from './captureSheetHarness';
 import { multiImageSessionFixture } from './multiImageSessionHarness';
 import { runLiveCustomPreset } from './customLiveHarness';
+import { runLiveMasks } from './masksLiveHarness';
 import { sessionCacheFixture, sessionContextLossFixture, sessionEditFixture, sessionExportFixture, sessionLifecycleFixture, sessionMemoryFixture, sessionPresetFixture, sessionResetUndoFixture, sessionRobustnessFixture, sessionStrokeRollbackFixture, sessionVramFixture } from './sessionHarness';
 import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, overlapFixture } from './bakeHarness';
 import { compareDepthStorage } from './depthStorageHarness';
@@ -52,6 +53,10 @@ import { silhouetteFitFixture } from './silhouetteFitHarness';
 import { runFillExperiment } from './fillExperimentHarness';
 import { runFillRoundTrip } from './fillRoundTripHarness';
 import { runScaleUpExperiment } from './scaleUpExperimentHarness';
+import { geometryFixture } from './imageopsGeometryHarness';
+import { filterFixture } from './imageopsFilterHarness';
+import { previewPixelsFixture } from './previewPixelsHarness';
+import { deriveFixture } from './imageopsDeriveHarness';
 import { runTrimExperiment } from './trimExperimentHarness';
 import { measureTexelVisibility } from './visibilityProbe';
 import { chooseCameras } from '../../src/projection/engine/rig/chooseCameras';
@@ -632,6 +637,7 @@ declare global {
       brushBakeFixture: typeof brushBakeFixture;
       multiImageSessionFixture: typeof multiImageSessionFixture;
       runLiveCustomPreset: typeof runLiveCustomPreset;
+      runLiveMasks: typeof runLiveMasks;
       captureSheetFixture: typeof captureSheetFixture;
       sessionLifecycleFixture: typeof sessionLifecycleFixture;
       sessionEditFixture: typeof sessionEditFixture;
@@ -646,6 +652,10 @@ declare global {
       sessionVramFixture: typeof sessionVramFixture;
       layerCoverageFixture: typeof layerCoverageFixture;
       layerCoverageRebuildFixture: typeof layerCoverageRebuildFixture;
+      geometryFixture: typeof geometryFixture;
+      filterFixture: typeof filterFixture;
+      deriveFixture: typeof deriveFixture;
+      previewPixelsFixture: typeof previewPixelsFixture;
     };
   }
 }
@@ -688,6 +698,7 @@ window.harness = {
   brushBakeFixture,
   multiImageSessionFixture,
   runLiveCustomPreset,
+  runLiveMasks,
   captureSheetFixture,
   sessionLifecycleFixture,
   sessionEditFixture,
@@ -702,4 +713,8 @@ window.harness = {
   layerCoverageFixture,
   layerCoverageRebuildFixture,
   sessionVramFixture,
+  geometryFixture,
+  filterFixture,
+  deriveFixture,
+  previewPixelsFixture,
 };

@@ -7,7 +7,8 @@ import type { ModelMaterialRecord, ModelTextureRecord } from '../viewport';
 import type { SetLayerViews } from './host/describeSetLayers';
 import { SavedSetsList } from './host/SavedSetsList';
 import type { ProjectionHost } from './host/useProjectionHost';
-import { LeftPanel } from './LeftPanel';
+import { LeftPanel } from '../shell';
+import { LEFT_TAB_OPTIONS } from './leftTabs';
 import { TexturesTab } from './textures/TexturesTab';
 import type { useShellPanels } from './useShellPanels';
 import { useUvLayout } from './uv/useUvLayout';
@@ -40,6 +41,8 @@ export function ProjectLeftPanel({ store, projectId, shell, projectName, picture
     );
   return (
     <LeftPanel
+      label="Left panel"
+      tabs={LEFT_TAB_OPTIONS}
       tab={shell.leftTab}
       onTabChange={shell.setLeftTab}
       content={{

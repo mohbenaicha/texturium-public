@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-mat/
 test-results/
 playwright-report/
 coverage/

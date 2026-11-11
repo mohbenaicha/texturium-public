@@ -9,7 +9,7 @@ import type { ModelMaterialRecord, ModelTextureRecord } from '../../../src/viewp
 
 vi.mock('../../../src/viewport', () => ({ thumbnailOfFile: (read: () => Promise<Blob>) => read }));
 const saved: { blob: Blob; name: string }[] = [];
-vi.mock('../../../src/app/saveBlobAsFile', () => ({ saveBlobAsFile: (blob: Blob, name: string) => void saved.push({ blob, name }) }));
+vi.mock('../../../src/shell/saveBlobAsFile', () => ({ saveBlobAsFile: (blob: Blob, name: string) => void saved.push({ blob, name }) }));
 
 let urls = 0;
 beforeEach(() => {

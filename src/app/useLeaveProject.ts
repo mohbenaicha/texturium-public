@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Viewport } from '../viewport';
 import type { ProjectStore } from '../projects/ProjectStore';
 import { openProjectList } from './openProjectList';
-import { forgetOpenProject } from './openProjectMemory';
-import { openSettings } from './openSettings';
-import { allowNextMove } from './routeGuard';
+import { allowNextMove, forgetOpenProject, openSettings } from '../shell';
 import { listHash, settingsHash } from './router';
 import { saveThumbnailFlow } from './saveThumbnailFlow';
 

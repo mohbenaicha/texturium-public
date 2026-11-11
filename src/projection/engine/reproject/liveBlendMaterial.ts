@@ -1,9 +1,9 @@
-import { Color, DataArrayTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, type Texture } from 'three';
+import { Color, DataArrayTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, Vector2, type Texture } from 'three';
 import type { CoreResources } from './buildCoreResources';
 import { createLayerUniforms } from './layerUniforms';
 import { MAX_GAIN } from '../weights/brushMaps';
 import { EXCLUSIVE_GAIN_START, EXCLUSIVE_VALUE_START } from '../weights/layerExclusivity';
-import { NEUTRAL_LAYER_VALUE, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from './reprojectParams';
+import { AUX_FADE_END, AUX_FADE_START, NEUTRAL_LAYER_VALUE, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from './reprojectParams';
 import edgeMultiplierGlsl from './shaders/edgeMultiplier.glsl?raw';
 import gainWeightGlsl from './shaders/gainWeight.glsl?raw';
 import layerProjectionGlsl from './shaders/layerProjection.glsl?raw';
@@ -48,6 +48,7 @@ export function createLiveBlendMaterial(resources: CoreResources, auxBase: Textu
       uLayerValue: { value: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE) },
       uRmax: { value: REACH_CAP_FRACTION * resources.mapSizePx },
       uSharp: { value: SHARPNESS_EXPONENT },
+      uAuxFade: { value: new Vector2(AUX_FADE_START, AUX_FADE_END) },
       uExclusiveValue: { value: EXCLUSIVE_VALUE_START },
       uExclusiveGain: { value: EXCLUSIVE_GAIN_START },
       uMaxGain: { value: MAX_GAIN },

@@ -12,6 +12,7 @@ uniform float uLayerValue[6];
 uniform float uRmax;
 uniform float uColorSize; // L, the side of a colour layer of uCoreAtlas; uMapSize is the side of the depth, reach and brush maps
 uniform float uSharp;
+uniform vec2 uAuxFade; // PoC: the strongest core weight at which aux views stop counting in full (x) and stop counting at all (y)
 uniform vec3 uBg;
 uniform float uUnlit;
 
@@ -41,6 +42,7 @@ void main() {
   float gains[6];
   float exclusive[6];
   float strongest = 0.0;
+  float strongestWeight = 0.0; // the largest G of any core layer here, before exclusivity
   for (int i = 0; i < 6; i++) {
     present[i] = 0.0;
     // The mip level comes from derivatives, taken before any branch so they stay defined.
@@ -67,6 +69,7 @@ void main() {
     strongest = max(strongest, exclusive[i]);
     gsum += g;
     gmsum += gm;
+    strongestWeight = max(strongestWeight, g);
   }
   // Second pass: an exclusive layer keeps its weight and takes the others' away, gradually below full exclusiveness (R52).
   vec2 colorInset = vec2(0.5 / uColorSize);
@@ -76,7 +79,8 @@ void main() {
     acc += textureLod(uCoreAtlas, vec3(clamp(uvs[i], colorInset, 1.0 - colorInset), float(i)), lods[i]).rgb * w;
     wsum += w;
   }
-  float rho = (gsum > 1e-8 ? gmsum / gsum : 1.0) * (1.0 - strongest); // no aux share where a layer is exclusive
+  float rho = (gsum > 1e-8 ? gmsum / gsum : 1.0) * (1.0 - strongest) // no aux share where a layer is exclusive
+    * (1.0 - smoothstep(uAuxFade.x, uAuxFade.y, strongestWeight)); // aux fades in only as the core layers' best weight falls away (Materialize's side-view fade)
   vec4 aux = texture(uAuxBase, vUv);
   float denominator = wsum + rho * aux.a;
   bool reached = denominator > 1e-8 || aux.a > 1e-8;

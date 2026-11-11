@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { exportProjectZip } from '../../../src/projects/zip/exportProjectZip';
 import { importProjectZip } from '../../../src/projects/zip/importProjectZip';
 import { reidentifyImport } from '../../../src/projects/zip/reidentifyImport';
-import { referencedBlobKeys } from '../../../src/projects/zip/zipFormat';
+import { referencedBlobKeys } from '../../../src/projects/zip/referencedBlobKeys';
 import type { SavedSetRecord } from '../../../src/projects/records/savedSetRecord';
 import { sampleProjectRecord } from '../projectFixtures';
 import { blobBytes, bytes, createTestStore, sampleNewProject, sampleStoredV1Set, sampleTwoImageSet, type TestStore } from '../store/storeFixtures';

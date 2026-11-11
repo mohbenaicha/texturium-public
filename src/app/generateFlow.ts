@@ -160,7 +160,7 @@ async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Bl
   const prompt = buildImagePrompt({ recipe: recipeForChannel(inputs.channel, inputs.atlasRender), description, referenceCount: references.value.length });
   logGenerateText('[generate] image prompt', prompt); // R35
   const answer = await deps.createImageGenerator(inputs.provider).generate(
-    { model: inputs.modelId, prompt, atlas: atlasPng, references: references.value, resolutionKey: inputs.resolutionKey, sizePx: inputs.sizePx, quality: inputs.quality },
+    { model: inputs.modelId, prompt, images: [atlasPng], references: references.value, resolutionKey: inputs.resolutionKey, sizePx: inputs.sizePx, quality: inputs.quality },
     { apiKey, signal: deps.signal },
   );
   if (!answer.ok) return failure(runErrorFromProvider(answer.error));

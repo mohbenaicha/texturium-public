@@ -40,8 +40,8 @@ describe('runCustomGenerate: the run', () => {
     await runCustomGenerate(inputs(plan()), deps);
     expect(calls.enhancer).toHaveLength(1);
     expect(calls.captures.filter((capture) => capture.label === OVERVIEW)).toHaveLength(1);
-    expect((calls.enhancer[0] as { atlas: Blob }).atlas).toBeInstanceOf(Blob);
-    expect(await (calls.enhancer[0] as { atlas: Blob }).atlas.text()).toBe(OVERVIEW);
+    expect((calls.enhancer[0] as { image: Blob }).image).toBeInstanceOf(Blob);
+    expect(await (calls.enhancer[0] as { image: Blob }).image.text()).toBe(OVERVIEW);
     expect(calls.enhancedPrompts).toEqual(['a rusty steel object']);
   });
 

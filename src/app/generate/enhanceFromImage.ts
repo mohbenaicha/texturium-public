@@ -44,7 +44,7 @@ export async function enhanceFromImage(image: Blob, request: EnhanceRequest, dep
     return { ok: true, value: kept.enhancedPrompt };
   }
   logGenerateText('[generate] enhancer request', key.text); // R35
-  const answer = await deps.createPromptEnhancer(request.enhancer.provider).enhance({ model: request.enhancer.modelId, prompt: key.text, atlas: scaled.value, level: request.enhancerLevel }, { apiKey, signal: deps.signal });
+  const answer = await deps.createPromptEnhancer(request.enhancer.provider).enhance({ model: request.enhancer.modelId, prompt: key.text, image: scaled.value, level: request.enhancerLevel }, { apiKey, signal: deps.signal });
   if (deps.signal.aborted) return { ok: false, error: { category: 'aborted', retryable: false, message: 'Cancelled.' } }; // an answer that arrives after Cancel is kept nowhere
   if (!answer.ok) return { ok: false, error: runErrorFromProvider(answer.error) };
   logGenerateText('[generate] enhancer answer', answer.value); // R35

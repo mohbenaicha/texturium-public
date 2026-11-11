@@ -6,12 +6,16 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "dev:mat": "vite --config src/materialgen/entry/vite.config.ts",
+    "build:mat": "tsc --noEmit && vite build --config src/materialgen/entry/vite.config.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run",
-    "test:gpu": "playwright test"
+    "test:gpu": "playwright test",
+    "check:split": "node scripts/split/checkSplit.ts"
   },
   "dependencies": {
+    "@huggingface/transformers": "3.8.1",
     "comlink": "4.4.2",
     "fflate": "0.8.3",
     "react": "19.3.1",

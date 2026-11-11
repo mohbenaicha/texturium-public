@@ -54,7 +54,7 @@ describe('generateOneSheet', () => {
     expect(result.ok).toBe(true);
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ model: 'gpt-image-2.5-sunburst', canvas: { width: 1536, height: 1024 }, resolutionKey: '1K', sizePx: 1024, quality: 'low' });
-    expect(await requests[0]!.atlas.text()).toBe('sheet');
+    expect(await requests[0]!.images[0]!.text()).toBe('sheet');
   });
 
   it('custom R13 the lead receives the user references; a follow-up receives what it was given as its only reference', async () => {

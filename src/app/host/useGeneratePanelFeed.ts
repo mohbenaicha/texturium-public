@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { StoreApi } from 'zustand';
-import { discoverModels, type GenerateState, type ProviderModelRecord } from '../../generation';
-import { PROVIDERS, type KeyVault, type Provider } from '../../keys';
-import { buildModelCatalog } from './buildModelCatalog';
+import { discoverModels, type GenerateState } from '../../generation';
+import { PROVIDERS, type KeyVault } from '../../keys';
+import { watchModelCatalog } from '../../shell';
 
 export type PanelFeedVault = Pick<KeyVault, 'status' | 'hasKey' | 'getKey' | 'on'>;
 
@@ -27,49 +27,16 @@ export function useGeneratePanelFeed({ keys, keysLoaded, panel, maxTextureSize, 
 
   useEffect(() => {
     if (!keysLoaded) return;
-    const discovered: Partial<Record<Provider, ProviderModelRecord[]>> = {};
-    let inFlight: AbortController | null = null;
-
-    const publish = (): Provider[] => {
-      const keyed = PROVIDERS.filter((provider) => keys.hasKey(provider));
-      for (const provider of PROVIDERS) {
-        if (!keyed.includes(provider)) delete discovered[provider];
-        panel.getState().setHasKey(provider, keyed.includes(provider));
-      }
-      panel.getState().setCatalog(buildModelCatalog(keyed, discovered));
-      return keyed;
-    };
-
-    const discoverAll = (keyed: Provider[]): void => {
-      const run = new AbortController();
-      inFlight = run;
-      for (const provider of keyed) {
-        const key = keys.getKey(provider);
-        if (key === null) continue;
-        void discover(provider, key, run.signal)
-          .then((result) => {
-            if (run.signal.aborted || !result.ok) return; // a failed request keeps the earlier list; an answer for an older vault state is dropped
-            discovered[provider] = result.value;
-            publish();
-          })
-          .catch(() => undefined);
-      }
-    };
-
-    const sync = (): void => {
-      inFlight?.abort();
-      inFlight = null;
-      const keyed = publish();
-      if (keys.status() === 'unlocked') discoverAll(keyed);
-    };
-
-    sync();
+    const stop = watchModelCatalog({
+      keys,
+      discover,
+      onChange: (keyed, catalog) => {
+        for (const provider of PROVIDERS) panel.getState().setHasKey(provider, keyed.includes(provider));
+        panel.getState().setCatalog(catalog);
+      },
+    });
     setReady(true);
-    const stopListening = keys.on('status-changed', sync);
-    return () => {
-      stopListening();
-      inFlight?.abort();
-    };
+    return stop;
   }, [keys, keysLoaded, panel, discover]);
 
   return { ready };

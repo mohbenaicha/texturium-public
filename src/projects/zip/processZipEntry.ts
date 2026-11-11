@@ -10,7 +10,8 @@ import type { ZipEntry } from './readZipEntries';
 import { reidentifyImport, type ImportedParts } from './reidentifyImport';
 import { concatEntryBytes, parseJsonEntry, readManifestEntry } from './zipEntryContent';
 import { reject, shorten } from './zipRejection';
-import { referencedBlobKeys, type ExportManifest } from './zipFormat';
+import { referencedBlobKeys } from './referencedBlobKeys';
+import type { ExportManifest } from './zipFormat';
 
 export type ImportTarget = Pick<ProjectStore, 'writeBlob' | 'restoreProject' | 'deleteProjects'>;
 
@@ -30,7 +31,7 @@ interface ZipEntryProcessor {
 }
 
 /** Checks each entry against the manifest and the record rules, writes the blobs under fresh ids and collects the records. */
-export function createZipEntryProcessor(store: Pick<ImportTarget, 'writeBlob'>, newId: () => string, onProgress?: (done: number, total: number) => void): ZipEntryProcessor {
+export function createZipEntryProcessor(store: Pick<ImportTarget, 'writeBlob'>, newId: () => string, onProgress?: (done: number, total: number) => void, appId?: string): ZipEntryProcessor {
   let manifest: ExportManifest | undefined;
   let project: ProjectRecord | undefined;
   const sets = new Map<string, SavedSetRecord>();
@@ -57,7 +58,7 @@ export function createZipEntryProcessor(store: Pick<ImportTarget, 'writeBlob'>, 
     const position = processed;
     processed += 1;
     if (entry.kind.kind === 'manifest') {
-      manifest = readManifestEntry(entry);
+      manifest = readManifestEntry(entry, appId);
     } else {
       const listed = manifest?.files[position - 1];
       if (listed === undefined || listed.path !== entry.name) reject(`"${shorten(entry.name)}" is not what the zip's manifest lists here.`);

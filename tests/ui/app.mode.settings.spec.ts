@@ -13,7 +13,7 @@ async function chooseEnhancer(page: Page, label: string): Promise<void> {
   await expect(dropdown).toContainText(label);
 }
 
-test('settings R5 R7 api-keys R8 generate R8 the enhancer chosen under Settings is the one a run uses, and Automatic restores the default', async ({ page }) => {
+test('settings R5 R7 api-keys R8 generate R8 the enhancer chosen under Settings is the one a run uses, and choosing another replaces it', async ({ page }) => {
   test.setTimeout(300_000);
   await openHarness(page);
   await chooseEnhancer(page, 'Gemini · Gemini 3.5 Flash Lite');
@@ -22,7 +22,7 @@ test('settings R5 R7 api-keys R8 generate R8 the enhancer chosen under Settings 
   expect((await snapshot(page)).providerCalls.find((call) => call.kind === 'enhance')?.model).toBe('gemini-3.5-flash-lite');
   await exitMode(page);
 
-  await chooseEnhancer(page, 'Automatic');
+  await chooseEnhancer(page, 'Gemini · Gemini 3.8 Flash');
   await page.getByRole('button', { name: 'Back' }).click();
   await generateSet(page, 'second run', false);
   const enhanceModels = (await snapshot(page)).providerCalls.filter((call) => call.kind === 'enhance').map((call) => call.model);
@@ -33,7 +33,7 @@ test('settings R5 R7 api-keys R8 generate R8 the enhancer chosen under Settings 
   await page.waitForFunction(() => window.appStarted === true);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('link', { name: 'Models' }).click();
-  await expect(page.getByRole('combobox', { name: 'Prompt enhancer model' })).toContainText('Automatic'); // the choice is stored, not only shown
+  await expect(page.getByRole('combobox', { name: 'Prompt enhancer model' })).toContainText('Gemini 3.8 Flash'); // the choice is stored, not only shown
 });
 
 test('settings R6 Refresh asks for the password, stores the lists and shows the time', async ({ page }) => {

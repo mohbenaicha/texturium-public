@@ -2,10 +2,10 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AppBackends } from '../../../src/app/backends/appBackends';
-import { AppBackendsProvider } from '../../../src/app/backends/AppBackendsProvider';
 import type { SettingsSection } from '../../../src/app/router';
-import { SettingsView } from '../../../src/app/settings/SettingsView';
+import { ProjectSettingsView as SettingsView } from '../../../src/app/settings/ProjectSettingsView';
+import type { AppBackends } from '../../../src/shell/backends/appBackends';
+import { AppBackendsProvider } from '../../../src/shell/backends/AppBackendsProvider';
 import type { ProviderError, ProviderModelRecord, Result } from '../../../src/generation';
 import type { ProjectImportState } from '../../../src/projects/ui/ImportProjectButton';
 import { GEMINI, PASSWORD } from '../../keys/ui/keysHarness';

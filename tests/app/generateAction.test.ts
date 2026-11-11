@@ -51,7 +51,7 @@ describe('buildGenerateInputs (R19)', () => {
 
   it('R8 R19 the enhancer model\'s table level goes with the inputs: none for gpt-6-luna, low for the Gemini fallback', () => {
     const panel = readyPanel();
-    expect(buildGenerateInputs('p1', panel.getState())?.enhancerLevel).toBe('low'); // fallback: the first verified vision-text model of Gemini, gemini-3.8-flash
+    expect(buildGenerateInputs('p1', panel.getState())?.enhancerLevel).toBe('low'); // default: no OpenAI key, so Gemini 3.8 Flash
     panel.getState().setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai') });
     panel.getState().setEnhancer({ provider: 'openai', modelId: 'gpt-6-luna' });
     expect(buildGenerateInputs('p1', panel.getState())?.enhancerLevel).toBe('none');

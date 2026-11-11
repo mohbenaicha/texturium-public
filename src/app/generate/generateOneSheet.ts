@@ -55,7 +55,7 @@ export async function generateOneSheet(job: SheetJob, progress: SheetProgress, c
     });
     logGenerateText(`[generate] image prompt (image ${job.index + 1})`, prompt); // R35
     const answer = await deps.createImageGenerator(settings.provider).generate(
-      { model: settings.modelId, prompt, atlas: progress.captured!.png, references: context.references, resolutionKey: settings.resolutionKey, sizePx: deps.models.sizeOf(settings), canvas: job.fit.canvas, quality: settings.quality },
+      { model: settings.modelId, prompt, images: [progress.captured!.png], references: context.references, resolutionKey: settings.resolutionKey, sizePx: deps.models.sizeOf(settings), canvas: job.fit.canvas, quality: settings.quality },
       { apiKey, signal: deps.signal },
     );
     if (deps.signal.aborted) return cancelled();

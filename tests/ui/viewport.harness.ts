@@ -1,4 +1,4 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three';
+import { Box3, BoxGeometry, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { createViewport, type Projection, type ViewAxis } from '../../src/viewport';
 
 // A viewport in a full-page container showing one red cube, with hooks the Playwright spec drives.
@@ -52,6 +52,21 @@ Object.assign(window, {
     snapToAxis: (axis: ViewAxis): void => viewport.snapToAxis(axis),
     setProjection: (projection: Projection): void => viewport.setProjection(projection),
     resetView: (): void => viewport.resetView(),
+    frameBounds: (min: number[], max: number[]): void => viewport.frameBounds(new Box3(new Vector3(...(min as [number, number, number])), new Vector3(...(max as [number, number, number])))),
+    // The model calls that must do nothing, and not throw, while no model was ever loaded (prep R35).
+    callsWithoutModel: (): { error: string | null; modelAssetUndefined: boolean; replaced: boolean } => {
+      try {
+        viewport.unloadModel();
+        viewport.setProjectionMaterial(null);
+        viewport.setMaterialPicture(0, 'albedo', null);
+        viewport.lockModelGeometry(true);
+        viewport.lockModelGeometry(false);
+        viewport.refreshModelGeometry();
+        return { error: null, modelAssetUndefined: viewport.modelAsset() === undefined, replaced: viewport.replaceModelGeometry([]) };
+      } catch (error) {
+        return { error: String(error), modelAssetUndefined: false, replaced: true };
+      }
+    },
     viewDirection: () => rig.target.clone().sub(rig.perspective.position).normalize().toArray(),
     orthoHeight: (): number => rig.orthographic.top - rig.orthographic.bottom,
     perspectiveHeightAtTarget: (): number => 2 * rig.distance() * Math.tan((rig.perspective.fov * Math.PI) / 360),

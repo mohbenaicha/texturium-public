@@ -1,6 +1,6 @@
 import { writePicturesZip } from '../../projects/zip/writePicturesZip';
 import type { TextureChannel } from '../../viewport';
-import { saveBlobAsFile } from '../saveBlobAsFile';
+import { saveBlobAsFile } from '../../shell';
 import type { PictureRecord } from '../../projects/records/pictureRecords';
 import { generatedFileName, originalFileName } from './pictureNames';
 import type { PicturePreview } from './usePicturePreviews';

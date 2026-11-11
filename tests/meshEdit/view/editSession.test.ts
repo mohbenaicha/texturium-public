@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Scene, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { readHiddenMarks } from '../../../src/meshEdit/model/hiddenMarks';
+import { readHiddenMarks } from '../../../src/hiddenMarks';
 import { checkEditable, MAX_EDITABLE_TRIANGLES } from '../../../src/meshEdit/view/sessionState';
 import { createEditSession } from '../../../src/meshEdit/view/editCommands';
 import type { ModelAsset } from '../../../src/viewport/loadModelAsset';

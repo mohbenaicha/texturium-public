@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { canLeaveRoute, setRouteGuard } from '../../src/app/routeGuard';
+import { canLeaveRoute, setRouteGuard } from '../../src/shell/routing/routeGuard';
 import { useLeaveProject } from '../../src/app/useLeaveProject';
 import type { ProjectStore } from '../../src/projects/ProjectStore';
 import type { Viewport } from '../../src/viewport';

@@ -1,7 +1,7 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, Scene } from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { MESH_EDIT_KEY } from '../../../../src/meshEdit/model/hiddenMarks';
+import { MESH_EDIT_KEY } from '../../../../src/hiddenMarks';
 import { loadModel } from '../../../../src/projection/engine/model/loadModel';
 import { installNodeFileReader } from '../../../support/installNodeFileReader';
 

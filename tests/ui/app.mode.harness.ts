@@ -2,7 +2,7 @@ import { SphereGeometry } from 'three';
 import { importModelFlow } from '../../src/app/importModelFlow';
 import { projectHash } from '../../src/app/router';
 import { startApp } from '../../src/app/startApp';
-import type { AppBackends } from '../../src/app/backends/appBackends';
+import type { AppBackends } from '../../src/shell/backends/appBackends';
 import { KNOWN_MODELS } from '../../src/generation';
 import { loadModel } from '../../src/projection/engine';
 import { ProjectionSession } from '../../src/projection/engine/ProjectionSession';
@@ -102,7 +102,7 @@ const backends = (): AppBackends => ({
         await new Promise<void>((resolve) => context.signal.addEventListener('abort', () => resolve(), { once: true }));
         return { ok: false, error: { category: 'aborted', retryable: false, message: 'Cancelled.' } };
       }
-      return { ok: true, value: { blob: COLOURED_IMAGE ? await paintRainbowOver(request.atlas) : request.atlas, mimeType: 'image/png' } };
+      return { ok: true, value: { blob: COLOURED_IMAGE ? await paintRainbowOver(request.images[0]!) : request.images[0]!, mimeType: 'image/png' } };
     },
   }),
 });

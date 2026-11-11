@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { groupShortcuts } from '../../../src/app/settings/groupShortcuts';
-import { ShortcutsSection } from '../../../src/app/settings/ShortcutsSection';
+import { ProjectShortcutsSection as ShortcutsSection } from '../../../src/app/settings/ProjectShortcutsSection';
 import { meshEditShortcuts } from '../../../src/meshEdit/shortcutTable';
 import { shortcutEntries, type ShortcutEntry } from '../../../src/projection/mode';
 

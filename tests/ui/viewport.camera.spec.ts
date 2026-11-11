@@ -12,6 +12,8 @@ interface CameraHarness {
   snapToAxis: (axis: string) => void;
   setProjection: (projection: 'perspective' | 'orthographic') => void;
   resetView: () => void;
+  frameBounds: (min: number[], max: number[]) => void;
+  callsWithoutModel: () => { error: string | null; modelAssetUndefined: boolean; replaced: boolean };
   viewDirection: () => [number, number, number];
   orthoHeight: () => number;
   perspectiveHeightAtTarget: () => number;
@@ -120,4 +122,22 @@ test.describe('camera rig in the viewport (R12, R13)', () => {
     await expect.poll(async () => near((await state(page)).position, initial.position, 1e-3)).toBe(true);
     expect((await state(page)).projection).toBe('orthographic');
   });
+});
+
+test('shared/materialgen-prep R35 the model calls do nothing and do not throw while no model was loaded', async ({ page }) => {
+  const result = await page.evaluate(() => window.cameraHarness.callsWithoutModel());
+  expect(result).toEqual({ error: null, modelAssetUndefined: true, replaced: false });
+});
+
+test('shared/materialgen-prep R38 frameBounds centres the box, keeps it in view, and resetView returns to that framing', async ({ page }) => {
+  await page.evaluate(() => window.cameraHarness.frameBounds([10, 0, 0], [12, 2, 2]));
+  const framed = await state(page);
+  expect(near(framed.target, [11, 1, 1])).toBe(true);
+  expect(framed.distance).toBeGreaterThan(Math.sqrt(3)); // farther than the box's bounding radius, so all of it fits
+  await drag(page, 'right', 120, 60);
+  expect((await state(page)).position).not.toEqual(framed.position);
+  await page.evaluate(() => window.cameraHarness.resetView());
+  const reset = await state(page);
+  expect(near(reset.target, [11, 1, 1])).toBe(true);
+  expect(Math.abs(reset.distance - framed.distance)).toBeLessThan(1e-6);
 });

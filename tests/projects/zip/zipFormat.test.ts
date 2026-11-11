@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decodeBrushTiles, encodeBrushTiles } from '../../../src/projects/zip/brushTilesFile';
-import { classifyEntryPath, referencedBlobKeys } from '../../../src/projects/zip/zipFormat';
+import { referencedBlobKeys } from '../../../src/projects/zip/referencedBlobKeys';
+import { classifyEntryPath } from '../../../src/projects/zip/zipFormat';
 import { brushTile, sampleNewProject, sampleNewSet } from '../store/storeFixtures';
 
 describe('brush tiles file', () => {

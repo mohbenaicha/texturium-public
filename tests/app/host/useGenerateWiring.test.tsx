@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AppBackends } from '../../../src/app/backends/appBackends';
-import { AppBackendsProvider } from '../../../src/app/backends/AppBackendsProvider';
+import type { AppBackends } from '../../../src/shell/backends/appBackends';
+import { AppBackendsProvider } from '../../../src/shell/backends/AppBackendsProvider';
 import { useGenerateWiring } from '../../../src/app/host/useGenerateWiring';
 import { generateStore } from '../../../src/generation';
 import type { ProjectStore } from '../../../src/projects/ProjectStore';

@@ -19,6 +19,7 @@ export interface UnwrapReport {
   libraryVersion: string;
 }
 
+// Mirrored by `projects/records/meshRecord.ts` (the engine may not import from projects); a type test keeps the two the same shape (materialgen-prep R67).
 export interface MeshRecord {
   id: string;
   name: string;

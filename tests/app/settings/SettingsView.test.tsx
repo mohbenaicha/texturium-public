@@ -1,10 +1,10 @@
 ﻿// @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AppBackends } from '../../../src/app/backends/appBackends';
-import { AppBackendsProvider } from '../../../src/app/backends/AppBackendsProvider';
 import { SETTINGS_SECTIONS, type SettingsSection } from '../../../src/app/router';
-import { SettingsView } from '../../../src/app/settings/SettingsView';
+import { ProjectSettingsView as SettingsView } from '../../../src/app/settings/ProjectSettingsView';
+import type { AppBackends } from '../../../src/shell/backends/appBackends';
+import { AppBackendsProvider } from '../../../src/shell/backends/AppBackendsProvider';
 import type { ProjectImportState } from '../../../src/projects/ui/ImportProjectButton';
 import { createMemoryVaultStorage } from '../../keys/memoryVaultStorage';
 import { createTestStore, sampleNewProject } from '../../projects/store/storeFixtures';
@@ -71,6 +71,14 @@ describe('SettingsView', () => {
     await show('storage');
     expect(screen.getByRole('button', { name: 'Keep my data' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Import project' })).toBeTruthy();
+  });
+
+  it('settings R13 the Delete all data dialog names what the projection app keeps in a project', async () => {
+    const test = await show('storage');
+    await test.store.createProject(sampleNewProject());
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete all data' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toMatch(/models, textures, projection sets and thumbnails/);
   });
 
   it('settings R2 Back goes to the project list when nothing is remembered', async () => {

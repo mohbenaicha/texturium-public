@@ -8,6 +8,7 @@ export type { ImportTarget } from './processZipEntry';
 
 interface ImportOptions {
   newId?: () => string; // for the fresh ids of the project and its sets; a uuid by default
+  appId?: string; // only a zip made by this app is accepted; none = the projection app's own zips
 }
 
 /**
@@ -15,7 +16,7 @@ interface ImportOptions {
  * Anything wrong with the zip is `corrupt` (or `schema-too-new`) with the reason, and nothing is left behind. `onProgress(done, total)` counts entries.
  */
 export async function importProjectZip(store: ImportTarget, source: ReadableStream<Uint8Array>, onProgress?: (done: number, total: number) => void, options: ImportOptions = {}): Promise<StoreResult<ProjectRecord>> {
-  const processor = createZipEntryProcessor(store, options.newId ?? (() => crypto.randomUUID()), onProgress);
+  const processor = createZipEntryProcessor(store, options.newId ?? (() => crypto.randomUUID()), onProgress, options.appId);
   const read = await readZipEntries(source, processor.process);
   let failure: StoreError | undefined = read.failure;
   let parts: Awaited<ReturnType<typeof processor.finish>> | undefined;

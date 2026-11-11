@@ -124,7 +124,7 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
     await runGenerate(inputs(), h.deps);
     const recipe = recipeForChannel('albedo');
     expect(h.enhanceCalls[0]).toMatchObject({ request: { model: 'gpt-6-luna', prompt: buildEnhancerText(recipe, 'weathered steel') } });
-    expect(h.generateCalls[0]).toMatchObject({ model: 'nano-banana', prompt: buildImagePrompt({ recipe, description: 'A scuffed steel plate.', referenceCount: 1 }), atlas: captured.png, resolutionKey: '1K', sizePx: 1024, quality: 'minimal' });
+    expect(h.generateCalls[0]).toMatchObject({ model: 'nano-banana', prompt: buildImagePrompt({ recipe, description: 'A scuffed steel plate.', referenceCount: 1 }), images: [captured.png], resolutionKey: '1K', sizePx: 1024, quality: 'minimal' });
     expect((h.generateCalls[0] as { references: Blob[] }).references).toHaveLength(1);
   });
 
@@ -207,9 +207,9 @@ describe('runGenerate: the sizes sent to the providers (R29)', () => {
     await runGenerate(inputs({ enhancerImageMaxPx: 512 }), h.deps);
     const scaled = callsOf(h.raw.scaleImage).find((call) => call[0] === captured.png);
     expect(scaled?.[1]).toBe(512);
-    expect((h.enhanceCalls[0] as { request: { atlas: Blob } }).request.atlas).not.toBe(captured.png);
-    expect(sizeOf((h.enhanceCalls[0] as { request: { atlas: Blob } }).request.atlas)).toBe(`${captured.png.size}-scaled-to-512`.length);
-    expect((h.generateCalls[0] as { atlas: Blob }).atlas).toBe(captured.png);
+    expect((h.enhanceCalls[0] as { request: { image: Blob } }).request.image).not.toBe(captured.png);
+    expect(sizeOf((h.enhanceCalls[0] as { request: { image: Blob } }).request.image)).toBe(`${captured.png.size}-scaled-to-512`.length);
+    expect((h.generateCalls[0] as { images: Blob[] }).images).toEqual([captured.png]);
   });
 
   it('R29 each reference is scaled to the reference size', async () => {

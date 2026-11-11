@@ -4,27 +4,22 @@ import { generateStore } from '../generation';
 import { meshEditSaveStore } from '../meshEdit/apply/saveState';
 import { loadModel } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
+import { AppShell, rememberOpenProject, useRouteGuard, usePanelWidths, useProjectLock, useStorageWarning } from '../shell';
 import { ViewportCanvas, type Viewport } from '../viewport';
-import { AppShell } from './AppShell';
 import { describeSetLayers } from './host/describeSetLayers';
 import { useEngineModel } from './host/useEngineModel';
 import { useGenerateWiring } from './host/useGenerateWiring';
 import { useMeshEditMode } from './meshEdit/useMeshEditMode';
 import { useProjectionHost } from './host/useProjectionHost';
-import { rememberOpenProject } from './openProjectMemory';
 import { ProjectLeftPanel } from './ProjectLeftPanel';
 import { ProjectRightPanel } from './ProjectRightPanel';
-import { TopBar } from './TopBar';
+import { ProjectTopBar } from './ProjectTopBar';
 import { useLeaveProject } from './useLeaveProject';
-import { usePanelWidths } from './usePanelWidths';
 import { useProjectExport } from './useProjectExport';
 import { useModelDownload } from './useModelDownload';
-import { useProjectLock } from './useProjectLock';
 import { useProjectModel } from './useProjectModel';
 import { useProjectThumbnail } from './useProjectThumbnail';
-import { useRouteGuard } from './useRouteGuard';
 import { useShellPanels } from './useShellPanels';
-import { useStorageWarning } from './useStorageWarning';
 import { useAppliedPictures } from './textures/useAppliedPictures';
 import { useOrphanSetFileSweep } from './generate/useOrphanSetFileSweep';
 import { useOrphanPictureSweep } from './textures/useOrphanPictureSweep';
@@ -103,7 +98,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
       locked={setupOpen || meshEdit.running !== null || storingEdits}
       rightLocked={meshEdit.running !== null || storingEdits}
       topBar={
-        <TopBar
+        <ProjectTopBar
           projectName={project?.name ?? null}
           onOpenProjects={() => void leave.showProjectList()}
           onOpenSettings={() => void leave.showSettings()}

@@ -4,12 +4,12 @@ import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AppShell } from '../../src/app/AppShell';
-import type { PanelWidths } from '../../src/app/panelWidths';
-import { LeftPanel } from '../../src/app/LeftPanel';
-import { RightPanel } from '../../src/app/RightPanel';
-import { RouteSwitch } from '../../src/app/RouteSwitch';
-import { TopBar } from '../../src/app/TopBar';
+import { LEFT_TAB_OPTIONS } from '../../src/app/leftTabs';
+import { ProjectTopBar as TopBar } from '../../src/app/ProjectTopBar';
+import { AppShell, LeftPanel as ShellLeftPanel, RightPanel, RouteSwitch, type PanelWidths } from '../../src/shell';
+import type { LeftTab } from '../../src/app/shellStore';
+
+const LeftPanel = (props: { tab: LeftTab; onTabChange: (tab: LeftTab) => void; content: Record<LeftTab, React.ReactNode> }): React.JSX.Element => <ShellLeftPanel label="Left panel" tabs={LEFT_TAB_OPTIONS} {...props} />;
 
 afterEach(cleanup);
 
@@ -35,11 +35,11 @@ describe('top bar', () => {
       />,
     );
 
-  it('R4 the icon actions are on the left and the project name in the middle; the shading modes and Reset view are not here', () => {
+  it('R4 the project name is on the left and the icon actions in the middle; the shading modes and Reset view are not here', () => {
     topBar();
     const bar = screen.getByTestId('top-bar');
     const order = [...bar.children].map((child) => child.getAttribute('data-region'));
-    expect(order).toEqual(['actions', 'name']);
+    expect(order).toEqual(['name', 'actions']);
     const actions = bar.querySelector('[data-region="actions"]') as HTMLElement;
     expect(within(actions).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Projects', 'Export project', 'Download model', 'Settings']);
     expect(within(actions).getAllByRole('button').every((button) => button.textContent === '')).toBe(true); // icons only
@@ -48,7 +48,7 @@ describe('top bar', () => {
     expect(within(bar).queryByRole('button', { name: 'Reset view' })).toBeNull();
   });
 
-  it('R4 with no project name yet the middle shows the app name', () => {
+  it('R4 with no project name yet the left shows the app name', () => {
     topBar({ projectName: null });
     expect(screen.getByTestId('top-bar').querySelector('[data-region="name"]')?.textContent).toBe('Texturium');
   });

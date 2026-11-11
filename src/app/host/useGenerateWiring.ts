@@ -1,6 +1,6 @@
 import { generateStore } from '../../generation';
 import type { ProjectStore } from '../../projects/ProjectStore';
-import { useAppBackends } from '../backends/AppBackendsProvider';
+import { useAppBackends } from '../../shell';
 import { useGenerateHost, type GenerateHost, type GenerateHostOptions } from './useGenerateHost';
 import { useGeneratePanelFeed } from './useGeneratePanelFeed';
 import { useGenerateSettingsSync } from './useGenerateSettingsSync';

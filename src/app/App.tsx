@@ -5,9 +5,9 @@ import { Button, Icon } from '../ui-kit';
 import { ProjectListView } from '../projects/ui/ProjectListView';
 import { NewProjectButton } from './NewProjectButton';
 import { ProjectView } from './ProjectView';
-import { RouteSwitch } from './RouteSwitch';
+import { RouteSwitch } from '../shell';
 import { projectHash, settingsHash } from './router';
-import { SettingsView } from './settings/SettingsView';
+import { ProjectSettingsView } from './settings/ProjectSettingsView';
 import type { StartupDecision } from './startup';
 import { useAddressWatcher } from './useAddressWatcher';
 import { useProjectImport } from './useProjectImport';
@@ -59,7 +59,7 @@ export function App({ store, initial }: AppProps): React.JSX.Element {
           />
         ),
         project: (id) => <ProjectView key={id} store={store} projectId={id} />,
-        settings: (section) => <SettingsView store={store} section={section} projectImport={projectImport} />,
+        settings: (section) => <ProjectSettingsView store={store} section={section} projectImport={projectImport} />,
       }}
     />
   );

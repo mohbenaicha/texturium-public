@@ -8,8 +8,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { flagsFromRanges, readHiddenMarks } from '../../../meshEdit/model/hiddenMarks';
-import { removeHiddenTriangles } from '../../../meshEdit/model/removeHiddenTriangles';
+import { flagsFromRanges, readHiddenMarks, removeHiddenTriangles } from '../../../hiddenMarks';
 import type { Result } from '../errors';
 import type { LoadedModel } from './modelTypes';
 

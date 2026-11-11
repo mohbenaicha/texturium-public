@@ -26,11 +26,11 @@ export function createBrowserProjectStore(parts: ProjectStoreParts): ProjectStor
 }
 
 // The real store: IndexedDB for records, OPFS for files.
-export async function openBrowserProjectStore(): Promise<StoreResult<ProjectStore>> {
-  const database = await openProjectsDatabase(typeof indexedDB === 'undefined' ? undefined : indexedDB);
+export async function openBrowserProjectStore(appId?: string): Promise<StoreResult<ProjectStore>> {
+  const database = await openProjectsDatabase(typeof indexedDB === 'undefined' ? undefined : indexedDB, appId);
   if (!database.ok) return database;
   try {
-    const blobs = createOpfsBlobStore(await openOpfsRoot());
+    const blobs = createOpfsBlobStore(await openOpfsRoot(appId));
     return { ok: true, value: createBrowserProjectStore({ database: database.value, blobs }) };
   } catch {
     database.value.close();

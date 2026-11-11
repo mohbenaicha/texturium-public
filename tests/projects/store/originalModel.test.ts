@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exportProjectZip } from '../../../src/projects/zip/exportProjectZip';
 import { importProjectZip } from '../../../src/projects/zip/importProjectZip';
-import { referencedBlobKeys } from '../../../src/projects/zip/zipFormat';
+import { referencedBlobKeys } from '../../../src/projects/zip/referencedBlobKeys';
 import { reidentifyImport } from '../../../src/projects/zip/reidentifyImport';
 import { readProjectRecord } from '../../../src/projects/records/readProjectRecord';
 import { sampleProjectRecord } from '../projectFixtures';

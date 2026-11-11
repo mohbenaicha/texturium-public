@@ -98,7 +98,7 @@ export function makeRun(options: RunOptions = {}) {
     models: { listCanvases: options.listCanvases ?? (() => [{ width: 1024, height: 1024 }, { width: 1536, height: 1024 }, { width: 1024, height: 1536 }]), sizeOf: () => 1024 },
     createImageGenerator: () => ({
       generate: async (request: GenerateRequest) => {
-        const label = await labelOf(request.atlas);
+        const label = await labelOf(request.images[0]!);
         calls.requests.push({ label, request });
         await options.gate?.(label);
         if (options.failGenerationOf?.includes(label)) return { ok: false as const, error: { category: 'rate-limit' as const, retryable: true, message: 'Too many requests.' } };

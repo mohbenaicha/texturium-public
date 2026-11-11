@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setRouteGuard } from '../../src/app/routeGuard';
+import { setRouteGuard } from '../../src/shell/routing/routeGuard';
 import type { StartupDecision } from '../../src/app/startup';
 import { useAddressWatcher } from '../../src/app/useAddressWatcher';
 import { createTestStore, sampleNewProject } from '../projects/store/storeFixtures';

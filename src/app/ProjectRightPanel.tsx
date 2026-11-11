@@ -1,10 +1,9 @@
 import { GeneratePanel } from '../generation';
 import { QuotaWarning } from '../projects/ui/QuotaWarning';
 import type { useGenerateWiring } from './host/useGenerateWiring';
-import { ReadOnlyBanner } from './ReadOnlyBanner';
-import { RightPanel } from './RightPanel';
+import { ReadOnlyBanner, RightPanel } from '../shell';
 import type { useProjectExport } from './useProjectExport';
-import type { useStorageWarning } from './useStorageWarning';
+import type { useStorageWarning } from '../shell';
 
 interface ProjectRightPanelProps {
   projectId: string; // the Generate panel's run log is this project's

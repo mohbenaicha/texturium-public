@@ -1,11 +1,3 @@
-.project-view__banner {
-  margin: 0 0 var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
-}
-
 .project-view__empty {
   margin: 0;
   color: var(--text-hint);

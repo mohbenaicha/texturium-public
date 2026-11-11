@@ -15,7 +15,7 @@ import { HostMessage } from './host/HostMessage';
 import type { ProjectionHost } from './host/useProjectionHost';
 import { SaveEditsMessage } from './meshEdit/SaveEditsMessage';
 import type { MeshEditMode } from './meshEdit/useMeshEditMode';
-import { useViewportSettings } from './useViewportSettings';
+import { useViewportSettings } from '../shell';
 import { ViewportStats } from './ViewportStats';
 
 interface ViewportOverlayProps {
