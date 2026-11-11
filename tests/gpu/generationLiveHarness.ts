@@ -22,6 +22,7 @@ export interface GenerationLiveArgs {
   userText: string;
   size: number; // S
   leadAlbedoBase64?: string; // a lead that is already made: Image 1 (Albedo alone) is not called again and its albedo is the reference
+  existingAlbedoBase64?: string; // the project's own Albedo, the albedo reference of a plan that holds no Albedo (generation R6): every image starts at once
   spendCapUsd: number; // the run is refused, before any call, when its estimate is above this
   dryRun?: boolean; // inspect the plan and estimate the cost only; no call is made
 }
@@ -103,6 +104,7 @@ export async function runLiveGeneration(args: GenerationLiveArgs): Promise<Gener
     hasKey: { openai: args.keys.openai !== undefined, gemini: args.keys.gemini !== undefined },
     describeProvider: args.decomposition === null ? null : args.describe.provider,
     referenceCount: 0,
+    hasExistingAlbedo: args.existingAlbedoBase64 !== undefined,
   };
   const plan: GenerationPlan = { images: args.images, decomposition: args.decomposition };
   const report = inspectPlan(plan, environment);
@@ -168,6 +170,11 @@ export async function runLiveGeneration(args: GenerationLiveArgs): Promise<Gener
     const lead = await decodeImageFile(new File([fromBase64(args.leadAlbedoBase64!)], 'albedo.png', { type: 'image/png' }));
     if (!lead.ok) return { ...result, message: 'The lead albedo could not be read', millis: performance.now() - started };
     resume = { plan, userText: args.userText, colorMode: 'albedo', references: [], finished: ['image-1'], albedoReference: await ports.makeAlbedoReference(lead.image), describe: null };
+  }
+  if (!leadDone && args.existingAlbedoBase64 !== undefined) {
+    const existing = await decodeImageFile(new File([fromBase64(args.existingAlbedoBase64)], 'albedo.png', { type: 'image/png' }));
+    if (!existing.ok) return { ...result, message: 'The existing albedo could not be read', millis: performance.now() - started };
+    resume = { plan, userText: args.userText, colorMode: 'albedo', references: [], finished: [], albedoReference: await ports.makeAlbedoReference(existing.image), describe: null };
   }
   const run = await runGeneration({ jobs, plan, userText: args.userText, colorMode: 'albedo', references: [], materialSize: args.size, resume, signal: new AbortController().signal, ports });
   result.ok = run.status === 'done';

@@ -73,7 +73,7 @@ export async function runLiveMasks(args: MasksLiveArgs): Promise<MasksLiveResult
     openai: KNOWN_MODELS.filter((entry) => entry.provider === 'openai' && entry.role === 'image') as ProviderModelRecord[],
     gemini: KNOWN_MODELS.filter((entry) => entry.provider === 'gemini' && entry.role === 'image') as ProviderModelRecord[],
   };
-  const environment = { catalog, hasKey: { openai: args.keys.openai !== undefined, gemini: args.keys.gemini !== undefined }, describeProvider: args.describe.provider, referenceCount: 0 };
+  const environment = { catalog, hasKey: { openai: args.keys.openai !== undefined, gemini: args.keys.gemini !== undefined }, describeProvider: args.describe.provider, referenceCount: 0, hasExistingAlbedo: false };
   const inspected = inspectMasksRun(args.image, environment);
   if (inspected.problem !== null) return { ...result, message: inspected.problem, millis: performance.now() - started };
 
