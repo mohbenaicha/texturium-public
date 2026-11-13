@@ -24,4 +24,10 @@ test('imageops filters on the GPU (R4-R7, R15, R20-R22)', async ({ page }) => {
   expect(r.poolLiveAfterClose, 'R7 closing the session returns every target').toBe(0);
   expect(r.normalLengthError, 'R22 denoised normals have length 1').toBeLessThanOrEqual(0.02);
   expect(r.normalMinZ, 'R22 z >= 0').toBeGreaterThanOrEqual(0);
+  expect(r.mixin.rightBrighterRed, 'R83 an albedo brightening to the right tilts the normal toward -x').toBeLessThan(120);
+  expect(r.mixin.downBrighterGreen, 'R83 an albedo brightening downward tilts the normal up the picture (green up)').toBeGreaterThan(136);
+  expect(r.mixin.uniformMaxDiff, 'R83 a uniform albedo changes nothing').toBeLessThanOrEqual(1);
+  expect(r.mixin.zeroMaxDiff, 'R82 amount 0 changes nothing').toBe(0);
+  expect(r.mixin.lengthError, 'R83 the mixed normal has length 1').toBeLessThanOrEqual(0.02);
+  expect(r.mixin.poolLiveAfterClose, 'R84 closing returns every target').toBe(0);
 });

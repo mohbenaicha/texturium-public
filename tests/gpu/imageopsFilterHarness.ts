@@ -55,6 +55,51 @@ export interface FilterChecks {
   poolLiveAfterClose: number;
   normalLengthError: number; // R22
   normalMinZ: number;
+  mixin: MixinChecks; // R82-R85
+}
+
+export interface MixinChecks {
+  rightBrighterRed: number; // red of the middle texel of a flat normal mixed with an albedo that brightens left to right: below 128
+  downBrighterGreen: number; // green of the middle texel with an albedo that brightens top to bottom: above 128
+  uniformMaxDiff: number; // a uniform albedo changes nothing
+  zeroMaxDiff: number; // amount 0 changes nothing
+  lengthError: number; // the result is normalised
+  poolLiveAfterClose: number;
+}
+
+async function mixinChecks(ctx: ReturnType<typeof createGpuContext>): Promise<MixinChecks> {
+  const size = 64;
+  const flat = rgb(size, () => [128, 128, 255]);
+  const alongX = rgb(size, (x) => [x * 4, x * 4, x * 4]);
+  const alongY = rgb(size, (_x, y) => [y * 4, y * 4, y * 4]);
+  const uniform = rgb(size, () => [120, 120, 120]);
+  const mixOnce = async (albedo: PixelImage, amount: number): Promise<PixelImage> => {
+    const session = createFilterSession(ctx, { image: flat, kind: 'normal', albedo });
+    try {
+      return await session.renderFinal({ ...createDefaultEditValues('normal'), albedoMix: amount });
+    } finally {
+      session.close();
+    }
+  };
+  const live = ctx.pool.liveCount();
+  const middle = (size / 2) * size + size / 2;
+  const sideways = await mixOnce(alongX, 2);
+  const downwards = await mixOnce(alongY, 2);
+  const unchanged = await mixOnce(uniform, 2);
+  const zero = await mixOnce(alongX, 0);
+  let lengthError = 0;
+  for (let i = 0; i < size * size; i += 1) {
+    const n = [0, 1, 2].map((c) => (sideways.data[i * 3 + c]! / 255) * 2 - 1) as [number, number, number];
+    lengthError = Math.max(lengthError, Math.abs(Math.hypot(...n) - 1));
+  }
+  return {
+    rightBrighterRed: sideways.data[middle * 3]!,
+    downBrighterGreen: downwards.data[middle * 3 + 1]!,
+    uniformMaxDiff: maxDiff(unchanged.data, flat.data),
+    zeroMaxDiff: maxDiff(zero.data, flat.data),
+    lengthError,
+    poolLiveAfterClose: ctx.pool.liveCount() - live,
+  };
 }
 
 export function filterFixture(): Promise<FilterChecks> {
@@ -166,6 +211,7 @@ export function filterFixture(): Promise<FilterChecks> {
       poolLiveAfterClose: ctx.pool.liveCount() - liveBefore,
       normalLengthError: lengthError,
       normalMinZ: minZ,
+      mixin: await mixinChecks(ctx),
     };
   });
 }
