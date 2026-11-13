@@ -13,6 +13,7 @@ export const SECTION_LABELS: Record<SettingsSection, string> = {
 };
 
 const DELETE_ALL_TEXT = 'Every project, with its models, textures, projection sets and thumbnails, is removed from this browser. Settings and the saved API keys stay. This cannot be undone.';
+const DESKTOP_DELETE_ALL_TEXT = 'Every project, with its models, textures, projection sets and thumbnails, is removed from the library folder. Settings and the saved API keys stay. This cannot be undone.';
 
 const SECTIONS: SettingsSectionDef<SettingsSection>[] = SETTINGS_SECTIONS.map((id) => ({
   id,
@@ -28,7 +29,7 @@ const SECTIONS: SettingsSectionDef<SettingsSection>[] = SETTINGS_SECTIONS.map((i
       case 'shortcuts':
         return <ProjectShortcutsSection />;
       case 'storage':
-        return <StorageSection store={context.store} projectImport={context.projectImport} deleteAllText={DELETE_ALL_TEXT} />;
+        return <StorageSection store={context.store} projectImport={context.projectImport} deleteAllText={context.backends.location === undefined ? DELETE_ALL_TEXT : DESKTOP_DELETE_ALL_TEXT} {...(context.backends.location === undefined ? {} : { location: context.backends.location })} />;
     }
   },
 }));

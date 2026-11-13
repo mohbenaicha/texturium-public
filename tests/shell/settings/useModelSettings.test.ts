@@ -54,7 +54,7 @@ describe('useModelSettings', () => {
   it('settings R5 offers the keyed provider\'s models with the default selected (stored as none), and no models for a provider without a key', async () => {
     const { hook, store } = await setup({ keyed: ['gemini'] });
     await waitFor(() => expect(hook.result.current.loaded).toBe(true));
-    expect(labels(hook.result.current.options)).toEqual(['Gemini · Gemini 3.8 Flash', 'Gemini · Gemini 3.5 Flash Lite']);
+    expect(labels(hook.result.current.options)).toEqual(['Gemini · Gemini 3.5 Flash Lite', 'Gemini · Gemini 3.8 Flash']);
     expect(hook.result.current.value).toBe('gemini:gemini-3.8-flash');
     expect((await store.loadAppSettings()).enhancer).toBeNull();
     expect(hook.result.current.updatedAt).toBeNull();

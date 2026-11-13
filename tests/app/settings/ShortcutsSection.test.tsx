@@ -36,6 +36,12 @@ describe('ShortcutsSection', () => {
     expect(within(row).getByText(undo.keys)).toBeTruthy();
   });
 
+  it('settings R20 the Shortcuts page has no description line', () => {
+    render(<ShortcutsSection />);
+    expect(screen.getByRole('region', { name: 'Shortcuts' }).querySelector('.settings-page__description')).toBeNull();
+    expect(screen.queryByText(/This list only shows them/)).toBeNull();
+  });
+
   it('mesh-edit R31 lists the mesh edit shortcuts under their own heading', () => {
     render(<ShortcutsSection />);
     const group = screen.getByRole('heading', { name: 'Mesh edit mode' }).parentElement!;

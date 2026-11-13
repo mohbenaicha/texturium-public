@@ -73,6 +73,15 @@ describe('ModelsSection', () => {
     expect(screen.getByRole('button', { name: 'Refresh' }).closest('[data-actions]')).not.toBeNull();
   });
 
+  it('settings R20 the Models page has no description line, the reference size says what it does, and the model list row has no hint', async () => {
+    await show();
+    const page = screen.getByRole('region', { name: 'Models' });
+    expect(page.querySelector('.settings-page__description')).toBeNull();
+    expect(await within(page).findByText('If you add a reference image, it can be scaled to this resolution to save on token costs')).toBeTruthy();
+    expect(within(page).queryByText(/Asks each service/)).toBeNull();
+    expect(within(page).queryByText(/Smaller references save tokens/)).toBeNull();
+  });
+
   it('settings R12 the no-key note shows in the enhancer card, under its row', async () => {
     await show({ keyed: [] });
     const note = await screen.findByText('Add a key under API keys first.');
@@ -98,7 +107,7 @@ describe('ModelsSection', () => {
   it('settings R5 lists the vision-text models of keyed providers (no Automatic row), from the shipped table when nothing is cached', async () => {
     await show({ keyed: ['gemini'] });
     await waitFor(() => expect(dropdown().disabled).toBe(false));
-    expect(optionLabels()).toEqual(['Gemini · Gemini 3.8 Flash', 'Gemini · Gemini 3.5 Flash Lite']);
+    expect(optionLabels()).toEqual(['Gemini · Gemini 3.5 Flash Lite', 'Gemini · Gemini 3.8 Flash']); // sorted by name within the provider group (generate R4)
     expect(screen.getByText('Showing the built-in list')).toBeTruthy();
   });
 
@@ -124,7 +133,7 @@ describe('ModelsSection', () => {
     expect(enhancerSize().disabled).toBe(false);
     const card = screen.getByRole('heading', { name: 'Prompt enhancer' }).closest('[role="group"]') as HTMLElement;
     expect(card.contains(enhancerSize())).toBe(true);
-    expect(within(card).getByText('Smaller images save tokens.')).toBeTruthy();
+    expect(within(card).getByText('Max image size sent to the model above (smaller images save on token costs)')).toBeTruthy();
     fireEvent.click(enhancerSize());
     expect(within(screen.getByRole('listbox')).getAllByRole('option').map((option) => option.textContent)).toEqual(['2048 × 2048', '1024 × 1024', '512 × 512']);
   });
@@ -248,7 +257,7 @@ describe('ModelsSection', () => {
     vi.spyOn(store, 'saveAppSettings').mockResolvedValue({ ok: false, error: { code: 'quota-exceeded', message: 'Browser storage is full.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByText('Browser storage is full.')).toBeTruthy();
-    expect(optionLabels()).toEqual(['Gemini · Gemini 3.8 Flash', 'Gemini · Gemini 3.5 Flash Lite']);
+    expect(optionLabels()).toEqual(['Gemini · Gemini 3.5 Flash Lite', 'Gemini · Gemini 3.8 Flash']); // sorted by name within the provider group (generate R4)
   });
 
   it('settings R6 Refresh is busy while it runs and a second press is ignored', async () => {

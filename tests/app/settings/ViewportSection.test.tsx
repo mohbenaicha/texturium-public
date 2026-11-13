@@ -29,6 +29,7 @@ describe('ViewportSection', () => {
     expect(within(groups[4]!).getByRole('slider', { name: 'Strength' })).toBeTruthy();
     expect(within(groups[6]!).getByRole('switch', { name: 'Wireframe' })).toBeTruthy();
     expect(screen.queryByRole('switch', { name: 'Grid' })).toBeNull(); // viewport-layout R24: only the corner button
+    expect(within(page).queryByText(/Puts every viewport setting back/)).toBeNull(); // settings R20: the Defaults card has no hint
   });
 
   it('settings R8 shows the gear popover controls on the saved settings', async () => {

@@ -1,7 +1,7 @@
 import { GeneratePanel } from '../generation';
 import { QuotaWarning } from '../projects/ui/QuotaWarning';
 import type { useGenerateWiring } from './host/useGenerateWiring';
-import { ReadOnlyBanner, RightPanel } from '../shell';
+import { ReadOnlyBanner, RightPanel, useIsDesktopApp } from '../shell';
 import type { useProjectExport } from './useProjectExport';
 import type { useStorageWarning } from '../shell';
 
@@ -24,13 +24,14 @@ interface ProjectRightPanelProps {
 // The right column of an open project: the read-only banner, the Generate panel, the storage warning with Export project, and the messages that have nowhere else to go.
 export function ProjectRightPanel({ projectId, readOnly, generate, onSetUpCustom, uvNotice, setupLocked, storage, hasProject, projectExport, exportDisabledReason, modelError, modeError, downloadError }: ProjectRightPanelProps): React.JSX.Element {
   const showsStorageWarning = storage.warn && hasProject;
+  const onDisk = useIsDesktopApp();
   return (
     <RightPanel>
       <div className="right-panel__notes" inert={setupLocked}>{readOnly && <ReadOnlyBanner />}</div>
       {generate.ready && <GeneratePanel key={projectId} projectId={projectId} setupLocked={setupLocked} {...generate.panel} {...(uvNotice === undefined ? {} : { uvNotice })} {...(onSetUpCustom === undefined ? {} : { onSetUpCustom })} />}
       <div className="right-panel__notes" inert={setupLocked}>
         {showsStorageWarning && (
-          <QuotaWarning estimate={storage.estimate} full={storage.full} onExport={() => void projectExport.start()} exporting={projectExport.exporting} error={projectExport.error} exportDisabledReason={exportDisabledReason} />
+          <QuotaWarning estimate={storage.estimate} full={storage.full} onExport={() => void projectExport.start()} exporting={projectExport.exporting} error={projectExport.error} exportDisabledReason={exportDisabledReason} onDisk={onDisk} />
         )}
         {!showsStorageWarning && projectExport.error !== null && <p role="alert">{projectExport.error}</p>}
         {generate.settingsFailure !== null && <p role="alert">{generate.settingsFailure}</p>}

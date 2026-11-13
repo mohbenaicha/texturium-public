@@ -1,11 +1,11 @@
 import { useCallback } from 'react';
 import type { ExportOutcome } from '../projects/ProjectStore';
 import type { ExportSource } from '../projects/zip/exportProjectZip';
-import { useProjectZipExport, type ProjectZipExport } from '../shell';
+import { exportEnvironments, useDesktopPickers, useProjectZipExport, type ProjectZipExport } from '../shell';
 import { downloadProjectZip } from './downloadProjectZip';
 
 /** Textures R17: the export went through without pictures whose files were missing, and says so. */
-const describeOmittedPictures = (outcome: ExportOutcome): string | null =>
+export const describeOmittedPictures =(outcome: ExportOutcome): string | null =>
   outcome.omittedPictures === 0
     ? null
     : outcome.omittedPictures === 1
@@ -14,6 +14,11 @@ const describeOmittedPictures = (outcome: ExportOutcome): string | null =>
 
 /** Exports the open project as a zip the user keeps; the shell's one-at-a-time export over the projection zip. */
 export function useProjectExport(source: ExportSource, project: { id: string; name: string } | null, download: typeof downloadProjectZip = downloadProjectZip): ProjectZipExport {
-  const save = useCallback(() => download(source, { id: project?.id ?? '', name: project?.name ?? '' }), [download, source, project]);
+  const pickers = useDesktopPickers();
+  const save = useCallback(() => {
+    const target = { id: project?.id ?? '', name: project?.name ?? '' };
+    const { download: environment } = exportEnvironments(pickers);
+    return environment === undefined ? download(source, target) : download(source, target, environment); // the desktop's native Save dialog when there is one (storage-backends R13)
+  }, [download, source, project, pickers]);
   return useProjectZipExport(project === null ? null : save, describeOmittedPictures);
 }
