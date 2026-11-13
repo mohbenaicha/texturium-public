@@ -46,13 +46,13 @@ describe('the build plan (builds R2, R3, R4)', () => {
     const steps = planBuild('all', root);
     const release = path.join(root, 'src-tauri', 'target', 'release', 'texturium.exe');
     expect(find(steps, 'copy projection')).toMatchObject({ kind: 'copy', from: release, to: path.join(root, 'builds', 'executable', 'Texturium.exe') });
-    expect(find(steps, 'copy material')).toMatchObject({ kind: 'copy', from: release, to: path.join(root, 'builds', 'executable', 'Texturium Materials.exe') });
+    expect(find(steps, 'copy material')).toMatchObject({ kind: 'copy', from: release, to: path.join(root, 'builds', 'executable', 'pbrtopia.exe') });
   });
 
   it('R4 the integrity level is set to Medium on the copied exe, and the copy comes first', () => {
     const steps = planBuild('material', root);
     const integrity = find(steps, 'integrity material');
-    expect(integrity).toMatchObject({ kind: 'run', command: 'icacls', args: [path.join(root, 'builds', 'executable', 'Texturium Materials.exe'), '/setintegritylevel', 'M'] });
+    expect(integrity).toMatchObject({ kind: 'run', command: 'icacls', args: [path.join(root, 'builds', 'executable', 'pbrtopia.exe'), '/setintegritylevel', 'M'] });
     expect(names(steps).indexOf('copy material')).toBeLessThan(names(steps).indexOf('integrity material'));
   });
 

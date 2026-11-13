@@ -15,7 +15,7 @@ interface AppBuild {
 
 const APPS: AppBuild[] = [
   { id: 'projection', exeName: 'Texturium.exe', viteArgs: ['build'], tauriConfig: null },
-  { id: 'material', exeName: 'Texturium Materials.exe', viteArgs: ['build', '--config', path.join('src', 'materialgen', 'entry', 'vite.config.ts')], tauriConfig: 'tauri.mat.conf.json' },
+  { id: 'material', exeName: 'pbrtopia.exe', viteArgs: ['build', '--config', path.join('src', 'materialgen', 'entry', 'vite.config.ts')], tauriConfig: 'tauri.mat.conf.json' },
 ];
 
 // The web build is run by this plan, so the Tauri config's own beforeBuildCommand must do nothing (builds R3).
