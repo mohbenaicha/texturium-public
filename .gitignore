@@ -1,6 +1,5 @@
 node_modules/
-dist/
-dist-mat/
+builds/
 test-results/
 playwright-report/
 coverage/
@@ -18,3 +17,15 @@ coverage/
 
 # Live image-model results (large PNGs/JPGs); kept locally only
 /tests/fixtures/generation/
+
+# Rust build output of the desktop shell
+/src-tauri/target/
+/src-tauri/gen/
+
+# Kept on disk only, to keep the history thin: documentation (specs, CLAUDE.md, catalogue), the icon master folder, the MiniLM model
+*.md
+/icons/
+/src/materialgen/data/minilm/onnx/
+/.claude/
+/docs
+/src/materialgen/data/default-materials/
