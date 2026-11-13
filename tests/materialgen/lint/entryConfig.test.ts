@@ -18,9 +18,9 @@ describe('materialgen/app R2 the entry folder and the root scripts', () => {
     for (const name of ['dev', 'build', 'test', 'lint', 'typecheck']) expect(scripts[name], name).toBeTruthy();
   });
 
-  it('R2 the build writes to dist-mat, which is git-ignored', () => {
-    expect(entryConfig.build?.outDir).toBe(path.join(repoRoot, 'dist-mat'));
-    expect(readFileSync(path.join(repoRoot, '.gitignore'), 'utf8').split(/\r?\n/)).toContain('dist-mat/');
+  it('R2 the build writes to builds/web/material, which is git-ignored (app/builds R1)', () => {
+    expect(entryConfig.build?.outDir).toBe(path.join(repoRoot, 'builds', 'web', 'material'));
+    expect(readFileSync(path.join(repoRoot, '.gitignore'), 'utf8').split(/\r?\n/)).toContain('builds/');
   });
 
   it('R2 the config sets root, envDir, publicDir and build.outDir explicitly', () => {
