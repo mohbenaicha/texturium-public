@@ -1,5 +1,5 @@
 import { WebGLRenderer } from 'three';
-import { DEFAULT_BRUSH, type BrushParams } from '../../src/materialgen/compositing/plan/brushParams';
+import { DEFAULT_BRUSH, updateBrushValue, type BrushParams } from '../../src/materialgen/compositing/plan/brushParams';
 import type { PaintSession } from '../../src/materialgen/compositing/session/createPaintSession';
 import { buildAtlas, differences, GRID, MATERIAL, noise, SIDE, type Bytes } from './paintStampsHarness';
 
@@ -22,7 +22,7 @@ export async function paintSessionFixture() {
       ...over,
     });
   };
-  const brush = (over: Partial<BrushParams> = {}): BrushParams => ({ ...DEFAULT_BRUSH, size: 0.1, hardness: 1, ...over });
+  const brush = (over: Partial<BrushParams> = {}): BrushParams => ({ ...updateBrushValue(updateBrushValue(DEFAULT_BRUSH, 'size', { value: 0.1 }), 'hardness', { value: 1 }), ...over });
   const drain = (session: PaintSession): number => { let steps = 0; while (session.step().more && steps < 1000) steps += 1; return steps; };
   const albedoOf = (session: PaintSession): Uint8Array => { const bytes = session.readPainted(); return bytes.albedo ?? new Uint8Array(0); };
   const initialAlbedo = opaque(1);
@@ -133,7 +133,7 @@ export async function paintSessionFixture() {
   {
     const run = (): Uint8Array => {
       const session = make();
-      session.setBrush(brush({ randomRotation: true }));
+      session.setBrush(brush({ rotation: { ...DEFAULT_BRUSH.rotation, random: true } }));
       session.pointerDown({ x: 0.2, y: 0.4 }); session.pointerMove({ x: 0.8, y: 0.6 }); session.pointerUp();
       drain(session);
       const bytes = albedoOf(session);
