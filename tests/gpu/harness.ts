@@ -56,6 +56,10 @@ import { runFillRoundTrip } from './fillRoundTripHarness';
 import { runScaleUpExperiment } from './scaleUpExperimentHarness';
 import { geometryFixture } from './imageopsGeometryHarness';
 import { filterFixture } from './imageopsFilterHarness';
+import { paintSpikeFixture } from './paintSpikeHarness';
+import { paintStampsFixture } from './paintStampsHarness';
+import { tileJournalFixture } from './tileJournalHarness';
+import { paintSessionFixture } from './paintSessionHarness';
 import { previewPixelsFixture } from './previewPixelsHarness';
 import { deriveFixture } from './imageopsDeriveHarness';
 import { runTrimExperiment } from './trimExperimentHarness';
@@ -656,6 +660,10 @@ declare global {
       layerCoverageRebuildFixture: typeof layerCoverageRebuildFixture;
       geometryFixture: typeof geometryFixture;
       filterFixture: typeof filterFixture;
+      paintSpikeFixture: typeof paintSpikeFixture;
+      paintStampsFixture: typeof paintStampsFixture;
+      tileJournalFixture: typeof tileJournalFixture;
+      paintSessionFixture: typeof paintSessionFixture;
       deriveFixture: typeof deriveFixture;
       previewPixelsFixture: typeof previewPixelsFixture;
     };
@@ -718,6 +726,10 @@ window.harness = {
   sessionVramFixture,
   geometryFixture,
   filterFixture,
+  paintSpikeFixture,
+  paintStampsFixture,
+  tileJournalFixture,
+  paintSessionFixture,
   deriveFixture,
   previewPixelsFixture,
 };
