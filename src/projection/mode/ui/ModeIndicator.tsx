@@ -1,9 +1,9 @@
-import { SegmentedControl } from '../../../ui-kit';
+import { SegmentedControl, type SegmentOption } from '../../../ui-kit';
 import type { Mode } from '../modeStore';
 
-const OPTIONS: { value: Mode; label: string }[] = [
-  { value: 'brush', label: 'Brush' },
-  { value: 'layer', label: 'Layer' },
+const OPTIONS: SegmentOption<Mode>[] = [
+  { value: 'brush', label: 'Brush', hint: 'Paint the blend by hand with a round brush.' },
+  { value: 'layer', label: 'Layer', hint: 'Change the blend for a whole projection view at once.' },
 ];
 
 interface ModeIndicatorProps {
@@ -17,6 +17,7 @@ export function ModeIndicator({ mode, onChange, disabled = false }: ModeIndicato
   return (
     <SegmentedControl
       label="Blend mode"
+      hint="How you edit the blend between projections; Tab switches it."
       options={OPTIONS}
       value={mode}
       disabled={disabled}

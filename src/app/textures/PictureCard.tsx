@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useDisclosureOpen } from '../../ui-kit';
+import { Tooltip, useDisclosureOpen } from '../../ui-kit';
 import { PictureButtons, type PictureAction } from './PictureButtons';
 import type { PicturePreview } from './usePicturePreviews';
 import { useTextureUrl } from './useTextureUrl';
@@ -28,9 +28,11 @@ export function PictureCard({ name, caption, preview, unreadable = false, apply,
           {url !== null && <img src={url} alt="" />}
           {failed && <span className="textures-tab__failed">Preview unavailable</span>}
         </button>
-        <span className="textures-tab__caption" data-testid="texture-caption" title={caption}>
-          {caption}
-        </span>
+        <Tooltip heading={caption} text="">
+          <span className="textures-tab__caption" data-testid="texture-caption">
+            {caption}
+          </span>
+        </Tooltip>
         <PictureButtons {...(apply ? { apply } : {})} {...(download ? { download } : {})} {...(remove ? { remove } : {})} />
       </div>
       {unreadable && <span className="textures-tab__problem">This picture could not be read.</span>}

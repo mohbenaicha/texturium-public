@@ -30,3 +30,12 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* the tooltip's hover target around a badge with no image, whose disabled button swallows the pointer itself */
+.layer-badges__tip {
+  display: inline-flex;
+}
+
+.layer-badges__tip > .layer-badges__badge:disabled {
+  pointer-events: none;
+}

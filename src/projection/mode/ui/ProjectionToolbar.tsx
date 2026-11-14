@@ -114,7 +114,7 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
         <ModeIndicator mode={mode} onChange={() => state.toggleMode()} disabled={locked} />
         <OperationToggle mode={mode} operation={operation} onSelect={(next) => state.selectOperation(next)} disabled={!editable} />
         {mode === 'brush' && <BrushSliders brush={brush} onChange={(patch) => state.setBrush(patch)} disabled={!editable} />}
-        <Toggle label="Debug view" checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} />
+        <Toggle label="Debug view" hint="Colours each projection layer so you can see which one covers where." checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} />
         <Button disabled={!editable} onClick={() => setResetOpen(true)}>
           Reset
         </Button>

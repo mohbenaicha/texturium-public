@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { unzipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TexturesTab } from '../../../src/app/textures/TexturesTab';
+import { openTooltipTextOf } from '../../support/tooltipDescription';
 import type { PictureRecord, SlotRecord } from '../../../src/projects/records/pictureRecords';
 import type { ModelMaterialRecord, ModelTextureRecord } from '../../../src/viewport';
 
@@ -67,7 +68,7 @@ const section = (name: string): HTMLElement => screen.getByRole('region', { name
 describe('Materials tab sections (textures R1-R4)', () => {
   it('textures R1 the sections are Active, Previously generated, then one Original section per material with pictures; only Active starts open', () => {
     setup(withBake);
-    const headings = screen.getAllByRole('button').map((button) => button.textContent).filter((text) => /^(Active|Previously generated|Original )/.test(text ?? ''));
+    const headings = screen.getAllByRole('button').map((button) => button.querySelector('.ui-disclosure__title')?.textContent ?? button.textContent).filter((text) => /^(Active|Previously generated|Original )/.test(text ?? ''));
     expect(headings).toEqual(['Active', 'Previously generated', 'Original Body', 'Original Cloth']);
     expect(screen.getByRole('button', { name: 'Active' }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('button', { name: 'Previously generated' }).getAttribute('aria-expanded')).toBe('false');
@@ -252,7 +253,8 @@ describe('Materials tab pictures (textures R5-R9)', () => {
     expect(captions.length).toBeGreaterThan(0);
     for (const caption of captions) {
       expect(caption.closest('.textures-tab__frame')).not.toBeNull();
-      expect(caption.getAttribute('title')).toBe(caption.textContent);
+      expect(caption.getAttribute('title')).toBeNull();
+      expect(openTooltipTextOf(caption)).toBe(caption.textContent);
     }
   });
 

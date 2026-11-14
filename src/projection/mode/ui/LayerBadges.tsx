@@ -1,4 +1,6 @@
+import { Fragment } from 'react';
 import type { StoreApi } from 'zustand';
+import { Tooltip } from '../../../ui-kit';
 import { LAYER_NAMES } from '../layerNames';
 import type { ModeSession } from '../modeSession';
 import { modeStore, type ModeState } from '../modeStore';
@@ -22,20 +24,22 @@ export function LayerBadges({ session, store = modeStore, disabled = false }: La
   const clickLayer = useLayerClickGate(store, session);
   return (
     <div className="layer-badges">
-      {LAYER_NAMES.map((name, layer) => (
-        <button
-          key={name}
-          type="button"
-          className="layer-badges__badge"
-          aria-label={`${layer + 1} ${name}`}
-          aria-pressed={active[layer] === true}
-          disabled={off || enabledLayers[layer] === false}
-          title={enabledLayers[layer] === false ? NO_IMAGE_HINT : undefined}
-          onClick={() => clickLayer(layer)}
-        >
-          {layer + 1}
-        </button>
-      ))}
+      {LAYER_NAMES.map((name, layer) => {
+        const noImage = enabledLayers[layer] === false;
+        const badge = (
+          <button
+            type="button"
+            className="layer-badges__badge"
+            aria-label={`${layer + 1} ${name}`}
+            aria-pressed={active[layer] === true}
+            disabled={off || noImage}
+            onClick={() => clickLayer(layer)}
+          >
+            {layer + 1}
+          </button>
+        );
+        return noImage ? <Tooltip key={name} heading={`${layer + 1} ${name}`} text={NO_IMAGE_HINT}><span className="layer-badges__tip">{badge}</span></Tooltip> : <Fragment key={name}>{badge}</Fragment>;
+      })}
     </div>
   );
 }

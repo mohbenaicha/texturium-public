@@ -77,7 +77,7 @@ describe('ModelsSection', () => {
     await show();
     const page = screen.getByRole('region', { name: 'Models' });
     expect(page.querySelector('.settings-page__description')).toBeNull();
-    expect(await within(page).findByText('If you add a reference image, it can be scaled to this resolution to save on token costs')).toBeTruthy();
+    expect(await within(page).findByText('If you add a reference image, it can be scaled to this resolution to save on token costs.')).toBeTruthy();
     expect(within(page).queryByText(/Asks each service/)).toBeNull();
     expect(within(page).queryByText(/Smaller references save tokens/)).toBeNull();
   });
@@ -133,7 +133,7 @@ describe('ModelsSection', () => {
     expect(enhancerSize().disabled).toBe(false);
     const card = screen.getByRole('heading', { name: 'Prompt enhancer' }).closest('[role="group"]') as HTMLElement;
     expect(card.contains(enhancerSize())).toBe(true);
-    expect(within(card).getByText('Max image size sent to the model above (smaller images save on token costs)')).toBeTruthy();
+    expect(within(card).getByText('Max image size sent to the model above (smaller images save on token costs).')).toBeTruthy();
     fireEvent.click(enhancerSize());
     expect(within(screen.getByRole('listbox')).getAllByRole('option').map((option) => option.textContent)).toEqual(['2048 × 2048', '1024 × 1024', '512 × 512']);
   });

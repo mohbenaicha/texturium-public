@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModeStore } from '../../../../src/projection/mode/modeStore';
 import { ProjectionsTab } from '../../../../src/projection/mode/ui/ProjectionsTab';
 import type { LayerViewSnapshot } from '../../../../src/projection/mode/ui/ProjectionsTab';
+import { describeTooltipOf } from '../../../support/tooltipDescription';
 import { createFakeProjectionSession } from '../fakeProjectionSession';
 
 afterEach(cleanup);
@@ -35,7 +36,7 @@ describe('ProjectionsTab with a layer that has no image (custom R22)', () => {
     const back = row('Back');
     expect((back as HTMLButtonElement).disabled).toBe(true);
     expect(back.closest('li')?.getAttribute('data-unassigned')).toBe('true');
-    expect(back.getAttribute('title')).toBe('No image for this view');
+    expect(describeTooltipOf(back)).toBe('Back. No image for this view');
     fireEvent.click(back);
     expect(store.getState().activeLayers[2]).toBe(false);
     expect(session.callsTo('setLayerActive')).toHaveLength(0);

@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ShadingModeControl } from '../../src/app/ShadingModeControl';
+import { openTooltipTextOf } from '../support/tooltipDescription';
 
 afterEach(cleanup);
 
@@ -11,7 +12,13 @@ describe('ShadingModeControl', () => {
     render(<ShadingModeControl value="lit" onChange={() => undefined} />);
     const radios = within(screen.getByRole('radiogroup', { name: 'Shading mode' })).getAllByRole('radio');
     expect(radios.map((radio) => radio.textContent)).toEqual(['Shaded', 'A', 'N', 'R', 'M']);
-    expect(radios.slice(1).map((radio) => radio.getAttribute('title'))).toEqual(['Albedo', 'Normal', 'Rough', 'Metal']);
+    expect(radios.slice(1).map((radio) => radio.getAttribute('title'))).toEqual([null, null, null, null]);
+    expect(radios.slice(1).map((radio) => openTooltipTextOf(radio))).toEqual([
+      'Albedo. Shows only the base colour, with no lighting.',
+      'Normal. Shows the normal map as colours.',
+      'Rough. Shows roughness as grey: white is matte, black is shiny.',
+      'Metal. Shows metalness as grey: white is metal, black is not.',
+    ]);
     for (const name of ['Shaded', 'Albedo', 'Normal', 'Rough', 'Metal']) expect(screen.getByRole('radio', { name })).toBeTruthy();
   });
 

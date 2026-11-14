@@ -51,8 +51,8 @@ export function UvTab({ state, zoom, onZoomChange, overlay, onOverlayChange, cov
   const warnings = layout.overlap?.warnings ?? [];
   return (
     <div className="uv-tab">
-      <Slider label="Zoom" value={zoom} min={100} max={800} step={25} onChange={onZoomChange} format={(value) => `${value}%`} />
-      <Select label="Overlay" options={OVERLAY_OPTIONS} value={overlay} onChange={(value) => onOverlayChange(value === 'coverage' ? 'coverage' : 'none')} disabled={!coverageAvailable} />
+      <Slider label="Zoom" hint="Enlarges the UV layout so small islands are easier to see." value={zoom} min={100} max={800} step={25} onChange={onZoomChange} format={(value) => `${value}%`} />
+      <Select label="Overlay" title="Coverage tints the layout by how well the projections cover it." options={OVERLAY_OPTIONS} value={overlay} onChange={(value) => onOverlayChange(value === 'coverage' ? 'coverage' : 'none')} disabled={!coverageAvailable} />
       <UvWireframe layout={layout} zoom={zoom} onZoomChange={onZoomChange} />
       {warnings.length > 0 && (
         <div className="uv-tab__warnings">

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectView } from '../../src/app/ProjectView';
 import { shellStore } from '../../src/app/shellStore';
 import type { ProjectStore } from '../../src/projects/ProjectStore';
+import { describeTooltipOf } from '../support/tooltipDescription';
 
 // ProjectView only wires hooks and panels together, so the hooks and the heavy panels are stubs. Each stub records the arguments
 // it got and renders what it was handed, so the tests check what ProjectView passes where; the top bar, status bar, left tabs and
@@ -455,7 +456,7 @@ describe('ProjectView', () => {
     render(view());
     expect(button('Export project').disabled).toBe(true);
     expect(button('Settings').disabled).toBe(false);
-    expect(button('Export project').getAttribute('title')).toContain(EXIT_REASON);
+    expect(describeTooltipOf(button('Export project'))).toContain(EXIT_REASON);
     expect(wiring.leaveArgs).toMatchObject({ isSetOpen: true });
   });
 
@@ -467,8 +468,8 @@ describe('ProjectView', () => {
     render(view());
     expect(button('Export project').disabled).toBe(true);
     expect(button('Settings').disabled).toBe(true);
-    expect(button('Export project').getAttribute('title')).toContain(TASK_REASON);
-    expect(button('Settings').getAttribute('title')).toContain(TASK_REASON);
+    expect(describeTooltipOf(button('Export project'))).toContain(TASK_REASON);
+    expect(describeTooltipOf(button('Settings'))).toContain(TASK_REASON);
     expect(wiring.hostArgs).toMatchObject({ taskRunning: true });
   });
 
@@ -476,7 +477,7 @@ describe('ProjectView', () => {
     wiring.host = OPEN_HOST;
     runGenerateTask('running');
     render(view());
-    expect(button('Export project').getAttribute('title')).toContain(EXIT_REASON);
+    expect(describeTooltipOf(button('Export project'))).toContain(EXIT_REASON);
     expect(button('Settings').disabled).toBe(true);
   });
 

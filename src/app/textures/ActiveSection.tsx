@@ -1,5 +1,5 @@
 import type { PictureRecord, SlotRecord } from '../../projects/records/pictureRecords';
-import { Disclosure, Icon, IconButton } from '../../ui-kit';
+import { Disclosure, Icon, IconButton, Tooltip } from '../../ui-kit';
 import type { ModelMaterialRecord } from '../../viewport';
 import { channelLabel } from './channelLabels';
 import { isAppliedEverywhere, type ActiveGroup } from './describePictures';
@@ -57,7 +57,7 @@ export function ActiveSection({ groups, slots, materials, hasModel, open, onOpen
       {hasModel && groups.length === 0 && <p className="textures-tab__note">This model has no textures.</p>}
       {groups.map((group) => (
         <div key={group.materialIndex} className="textures-tab__group">
-          <h3 className="textures-tab__group-title" title={group.materialName}>{group.materialName}</h3>
+          <Tooltip heading={group.materialName} text=""><h3 className="textures-tab__group-title">{group.materialName}</h3></Tooltip>
           <div className="textures-tab__grid">
             {group.entries.map((entry) => {
               const label = channelLabel(entry.channel);

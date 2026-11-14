@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LEFT_TAB_OPTIONS } from '../../src/app/leftTabs';
+import { openTooltipTextOf } from '../support/tooltipDescription';
 import { ProjectTopBar as TopBar } from '../../src/app/ProjectTopBar';
 import { AppShell, LeftPanel as ShellLeftPanel, RightPanel, RouteSwitch, type PanelWidths } from '../../src/shell';
 import type { LeftTab } from '../../src/app/shellStore';
@@ -38,7 +39,7 @@ describe('top bar', () => {
   it('R4 the project name is on the left and the icon actions in the middle; the shading modes and Reset view are not here', () => {
     topBar();
     const bar = screen.getByTestId('top-bar');
-    const order = [...bar.children].map((child) => child.getAttribute('data-region'));
+    const order = [...bar.children].filter((child) => child.hasAttribute('data-region')).map((child) => child.getAttribute('data-region'));
     expect(order).toEqual(['name', 'actions']);
     const actions = bar.querySelector('[data-region="actions"]') as HTMLElement;
     expect(within(actions).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Projects', 'Export project', 'Download model', 'Settings']);
@@ -55,7 +56,9 @@ describe('top bar', () => {
 
   it('R4 a long project name keeps its full text as the tooltip', () => {
     topBar({ projectName: 'A very long project name indeed' });
-    expect(screen.getByTestId('top-bar').querySelector('[data-region="name"]')?.getAttribute('title')).toBe('A very long project name indeed');
+    const name = screen.getByTestId('top-bar').querySelector('[data-region="name"]') as HTMLElement;
+    expect(name.getAttribute('title')).toBeNull();
+    expect(openTooltipTextOf(name)).toBe('A very long project name indeed. The project you have open.');
   });
 
   it('R4 Projects reports its click', async () => {

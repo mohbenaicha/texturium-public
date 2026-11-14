@@ -43,6 +43,15 @@
   cursor: default;
 }
 
+/* the tooltip's hover target around an unassigned layer's disabled button, which swallows the pointer itself */
+.layer-row__tip {
+  display: block;
+}
+
+.layer-row__tip > .layer-row__toggle:disabled {
+  pointer-events: none;
+}
+
 .layer-row[data-unassigned='true'] {
   opacity: 0.45;
 }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMeshEditStore } from '../../../src/meshEdit/meshEditStore';
 import { MeshEditView } from '../../../src/meshEdit/ui/MeshEditView';
 import type { RunningMeshEdit } from '../../../src/meshEdit/view/startMeshEdit';
+import { describeTooltipOf } from '../../support/tooltipDescription';
 
 afterEach(cleanup);
 
@@ -78,7 +79,7 @@ describe('R3 the toolbar holds icon buttons only', () => {
     expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(true);
     const restore = screen.getByRole('button', { name: 'Restore original' }) as HTMLButtonElement;
     expect(restore.disabled).toBe(true);
-    expect(restore.title).toContain('This model has not been edited.');
+    expect(describeTooltipOf(restore)).toContain('This model has not been edited.');
     act(() => store.getState().setCounts({ selected: 2, canUndo: true, canRedo: true, hasChanges: true }));
     expect((screen.getByRole('button', { name: 'Hide' }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(false);

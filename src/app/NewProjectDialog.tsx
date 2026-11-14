@@ -41,7 +41,7 @@ export function NewProjectDialog({ busy, error, onUploadModel, onCancel }: NewPr
       }
     >
       <div className="new-project-dialog" onKeyDown={uploadOnEnter}>
-        <TextInput label="Project name" placeholder="Project name" value={value} onChange={setValue} disabled={busy} {...(nameError === undefined ? {} : { error: nameError })} />
+        <TextInput label="Project name" tip="What this project is called in the list." placeholder="Project name" value={value} onChange={setValue} disabled={busy} {...(nameError === undefined ? {} : { error: nameError })} />
         {busy && <p className="new-project-dialog__status" role="status">Reading the model</p>}
         {error !== null && !busy && <p className="new-project-dialog__error" role="alert">{error}</p>}
       </div>

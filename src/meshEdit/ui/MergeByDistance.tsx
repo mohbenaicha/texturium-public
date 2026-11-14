@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Icon, IconButton } from '../../ui-kit';
+import { Icon, IconButton, Tooltip } from '../../ui-kit';
 import { MAX_MERGE_DISTANCE, parseMergeDistance } from '../model/parseMergeDistance';
 
 interface MergeByDistanceProps {
@@ -46,19 +46,20 @@ export function MergeByDistance({ disabled, onMerge }: MergeByDistanceProps): Re
             setOpen(false);
           }}
         >
-          <input
-            className="ui-text-input"
-            aria-label="Merge distance"
-            inputMode="decimal"
-            value={text}
-            autoFocus
-            aria-invalid={distance === null ? true : undefined}
-            title={distance === null ? `Enter a distance from 0 to ${MAX_MERGE_DISTANCE}.` : 'Distance in model units'}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') apply();
-            }}
-          />
+          <Tooltip heading="Merge distance" text={distance === null ? `Enter a distance from 0 to ${MAX_MERGE_DISTANCE}.` : 'Distance in model units'}>
+            <input
+              className="ui-text-input"
+              aria-label="Merge distance"
+              inputMode="decimal"
+              value={text}
+              autoFocus
+              aria-invalid={distance === null ? true : undefined}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') apply();
+              }}
+            />
+          </Tooltip>
           <IconButton label="Apply merge" icon={<Icon name="check" />} disabled={distance === null} disabledReason={`Enter a distance from 0 to ${MAX_MERGE_DISTANCE}.`} onClick={apply} />
         </div>
       )}

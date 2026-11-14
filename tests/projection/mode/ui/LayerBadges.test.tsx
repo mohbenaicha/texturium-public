@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModeStore } from '../../../../src/projection/mode/modeStore';
 import { LayerBadges } from '../../../../src/projection/mode/ui/LayerBadges';
+import { describeTooltipOf } from '../../../support/tooltipDescription';
 import { createFakeProjectionSession } from '../fakeProjectionSession';
 
 afterEach(cleanup);
@@ -19,7 +20,7 @@ describe('LayerBadges with a layer that has no image (custom R22)', () => {
   it('custom R22 its badge is disabled and says why; the others stay usable', () => {
     const { badge } = setup({ enabledLayers: [true, true, false, true, true, true] });
     expect((badge(3) as HTMLButtonElement).disabled).toBe(true);
-    expect(badge(3).getAttribute('title')).toBe('No image for this view');
+    expect(describeTooltipOf(badge(3))).toMatch(/^3 .+\. No image for this view$/);
     expect((badge(1) as HTMLButtonElement).disabled).toBe(false);
   });
 });

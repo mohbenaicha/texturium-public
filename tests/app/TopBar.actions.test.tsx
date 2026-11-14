@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProjectTopBar as TopBar } from '../../src/app/ProjectTopBar';
+import { describeTooltipOf, openTooltipTextOf } from '../support/tooltipDescription';
 
 afterEach(cleanup);
 
@@ -42,7 +43,7 @@ describe('TopBar actions', () => {
     topBar({ onOpenSettings, settingsDisabledReason: 'Wait for the current task to finish.' });
     const settings = screen.getByRole('button', { name: 'Settings' });
     expect((settings as HTMLButtonElement).disabled).toBe(true);
-    expect(settings.getAttribute('title')).toContain('Wait for the current task to finish.');
+    expect(describeTooltipOf(settings)).toContain('Wait for the current task to finish.');
     expect(settings.getAttribute('aria-description')).toBe('Wait for the current task to finish.');
     fireEvent.click(settings);
     expect(onOpenSettings).not.toHaveBeenCalled();
@@ -64,7 +65,7 @@ describe('TopBar actions', () => {
     topBar({ onExportProject, exportDisabledReason: 'Exit projection mode to export.' });
     const exportButton = screen.getByRole('button', { name: 'Export project' });
     expect((exportButton as HTMLButtonElement).disabled).toBe(true);
-    expect(exportButton.getAttribute('title')).toContain('Exit projection mode to export.');
+    expect(describeTooltipOf(exportButton)).toContain('Exit projection mode to export.');
     fireEvent.click(exportButton);
     expect(onExportProject).not.toHaveBeenCalled();
   });
@@ -75,7 +76,7 @@ describe('TopBar actions', () => {
     const names = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
     expect(names.indexOf('Download model')).toBe(names.indexOf('Export project') + 1);
     const button = screen.getByRole('button', { name: 'Download model' });
-    expect(button.getAttribute('title')).toBe('Download model');
+    expect(openTooltipTextOf(button)).toBe('Download model');
     expect(button.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('model-download');
     fireEvent.click(button);
     expect(onDownloadModel).toHaveBeenCalledOnce();
