@@ -1,7 +1,7 @@
 .textures-tab {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-1);
 }
 
 .textures-tab__note {
@@ -13,7 +13,7 @@
 .textures-tab__grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
+  gap: var(--space-1);
 }
 
 .textures-tab__cell {

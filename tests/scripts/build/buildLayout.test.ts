@@ -18,6 +18,13 @@ describe('where builds go (builds R1)', () => {
     expect(JSON.parse(read('src-tauri/tauri.mat.conf.json')).build.frontendDist).toBe('../builds/web/material');
   });
 
+  it('R6 the main window of each exe lets Ctrl + plus, minus, 0 and wheel scale the UI', () => {
+    for (const file of ['src-tauri/tauri.conf.json', 'src-tauri/tauri.mat.conf.json']) {
+      const main = JSON.parse(read(file)).app.windows.find((window: { label: string }) => window.label === 'main');
+      expect(main.zoomHotkeysEnabled, file).toBe(true);
+    }
+  });
+
   it('R1 builds/ is git-ignored and dist/ and dist-mat/ are not used any more', () => {
     const lines = read('.gitignore').split(/\r?\n/);
     expect(lines).toContain('builds/');
