@@ -124,27 +124,36 @@ export async function paintStampsFixture() {
     const base = flat([160, 128, 240, 255]);
     const burn = (direction: 'raise' | 'dent', normalDirection: 'opengl' | 'directx' = 'opengl'): Uint8Array => {
       const painter = make({ normal: base }, normalDirection);
-      painter.paint([stamp({ hardness: 0.7 })], { ...COLOUR_ONLY, edgeBurn: { direction } });
+      painter.paint([stamp({ hardness: 0.7 })], { ...COLOUR_ONLY, edgeBurn: { direction, width: 2 } });
       const bytes = painter.readBytes('normal');
       painter.dispose();
       return bytes;
     };
     const raise = burn('raise');
-    result['burnLeft'] = at(raise, 74, 128);
-    result['burnRight'] = at(raise, 182, 128);
-    result['burnTop'] = at(raise, 128, 74);
-    result['burnBottom'] = at(raise, 128, 182);
+    // R76 the bevel is a few texels wide, so each edge is read at its strongest pixel within the stamp's edge zone
+    const strongest = (bytes: Uint8Array, channel: number, from: number, to: number, pick: 'min' | 'max', along: 'x' | 'row'): number[] => {
+      let best: number[] | null = null;
+      for (let step = from; step <= to; step += 1) {
+        const pixel = along === 'x' ? at(bytes, step, 128) : at(bytes, 128, step);
+        if (best === null || (pick === 'min' ? pixel[channel]! < best[channel]! : pixel[channel]! > best[channel]!)) best = pixel;
+      }
+      return best!;
+    };
+    result['burnLeft'] = strongest(raise, 0, 60, 90, 'min', 'x');
+    result['burnRight'] = strongest(raise, 0, 166, 196, 'max', 'x');
+    result['burnTop'] = strongest(raise, 1, 60, 90, 'max', 'row');
+    result['burnBottom'] = strongest(raise, 1, 166, 196, 'min', 'row');
     result['burnCentre'] = at(raise, 128, 128);
     result['burnFar'] = at(raise, 10, 10);
     const dent = burn('dent');
-    result['dentLeft'] = at(dent, 74, 128);
-    result['dentTop'] = at(dent, 128, 74);
+    result['dentLeft'] = strongest(dent, 0, 60, 90, 'max', 'x');
+    result['dentTop'] = strongest(dent, 1, 60, 90, 'min', 'row');
     const directx = burn('raise', 'directx');
-    result['directxLeft'] = at(directx, 74, 128);
-    result['directxTop'] = at(directx, 128, 74);
+    result['directxLeft'] = strongest(directx, 0, 60, 90, 'min', 'x');
+    result['directxTop'] = strongest(directx, 1, 60, 90, 'min', 'row');
     const a = stamp({ x: 0.45, size: 0.4, shape: 2, angle: 0.3, hardness: 0.5 });
     const b = stamp({ x: 0.55, size: 0.4, shape: 0, angle: -0.5, hardness: 0.6 });
-    const settings: PaintSettings = { ...COLOUR_ONLY, edgeBurn: { direction: 'raise' } };
+    const settings: PaintSettings = { ...COLOUR_ONLY, edgeBurn: { direction: 'raise', width: 2 } };
     const ab = make({ normal: base }); ab.paint([a, b], settings);
     const ba = make({ normal: base }); ba.paint([b, a], settings);
     const split = make({ normal: base }); split.paint([a], settings); split.paint([b], settings);
@@ -154,6 +163,54 @@ export async function paintStampsFixture() {
     const none = make({ normal: base }); none.paint([stamp()], COLOUR_ONLY);
     result['normalWithoutBurnDiffs'] = differences(none.readBytes('normal'), base, 4).count;
     none.dispose();
+
+    // R75 the summed tilt is limited: tilt = n.xy / n.z minus the base's (the blend adds the tilt to that ratio exactly)
+    const baseRatio = [(160 / 255 * 2 - 1) / (240 / 255 * 2 - 1), (128 / 255 * 2 - 1) / (240 / 255 * 2 - 1)] as const;
+    const largestTilt = (bytes: Uint8Array): number => {
+      let largest = 0;
+      for (let index = 0; index < SIDE * SIDE; index += 1) {
+        const z = (bytes[index * 4 + 2]! / 255) * 2 - 1;
+        const x = (bytes[index * 4]! / 255) * 2 - 1;
+        const y = (bytes[index * 4 + 1]! / 255) * 2 - 1;
+        largest = Math.max(largest, Math.hypot(x / z - baseRatio[0], y / z - baseRatio[1]));
+      }
+      return largest;
+    };
+    const stacked = make({ normal: base });
+    stacked.paint(Array.from({ length: 24 }, () => stamp({ size: 0.3, hardness: 1 })), { ...COLOUR_ONLY, edgeBurn: { direction: 'raise', width: 2 } });
+    result['burnStackedTilt'] = largestTilt(stacked.readBytes('normal'));
+    stacked.dispose();
+    const single = make({ normal: base });
+    single.paint([stamp({ size: 0.3, hardness: 0.7 })], { ...COLOUR_ONLY, edgeBurn: { direction: 'raise', width: 2 } });
+    result['burnSingleTilt'] = largestTilt(single.readBytes('normal'));
+    single.dispose();
+
+    // R76 the bevel does not scale with the stamp: peak tilt and the width of the band along the row through a disc's centre, at two sizes
+    const tiltAlongRow = (bytes: Uint8Array): number[] => Array.from({ length: SIDE }, (_, x) => {
+      const index = 128 * SIDE + x;
+      const z = (bytes[index * 4 + 2]! / 255) * 2 - 1;
+      return Math.abs(((bytes[index * 4]! / 255) * 2 - 1) / z - baseRatio[0]);
+    });
+    for (const [name, size] of [['Half', 0.5], ['Full', 1]] as const) {
+      const disc = make({ normal: base });
+      disc.paint([stamp({ shape: 0, size, hardness: 0.7 })], { ...COLOUR_ONLY, edgeBurn: { direction: 'raise', width: 2 } }); // a soft solid stamp: the fade ramp is wide and grows with the size
+      const bytes = disc.readBytes('normal');
+      disc.dispose();
+      const row = tiltAlongRow(bytes).slice(0, SIDE / 2); // the left edge only
+      const peak = Math.max(...row);
+      result[`burnDisc${name}Peak`] = largestTilt(bytes);
+      result[`burnDisc${name}Width`] = row.filter((tilt) => tilt > peak / 2).length;
+    }
+
+    // R77 the Burn width setting: the same soft disc with a width of 1 and of 8
+    for (const width of [1, 8]) {
+      const disc = make({ normal: base });
+      disc.paint([stamp({ shape: 0, size: 0.5, hardness: 0.7 })], { ...COLOUR_ONLY, edgeBurn: { direction: 'raise', width } });
+      const row = tiltAlongRow(disc.readBytes('normal')).slice(0, SIDE / 2);
+      disc.dispose();
+      const peak = Math.max(...row);
+      result[`burnWidth${String(width)}`] = row.filter((tilt) => tilt > peak / 2).length;
+    }
   }
 
   // R16 wrap: a stamp near the left edge also appears at the right edge
@@ -198,7 +255,7 @@ export async function paintStampsFixture() {
     for (const kind of ['albedo', 'orm', 'normal'] as const) for (let index = 3; index < maps[kind].length; index += 4) maps[kind][index] = 255;
     const loaded = make(maps);
     result['startDiffs'] = ['albedo', 'orm', 'height', 'normal'].map((kind) => differences(loaded.readBytes(kind as 'albedo'), maps[kind as 'albedo'], kind === 'height' ? 1 : 4).count);
-    const rect = loaded.paint([stamp({ size: 0.1 }), stamp({ x: 0.2, y: 0.8, size: 0.1, shape: 2 })], { material: MATERIAL, height: { mode: 'replace', value: 0.9 }, edgeBurn: { direction: 'raise' } })!;
+    const rect = loaded.paint([stamp({ size: 0.1 }), stamp({ x: 0.2, y: 0.8, size: 0.1, shape: 2 })], { material: MATERIAL, height: { mode: 'replace', value: 0.9 }, edgeBurn: { direction: 'raise', width: 2 } })!;
     result['rect'] = rect;
     result['outsideRectDiffs'] = ['albedo', 'orm', 'height', 'normal'].map((kind) => differences(loaded.readBytes(kind as 'albedo'), maps[kind as 'albedo'], kind === 'height' ? 1 : 4, rect).count);
     result['insideRectChanged'] = differences(loaded.readBytes('albedo'), maps.albedo, 4).count;
@@ -236,7 +293,7 @@ export async function paintStampsFixture() {
     renderer.setClearColor(new Color(0x123456), 0.25);
     renderer.setViewport(1, 2, 3, 4);
     const painter = make();
-    painter.paint([stamp()], { material: MATERIAL, height: { mode: 'replace', value: 0.5 }, edgeBurn: { direction: 'raise' } });
+    painter.paint([stamp()], { material: MATERIAL, height: { mode: 'replace', value: 0.5 }, edgeBurn: { direction: 'raise', width: 2 } });
     result['stateTarget'] = renderer.getRenderTarget() === probe;
     result['stateAutoClear'] = renderer.autoClear;
     result['stateClear'] = [renderer.getClearColor(new Color()).getHex(), renderer.getClearAlpha()];
@@ -252,7 +309,7 @@ export async function paintStampsFixture() {
   {
     const before = { textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries };
     const painter = make();
-    const settings: PaintSettings = { material: MATERIAL, height: { mode: 'add', value: 0.1 }, edgeBurn: { direction: 'raise' } };
+    const settings: PaintSettings = { material: MATERIAL, height: { mode: 'add', value: 0.1 }, edgeBurn: { direction: 'raise', width: 2 } };
     painter.paint([stamp()], settings);
     const first = { textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries };
     for (let index = 0; index < 20; index += 1) painter.paint([stamp({ x: 0.2 + index * 0.03 })], settings);

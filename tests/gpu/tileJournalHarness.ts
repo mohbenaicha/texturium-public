@@ -4,7 +4,7 @@ import { buildAtlas, COLOUR_ONLY, differences, GRID, MATERIAL, noise, SIDE, stam
 
 // Compositing T4 (architecture A6): the tile journal on real WebGL2, with all four maps painted so the sRGB, RGBA8, R8 and RG16F copies are all exercised.
 
-const ALL: PaintSettings = { material: MATERIAL, height: { mode: 'replace', value: 0.9 }, edgeBurn: { direction: 'raise' } };
+const ALL: PaintSettings = { material: MATERIAL, height: { mode: 'replace', value: 0.9 }, edgeBurn: { direction: 'raise', width: 2 } };
 type Maps = Record<'albedo' | 'orm' | 'height' | 'normal', Uint8Array>;
 const opaque = (seed: number): Bytes => { const out = noise(SIDE * SIDE * 4, seed); for (let index = 3; index < out.length; index += 4) out[index] = 255; return out; };
 

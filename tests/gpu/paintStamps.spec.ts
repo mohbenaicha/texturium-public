@@ -59,6 +59,27 @@ test('R19 Edge burn: raise tilts the edges outwards, dent the other way, DirectX
   expect(r['normalWithoutBurnDiffs'], 'no Edge burn, no change to the normal').toBe(0);
 });
 
+test('R75 Edge burn: the summed tilt never leans the normal more than the limit, and a gentle slope is untouched', () => {
+  expect(r['burnStackedTilt'] as number, 'stacked crisp stamps are limited').toBeLessThanOrEqual(1.08);
+  expect(r['burnSingleTilt'] as number, 'a soft single stamp still tilts').toBeGreaterThan(0.3);
+});
+
+test('R76 Edge burn: the bevel is as wide and as strong on a large stamp as on a small one', () => {
+  for (const name of ['Half', 'Full']) {
+    expect(r[`burnDisc${name}Peak`] as number, `${name}: the bevel is as strong on a soft edge`).toBeGreaterThan(0.5);
+    expect(r[`burnDisc${name}Peak`] as number, `${name}: and no further than R75's limit`).toBeLessThanOrEqual(1.08);
+  }
+  const widths = `half ${String(r['burnDiscHalfWidth'])}, full ${String(r['burnDiscFullWidth'])}`;
+  expect(Math.abs((r['burnDiscHalfWidth'] as number) - (r['burnDiscFullWidth'] as number)), `bevel width, small against large: ${widths}`).toBeLessThanOrEqual(2);
+  expect(r['burnDiscHalfWidth'] as number, `bevel is sharp, a few texels: ${widths}`).toBeLessThanOrEqual(6);
+  expect(r['burnDiscFullWidth'] as number, `bevel is sharp, a few texels: ${widths}`).toBeLessThanOrEqual(6);
+});
+
+test('R77 Edge burn: a wider Burn width gives a wider bevel', () => {
+  const widths = `width 1: ${String(r['burnWidth1'])}, width 8: ${String(r['burnWidth8'])}`;
+  expect((r['burnWidth8'] as number) - (r['burnWidth1'] as number), `bevel texels, ${widths}`).toBeGreaterThanOrEqual(4);
+});
+
 test('R16 wrap: a stamp over an edge continues on the opposite side; unwrapped coordinates reduce into the picture', () => {
   near(r['wrapLeft'], [200, 100, 50, 255]);
   near(r['wrapRight'], [200, 100, 50, 255]);

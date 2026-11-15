@@ -122,7 +122,7 @@ export async function paintSessionFixture() {
     session.pointerDown({ x: 0.3, y: 0.5 }); session.pointerMove({ x: 0.7, y: 0.5 }); session.pointerUp();
     const plain = session.readPainted();
     result['plain'] = [plain.applied, plain.albedo !== undefined, plain.orm !== undefined, plain.height === undefined, plain.normal === undefined, painted(plain.albedo!, 179, 128)];
-    session.setBrush(brush({ height: { on: true, level: 0.5, additive: false }, edgeBurn: { on: true, direction: 'raise' } }));
+    session.setBrush(brush({ height: { on: true, level: 0.5, additive: false }, edgeBurn: { on: true, direction: 'raise', width: 2 } }));
     session.pointerDown({ x: 0.5, y: 0.8 }); session.pointerUp();
     const full = session.readPainted();
     result['full'] = [full.applied, full.height !== undefined, full.normal !== undefined];
