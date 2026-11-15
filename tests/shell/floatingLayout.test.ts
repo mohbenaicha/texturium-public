@@ -87,8 +87,8 @@ describe('viewport-layout R37 floating layout', () => {
   it('R37 the viewport controls add the stage lengths to their own offsets, so they stay in the free part of the viewport', () => {
     expect(rule(css('viewport/ui/ViewportCorner.css'), '.viewport-corner')).toMatch(/top:\s*calc\(var\(--stage-top,\s*0px\)\s*\+/);
     expect(rule(css('viewport/ui/ViewportCorner.css'), '.viewport-corner')).toMatch(/right:\s*calc\(var\(--stage-right,\s*0px\)\s*\+/);
-    expect(rule(css('viewport/ui/HintLine.css'), '.viewport-hint')).toMatch(/left:\s*calc\(var\(--stage-left,\s*0px\)\s*\+/);
-    expect(rule(css('viewport/ui/HintLine.css'), '.viewport-hint')).toMatch(/bottom:\s*calc\(var\(--stage-bottom,\s*0px\)\s*\+/);
+    expect(rule(css('viewport/ui/ShortcutsPanel.css'), '.shortcuts-panel')).toMatch(/left:\s*calc\(var\(--stage-left,\s*0px\)\s*\+/);
+    expect(rule(css('viewport/ui/ShortcutsPanel.css'), '.shortcuts-panel')).toMatch(/bottom:\s*calc\(var\(--stage-bottom,\s*0px\)\s*\+/);
     expect(rule(css('materialgen/preview/ui/openImageButton.css'), '.open-image')).toMatch(/right:\s*calc\(var\(--stage-right,\s*0px\)\s*\+/);
     expect(rule(css('materialgen/preview/ui/openImageButton.css'), '.open-image')).toMatch(/bottom:\s*calc\(var\(--stage-bottom,\s*0px\)\s*\+/);
     for (const [file, selector] of [['projection/mode/ui/ProjectionToolbar.css', '.projection-toolbar'], ['meshEdit/ui/MeshEditToolbar.css', '.mesh-bottom']] as const) {

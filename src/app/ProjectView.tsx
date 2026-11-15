@@ -6,6 +6,7 @@ import { loadModel } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
 import { AppShell, rememberOpenProject, useRouteGuard, usePanelWidths, useProjectLock, useStorageWarning } from '../shell';
 import { ViewportCanvas, type Viewport } from '../viewport';
+import { shortcutSetFor } from './shortcutSetFor';
 import { describeSetLayers } from './host/describeSetLayers';
 import { useEngineModel } from './host/useEngineModel';
 import { useGenerateWiring } from './host/useGenerateWiring';
@@ -114,6 +115,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
       left={<ProjectLeftPanel store={store} projectId={projectId} shell={shell} projectName={project?.name ?? ''} pictureProject={shownProject} textures={textures} materials={materials} unreadable={unreadable} pictureLockReason={pictureLockReason} refreshPictures={refreshProject} uvProject={shownProject} host={host} layerViews={layerViews} />}
       viewport={
         <ViewportCanvas
+          shortcuts={shortcutSetFor({ meshEditRunning: meshEdit.running !== null, projectionOpen: host.open !== null })}
           onReady={setViewport}
           overlay={(ready) => (
             <ViewportOverlay

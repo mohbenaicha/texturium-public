@@ -104,6 +104,7 @@ vi.mock('../../src/viewport', () => ({
     </div>
   ),
   ViewportSettingsPanel: () => <div />,
+  ORBIT_SHORTCUTS: { id: 'orbit', entries: [] },
 }));
 vi.mock('../../src/app/host/describeSetLayers', () => ({ describeSetLayers: () => wiring.layerViews }));
 vi.mock('../../src/app/host/HostMessage', () => ({

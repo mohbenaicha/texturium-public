@@ -104,19 +104,19 @@ test.describe('viewport corner (R11-R13, R16)', () => {
       .toBe(true);
   });
 
-  test('R16 the hint sits at the bottom-left of the viewport and reads as specified', async ({ page }) => {
+  test('R16 the Shortcuts panel sits at the bottom-left of the viewport and lists the orbit gestures', async ({ page }) => {
     const viewport = await box(page, 'viewport');
-    const hint = page.getByText('Right-drag orbit, middle-drag pan, scroll zoom');
+    const hint = page.getByText('Orbit', { exact: true });
     await expect(hint).toBeVisible();
     const hintBox = (await hint.boundingBox())!;
-    expect(hintBox.x - viewport.x).toBeLessThan(40);
-    expect(viewport.y + viewport.height - (hintBox.y + hintBox.height)).toBeLessThan(40);
+    expect(hintBox.x - viewport.x).toBeLessThan(80);
+    expect(viewport.y + viewport.height - (hintBox.y + hintBox.height)).toBeLessThan(120);
   });
 
   test('R16 scrolling over the hint or the empty corner area still zooms the view', async ({ page }) => {
     const viewport = await box(page, 'viewport');
     const before = await page.evaluate(() => window.cornerHarness.distance());
-    const hint = (await page.getByText('Right-drag orbit, middle-drag pan, scroll zoom').boundingBox())!;
+    const hint = (await page.getByText('Orbit', { exact: true }).boundingBox())!;
     await page.mouse.move(hint.x + 10, hint.y + hint.height / 2);
     await page.mouse.wheel(0, -300);
     await expect.poll(() => page.evaluate(() => window.cornerHarness.distance())).toBeLessThan(before);
