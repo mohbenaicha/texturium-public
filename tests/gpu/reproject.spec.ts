@@ -69,14 +69,15 @@ test('R13 the shader and the CPU edge taper agree within 1e-3', async ({ page })
   result.gpu.forEach((value, i) => expect(Math.abs(value - result.cpu[i]!)).toBeLessThan(1e-3));
 });
 
-test('R13 a layer past the 75 degree cutoff adds nothing (green Right at 80 degrees from the view)', async ({ page }) => {
+test('R13 R15 there is no 75 degree cutoff: a layer at 80 degrees still adds its small cos weight (green Right at 80 degrees from the view)', async ({ page }) => {
   const result = await page.evaluate(() =>
-    window.harness.blendSphere({ azimuthDeg: 10, tileColours: [[255, 0, 0], [0, 255, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }),
+    window.harness.blendSphere({ azimuthDeg: 10, taperWidthPx: 1e-6, tileColours: [[255, 0, 0], [0, 255, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }),
   );
   expect(result.ok).toBe(true);
   expect(result.pixel).toHaveLength(3);
-  expect(result.pixel?.[1]).toBe(0); // Right is 80 degrees from the view and cos(80) < cos(75)
-  expect(result.pixel?.[0]).toBe(255);
+  expect(result.pixel?.[1]).toBeGreaterThan(0); // Right is 80 degrees from the view: a small weight, not a cut
+  expect(result.pixel?.[0]).toBeLessThan(255);
+  expect(result.pixel?.[0]).toBeGreaterThan(result.pixel?.[1] ?? 0); // Front still dominates
 });
 
 const RED_FRONT_BLUE_RIGHT = [[255, 0, 0], [0, 0, 255], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
@@ -128,13 +129,13 @@ test('R20 a layer value of 0 gives the same output as removing that layer', asyn
   for (const channel of result.pixel ?? []) expect(Math.abs(channel - 255)).toBeLessThanOrEqual(1);
 });
 
-test('R21 the defaults are v 0.5 for every layer, sharpness 1 and a 75 degree cutoff', async ({ page }) => {
+test('R21 the defaults are v 0.5 for every layer, sharpness 1 and no angular cutoff (facing test cos > 0)', async ({ page }) => {
   const result = await page.evaluate(() =>
     window.harness.blendSphere({ azimuthDeg: 45, tileColours: [[255, 255, 255], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }),
   );
   expect(result.layerValues).toEqual([0.5, 0.5, 0.5, 0.5, 0.5, 0.5]);
   expect(result.sharpness).toBe(1);
-  expect(result.cutoffDegrees).toBeCloseTo(75, 6);
+  expect(result.cutoffDegrees).toBeCloseTo(90, 6); // cos > 0 only
 });
 
 test('R40 the shader and the CPU edge profile agree within 1e-3', async ({ page }) => {
@@ -153,9 +154,9 @@ for (const [fileName, tolerance] of [['T-skarrik-21k.glb', 2], ['kroot_elder_1mo
   });
 }
 
-test('R15 T: the edge shrink lowers core texel coverage and never raises it', async ({ page }) => {
+test('R15 T: the reach map drops no core texel: coverage with it equals the plain depth-test coverage', async ({ page }) => {
   const result = await page.evaluate(() => window.harness.measureVisibility('T-skarrik-21k.glb'));
-  expect(result.withReachPct ?? 100).toBeLessThan(result.depthTestPct ?? 0);
+  expect(result.withReachPct).toBe(result.depthTestPct);
 });
 
 test('R44 T: the ledger holds the reach maps at 6*t^2 bytes, plus depth maps and the core atlas', async ({ page }) => {

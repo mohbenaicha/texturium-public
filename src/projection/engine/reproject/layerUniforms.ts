@@ -1,5 +1,4 @@
 import { Vector3, type DataArrayTexture, type IUniform } from 'three';
-import { FACING_CUTOFF_DEGREES } from '../rig/rigTypes';
 import type { RigCameraRecord } from '../rig/rigTypes';
 import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import type { CoreResources } from './buildCoreResources';
@@ -32,7 +31,7 @@ export function createCameraUniforms(
     uTol: { value: DEPTH_TOLERANCE },
     uSlope: { value: DEPTH_SLOPE_FACTOR },
     uMapSize: { value: mapSizePx },
-    uCutCos: { value: Math.cos((FACING_CUTOFF_DEGREES * Math.PI) / 180) },
+    uCutCos: { value: 0 }, // R13: only texels turned away from the camera are rejected, no angular cutoff
     uUseReach: { value: 1 },
     uTaper: { value: computeTaperWidthPx(mapSizePx) },
   };

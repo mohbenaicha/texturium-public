@@ -58,9 +58,9 @@ describe('createCameraUniforms', () => {
     expect(uniforms.uTaper!.value).toBe(computeTaperWidthPx(819));
   });
 
-  it('engine R13 sets the facing cutoff to the cosine of 75 degrees', () => {
+  it('engine R13 R15 R21 the facing test only rejects texels turned away from the camera: no 75 degree cutoff', () => {
     const uniforms = createCameraUniforms([createCameraRecord('a')], new DataArrayTexture(), new DataArrayTexture(), 64);
-    expect(uniforms.uCutCos!.value).toBeCloseTo(Math.cos((75 * Math.PI) / 180), 12);
+    expect(uniforms.uCutCos!.value).toBe(0);
   });
 
   it('engine R44 hands the shader the very depth and reach arrays it was given and switches the reach test on', () => {

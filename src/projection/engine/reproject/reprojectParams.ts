@@ -5,7 +5,6 @@ export const DEPTH_SLOPE_FACTOR = 4; // slope term of 4 depth-map texels per uni
 export const TAPER_MAP_SHARE = 0.2; // the edge taper is this share of the depth-map side wide (R13); PoC: 0 = no fade, as Materialize (tried, looked poor; width floors at 1 px)
 export const AUX_FADE_START = 0.1; // PoC: below this strongest core weight the aux views count in full
 export const AUX_FADE_END = 0.5; // PoC: from this strongest core weight up the aux views count for nothing; smoothstep between
-export const EDGE_THRESHOLD = 80; // Sobel magnitude on depth * 255 that counts as a depth edge
 export const BACKGROUND_DEPTH = 0.9999; // normalised depth at or above this is background
 export const NEUTRAL_LAYER_VALUE = 0.5;
 export const REACH_CAP_FRACTION = 0.1; // Rmax = 10% of the map size (architecture, R40)
