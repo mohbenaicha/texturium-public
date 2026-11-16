@@ -28,7 +28,7 @@ interface ProjectionToolbarProps {
 
 const PROGRESS_FALLBACK = { rebuilding: 'Rebuilding graphics', baking: 'Baking' } as const;
 
-// R6-R8, R13, R14, R26, R28, R29: the floating toolbar at the bottom centre of the viewport.
+// R6-R8, R13, R14, R26, R28, R29: the floating toolbar, a column of compact rows at the bottom right of the free part of the viewport (layout in ProjectionToolbar.css).
 export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, onBake, onError, onBusyChange, locked: appLocked = false }: ProjectionToolbarProps): React.JSX.Element {
   const mode = useModeSelector(store, (state) => state.mode);
   const operation = useModeSelector(store, (state) => state.operation);
@@ -111,19 +111,27 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
     <>
       {locked && <div className="projection-toolbar__blocker" data-testid="projection-blocker" />}
       <div className="projection-toolbar" role="toolbar" aria-label="Projection tools">
-        <ModeIndicator mode={mode} onChange={() => state.toggleMode()} disabled={locked} />
+        <div className="projection-toolbar__row">
+          <span className="projection-toolbar__label">Blend mode</span>
+          <ModeIndicator mode={mode} onChange={() => state.toggleMode()} disabled={locked} />
+        </div>
         <OperationToggle mode={mode} operation={operation} onSelect={(next) => state.selectOperation(next)} disabled={!editable} />
-        {mode === 'brush' && <BrushSliders brush={brush} onChange={(patch) => state.setBrush(patch)} disabled={!editable} />}
-        <Toggle label="Debug view" hint="Colours each projection layer so you can see which one covers where." checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} />
-        <Button disabled={!editable} onClick={() => setResetOpen(true)}>
-          Reset
-        </Button>
-        <Button disabled={locked} loading={exiting} onClick={() => void exit()}>
-          Exit
-        </Button>
-        <Button variant="primary" disabled={!editable} loading={baking} onClick={() => void bake()}>
-          Bake
-        </Button>
+        {/* R6: Layer mode keeps this space (the same rows, unseen and out of reach), so the toolbar does not change height when the mode does. */}
+        <div className="projection-toolbar__sliders" {...(mode === 'brush' ? {} : { 'data-placeholder': '', 'aria-hidden': true, inert: true })}>
+          <BrushSliders brush={brush} onChange={(patch) => state.setBrush(patch)} disabled={!editable || mode !== 'brush'} />
+        </div>
+        <Toggle label="Debug view" hint="Colours each projection layer so you can see which one covers where." checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} dense />
+        <div className="projection-toolbar__actions">
+          <Button disabled={!editable} onClick={() => setResetOpen(true)}>
+            Reset
+          </Button>
+          <Button disabled={locked} loading={exiting} onClick={() => void exit()}>
+            Exit
+          </Button>
+          <Button variant="primary" disabled={!editable} loading={baking} onClick={() => void bake()}>
+            Bake
+          </Button>
+        </div>
         {working && (
           <div className="projection-toolbar__progress" role="status" data-testid="projection-progress">
             <Spinner decorative />

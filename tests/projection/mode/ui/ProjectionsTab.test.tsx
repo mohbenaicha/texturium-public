@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createModeStore } from '../../../../src/projection/mode/modeStore';
 import { ProjectionsTab } from '../../../../src/projection/mode/ui/ProjectionsTab';
 import type { LayerViewSnapshot } from '../../../../src/projection/mode/ui/ProjectionsTab';
@@ -102,36 +102,15 @@ describe('ProjectionsTab', () => {
     expect(screen.queryByRole('button', { name: /Auxiliary views/ })).toBeNull();
   });
 
-  it('R19 a single row click flips that layer in the store and pushes it to the session once the double-click window has passed', () => {
-    vi.useFakeTimers();
-    try {
-      const { store, session, row } = setup();
-      fireEvent.click(row('Left'));
-      expect(store.getState().activeLayers[3]).toBe(false);
-      act(() => void vi.advanceTimersByTime(300));
-      expect(store.getState().activeLayers).toEqual([false, false, false, true, false, false]);
-      expect(session.callsTo('setLayerActive').map((call) => call.args)).toEqual([[3, true]]);
-      fireEvent.click(row('Left'));
-      act(() => void vi.advanceTimersByTime(300));
-      expect(store.getState().activeLayers[3]).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('R19 a double row click asks for a flash of that layer and does not toggle it', () => {
-    vi.useFakeTimers();
-    try {
-      const { store, session, row } = setup();
-      fireEvent.click(row('Left'));
-      fireEvent.click(row('Left'));
-      act(() => void vi.advanceTimersByTime(1000));
-      expect(store.getState().flashRequest?.layer).toBe(3);
-      expect(store.getState().activeLayers[3]).toBe(false);
-      expect(session.callsTo('setLayerActive')).toHaveLength(0);
-    } finally {
-      vi.useRealTimers();
-    }
+  it('R19 one row click flips that layer in the store and the session at once and asks for one flash of it', () => {
+    const { store, session, row } = setup();
+    fireEvent.click(row('Left'));
+    expect(store.getState().activeLayers).toEqual([false, false, false, true, false, false]); // no waiting
+    expect(session.callsTo('setLayerActive').map((call) => call.args)).toEqual([[3, true]]);
+    expect(store.getState().flashRequest).toEqual({ layer: 3, id: 1 });
+    fireEvent.click(row('Left'));
+    expect(store.getState().activeLayers[3]).toBe(false);
+    expect(store.getState().flashRequest).toEqual({ layer: 3, id: 2 });
   });
 
   it('R28 rows do nothing while the engine is not ready', () => {

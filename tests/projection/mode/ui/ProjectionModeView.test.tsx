@@ -99,11 +99,12 @@ describe('ProjectionModeView: entry', () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
-  it('R7 shows the toolbar, the six badges and the accent chips', () => {
+  it('R7 shows the toolbar and the six badges, and nothing else numbered 1 to 6 (R18: no second chip strip)', () => {
     setup();
     expect(screen.getByRole('toolbar', { name: 'Projection tools' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /^[1-6] / })).toHaveLength(6);
-    expect(screen.getByTestId('accent-overlay')).toBeTruthy();
+    expect(screen.queryByTestId('accent-overlay')).toBeNull();
+    expect(document.querySelectorAll('.accent-overlay')).toHaveLength(0);
   });
 });
 
@@ -223,6 +224,29 @@ describe('ProjectionModeView: flash requests', () => {
     expect(flash).toHaveBeenCalledTimes(1);
     act(() => store.getState().requestFlash(4));
     expect(flash).toHaveBeenCalledTimes(2);
+  });
+
+  it('R16 R17 R19 one key press, one badge click and one row-style press each toggle at once and flash that layer exactly once', () => {
+    const { store, session, viewport, key, button } = setup();
+    const flash = viewport.flashMaterial as ReturnType<typeof vi.fn>;
+    key({ key: '3' });
+    expect(store.getState().activeLayers[2]).toBe(true); // no waiting
+    expect(flash).toHaveBeenCalledTimes(1);
+    fireEvent.click(button('4 Left'));
+    expect(store.getState().activeLayers[3]).toBe(true);
+    expect(flash).toHaveBeenCalledTimes(2);
+    fireEvent.click(button('4 Left')); // off again: flashes again
+    expect(store.getState().activeLayers[3]).toBe(false);
+    expect(flash).toHaveBeenCalledTimes(3);
+    expect(session.callsTo('layerCoverageMaterial').map((call) => call.args)).toEqual([[2], [3], [3]]);
+  });
+
+  it('R17 a press the session refuses flashes nothing', () => {
+    const { session, viewport, key } = setup();
+    const flash = viewport.flashMaterial as ReturnType<typeof vi.fn>;
+    act(() => session.setSnapshot({ phase: 'rebuilding' }));
+    key({ key: '3' });
+    expect(flash).not.toHaveBeenCalled();
   });
 });
 
@@ -367,20 +391,13 @@ describe('ProjectionModeView: a layer without an image (custom R22)', () => {
   });
 
   it('custom R22 the key of that layer does nothing, and the key of another layer still works', () => {
-    vi.useFakeTimers(); // a single key press is held for the double-press window before it acts (mode R19)
-    try {
-      const { store, session, key } = setupWithoutFirstLayer();
-      const before = [...store.getState().activeLayers];
-      key({ key: '1' });
-      act(() => void vi.advanceTimersByTime(400));
-      expect(store.getState().activeLayers).toEqual(before);
-      expect(session.getSnapshot().activeLayers[0]).toBe(false);
-      key({ key: '6' });
-      act(() => void vi.advanceTimersByTime(400));
-      expect(store.getState().activeLayers[5]).toBe(!before[5]);
-    } finally {
-      vi.useRealTimers();
-    }
+    const { store, session, key } = setupWithoutFirstLayer();
+    const before = [...store.getState().activeLayers];
+    key({ key: '1' });
+    expect(store.getState().activeLayers).toEqual(before);
+    expect(session.getSnapshot().activeLayers[0]).toBe(false);
+    key({ key: '6' });
+    expect(store.getState().activeLayers[5]).toBe(!before[5]);
   });
 
   it('custom R22 after a rebuild the active flags are pushed for the layers that have an image only', () => {

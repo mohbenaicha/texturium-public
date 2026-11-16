@@ -1,27 +1,37 @@
 import { Fragment } from 'react';
 import type { StoreApi } from 'zustand';
 import { Tooltip } from '../../../ui-kit';
+import type { ViewportHandle } from '../../../viewport';
+import { nearestLayers } from '../input/nearestLayers';
+import type { Direction } from '../input/pickClosestLayer';
+import { pressLayer } from '../input/pressLayer';
 import { LAYER_NAMES } from '../layerNames';
 import type { ModeSession } from '../modeSession';
 import { modeStore, type ModeState } from '../modeStore';
 import { useSessionSnapshot } from '../useSessionSnapshot';
 import { NO_IMAGE_HINT } from './LayerRow';
-import { useLayerClickGate } from './useLayerClickGate';
+import { useCameraDirection } from './useCameraDirection';
 import { useModeSelector } from './useModeSelector';
 import './LayerBadges.css';
 
 interface LayerBadgesProps {
   session: Pick<ModeSession, 'getSnapshot' | 'on' | 'setLayerActive'>;
+  handle: Pick<ViewportHandle, 'onCameraChange'>;
+  viewDirections: readonly Direction[]; // the six core cameras, in layer order
   store?: StoreApi<ModeState>;
   disabled?: boolean;
 }
 
-// R19: badges 1-6 over the viewport. A badge is pressed while its layer is active; a single click switches the layer and a double click flashes it.
-export function LayerBadges({ session, store = modeStore, disabled = false }: LayerBadgesProps): React.JSX.Element {
+/**
+ * R18, R19: the one set of badges 1-6 over the viewport. A badge is filled while its layer is active and outlined in gold while its camera is one of
+ * the three nearest to the viewport camera; the two are independent. One click switches the layer and flashes it once.
+ */
+export function LayerBadges({ session, handle, viewDirections, store = modeStore, disabled = false }: LayerBadgesProps): React.JSX.Element {
   const active = useModeSelector(store, (state) => state.activeLayers);
   const { phase, enabledLayers } = useSessionSnapshot(session);
+  const cameraDirection = useCameraDirection(handle);
+  const near = nearestLayers({ orbitViewDirection: cameraDirection, viewDirections, enabledLayers });
   const off = disabled || phase !== 'ready';
-  const clickLayer = useLayerClickGate(store, session);
   return (
     <div className="layer-badges">
       {LAYER_NAMES.map((name, layer) => {
@@ -32,8 +42,9 @@ export function LayerBadges({ session, store = modeStore, disabled = false }: La
             className="layer-badges__badge"
             aria-label={`${layer + 1} ${name}`}
             aria-pressed={active[layer] === true}
+            data-near={near[layer] === true ? 'true' : undefined}
             disabled={off || noImage}
-            onClick={() => clickLayer(layer)}
+            onClick={() => void pressLayer(store, session, layer)}
           >
             {layer + 1}
           </button>

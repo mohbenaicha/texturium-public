@@ -91,16 +91,14 @@ describe('viewport-layout R37 floating layout', () => {
     expect(rule(css('viewport/ui/ShortcutsPanel.css'), '.shortcuts-panel')).toMatch(/bottom:\s*calc\(var\(--stage-bottom,\s*0px\)\s*\+/);
     expect(rule(css('materialgen/preview/ui/openImageButton.css'), '.open-image')).toMatch(/right:\s*calc\(var\(--stage-right,\s*0px\)\s*\+/);
     expect(rule(css('materialgen/preview/ui/openImageButton.css'), '.open-image')).toMatch(/bottom:\s*calc\(var\(--stage-bottom,\s*0px\)\s*\+/);
-    for (const [file, selector] of [['projection/mode/ui/ProjectionToolbar.css', '.projection-toolbar'], ['meshEdit/ui/MeshEditToolbar.css', '.mesh-bottom']] as const) {
-      const toolbar = rule(css(file), selector);
-      expect(toolbar).toMatch(/left:\s*calc\(var\(--stage-left,\s*0px\)\s*\+\s*\(100%\s*-\s*var\(--stage-left,\s*0px\)\s*-\s*var\(--stage-right,\s*0px\)\)\s*\/\s*2\)/); // centred in the free part
-      expect(toolbar).toMatch(/bottom:\s*calc\(var\(--stage-bottom,\s*0px\)\s*\+/);
-    }
+    const meshToolbar = rule(css('meshEdit/ui/MeshEditToolbar.css'), '.mesh-bottom');
+    expect(meshToolbar).toMatch(/left:\s*calc\(var\(--stage-left,\s*0px\)\s*\+\s*\(100%\s*-\s*var\(--stage-left,\s*0px\)\s*-\s*var\(--stage-right,\s*0px\)\)\s*\/\s*2\)/); // centred in the free part
+    expect(meshToolbar).toMatch(/bottom:\s*calc\(var\(--stage-bottom,\s*0px\)\s*\+/);
+    const projectionToolbar = rule(css('projection/mode/ui/ProjectionToolbar.css'), '.projection-toolbar');
+    expect(projectionToolbar).toMatch(/right:\s*calc\(var\(--stage-right,\s*0px\)\s*\+/); // right-aligned against the right panel (projection/mode R6)
+    expect(projectionToolbar).toMatch(/bottom:\s*calc\(var\(--stage-bottom,\s*0px\)\s*\+/);
     const badges = rule(css('projection/mode/ui/LayerBadges.css'), '.layer-badges');
     expect(badges).toMatch(/top:\s*calc\(var\(--stage-top,\s*0px\)\s*\+/);
     expect(badges).toMatch(/left:\s*calc\(var\(--stage-left,\s*0px\)\s*\+\s*\(100%/);
-    const accent = rule(css('projection/mode/ui/AccentOverlay.css'), '.accent-overlay');
-    expect(accent).toMatch(/top:\s*calc\(var\(--stage-top,\s*0px\)\s*\+/);
-    expect(accent).toMatch(/left:\s*calc\(var\(--stage-left,\s*0px\)\s*\+/);
   });
 });

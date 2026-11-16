@@ -9,7 +9,6 @@ import { attachAltMenuGuard } from '../input/preventAltMenu';
 import type { ModeSession, ModeViewport } from '../modeSession';
 import { LAYER_COUNT, modeStore, type ModeState } from '../modeStore';
 import { useSessionSnapshot } from '../useSessionSnapshot';
-import { AccentOverlay } from './AccentOverlay';
 import { BrushCursor } from './BrushCursor';
 import { LayerBadges } from './LayerBadges';
 import { ProjectionToolbar } from './ProjectionToolbar';
@@ -31,12 +30,12 @@ interface ProjectionModeViewProps {
 }
 
 /**
- * Projection mode over the viewport (mode R2-R4, R10, R11, R15, R20, R26-R30): the toolbar, layer badges, brush cursor and accent chips,
+ * Projection mode over the viewport (mode R2-R4, R10, R11, R15, R18, R20, R26-R30): the toolbar, layer badges (active fill, gold proximity outline) and brush cursor,
  * with the keys, the pointer router and the display material attached while it is mounted. Mounting runs the entry step; unmounting closes any
  * open stroke. The app places it where the canvas is and shows `ProjectionsTab` beside it.
  */
 export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEdited, onExit, onBake, onError, inputLocked = false, store = modeStore, clock = window }: ProjectionModeViewProps): React.JSX.Element {
-  const { phase, enabledLayers } = useSessionSnapshot(session);
+  const { phase } = useSessionSnapshot(session);
   const [pending, setPending] = useState(0); // Exit or Bake handled by the app and not finished (R30)
   const blocked = phase === 'baking' || pending > 0 || inputLocked;
 
@@ -71,10 +70,10 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
 
   useDisplayMaterial(session, viewport);
   useEffect(() => pointer.attach(handle.canvasElement), [pointer, handle]);
-  useEffect(() => attachModeKeys(document, { store, session, viewport, isBlocked: () => latest.current.blocked }), [store, session, viewport]);
+  useEffect(() => attachModeKeys(document, { store, session, isBlocked: () => latest.current.blocked }), [store, session]);
   useEffect(() => attachAltMenuGuard(document), []);
 
-  // R19: a double click on a badge or row asks the store for a flash; the viewport is here, so this is where it is carried out.
+  // R16: a key, badge or row that switched a layer (`pressLayer`) asked the store for a flash; the viewport is here, so this is where it is carried out.
   const handledFlash = useRef(store.getState().flashRequest);
   useEffect(
     () =>
@@ -126,8 +125,7 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
         onBusyChange={changeBusy}
         locked={inputLocked}
       />
-      <LayerBadges session={session} store={store} disabled={blocked} />
-      <AccentOverlay handle={handle} viewDirections={viewDirections} enabledLayers={enabledLayers} store={store} />
+      <LayerBadges session={session} store={store} handle={handle} viewDirections={viewDirections} disabled={blocked} />
       <BrushCursor handle={handle} store={store} strokeRadiusWorld={pointer.strokeRadiusWorld} clock={clock} />
     </>
   );

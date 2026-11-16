@@ -15,7 +15,7 @@ describe('modeStore: defaults and entering a set', () => {
     expect(state.operation).toBe('add');
     expect(state.brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5 });
     expect(state.debugOn).toBe(false);
-    expect(state.flashing).toBeNull();
+    expect(state.flashRequest).toBeNull();
     expect(state.activeLayers).toEqual([false, false, false, false, false, false]);
   });
 
@@ -26,7 +26,6 @@ describe('modeStore: defaults and entering a set', () => {
     state.selectOperation('equalize');
     state.setBrush({ sizePx: 200, strength: 10, softness: 0.9 });
     state.setDebugOn(true);
-    state.setFlashing({ layer: 3, remaining: 2 });
     store.getState().enterSet(closest(4));
     const after = store.getState();
     expect(after.activeLayers).toEqual(closest(4));
@@ -34,7 +33,6 @@ describe('modeStore: defaults and entering a set', () => {
     expect(after.operation).toBe('add');
     expect(after.brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5 });
     expect(after.debugOn).toBe(false);
-    expect(after.flashing).toBeNull();
   });
 
   it('R27 the flags handed in are copied, so changing the list later does not change the store', () => {
@@ -179,14 +177,12 @@ describe('modeStore: active layers, brush, debug and flash (R8, R17, R19, R27)',
     expect(store.getState().brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5 });
   });
 
-  it('R26 setDebugOn and R16 setFlashing hold what they are given, and null clears the flash', () => {
+  it('R26 setDebugOn holds what it is given', () => {
     const store = entered();
     store.getState().setDebugOn(true);
-    store.getState().setFlashing({ layer: 4, remaining: 3 });
     expect(store.getState().debugOn).toBe(true);
-    expect(store.getState().flashing).toEqual({ layer: 4, remaining: 3 });
-    store.getState().setFlashing(null);
-    expect(store.getState().flashing).toBeNull();
+    store.getState().setDebugOn(false);
+    expect(store.getState().debugOn).toBe(false);
   });
 
   it('R19 a flash request names the layer and each request is a new one, even for the same layer', () => {

@@ -2,12 +2,12 @@ import { useState } from 'react';
 import type { StoreApi } from 'zustand';
 import { Disclosure } from '../../../ui-kit';
 import type { Direction } from '../input/pickClosestLayer';
+import { pressLayer } from '../input/pressLayer';
 import { LAYER_NAMES } from '../layerNames';
 import type { ModeSession } from '../modeSession';
 import { modeStore, type ModeState } from '../modeStore';
 import { useSessionSnapshot } from '../useSessionSnapshot';
 import { LayerRow } from './LayerRow';
-import { useLayerClickGate } from './useLayerClickGate';
 import { useModeSelector } from './useModeSelector';
 import './ProjectionsTab.css';
 
@@ -24,12 +24,11 @@ interface ProjectionsTabProps {
   auxCount: number;
 }
 
-// R4, R19: the left panel tab of projection mode: the six core layers and, collapsed, a note about the auxiliary views.
+// R4, R19: the left panel tab of projection mode: the six core layers (a click switches one and flashes it) and, collapsed, a note about the auxiliary views.
 export function ProjectionsTab({ session, store = modeStore, layers, auxCount }: ProjectionsTabProps): React.JSX.Element {
   const active = useModeSelector(store, (state) => state.activeLayers);
   const snapshot = useSessionSnapshot(session);
   const [auxOpen, setAuxOpen] = useState(false);
-  const clickLayer = useLayerClickGate(store, session);
   return (
     <div className="projections-tab">
       <ul className="projections-tab__rows">
@@ -43,7 +42,7 @@ export function ProjectionsTab({ session, store = modeStore, layers, auxCount }:
             value={snapshot.layerValues.v[layer] ?? 0.5}
             disabled={snapshot.phase !== 'ready'}
             unassigned={snapshot.enabledLayers[layer] === false}
-            onToggle={() => clickLayer(layer)}
+            onToggle={() => void pressLayer(store, session, layer)}
           />
         ))}
       </ul>

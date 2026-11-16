@@ -37,11 +37,12 @@ describe('shortcutMap', () => {
     ]);
   });
 
-  it('R17 keys 1-6 switch a layer and R16 pressing twice flashes it', () => {
+  it('R17 keys 1-6 switch a layer and flash it with one press, and the label no longer speaks of pressing twice', () => {
     const entry = findShortcut('layer-flash');
     expect(entry?.keys).toBe('1-6');
-    expect(entry?.label).toMatch(/twice/i);
+    expect(entry?.label).not.toMatch(/twice/i);
     expect(entry?.label).toMatch(/switch/i);
+    expect(entry?.label).toMatch(/flash/i);
   });
 
   it('R15 undo and redo list their Ctrl and Cmd forms', () => {

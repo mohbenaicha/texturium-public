@@ -11,7 +11,7 @@ export interface ShortcutEntry {
 // Order is the order shown. It lists what a user can press; the handlers themselves live in input/.
 export const shortcutEntries: readonly ShortcutEntry[] = [
   { id: 'toggle-mode', keys: 'Tab', scope: 'projection', label: 'Switch between Brush and Layer mode' },
-  { id: 'layer-flash', keys: '1-6', scope: 'projection', label: 'Switch a layer on or off; press the same key twice quickly to flash it' },
+  { id: 'layer-flash', keys: '1-6', scope: 'projection', label: 'Switch a layer on or off and flash it' },
   { id: 'undo', keys: 'Ctrl+Z / Cmd+Z', scope: 'projection', label: 'Undo' },
   { id: 'redo', keys: 'Ctrl+Shift+Z / Cmd+Shift+Z / Ctrl+Y', scope: 'projection', label: 'Redo' },
   { id: 'op-add', keys: 'A', scope: 'brush', label: 'Add' },

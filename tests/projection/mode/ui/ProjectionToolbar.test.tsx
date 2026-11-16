@@ -45,6 +45,42 @@ describe('ProjectionToolbar: modes and tools', () => {
     for (const name of ['Reset', 'Exit', 'Bake']) expect(button(name)).toBeTruthy();
   });
 
+  it('R6 the rows run top to bottom: the labelled mode pill, the operation pill, the sliders (Brush only), Debug view, then Reset / Exit / Bake in one row', () => {
+    const { store } = setup();
+    const toolbar = screen.getByRole('toolbar', { name: 'Projection tools' });
+    const order = (): string[] => {
+      const marks: [string, Element | null][] = [
+        ['mode', toolbar.querySelector('[role="radiogroup"][aria-label="Blend mode"]')],
+        ['operation', toolbar.querySelector('[role="radiogroup"][aria-label="Operation"]')],
+        ['size', screen.queryByRole('slider', { name: 'Size' })],
+        ['debug', screen.getByRole('switch', { name: 'Debug view' })],
+        ['reset', screen.getByRole('button', { name: 'Reset' })],
+      ];
+      return marks.filter(([, element]) => element !== null).sort(([, a], [, b]) => (a!.compareDocumentPosition(b!) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).map(([name]) => name);
+    };
+    expect(within(toolbar).getByText('Blend mode')).toBeTruthy(); // the label beside the pill
+    expect(order()).toEqual(['mode', 'operation', 'size', 'debug', 'reset']);
+    const actions = screen.getByRole('button', { name: 'Reset' }).closest('.projection-toolbar__actions');
+    expect(actions).not.toBeNull();
+    expect(within(actions as HTMLElement).getAllByRole('button').map((button) => button.textContent)).toEqual(['Reset', 'Exit', 'Bake']);
+    act(() => store.getState().toggleMode());
+    expect(order()).toEqual(['mode', 'operation', 'debug', 'reset']); // no usable slider in Layer mode (its space stays, R6)
+  });
+
+  it('R6 Layer mode keeps the slider space reserved and empty, so the toolbar is as tall as in Brush mode', () => {
+    const { store } = setup();
+    const toolbar = screen.getByRole('toolbar', { name: 'Projection tools' });
+    const reserved = (): Element => toolbar.querySelector('.projection-toolbar__sliders')!;
+    expect(reserved().querySelectorAll('.ui-slider').length).toBe(3);
+    expect(reserved().getAttribute('aria-hidden')).toBeNull();
+    act(() => store.getState().toggleMode());
+    expect(screen.queryAllByRole('slider')).toEqual([]); // nothing to use or hear
+    expect(reserved().querySelectorAll('.ui-slider').length).toBe(3); // the same three rows, so the same height
+    expect(reserved().getAttribute('aria-hidden')).toBe('true');
+    expect(reserved().hasAttribute('inert')).toBe(true);
+    expect(reserved().getAttribute('data-placeholder')).not.toBeNull();
+  });
+
   it('R9 choosing an operation sets it in the store at once', () => {
     const { store } = setup();
     fireEvent.click(screen.getByRole('radio', { name: 'Restore' }));

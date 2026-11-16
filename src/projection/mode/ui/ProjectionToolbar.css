@@ -1,28 +1,76 @@
+/* projection/mode R6: one column of compact rows, right-aligned against the right panel so it never meets the shortcuts panel on the left. */
 .projection-toolbar {
+  --toolbar-width: 272px;
+  --toolbar-control-height: 28px; /* the panels use 38 px; every ui-kit control inside reads --control-height, so this one line makes them all compact */
+  --control-height: var(--toolbar-control-height);
   position: absolute;
-  left: calc(var(--stage-left, 0px) + (100% - var(--stage-left, 0px) - var(--stage-right, 0px)) / 2); /* viewport-layout R37: centred in the free part */
+  right: calc(var(--stage-right, 0px) + var(--space-4)); /* viewport-layout R37: against the right panel, as far from it as the shortcuts panel is from the left one */
   bottom: calc(var(--stage-bottom, 0px) + var(--space-4));
   z-index: 5;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
   gap: var(--space-2);
-  width: max-content; /* with left: 50% an absolute box would otherwise get only half the viewport to size itself in, and wrap early */
-  max-width: calc(100% - var(--space-5) * 2);
-  padding: var(--space-3) var(--space-4);
-  transform: translateX(-50%);
-  border-radius: var(--radius-panel);
+  box-sizing: border-box;
+  width: var(--toolbar-width);
+  max-width: calc(100% - var(--stage-left, 0px) - var(--stage-right, 0px) - var(--space-4) * 2);
+  max-height: calc(100% - var(--stage-top, 0px) - var(--stage-bottom, 0px) - var(--space-4) * 2); /* a short window scrolls the toolbar, it never reaches the top bar */
+  overflow-y: auto;
+  padding: var(--space-3);
+  border-radius: var(--shell-radius, 8px);
   background: var(--bg-panel);
   box-shadow: var(--shadow-overlay);
   color: var(--text);
   font-size: var(--font-size-small);
 }
 
-/* The sliders are compact here (label, a short track, value) so the whole toolbar fits one row on a wide window. */
-.projection-toolbar .ui-slider[data-layout='row'] {
-  grid-template-columns: auto 72px 3.1rem;
+.projection-toolbar__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.projection-toolbar__label {
+  flex: none;
+  color: var(--text-dim);
+}
+
+/* Both toggles fill their row and share the width equally; their radii are the ui-kit's, the same as the buttons'. */
+.projection-toolbar .ui-segmented {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+}
+
+.projection-toolbar .ui-segmented__option {
+  flex: 1 1 0;
+  padding: 0 var(--space-2);
+}
+
+/* Label | slider | value, one row each, at the toolbar's width. */
+.projection-toolbar__sliders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.projection-toolbar__sliders[data-placeholder] {
+  visibility: hidden; /* keeps its height, shows nothing */
+}
+
+.projection-toolbar__sliders .ui-slider[data-layout='row'] {
+  grid-template-columns: 4.5rem minmax(0, 1fr) 3rem;
   gap: var(--space-2);
+}
+
+.projection-toolbar__actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.projection-toolbar__actions .ui-button {
+  width: 100%;
+  padding: 0 var(--space-2);
 }
 
 .projection-toolbar__progress {

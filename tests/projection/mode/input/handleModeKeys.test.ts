@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import type { Material } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachModeKeys, createModeKeyHandler } from '../../../../src/projection/mode/input/handleModeKeys';
 import { createModeStore } from '../../../../src/projection/mode/modeStore';
@@ -16,16 +15,14 @@ afterEach(() => {
 function setup() {
   const store = createModeStore();
   const session = createFakeProjectionSession();
-  const flashed: Material[] = [];
-  const flashMaterial = vi.fn(async (material: Material) => void flashed.push(material));
-  const handler = createModeKeyHandler({ store, session, viewport: { flashMaterial } });
+  const handler = createModeKeyHandler({ store, session });
   const press = (key: string, init: KeyboardEventInit = {}, target: EventTarget = document.body): KeyboardEvent => {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
     Object.defineProperty(event, 'target', { value: target });
     handler(event);
     return event;
   };
-  return { store, session, flashMaterial, flashed, handler, press };
+  return { store, session, handler, press };
 }
 
 describe('mode keys: Tab and operations', () => {
@@ -40,7 +37,7 @@ describe('mode keys: Tab and operations', () => {
   it('R5 Tab is left to the browser once the handler is detached, and while a text field or dialog has focus', () => {
     const store = createModeStore();
     const target = new EventTarget();
-    const detach = attachModeKeys(target, { store, session: createFakeProjectionSession(), viewport: { flashMaterial: vi.fn(async () => undefined) } });
+    const detach = attachModeKeys(target, { store, session: createFakeProjectionSession() });
     const tab = (): KeyboardEvent => {
       const event = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
       target.dispatchEvent(event);
@@ -116,8 +113,7 @@ describe('mode keys: while blocked', () => {
     const store = createModeStore();
     const session = createFakeProjectionSession();
     let blocked = true;
-    const flashMaterial = vi.fn(async () => undefined);
-    const handler = createModeKeyHandler({ store, session, viewport: { flashMaterial }, isBlocked: () => blocked });
+    const handler = createModeKeyHandler({ store, session, isBlocked: () => blocked });
     const press = (key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
       const event = new KeyboardEvent('keydown', { key, cancelable: true, ...init });
       handler(event);
@@ -126,7 +122,7 @@ describe('mode keys: while blocked', () => {
     for (const [key, init] of [['Tab', {}], ['e', {}], ['2', {}], ['z', { ctrlKey: true }]] as const) expect(press(key, init).defaultPrevented).toBe(false);
     expect(store.getState().mode).toBe('brush');
     expect(session.calls).toEqual([]);
-    expect(flashMaterial).not.toHaveBeenCalled();
+    expect(store.getState().flashRequest).toBeNull();
     blocked = false;
     expect(press('Tab').defaultPrevented).toBe(true);
   });
@@ -154,115 +150,56 @@ describe('mode keys: undo and redo', () => {
 });
 
 describe('mode keys: 1-6', () => {
-  it('R17 a single press of each digit toggles that layer once the 300 ms window has passed, and flashes nothing', () => {
-    const { session, flashMaterial, press } = setup();
+  it('R17 one press of each digit toggles that layer at once, with no timer, and asks for one flash of it', () => {
+    const { store, session, press } = setup();
+    const requests: number[] = [];
+    store.subscribe((state, before) => {
+      if (state.flashRequest !== before.flashRequest) requests.push(state.flashRequest?.layer ?? -1);
+    });
     for (const [index, key] of ['1', '2', '3', '4', '5', '6'].entries()) {
       expect(press(key).defaultPrevented).toBe(true);
-      expect(session.callsTo('setLayerActive')).toHaveLength(index);
-      vi.advanceTimersByTime(300);
-      expect(session.callsTo('setLayerActive').at(-1)?.args).toEqual([index, true]);
+      expect(session.callsTo('setLayerActive').at(-1)?.args).toEqual([index, true]); // before any time has passed
     }
-    expect(flashMaterial).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(store.getState().activeLayers).toEqual([true, true, true, true, true, true]);
+    expect(requests).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
-  it('R16 a double press of each digit flashes that layer\'s coverage material', () => {
-    const { session, flashMaterial, flashed, press } = setup();
-    for (const [index, key] of ['1', '2', '3', '4', '5', '6'].entries()) {
-      vi.advanceTimersByTime(1000); // a pause between keys, so no press pairs with an earlier one
-      press(key);
-      press(key);
-      expect(session.callsTo('layerCoverageMaterial').at(-1)?.args).toEqual([index]);
-      expect(flashMaterial).toHaveBeenCalledTimes(index + 1);
-    }
-    expect(new Set(flashed).size).toBe(6); // a different material for each layer
+  it('R17 a second press of the same key toggles it off again and flashes again', () => {
+    const { store, session, press } = setup();
+    press('3');
+    const first = store.getState().flashRequest;
+    press('3');
+    expect(store.getState().activeLayers[2]).toBe(false);
+    expect(session.callsTo('setLayerActive').map((call) => call.args)).toEqual([[2, true], [2, false]]);
+    expect(store.getState().flashRequest?.layer).toBe(2);
+    expect(store.getState().flashRequest?.id).toBe((first?.id ?? 0) + 1);
   });
 
-  it('R16 other digits and modified digits do nothing', () => {
-    const { session, flashMaterial, press } = setup();
+  it('R17 other digits and modified digits do nothing', () => {
+    const { store, session, press } = setup();
     press('0');
     press('7');
     press('1', { ctrlKey: true });
     press('1', { altKey: true });
-    expect(flashMaterial).not.toHaveBeenCalled();
+    expect(store.getState().flashRequest).toBeNull();
     expect(session.calls).toEqual([]);
   });
 
-  it('R16 no flash when the engine cannot give the material, and a viewport that rejects does not throw', async () => {
-    const { session, flashMaterial, press } = setup();
-    session.setSnapshot({ phase: 'rebuilding' });
-    press('2');
-    press('2');
-    expect(flashMaterial).not.toHaveBeenCalled();
-    session.setSnapshot({ phase: 'ready' });
-    flashMaterial.mockRejectedValueOnce(new Error('lost'));
-    vi.advanceTimersByTime(1000);
-    press('2');
-    expect(() => press('2')).not.toThrow();
-    await vi.advanceTimersByTimeAsync(0);
-  });
-
-  it('R16 the same key twice within 300 ms flashes the layer and does not toggle it', () => {
-    const { store, session, flashMaterial, press } = setup();
-    press('3');
-    vi.advanceTimersByTime(299);
-    press('3');
-    vi.advanceTimersByTime(1000);
-    expect(flashMaterial).toHaveBeenCalledTimes(1);
-    expect(store.getState().activeLayers).toEqual([false, false, false, false, false, false]);
-    expect(session.callsTo('setLayerActive')).toHaveLength(0);
-  });
-
-  it('R28 a single press while the session rebuilds changes nothing: the engine refuses and the store keeps its flag', () => {
+  it('R17 a press the session refuses (it is rebuilding) neither toggles nor flashes', () => {
     const { store, session, press } = setup();
     session.setSnapshot({ phase: 'rebuilding' });
     press('3');
-    vi.advanceTimersByTime(300);
     expect(store.getState().activeLayers).toEqual([false, false, false, false, false, false]);
+    expect(store.getState().flashRequest).toBeNull();
     expect(session.getSnapshot().activeLayers[2]).toBe(false);
   });
 
-  it('R17 a pause longer than 300 ms makes the second press a new single press, and a different key does not pair', () => {
-    const { store, flashMaterial, press } = setup();
-    press('3');
-    vi.advanceTimersByTime(301); // toggled on
-    press('3');
-    vi.advanceTimersByTime(301); // toggled off
-    expect(store.getState().activeLayers[2]).toBe(false);
-    press('3');
-    press('4'); // the held 3 goes through at once
-    expect(store.getState().activeLayers[2]).toBe(true);
-    vi.advanceTimersByTime(300);
-    expect(store.getState().activeLayers[3]).toBe(true);
-    expect(flashMaterial).not.toHaveBeenCalled();
-  });
-
-  it('R17 after a double press the next press is a new single press', () => {
-    const { store, flashMaterial, press } = setup();
-    press('1');
-    press('1'); // flash
-    press('1'); // new single press
-    vi.advanceTimersByTime(300);
-    expect(flashMaterial).toHaveBeenCalledTimes(1);
-    expect(store.getState().activeLayers[0]).toBe(true);
-  });
-
-  it('R17 a held key (auto-repeat) is not a double press', () => {
-    const { store, flashMaterial, press } = setup();
+  it('R17 a held key (auto-repeat) does not toggle and flash again', () => {
+    const { store, press } = setup();
     press('5');
     press('5', { repeat: true });
-    vi.advanceTimersByTime(300);
-    expect(flashMaterial).not.toHaveBeenCalled();
     expect(store.getState().activeLayers[4]).toBe(true);
-  });
-
-  it('R17 keys that are not ours (Shift, F5) do not end the window', () => {
-    const { store, flashMaterial, press } = setup();
-    press('2');
-    press('Shift');
-    press('F5');
-    press('2');
-    vi.advanceTimersByTime(1000);
-    expect(flashMaterial).toHaveBeenCalledTimes(1);
-    expect(store.getState().activeLayers[1]).toBe(false);
+    expect(store.getState().flashRequest?.id).toBe(1);
   });
 });

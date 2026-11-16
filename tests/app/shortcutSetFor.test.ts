@@ -17,7 +17,7 @@ describe('app/shortcuts which set the project view shows (R5 R6)', () => {
     expect(pairs(PROJECTION_SHORTCUTS)).toEqual([
       'Tab | Switch Brush and Layer',
       'A / S / E / R | Add, Remove, Equalise, Restore',
-      '1 - 6 | Switch a layer (twice: flash its coverage)',
+      '1 - 6 | Switch a layer on or off and flash it',
       'Shift + move | Brush size',
       'Alt + move | Strength and softness',
       'Ctrl + move | Layer weight (Layer mode)',

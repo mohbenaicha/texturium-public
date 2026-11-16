@@ -26,6 +26,12 @@
   color: var(--accent-text);
 }
 
+/* R18: near the view camera. An outline sits outside the badge, so the 2 px offset leaves a gap between it and the fill or border. */
+.layer-badges__badge[data-near='true'] {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 .layer-badges__badge:disabled {
   opacity: 0.5;
   cursor: default;
