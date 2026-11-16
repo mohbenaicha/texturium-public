@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs the whole test suite before a push to main and reports the result; it never blocks the push
+# (the suite has known failures; specs/app/mirror R4). Enable once per clone: git config core.hooksPath .githooks
+pushes_main=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$remote_ref" = "refs/heads/main" ] && pushes_main=1
+done
+[ "$pushes_main" = 1 ] || exit 0
+
+echo "pre-push: running npm test before the push to main (the mirror sync does not run tests)..."
+if npm test --silent -- --reporter=dot 2>&1 | tail -n 12; then :; fi
+echo "pre-push: the push goes on whatever the result; fix red tests before relying on the mirror."
+exit 0
