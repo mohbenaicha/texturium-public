@@ -9,7 +9,7 @@ import { LAYER_NAMES } from '../layerNames';
 import type { ModeSession } from '../modeSession';
 import { modeStore, type ModeState } from '../modeStore';
 import { useSessionSnapshot } from '../useSessionSnapshot';
-import { NO_IMAGE_HINT } from './LayerRow';
+import { NO_IMAGE_HINT } from './noImageHint';
 import { useCameraDirection } from './useCameraDirection';
 import { useModeSelector } from './useModeSelector';
 import './LayerBadges.css';

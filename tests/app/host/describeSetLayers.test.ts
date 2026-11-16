@@ -14,17 +14,22 @@ describe('describeSetLayers (mode R4, R27)', () => {
         camera('c0', 'core', 0, [0, 0, 5], [0, 0, 0]),
         camera('a0', 'aux', undefined, [1, 1, 1], [0, 0, 0]),
       ]),
+      [],
     );
     expect(layers.map((layer) => layer.viewDirection)).toEqual([
       { x: 0, y: 0, z: -5 },
       { x: 0, y: 0, z: -4 },
     ]);
-    expect(layers.every((layer) => layer.thumbnailUrl === null)).toBe(true);
   });
 
-  it('R4 the auxiliary views are only counted', () => {
-    const { auxCount, layers } = describeSetLayers(setWith([camera('c0', 'core', 0, [1, 0, 0], [0, 0, 0]), camera('a0', 'aux', undefined, [0, 1, 0], [0, 0, 0]), camera('a1', 'aux', undefined, [0, 2, 0], [0, 0, 0])]));
-    expect(auxCount).toBe(2);
-    expect(layers).toHaveLength(1);
+  it('R4 each layer carries its picture url by layer number, and null while it has none', () => {
+    const { layers } = describeSetLayers(setWith([camera('c0', 'core', 0, [1, 0, 0], [0, 0, 0]), camera('c1', 'core', 1, [0, 1, 0], [0, 0, 0])]), ['blob:front']);
+    expect(layers.map((layer) => layer.pictureUrl)).toEqual(['blob:front', null]);
+  });
+
+  it('R4 the auxiliary views are not part of the result at all', () => {
+    const described = describeSetLayers(setWith([camera('c0', 'core', 0, [1, 0, 0], [0, 0, 0]), camera('a0', 'aux', undefined, [0, 1, 0], [0, 0, 0])]), []);
+    expect(Object.keys(described)).toEqual(['layers']);
+    expect(described.layers).toHaveLength(1);
   });
 });

@@ -19,7 +19,7 @@ const CORE = [
   { x: 0, y: -1, z: 0 },
   { x: 0, y: 1, z: 0 },
 ];
-const LAYERS: LayerViewSnapshot[] = CORE.map((viewDirection) => ({ thumbnailUrl: null, viewDirection }));
+const LAYERS: LayerViewSnapshot[] = CORE.map((viewDirection) => ({ pictureUrl: null, viewDirection }));
 const BAKED = { ok: true, value: {} as BakeResult } as const;
 
 function setup() {

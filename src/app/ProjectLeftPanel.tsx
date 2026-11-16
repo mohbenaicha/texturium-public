@@ -37,7 +37,7 @@ export function ProjectLeftPanel({ store, projectId, shell, projectName, picture
     host.open === null || layerViews === null ? (
       <SavedSetsList rows={host.rows} disabledReason={host.disabledReason} enterError={host.enterError?.message ?? null} onEnter={(setId) => void host.enter(setId)} onDelete={host.removeSet} />
     ) : (
-      <ProjectionsTab session={host.open.session} layers={layerViews.layers} auxCount={layerViews.auxCount} />
+      <ProjectionsTab session={host.open.session} layers={layerViews.layers} />
     );
   return (
     <LeftPanel

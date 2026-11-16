@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
 import { generateStore } from '../generation';
 import { meshEditSaveStore } from '../meshEdit/apply/saveState';
@@ -9,6 +9,7 @@ import { ViewportCanvas, type Viewport } from '../viewport';
 import { shortcutSetFor } from './shortcutSetFor';
 import { describeSetLayers } from './host/describeSetLayers';
 import { useEngineModel } from './host/useEngineModel';
+import { createLayerPictureDeps, useLayerPictures } from './host/useLayerPictures';
 import { useGenerateWiring } from './host/useGenerateWiring';
 import { useMeshEditMode } from './meshEdit/useMeshEditMode';
 import { useProjectionHost } from './host/useProjectionHost';
@@ -82,7 +83,9 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
     return host.open === null || (await host.leave('exit'));
   });
   const exportBlock = host.open !== null ? 'Exit projection mode to export.' : taskBlock;
-  const layerViews = host.open === null ? null : describeSetLayers(host.open.set);
+  const layerPictureDeps = useMemo(() => createLayerPictureDeps(store), [store]);
+  const layerPictures = useLayerPictures(projectId, host.open?.set ?? null, layerPictureDeps);
+  const layerViews = host.open === null ? null : describeSetLayers(host.open.set, layerPictures);
   const engineModelReady = engine.model !== null;
   useEffect(() => {
     if (taskRunning || host.open !== null || !engineModelReady) {

@@ -8,6 +8,7 @@ import type { ImageSource } from '../reproject/imageSource';
 import { computeCoverageMask } from '../reproject/coverageMask';
 import { buildDebugProjection, type DebugProjection } from '../reproject/debugProjection';
 import { LayerCoverageMaterials } from '../reproject/layerCoverageMaterial';
+import { createWeightShareMaterial, renderLayerWeightShare } from '../reproject/renderLayerWeightShare';
 import type { BrushMaps } from '../weights/brushMaps';
 import { LAYER_COUNT } from '../weights/layerValues';
 import type { OverlapTable } from '../weights/overlapTable';
@@ -47,6 +48,7 @@ export class ResidentGpuSet {
   private readonly live: ShaderMaterial;
   private readonly layerCoverage = new LayerCoverageMaterials();
   private debug: DebugProjection | undefined;
+  private weightShare: ShaderMaterial | undefined; // R54: made on the first weight preview
   private maskCache: { sizePx: number; bitmap: Promise<Result<ImageBitmap>> } | undefined;
   private readonly auxCameras: CameraRecord[];
   private readonly inputs: Omit<ResidentGpuInputs, 'gpu'>; // what a rebuild needs; the first GPU set is not kept here, so a rebuild lets it go
@@ -88,6 +90,14 @@ export class ResidentGpuSet {
   // Mode R16: the material that shows every texel layer `layer` can see at one brightness. The same material every time.
   layerCoverageMaterial(layer: number): ShaderMaterial {
     return this.layerCoverage.materialFor(this.current.core, layer);
+  }
+
+  // R54: one layer's share of the live blend as a grey square picture in its image space. The share material is made on the first
+  // request (it holds no texture and shares the live material's uniforms) and freed with the set; the render target lives for the call.
+  layerWeightShare(layer: number, sizePx: number): Promise<Result<ImageBitmap>> {
+    const { renderer, geometry, cameras, ledger } = this.inputs;
+    this.weightShare ??= createWeightShareMaterial(this.live);
+    return renderLayerWeightShare(renderer, geometry, this.weightShare, cameras[layer]!, layer, sizePx, ledger);
   }
 
   // R24, R25, R27: one stamp into the brush maps; the tiles it changed.
@@ -170,6 +180,8 @@ export class ResidentGpuSet {
     this.inputs.ledger.clear();
     this.debug = undefined;
     this.live.dispose();
+    this.weightShare?.dispose();
+    this.weightShare = undefined;
     this.layerCoverage.dispose();
     closeCachedMask(this.maskCache);
     this.maskCache = undefined;

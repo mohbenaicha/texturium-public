@@ -1,56 +1,54 @@
-import { useState } from 'react';
 import type { StoreApi } from 'zustand';
-import { Disclosure } from '../../../ui-kit';
 import type { Direction } from '../input/pickClosestLayer';
 import { pressLayer } from '../input/pressLayer';
 import { LAYER_NAMES } from '../layerNames';
 import type { ModeSession } from '../modeSession';
 import { modeStore, type ModeState } from '../modeStore';
 import { useSessionSnapshot } from '../useSessionSnapshot';
-import { LayerRow } from './LayerRow';
+import { LayerCard } from './LayerCard';
 import { useModeSelector } from './useModeSelector';
+import { useWeightPreview } from './useWeightPreview';
 import './ProjectionsTab.css';
 
 // What the engine session cannot tell mode about a core layer; the app reads it from the set's camera and image records.
 export interface LayerViewSnapshot {
-  thumbnailUrl: string | null;
+  pictureUrl: string | null; // the layer's picture (the square the layer projects from), once the app has made it
   viewDirection: Direction; // the way that camera looks: target minus position
 }
 
 interface ProjectionsTabProps {
-  session: Pick<ModeSession, 'getSnapshot' | 'on' | 'setLayerActive'>;
+  session: Pick<ModeSession, 'getSnapshot' | 'on' | 'setLayerActive' | 'weightRevision' | 'layerWeightPreview'>;
   store?: StoreApi<ModeState>;
   layers: readonly LayerViewSnapshot[];
-  auxCount: number;
 }
 
-// R4, R19: the left panel tab of projection mode: the six core layers (a click switches one and flashes it) and, collapsed, a note about the auxiliary views.
-export function ProjectionsTab({ session, store = modeStore, layers, auxCount }: ProjectionsTabProps): React.JSX.Element {
+// R4, R19, R36, R37: the left panel tab of projection mode: one picture card per layer that has an image, two to a row. A click switches
+// the layer and flashes it; resting on a card lays that layer's weight picture over it (made on request only).
+export function ProjectionsTab({ session, store = modeStore, layers }: ProjectionsTabProps): React.JSX.Element {
   const active = useModeSelector(store, (state) => state.activeLayers);
   const snapshot = useSessionSnapshot(session);
-  const [auxOpen, setAuxOpen] = useState(false);
+  const previews = useWeightPreview(session);
   return (
     <div className="projections-tab">
-      <ul className="projections-tab__rows">
-        {LAYER_NAMES.map((name, layer) => (
-          <LayerRow
-            key={name}
-            layer={layer}
-            name={name}
-            thumbnailUrl={layers[layer]?.thumbnailUrl ?? null}
-            active={active[layer] === true}
-            value={snapshot.layerValues.v[layer] ?? 0.5}
-            disabled={snapshot.phase !== 'ready'}
-            unassigned={snapshot.enabledLayers[layer] === false}
-            onToggle={() => void pressLayer(store, session, layer)}
-          />
-        ))}
+      <ul className="projections-tab__grid">
+        {LAYER_NAMES.map((name, layer) =>
+          snapshot.enabledLayers[layer] === false ? null : (
+            <li key={name}>
+              <LayerCard
+                layer={layer}
+                name={name}
+                pictureUrl={layers[layer]?.pictureUrl ?? null}
+                active={active[layer] === true}
+                disabled={snapshot.phase !== 'ready'}
+                weights={previews.shown.get(layer)}
+                onPress={() => void pressLayer(store, session, layer)}
+                onRest={() => previews.hover(layer)}
+                onLeave={() => previews.leave(layer)}
+              />
+            </li>
+          ),
+        )}
       </ul>
-      {auxCount > 0 && (
-        <Disclosure title={`Auxiliary views (${auxCount}, not editable)`} open={auxOpen} onOpenChange={setAuxOpen}>
-          <p className="projections-tab__note">These views fill gaps the six main views cannot see. They cannot be edited.</p>
-        </Disclosure>
-      )}
     </div>
   );
 }

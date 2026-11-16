@@ -18,6 +18,15 @@ export interface FakeProjectionSession extends ModeSession {
   listenerCount(event: keyof SessionEventMap): number;
   readonly normalMaterial: ShaderMaterial;
   readonly debugMaterial: ShaderMaterial;
+  readonly bitmaps: FakeBitmap[]; // every preview bitmap handed out, with whether the caller closed it
+}
+
+export interface FakeBitmap {
+  layer: number;
+  width: number;
+  height: number;
+  closed: boolean;
+  close(): void;
 }
 
 const OK: Result<void> = { ok: true, value: undefined };
@@ -64,6 +73,8 @@ export function createFakeProjectionSession(initial: Partial<SessionSnapshot> = 
   const coverage = new Map<number, ShaderMaterial>();
   let snapshot = freezeSnapshot(createFakeSnapshot(initial));
   let bakeDone: ((result: Result<BakeResult>) => void) | null = null;
+  let revision = 0; // like the real session: every call that can change a weight raises it, active flags and the debug view do not
+  const bitmaps: FakeBitmap[] = [];
 
   const emit = <K extends keyof SessionEventMap>(event: K, payload: SessionEventMap[K]): void => {
     for (const listener of [...listeners[event]]) listener(payload);
@@ -120,14 +131,43 @@ export function createFakeProjectionSession(initial: Partial<SessionSnapshot> = 
       if (result.ok) change({ activeLayers: snapshot.activeLayers.map((value, i) => (i === layer ? active : value)) });
       return result;
     },
+    bitmaps,
+    get weightRevision() {
+      return revision;
+    },
+    layerWeightPreview(layer, sizePx) {
+      const result = record('layerWeightPreview', [layer, sizePx], layer);
+      if (!result.ok) return Promise.resolve(result);
+      const bitmap: FakeBitmap = { layer, width: sizePx, height: sizePx, closed: false, close: () => void (bitmap.closed = true) };
+      bitmaps.push(bitmap);
+      return Promise.resolve({ ok: true, value: bitmap as unknown as ImageBitmap });
+    },
     beginStroke: () => record('beginStroke', []),
     endStroke: () => record('endStroke', []),
-    stamp: (stamp) => record('stamp', [stamp]),
-    applyLayerDrag: (drag) => record('applyLayerDrag', [drag]),
-    undo: () => record('undo', []),
-    redo: () => record('redo', []),
-    resetLayer: (layer) => record('resetLayer', [layer], layer),
-    resetAll: () => record('resetAll', []),
+    stamp(stamp) {
+      revision += 1;
+      return record('stamp', [stamp]);
+    },
+    applyLayerDrag(drag) {
+      revision += 1;
+      return record('applyLayerDrag', [drag]);
+    },
+    undo() {
+      revision += 1;
+      return record('undo', []);
+    },
+    redo() {
+      revision += 1;
+      return record('redo', []);
+    },
+    resetLayer(layer) {
+      revision += 1;
+      return record('resetLayer', [layer], layer);
+    },
+    resetAll() {
+      revision += 1;
+      return record('resetAll', []);
+    },
     layerCoverageMaterial(layer) {
       const result = record('layerCoverageMaterial', [layer], layer);
       if (!result.ok) return result;

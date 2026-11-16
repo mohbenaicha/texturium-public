@@ -39,7 +39,7 @@ const wiring = vi.hoisted(() => {
     downloadArgs: undefined as Record<string, unknown> | undefined,
     appliedArgs: undefined as Record<string, unknown> | undefined,
     sweepArgs: undefined as Record<string, unknown> | undefined,
-    layerViews: { layers: [{ id: 'layer-0' }], auxCount: 2 },
+    layerViews: { layers: [{ id: 'layer-0' }] },
     session: { id: 'session' },
     project: null as null | { name: string; mesh: { triangleCount: number; vertexCount: number; uvSource: 'file' | 'generated' | 'none' } },
     loading: false,
@@ -82,7 +82,7 @@ vi.mock('../../src/projection/mode', () => ({
       <button onClick={() => props.onError('mode failed')}>mode error</button>
     </div>
   ),
-  ProjectionsTab: (props: { session: unknown; layers: unknown; auxCount: number }) => <div data-testid="projections-tab">{`session=${String(props.session === wiring.session)} layers=${String(props.layers === wiring.layerViews.layers)} aux=${props.auxCount}`}</div>,
+  ProjectionsTab: (props: { session: unknown; layers: unknown }) => <div data-testid="projections-tab">{`session=${String(props.session === wiring.session)} layers=${String(props.layers === wiring.layerViews.layers)}`}</div>,
 }));
 vi.mock('../../src/projects/ui/QuotaWarning', () => ({
   QuotaWarning: (props: { full: boolean; error: string | null; exporting: boolean; exportDisabledReason: string | null; onExport: () => void }) => (
@@ -107,6 +107,7 @@ vi.mock('../../src/viewport', () => ({
   ORBIT_SHORTCUTS: { id: 'orbit', entries: [] },
 }));
 vi.mock('../../src/app/host/describeSetLayers', () => ({ describeSetLayers: () => wiring.layerViews }));
+vi.mock('../../src/app/host/useLayerPictures', () => ({ createLayerPictureDeps: () => ({}), useLayerPictures: () => [] }));
 vi.mock('../../src/app/host/HostMessage', () => ({
   HostMessage: (props: { failure: unknown; onRetry: () => void; onDiscard: () => void }) => (
     <div data-testid="host-message">
@@ -252,7 +253,7 @@ describe('ProjectView', () => {
     wiring.host = OPEN_HOST;
     rerender(view());
     expect(screen.queryByTestId('textures-tab')).toBeNull();
-    expect(screen.getByTestId('projections-tab').textContent).toBe('session=true layers=true aux=2');
+    expect(screen.getByTestId('projections-tab').textContent).toBe('session=true layers=true');
     expect(screen.queryByTestId('saved-sets')).toBeNull();
   });
 

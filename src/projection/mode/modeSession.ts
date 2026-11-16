@@ -17,6 +17,8 @@ export type ModeSession = Pick<
   | 'resetLayer'
   | 'resetAll'
   | 'layerCoverageMaterial'
+  | 'layerWeightPreview'
+  | 'weightRevision'
   | 'displayMaterial'
   | 'setDebugProjection'
   | 'bake'

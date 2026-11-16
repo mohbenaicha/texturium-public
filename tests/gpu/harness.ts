@@ -36,6 +36,7 @@ import { accumulateAuxFixture, createConstantAuxTexture } from './auxBaseHarness
 import { brushBakeFixture, brushBlendFixture, brushScript, brushUndoFixture } from './brushHarness';
 import { brushBench } from './brushBench';
 import { layerCoverageFixture, layerCoverageRebuildFixture } from './layerCoverageHarness';
+import { layerWeightPreviewFixture } from './layerWeightPreviewHarness';
 import { captureSheetFixture } from './captureSheetHarness';
 import { multiImageSessionFixture } from './multiImageSessionHarness';
 import { runLiveCustomPreset } from './customLiveHarness';
@@ -663,6 +664,7 @@ declare global {
       sessionVramFixture: typeof sessionVramFixture;
       layerCoverageFixture: typeof layerCoverageFixture;
       layerCoverageRebuildFixture: typeof layerCoverageRebuildFixture;
+      layerWeightPreviewFixture: typeof layerWeightPreviewFixture;
       geometryFixture: typeof geometryFixture;
       filterFixture: typeof filterFixture;
       paintSpikeFixture: typeof paintSpikeFixture;
@@ -732,6 +734,7 @@ window.harness = {
   sessionStrokeRollbackFixture,
   layerCoverageFixture,
   layerCoverageRebuildFixture,
+  layerWeightPreviewFixture,
   sessionVramFixture,
   geometryFixture,
   filterFixture,

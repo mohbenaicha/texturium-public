@@ -19,6 +19,9 @@ uniform float uUnlit;
 uniform float uExclusiveValue; // R52: the layer value at which a layer turns exclusive
 uniform float uExclusiveGain; // R52: the brush gain at which a layer turns exclusive
 uniform float uMaxGain;
+#ifdef WEIGHT_SHARE
+uniform int uShareLayer; // R54: the layer whose share of the blend is drawn as grey instead of the colour
+#endif
 
 // R52: 0 below start, 1 at end, smooth between. Must stay identical to weights/layerExclusivity.ts.
 float exclusiveRamp(float x, float start, float end) {
@@ -32,6 +35,7 @@ void main() {
   vec3 N = dot(vN, vN) > 1e-12 ? normalize(vN) : faceN;
   vec3 acc = vec3(0.0);
   float wsum = 0.0;
+  float shareW = 0.0; // R54: the weight of the layer asked for
   float gsum = 0.0;
   float gmsum = 0.0;
   // First pass: which layers see the point, their weights before exclusivity, and the strongest exclusive layer (R52).
@@ -78,11 +82,19 @@ void main() {
     float w = gms[i] * gainWeight(gains[i], uExclusiveGain) * clamp(1.0 - strongest + exclusive[i], 0.0, 1.0);
     acc += textureLod(uCoreAtlas, vec3(clamp(uvs[i], colorInset, 1.0 - colorInset), float(i)), lods[i]).rgb * w;
     wsum += w;
+#ifdef WEIGHT_SHARE
+    if (i == uShareLayer) shareW = w;
+#endif
   }
   float rho = (gsum > 1e-8 ? gmsum / gsum : 1.0) * (1.0 - strongest) // no aux share where a layer is exclusive
     * (1.0 - smoothstep(uAuxFade.x, uAuxFade.y, strongestWeight)); // aux fades in only as the core layers' best weight falls away (Materialize's side-view fade)
   vec4 aux = texture(uAuxBase, vUv);
   float denominator = wsum + rho * aux.a;
+#ifdef WEIGHT_SHARE
+  // R54: the layer's share of the blend, grey 0 to 1; a point the layer does not see has shareW = 0. No shading, no colour space step.
+  gl_FragColor = vec4(vec3(denominator > 1e-8 ? clamp(shareW / denominator, 0.0, 1.0) : 0.0), 1.0);
+  return;
+#endif
   bool reached = denominator > 1e-8 || aux.a > 1e-8;
   vec3 colour = uBg;
   if (denominator > 1e-8) colour = (acc + rho * aux.rgb) / denominator;

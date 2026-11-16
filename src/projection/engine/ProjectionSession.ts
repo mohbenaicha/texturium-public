@@ -22,6 +22,8 @@ interface BakeOptions {
 }
 
 const OK: Result<void> = { ok: true, value: undefined };
+const MIN_PREVIEW_PX = 16;
+const MAX_PREVIEW_PX = 1024;
 
 // The resident projection set: live blend, layer values, brush maps with undo, bake, debug view, export and rebuild
 // (specs/projection/engine/contracts.md). Create it with createSession; dispose it before dropping it.
@@ -39,6 +41,7 @@ export class ProjectionSession {
   private strokeOpen = false;
   private touched = new Map<string, TileKey>();
   private rebuildInFlight: Promise<Result<void>> | undefined;
+  private revision = 0; // weightRevision
   private readonly stopBake = new AbortController(); // aborted by dispose(), so a running bake ends
 
   constructor(parts: SessionParts) {
@@ -70,6 +73,23 @@ export class ProjectionSession {
     return { ok: true, value: this.gpuSet.layerCoverageMaterial(layer) };
   }
 
+  // R54: counts the changes that can alter a layer's weights (stamps, drags, undo and redo steps, resets, rolled-back edits); a caller that
+  // keeps a weight preview compares it with the number it made the preview at. Not in the snapshot: reading it costs nothing and wakes nobody.
+  get weightRevision(): number {
+    return this.revision;
+  }
+
+  // R54: one core layer's share of the live blend as a square grey picture in its image space (black = no weight, white = all of it).
+  // The target it draws on is freed before this returns; the caller closes the bitmap.
+  async layerWeightPreview(layer: number, sizePx: number): Promise<Result<ImageBitmap>> {
+    const blocked = this.lifecycle.checkUsable() ?? this.checkLayer(layer);
+    if (blocked) return blocked;
+    if (!Number.isInteger(sizePx) || sizePx < MIN_PREVIEW_PX || sizePx > MAX_PREVIEW_PX) {
+      return engineFailure('internal', `A weight preview is ${MIN_PREVIEW_PX} to ${MAX_PREVIEW_PX} px wide.`);
+    }
+    return this.gpuSet.layerWeightShare(layer, sizePx);
+  }
+
   getSnapshot(): SessionSnapshot {
     return this.events.getSnapshot();
   }
@@ -99,6 +119,7 @@ export class ProjectionSession {
 
   stamp(stamp: BrushStamp): Result<void> {
     return this.edit(() => {
+      this.revision += 1;
       const tiles = this.gpuSet.stamp(stamp, this.weights.active, this.weights.values.v, (keys) => this.undoStack.captureBefore(keys));
       for (const key of tiles) this.touched.set(`${key.layer}/${key.tx}/${key.ty}`, key);
     });
@@ -273,6 +294,7 @@ export class ProjectionSession {
   // `rebuilding`: rebuild() writes the maps again from the CPU copy.
   private rollbackOpenStroke(): void {
     if (!this.strokeOpen) return;
+    this.revision += 1; // the tiles of the failed edit are put back
     let restored = true;
     try {
       const rolled = this.undoStack.rollbackStroke();
@@ -324,6 +346,7 @@ export class ProjectionSession {
     const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
     if (this.strokeOpen) return OK;
+    this.revision += 1; // an undo or redo step also puts brush tiles back, with or without values
     try {
       const values = run();
       if (values) this.changeValues(() => this.weights.restore(values));
@@ -336,6 +359,7 @@ export class ProjectionSession {
 
   // Every change to the layer values goes through here, so the live material never shows other values than the weights hold.
   private changeValues(change: () => void): void {
+    this.revision += 1;
     change();
     this.syncMaterial();
   }

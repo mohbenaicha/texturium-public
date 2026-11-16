@@ -1,104 +1,68 @@
-.projections-tab__rows {
-  display: flex;
-  flex-direction: column;
+.projections-tab__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   margin: 0;
-  padding: 0;
+  /* the outline of an active card sits 2 px off the card: room for it inside the panel */
+  padding: var(--space-1);
   list-style: none;
 }
 
-.projections-tab__note {
-  margin: 0;
-  color: var(--text-dim);
-  font-size: var(--font-size-small);
-}
-
-.layer-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.layer-row__toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.layer-card {
+  position: relative;
+  display: block;
   width: 100%;
-  padding: var(--space-2);
-  border: 1px solid transparent;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-control);
-  background: var(--bg-input);
+  background: var(--bg-button);
   color: var(--text);
   font-size: var(--font-size-small);
-  text-align: left;
+  overflow: hidden;
   cursor: pointer;
 }
 
-.layer-row__toggle[aria-pressed='true'] {
-  border-color: var(--accent);
-}
-
-.layer-row__toggle:disabled {
+.layer-card:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-/* the tooltip's hover target around an unassigned layer's disabled button, which swallows the pointer itself */
-.layer-row__tip {
-  display: block;
+/* R4: an active layer is shown by this outline and nothing else */
+.layer-card[aria-pressed='true'] {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 
-.layer-row__tip > .layer-row__toggle:disabled {
-  pointer-events: none;
-}
-
-.layer-row[data-unassigned='true'] {
-  opacity: 0.45;
-}
-
-.layer-row__number {
-  width: 1em;
-  color: var(--text-dim);
-}
-
-.layer-row__thumbnail {
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: var(--radius-control);
-  background: var(--bg-button);
+.layer-card__picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 
-.layer-row__name {
-  flex: 1;
+/* R36: the weight picture over the card's picture; it never catches the pointer, so the card keeps its hover and click */
+.layer-card__weights {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-.layer-row__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-hint);
-}
-
-.layer-row__dot[data-active='true'] {
-  background: var(--accent);
-}
-
-.layer-row__meter {
-  position: relative;
-  display: block;
-  overflow: hidden;
+.layer-card__label {
+  position: absolute;
+  left: var(--space-1);
+  bottom: var(--space-1);
+  display: flex;
+  gap: var(--space-1);
   padding: 0 var(--space-2);
   border-radius: var(--radius-control);
-  background: var(--bg-button);
-  color: var(--text);
-  font-size: var(--font-size-small);
-  text-align: right;
+  background: var(--surface-over-picture);
+  pointer-events: none;
 }
 
-.layer-row__bar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: var(--bg-hover);
+.layer-card__number {
+  color: var(--text-dim);
 }
