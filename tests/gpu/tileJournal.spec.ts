@@ -30,7 +30,7 @@ test('R21 a new stroke clears Redo', () => {
 });
 
 test('A6 a tile is saved once per stroke, and only for the maps painted', () => {
-  expect(r['slotsOneStroke']).toEqual({ albedo: 4, orm: 4, height: 0, slope: 0 });
+  expect(r['slotsOneStroke']).toEqual({ albedo: 4, orm: 4, height: 0, slope: 0, override: 0 });
 });
 
 test('R21 the budget counts bytes: the oldest strokes drop out silently and the rest still undo exactly', () => {

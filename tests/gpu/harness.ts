@@ -61,6 +61,9 @@ import { paintSpikeFixture } from './paintSpikeHarness';
 import { paintStampsFixture } from './paintStampsHarness';
 import { tileJournalFixture } from './tileJournalHarness';
 import { paintSessionFixture } from './paintSessionHarness';
+import { clonePlacementFixture } from './clonePlacementHarness';
+import { cloneLayerFixture } from './cloneLayerHarness';
+import { cloneEngineFixture } from './cloneEngineHarness';
 import { previewPixelsFixture } from './previewPixelsHarness';
 import { deriveFixture } from './imageopsDeriveHarness';
 import { runTrimExperiment } from './trimExperimentHarness';
@@ -666,6 +669,9 @@ declare global {
       paintStampsFixture: typeof paintStampsFixture;
       tileJournalFixture: typeof tileJournalFixture;
       paintSessionFixture: typeof paintSessionFixture;
+      clonePlacementFixture: typeof clonePlacementFixture;
+      cloneLayerFixture: typeof cloneLayerFixture;
+      cloneEngineFixture: typeof cloneEngineFixture;
       deriveFixture: typeof deriveFixture;
       previewPixelsFixture: typeof previewPixelsFixture;
     };
@@ -733,6 +739,9 @@ window.harness = {
   paintStampsFixture,
   tileJournalFixture,
   paintSessionFixture,
+  clonePlacementFixture,
+  cloneLayerFixture,
+  cloneEngineFixture,
   deriveFixture,
   previewPixelsFixture,
 };
