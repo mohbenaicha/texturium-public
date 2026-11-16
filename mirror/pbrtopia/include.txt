@@ -1,0 +1,41 @@
+# Paths kept in the pbrtopia mirror (git filter-repo --paths-from-file; specs/app/mirror R2). One path or folder per line.
+# The material app and the shared folders it reaches (npm run check:split lists what it imports).
+src/materialgen
+src/projects
+src/appId
+src/ui-kit
+src/shell
+src/viewport
+src/hiddenMarks
+src/generation
+src/keys
+src/storage-desktop
+src/tutorial
+src/vite-env.d.ts
+# Their tests, fixtures and the split scripts.
+tests/materialgen
+tests/projects
+tests/appId
+tests/ui-kit
+tests/shell
+tests/viewport
+tests/hiddenMarks
+tests/generation
+tests/keys
+tests/storage-desktop
+tests/tutorial
+tests/support
+tests/fixtures
+tests/storage-contract
+tests/lint
+tests/scripts/split
+tests/scripts/offline
+scripts/materialgen
+scripts/split
+scripts/offline
+# Public files (HDRIs), the desktop shell and the root configs that stay identical in both repos.
+public
+src-tauri
+tsconfig.json
+vite.config.ts
+eslint.config.js

@@ -24,6 +24,9 @@ coverage/
 
 # Kept on disk only, to keep the history thin: documentation (specs, CLAUDE.md, catalogue), the icon master folder, the MiniLM model
 *.md
+# ...except the words the app imports at build time (tutorial and welcome text) and the mirror's own files
+!/src/**/*.md
+!/mirror/**/*.md
 /icons/
 /src/materialgen/data/minilm/onnx/
 /.claude/

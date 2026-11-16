@@ -1,0 +1,46 @@
+# Paths dropped from every commit of the pbrtopia mirror, after the includes (specs/app/mirror R2, "Known leaks").
+# Texturium's own project store (projection sets, brush tiles, zips): the material app has its own store and reaches none of these;
+# five of them import the projection engine's types, the rest depend on those five.
+src/projects/createBrowserProjectStore.ts
+src/projects/ProjectStore.ts
+src/projects/operations
+src/projects/records/savedSetRecord.ts
+src/projects/storage/indexedDbRecords.ts
+src/projects/zip/brushTilesFile.ts
+src/projects/zip/exportProjectZip.ts
+src/projects/zip/importProjectZip.ts
+src/projects/zip/processZipEntry.ts
+src/projects/zip/referencedBlobKeys.ts
+src/projects/zip/reidentifyImport.ts
+src/projects/zip/writePicturesZip.ts
+src/storage-desktop/createDesktopProjectsDatabase.ts
+# Their tests and the projection fixtures (texturium's store and the shell/settings tests that run on it; they stay tested in the central repo).
+tests/projects/appId.test.ts
+tests/projects/operations
+tests/projects/records
+tests/projects/SharedProjectStore.test.ts
+tests/projects/storage
+tests/projects/store
+tests/projects/ui/ProjectListView.lazy.test.tsx
+tests/projects/zip
+tests/keys/KeyVault.storedKeyScan.test.ts
+tests/shell/openProjectMemory.test.ts
+tests/shell/settings/ModelsSection.test.tsx
+tests/shell/settings/useModelSettings.test.ts
+tests/shell/useViewportSettings.test.tsx
+tests/shell/viewportSettingsPersistence.test.ts
+tests/storage-contract
+tests/storage-desktop/createDesktopProjectsDatabase.test.ts
+tests/storage-desktop/zipAcrossBackends.test.ts
+tests/support/atlasFixture.ts
+tests/support/createNodeXAtlasApi.ts
+tests/support/fakeRenderer.ts
+tests/support/imageSourceFixture.ts
+tests/support/sphereModel.ts
+# Tests that read texturium's own app files, or its package.json scripts.
+tests/shell/floatingLayout.test.ts
+tests/storage-desktop/importGraph.test.ts
+tests/materialgen/lint/entryConfig.test.ts
+# Texturium-only launcher and test models.
+scripts/offline/start-texturium.bat
+tests/fixtures/models
