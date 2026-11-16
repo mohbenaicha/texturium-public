@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import type { CustomGenerateDeps, CustomGenerateInputs } from '../../../src/app/generate/customTypes';
 import type { CustomPlanRecord, GenerateRequest, SheetSettings } from '../../../src/generation';
 import { fitAuxGrid, fitSheet } from '../../../src/projection/engine';
+import { resolved } from '../../keys/fakeResolveKey';
 import type { CameraRecord, ProjectionSession, RigCameraRecord, SelectionResult, SnapshotOptions } from '../../../src/projection/engine';
 
 // Fake providers, engine and store for the custom flow tests. Pictures are named: a captured sheet's png holds "<kind>:<camera ids>", the
@@ -115,7 +116,7 @@ export function makeRun(options: RunOptions = {}) {
     }),
     keys: {
       ensureUnlocked: vi.fn(async () => (options.locked ? { ok: false as const, error: { code: 'locked', message: 'The vault is locked.' } } : { ok: true as const, value: undefined })),
-      getKey: options.getKey ?? ((provider: string) => (options.missingKeys?.includes(provider) ? null : 'secret')),
+      resolveKey: async (provider: string) => resolved(options.getKey ? options.getKey(provider) : options.missingKeys?.includes(provider) ? null : 'secret'),
     },
     store: {
       writeBlob: vi.fn(async (_projectId: string, key: string) => {

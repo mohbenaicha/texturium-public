@@ -7,6 +7,7 @@ import type { ProviderError, ProviderModelRecord, Result } from '../../../src/ge
 import type { KeyResult, Provider } from '../../../src/keys';
 import type { ProjectStore } from '../../../src/projects/ProjectStore';
 import { createTestStore } from '../../projects/store/storeFixtures';
+import { resolved } from '../../keys/fakeResolveKey';
 
 type SaveResult = Awaited<ReturnType<ProjectStore['saveAppSettings']>>;
 
@@ -20,7 +21,7 @@ function fakeVault(keyed: Provider[], unlock: () => Promise<KeyResult<void>> = a
   const have = new Set(keyed);
   return {
     hasKey: (provider: Provider) => have.has(provider),
-    getKey: (provider: Provider) => (have.has(provider) ? `${provider}-secret-key` : null),
+    resolveKey: async (provider: Provider) => resolved(have.has(provider) ? `${provider}-secret-key` : null),
     ensureUnlocked: vi.fn(unlock),
     on: (_event: 'status-changed', listener: () => void) => {
       listeners.add(listener);

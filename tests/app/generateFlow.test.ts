@@ -6,6 +6,7 @@ import { buildImagePrompt } from '../../src/generation/prompts/buildImagePrompt'
 import { recipeForChannel } from '../../src/generation/prompts/mapRecipes';
 import { migrateSavedSetRecord } from '../../src/projects/records/savedSetRecord';
 import type { CapturedAtlas, EngineError } from '../../src/projection/engine';
+import { resolved } from '../keys/fakeResolveKey';
 
 const callsOf = (fn: unknown): unknown[][] => (fn as Mock).mock.calls;
 const KEYS = { gemini: 'gemini-key-0123456789', openai: 'openai-key-0123456789' } as const;
@@ -76,7 +77,7 @@ function harness(patch: { engine?: Partial<GenerateDeps['engine']>; store?: Part
         return patch.enhance ? patch.enhance() : { ok: true, value: 'A scuffed steel plate.' };
       },
     })),
-    keys: { ensureUnlocked: vi.fn(async () => ({ ok: true, value: undefined })), getKey: (provider: 'gemini' | 'openai') => KEYS[provider], ...patch.keys },
+    keys: { ensureUnlocked: vi.fn(async () => ({ ok: true, value: undefined })), resolveKey: async (provider: 'gemini' | 'openai') => resolved(KEYS[provider]), ...patch.keys },
     store: {
       saveSet: vi.fn(async (_projectId: string, set: { id: string }) => { log.push('saveSet'); saved.set(set.id, set); return { ok: true, value: undefined }; }),
       writeBlob: vi.fn(async (_projectId: string, key: string, blob: Blob) => { log.push('writeBlob'); blobs.set(key, blob); return { ok: true, value: undefined }; }),
@@ -609,7 +610,7 @@ describe('runGenerate: keys (R14)', () => {
   });
 
   it('R14 a missing key is a non-retryable auth error that names the provider', async () => {
-    const h = harness({ keys: { getKey: (provider: 'gemini' | 'openai') => (provider === 'gemini' ? null : KEYS.openai) } as never });
+    const h = harness({ keys: { resolveKey: async (provider: 'gemini' | 'openai') => resolved(provider === 'gemini' ? null : KEYS.openai) } });
     const result = await runGenerate(inputs(), h.deps);
     expect(result).toMatchObject({ ok: false, step: 'generate', error: { category: 'auth', retryable: false } });
     expect(!result.ok && result.error.message).toContain('Gemini');
@@ -763,7 +764,7 @@ describe('runGenerate: reusing the enhanced prompt (R41)', () => {
 
   it('R41 a missing enhancer key still fails the run before any reuse', async () => {
     const { snapshot } = await snapshotOf();
-    const second = harness({ keys: { getKey: () => null } });
+    const second = harness({ keys: { resolveKey: async () => resolved(null) } });
     const outcome = await runGenerate(inputs({ enhancerSnapshot: snapshot! }), second.deps);
     expect(outcome.ok).toBe(false);
     expect(second.enhanceCalls).toHaveLength(0);

@@ -1,11 +1,11 @@
 import { buildSheetImagePrompt, describeSheetCaption, recipeForChannel } from '../../generation';
 import type { AtlasRender, RecipeChannel, RunError, RunStep, TilePlacement } from '../../generation';
 import { logGenerateText } from '../logGenerateText';
-import { runErrorFromEngine, runErrorFromProvider, runErrorKeyMissing } from '../generateRunErrors';
+import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorKeyMissing } from '../generateRunErrors';
 import type { CustomGenerateDeps, SheetJob, SheetProgress, ValidatedImage } from './customTypes';
 
 export type SheetCallDeps = Pick<CustomGenerateDeps, 'models' | 'createImageGenerator' | 'signal' | 'onSheetReturned'> & {
-  keys: Pick<CustomGenerateDeps['keys'], 'getKey'>;
+  keys: Pick<CustomGenerateDeps['keys'], 'resolveKey'>;
   engine: Pick<CustomGenerateDeps['engine'], 'validateReturned'>;
 };
 
@@ -43,8 +43,9 @@ export async function generateOneSheet(job: SheetJob, progress: SheetProgress, c
 
   if (progress.returned === undefined) {
     const { settings } = job;
-    const apiKey = deps.keys.getKey(settings.provider);
-    if (apiKey === null) return fail('generate', { ...runErrorKeyMissing(settings.provider), retryable: true }); // R19: the vault locked mid-run; Retry asks to unlock again
+    const resolved = await deps.keys.resolveKey(settings.provider, deps.signal);
+    if (!resolved.ok) return fail('generate', resolved.error.code === 'vault-missing' ? { ...runErrorKeyMissing(settings.provider), retryable: true } : runErrorFromKey(resolved.error)); // R19: the vault locked mid-run; Retry asks to unlock again
+    const apiKey = resolved.value;
     const prompt = buildSheetImagePrompt({
       recipe: recipeForChannel(context.channel, context.atlasRender),
       description: context.description,

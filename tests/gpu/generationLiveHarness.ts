@@ -1,5 +1,6 @@
 import { createBrowserBackends } from '../../src/shell/backends/createBrowserBackends';
 import { KNOWN_MODELS } from '../../src/generation/catalog/knownModels';
+import { resolved } from '../keys/fakeResolveKey';
 import type { ProviderModelRecord } from '../../src/generation/catalog/modelTypes';
 import type { SheetSettings } from '../../src/generation';
 import { askDescribeModel } from '../../src/materialgen/app/project/askDescribeModel';
@@ -94,7 +95,7 @@ export async function runLiveGeneration(args: GenerationLiveArgs): Promise<Gener
   const started = performance.now();
   const result: GenerationLiveResult = { ok: false, status: 'refused', message: '', problem: null, failures: [], estimatedUsd: null, jobs: [], attempts: [], returned: [], tiles: [], describeComponents: null, millis: 0 };
   const backends = createBrowserBackends();
-  const keys = { getKey: (provider: 'openai' | 'gemini'): string | null => args.keys[provider] ?? null };
+  const keys = { resolveKey: async (provider: 'openai' | 'gemini') => resolved(args.keys[provider] ?? null) };
   const catalog = {
     openai: KNOWN_MODELS.filter((entry) => entry.provider === 'openai' && entry.role === 'image') as ProviderModelRecord[],
     gemini: KNOWN_MODELS.filter((entry) => entry.provider === 'gemini' && entry.role === 'image') as ProviderModelRecord[],

@@ -1,8 +1,8 @@
 import { buildEnhancerKey, isSameEnhancerKey } from '../../generation';
 import type { AtlasRender, EnhancerChoice, EnhancerScope, EnhancerSnapshot, PromptEnhancer, RecipeChannel, Result, RunError } from '../../generation';
-import type { KeyVault, Provider } from '../../keys';
+import type { Provider, ProviderKeySource } from '../../keys';
 import { logGenerateText } from '../logGenerateText';
-import { runErrorFromProvider, runErrorKeyMissing } from '../generateRunErrors';
+import { runErrorFromKey, runErrorFromProvider, runErrorKeyMissing } from '../generateRunErrors';
 
 export interface EnhanceRequest {
   enhancer: EnhancerChoice;
@@ -19,7 +19,7 @@ export interface EnhanceRequest {
 }
 
 export interface EnhanceDeps {
-  keys: Pick<KeyVault, 'getKey'>;
+  keys: Pick<ProviderKeySource, 'resolveKey'>;
   createPromptEnhancer: (provider: Provider) => PromptEnhancer;
   scaleImage: (image: Blob, maxPx: number) => Promise<Result<Blob, string>>;
   fingerprintImage: (image: Blob) => Promise<string>;
@@ -31,8 +31,9 @@ export interface EnhanceDeps {
 // Generate R30-R35, R41: the enhancer's description of the object, asked about `image` (scaled for it), or the last answer when this
 // run would ask the same of the enhancer about the same picture. Reports the text and, after a call, the snapshot to keep.
 export async function enhanceFromImage(image: Blob, request: EnhanceRequest, deps: EnhanceDeps): Promise<Result<string, RunError>> {
-  const apiKey = deps.keys.getKey(request.enhancer.provider);
-  if (apiKey === null) return { ok: false, error: runErrorKeyMissing(request.enhancer.provider) };
+  const resolved = await deps.keys.resolveKey(request.enhancer.provider, deps.signal);
+  if (!resolved.ok) return { ok: false, error: resolved.error.code === 'vault-missing' ? runErrorKeyMissing(request.enhancer.provider) : runErrorFromKey(resolved.error) };
+  const apiKey = resolved.value;
   const scaled = await deps.scaleImage(image, request.enhancerImageMaxPx);
   if (!scaled.ok) return { ok: false, error: { category: 'engine', retryable: true, message: 'The atlas could not be resized for the enhancer.', details: scaled.error } };
   const key = buildEnhancerKey(request); // R39: its text carries the focus of the run's render

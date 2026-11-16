@@ -5,6 +5,7 @@ import { useGeneratePanelFeed, type PanelFeedVault } from '../../../src/app/host
 import { createGenerateStore, KNOWN_MODELS, pickEnhancerModel } from '../../../src/generation';
 import type { ProviderModelRecord } from '../../../src/generation';
 import type { Provider } from '../../../src/keys';
+import { resolved } from '../../keys/fakeResolveKey';
 
 afterEach(cleanup);
 
@@ -14,9 +15,9 @@ function fakeVault(initial: VaultState) {
   let state = initial;
   const listeners = new Set<() => void>();
   const vault: PanelFeedVault = {
-    status: () => state.status,
-    hasKey: (provider) => state.stored.includes(provider),
-    getKey: (provider) => (state.status === 'unlocked' ? (state.keys[provider] ?? null) : null),
+    isReady: () => state.status === 'unlocked',
+    hasKey: (provider: Provider) => state.stored.includes(provider),
+    resolveKey: async (provider: Provider) => resolved(state.status === 'unlocked' ? (state.keys[provider] ?? null) : null),
     on: (_event, listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

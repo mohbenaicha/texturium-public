@@ -7,6 +7,7 @@ import { waitForPaint } from '../../src/app/waitForPaint';
 import { fingerprintImage, scaleImageToMaxSide } from '../../src/generation';
 import { KNOWN_MODELS, findKnownModel } from '../../src/generation/catalog/knownModels';
 import type { ProviderModelRecord } from '../../src/generation/catalog/modelTypes';
+import { resolved } from '../keys/fakeResolveKey';
 import { buildPresetPlan, type PresetName } from '../../src/generation/custom/presets';
 import type { ModelCatalog } from '../../src/generation/generateStore';
 import { captureSheet, chooseCameras, createDefaultLayerValues, createSession, ensureUvs, fitAuxGrid, fitSheet, loadModel, measureTrimRects, validateReturned } from '../../src/projection/engine';
@@ -79,7 +80,7 @@ export async function runLiveCustomPreset(args: { apiKey: string; preset: Preset
       models: createSheetModels(catalog, renderer.capabilities.maxTextureSize),
       createImageGenerator: backends.createImageGenerator,
       createPromptEnhancer: backends.createPromptEnhancer,
-      keys: { ensureUnlocked: async () => okVoid, getKey: () => args.apiKey } as unknown as CustomGenerateDeps['keys'],
+      keys: { ensureUnlocked: async () => okVoid, resolveKey: async () => resolved(args.apiKey) } as unknown as CustomGenerateDeps['keys'],
       store: { saveSet: async () => okVoid, writeBlob: async () => okVoid, deleteSet: async () => okVoid, sweepOrphanSetFiles: async () => ({ ok: true, value: { deleted: 0 } }) } as unknown as CustomGenerateDeps['store'],
       snapshotLook: () => {
         throw new Error('the grey render does not use the viewport look');

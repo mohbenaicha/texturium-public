@@ -43,7 +43,7 @@ function harness() {
     store: { name: 'store', loadAppSettings: vi.fn(async () => ({ ...DEFAULT_APP_SETTINGS, enhancerImageMaxPx: 512 as const, referenceImageMaxPx: 2048 as const })) },
     projectId: 'a',
     panel,
-    backends: { createImageGenerator: vi.fn(), createPromptEnhancer: vi.fn(), keys: { ensureUnlocked: vi.fn(), getKey: vi.fn() }, keysLoaded: true },
+    backends: { createImageGenerator: vi.fn(), createPromptEnhancer: vi.fn(), keys: { ensureUnlocked: vi.fn(), resolveKey: vi.fn() }, keysLoaded: true },
     viewport: { renderer: { name: 'renderer' }, snapshotLook: () => ({ name: 'look' }) },
     engineModel: { name: 'model' },
     project: { ...sampleProjectRecord(), mesh: { ...sampleProjectRecord().mesh, uvSource: 'file' } },

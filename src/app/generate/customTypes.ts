@@ -1,6 +1,6 @@
 import type { WebGLRenderer } from 'three';
 import type { AtlasRender, Canvas, CustomPlanRecord, EnhancerChoice, EnhancerSnapshot, GeneratedImage, ImageGenerator, PromptEnhancer, RecipeChannel, Result, RunError, RunStep, SheetSettings } from '../../generation';
-import type { KeyVault, Provider } from '../../keys';
+import type { Provider, ProviderKeySource } from '../../keys';
 import type {
   captureSheet,
   chooseCameras,
@@ -99,7 +99,7 @@ export interface CustomGenerateDeps {
   };
   createImageGenerator: (provider: Provider) => ImageGenerator;
   createPromptEnhancer: (provider: Provider) => PromptEnhancer;
-  keys: Pick<KeyVault, 'ensureUnlocked' | 'getKey'>;
+  keys: Pick<ProviderKeySource, 'ensureUnlocked' | 'resolveKey'>;
   store: Pick<ProjectStore, 'saveSet' | 'writeBlob' | 'deleteSet' | 'sweepOrphanSetFiles'>;
   snapshotLook: () => SnapshotLook; // the viewport's scene as shown, used when the atlas render is 'viewport' (generate R37)
   decodeImage: (image: Blob) => Promise<ImageBitmap>;

@@ -1,7 +1,7 @@
 import type { WebGLRenderer } from 'three';
 import { buildImagePrompt, recipeForChannel } from '../generation';
 import type { AtlasRender, EnhancerChoice, EnhancerSnapshot, GeneratedImage, ImageGenerator, PromptEnhancer, RecipeChannel, Result, RunError, RunStep } from '../generation';
-import type { KeyVault, Provider } from '../keys';
+import type { Provider, ProviderKeySource } from '../keys';
 import type {
   captureAtlas,
   CapturedAtlas,
@@ -66,7 +66,7 @@ export interface GenerateDeps {
   };
   createImageGenerator: (provider: Provider) => ImageGenerator;
   createPromptEnhancer: (provider: Provider) => PromptEnhancer;
-  keys: Pick<KeyVault, 'ensureUnlocked' | 'getKey'>;
+  keys: Pick<ProviderKeySource, 'ensureUnlocked' | 'resolveKey'>;
   store: Pick<ProjectStore, 'saveSet' | 'writeBlob' | 'deleteSet'>;
   snapshotLook: () => SnapshotLook; // R37: the viewport's scene as shown, used when the atlas render is 'viewport'
   decodeImage: (image: Blob) => Promise<ImageBitmap>;
@@ -153,8 +153,9 @@ async function enhance(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blo
 }
 
 async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, description: string, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
-  const apiKey = deps.keys.getKey(inputs.provider);
-  if (apiKey === null) return keyMissing(inputs.provider);
+  const resolved = await deps.keys.resolveKey(inputs.provider, deps.signal);
+  if (!resolved.ok) return resolved.error.code === 'vault-missing' ? keyMissing(inputs.provider) : failure(runErrorFromKey(resolved.error));
+  const apiKey = resolved.value;
   const references = await scaleReferences(inputs.references, inputs.referenceImageMaxPx, deps.scaleImage);
   if (!references.ok) return failure({ category: 'engine', retryable: true, message: 'A reference image could not be resized.', details: references.error });
   const prompt = buildImagePrompt({ recipe: recipeForChannel(inputs.channel, inputs.atlasRender), description, referenceCount: references.value.length });

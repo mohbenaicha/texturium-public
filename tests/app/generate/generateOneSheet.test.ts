@@ -3,6 +3,7 @@ import { generateOneSheet, type SheetCallContext, type SheetCallDeps } from '../
 import type { SheetJob, SheetProgress } from '../../../src/app/generate/customTypes';
 import type { GenerateRequest } from '../../../src/generation';
 import type { SheetFit } from '../../../src/projection/engine';
+import { resolved } from '../../keys/fakeResolveKey';
 
 const png = (name: string) => new Blob([name], { type: 'image/png' });
 const fit = {
@@ -36,7 +37,7 @@ function setup(answer: 'ok' | 'provider-error' | 'wrong-aspect' = 'ok', keyed = 
   const deps: SheetCallDeps = {
     models: { listCanvases: () => [], sizeOf: () => 1024 },
     createImageGenerator: () => ({ generate }),
-    keys: { getKey: () => (keyed ? 'secret' : null) },
+    keys: { resolveKey: async () => resolved(keyed ? 'secret' : null) },
     engine: {
       validateReturned: vi.fn(async () => (answer === 'wrong-aspect' ? { ok: false as const, error: { code: 'aspect-mismatch' as const, message: 'The returned image is 1024x1024, which is not the 3:2 that was sent.' } } : { ok: true as const, value: { blobKey: 'k', sha256: 'abc', width: 1536, height: 1024, mime: 'image/png' } })),
     },
@@ -117,7 +118,7 @@ describe('generateOneSheet', () => {
   it('custom R19 a Retry on the same progress after the vault was unlocked asks the model and succeeds; locked again, it fails as auth once more and keeps the snapshot', async () => {
     let key: string | null = null;
     const { deps, generate } = setup();
-    const withVault = { ...deps, keys: { getKey: () => key } };
+    const withVault = { ...deps, keys: { resolveKey: async () => resolved(key) } };
     const sheet = progress();
     expect(await generateOneSheet(job(), sheet, context(), withVault)).toMatchObject({ ok: false, error: { category: 'auth', retryable: true } });
     expect(generate).not.toHaveBeenCalled();

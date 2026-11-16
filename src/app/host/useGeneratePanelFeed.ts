@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { StoreApi } from 'zustand';
 import { discoverModels, type GenerateState } from '../../generation';
-import { PROVIDERS, type KeyVault } from '../../keys';
+import { PROVIDERS, type ProviderKeySource } from '../../keys';
 import { watchModelCatalog } from '../../shell';
 
-export type PanelFeedVault = Pick<KeyVault, 'status' | 'hasKey' | 'getKey' | 'on'>;
+export type PanelFeedVault = Pick<ProviderKeySource, 'isReady' | 'hasKey' | 'resolveKey' | 'on'>;
 
 interface PanelFeedInputs {
   keys: PanelFeedVault;

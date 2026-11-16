@@ -41,7 +41,7 @@ function harness(patch: Partial<GenerateHostOptions> = {}) {
   );
   const previewAtlas = vi.fn<(inputs: unknown, deps: unknown) => Promise<{ ok: true; value: Blob }>>(async () => ({ ok: true, value: new Blob(['atlas']) }));
   const host = { enterGenerated: vi.fn(() => true), open: null, busy: false };
-  const backends = { createImageGenerator: vi.fn(), createPromptEnhancer: vi.fn(), keys: { ensureUnlocked: vi.fn(), getKey: vi.fn() }, keysLoaded: true };
+  const backends = { createImageGenerator: vi.fn(), createPromptEnhancer: vi.fn(), keys: { ensureUnlocked: vi.fn(), resolveKey: vi.fn() }, keysLoaded: true };
   const options = {
     store: { name: 'store', loadAppSettings: vi.fn(async () => ({ ...DEFAULT_APP_SETTINGS, enhancerImageMaxPx: 512 as const, referenceImageMaxPx: 2048 as const })) },
     projectId: 'a',

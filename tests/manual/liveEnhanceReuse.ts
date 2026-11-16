@@ -5,6 +5,7 @@
 //   node <scratch>/liveEnhanceReuse.mjs [atlasPng] [enhancerModelId]
 // Defaults: the atlas of research/live/kroot_elder_1model-1024-gap1 and gpt-6-luna (level none, as the model table says).
 import { readFileSync } from 'node:fs';
+import { resolved } from '../keys/fakeResolveKey';
 import { runGenerate, type GenerateDeps, type GenerateInputs } from '../../src/app/generateFlow';
 import type { EnhancerSnapshot } from '../../src/generation/enhancerSnapshot';
 import { fingerprintImage } from '../../src/generation/fingerprintImage';
@@ -33,7 +34,7 @@ function makeDeps(onSnapshot: (snapshot: EnhancerSnapshot) => void, answers: str
     },
     createImageGenerator: () => ({ generate: async () => ({ ok: false, error: { category: 'server', retryable: true, message: 'stub image model' } }) }),
     createPromptEnhancer: (provider: 'gemini' | 'openai') => (provider === 'openai' ? createPromptEnhancer('openai', countingFetch) : (() => { throw new Error('only OpenAI is wired here'); })()),
-    keys: { ensureUnlocked: async () => ({ ok: true, value: undefined }), getKey: () => apiKey },
+    keys: { ensureUnlocked: async () => ({ ok: true, value: undefined }), resolveKey: async () => resolved(apiKey) },
     store: {},
     snapshotLook: () => ({}),
     decodeImage: async () => ({}),
