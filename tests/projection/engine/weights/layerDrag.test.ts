@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addToActiveLayers, equalizeActiveLayers, restoreActiveLayers } from '../../../../src/projection/engine/weights/layerDrag';
 import { createEmptyOverlapTable, type OverlapTable } from '../../../../src/projection/engine/weights/overlapTable';
 import type { LayerValues } from '../../../../src/projection/engine/weights/layerValues';
+import { computeExclusiveness } from '../../../../src/projection/engine/weights/layerExclusivity';
 
 const ALL = [true, true, true, true, true, true];
 const ONLY_FIRST = [true, false, false, false, false, false];
@@ -21,6 +22,37 @@ describe('addToActiveLayers', () => {
     const after = addToActiveLayers(before, [true, false, true, false, false, false], 0.2);
     expect(after.v).toEqual([0.7, 0.5, 0.7, 0.5, 0.5, 0.5]);
     expect(before.v).toEqual(neutral().v);
+  });
+
+  it('R41 above 0.9 a drag amount moves the value a quarter as far, and the top of the range is still reached', () => {
+    expect(addToActiveLayers({ v: [0.9, 0.5, 0.5, 0.5, 0.5, 0.5] }, ONLY_FIRST, 0.04).v[0]).toBeCloseTo(0.91, 12);
+    expect(addToActiveLayers({ v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] }, ONLY_FIRST, 0.8).v[0]).toBe(1); // 0.4 to 0.9, then 0.4 more is 0.1 of value
+    expect(addToActiveLayers({ v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] }, ONLY_FIRST, 0.5).v[0]).toBeCloseTo(0.925, 12);
+    expect(addToActiveLayers({ v: [0.95, 0.5, 0.5, 0.5, 0.5, 0.5] }, ONLY_FIRST, -0.2).v[0]).toBeCloseTo(0.9, 12); // 0.05 of value is 0.2 of drag in the slow zone
+  });
+
+  it('R41 an active layer at the top of the range holds every other layer at 0.9, the start of the exclusive range', () => {
+    const after = addToActiveLayers({ v: [0.5, 1, 0.95, 0.6, 0.9, 0.2] }, ONLY_FIRST, 0.8);
+    expect(after.v[0]).toBe(1);
+    expect(after.v.slice(1)).toEqual([0.9, 0.9, 0.6, 0.9, 0.2]); // only layers above the hold move; the taper values below stay
+  });
+
+  it('R41 the hold is continuous: at exclusiveness d the others are held where their own exclusiveness is 1 - d', () => {
+    for (const d of [0.1, 0.35, 0.5, 0.8]) {
+      const v = 0.9 + 0.1 * (0.5 - Math.sin(Math.asin(1 - 2 * d) / 3)); // the value whose exclusiveness is d
+      const after = addToActiveLayers({ v: [v, 1, 1, 1, 1, 1] }, ONLY_FIRST, 0);
+      expect(computeExclusiveness(after.v[1]!, 0)).toBeCloseTo(1 - d, 6);
+    }
+  });
+
+  it('R41 nothing is held while the active layers are below the exclusive range', () => {
+    expect(addToActiveLayers({ v: [0.85, 1, 1, 1, 1, 1] }, ONLY_FIRST, 0.04).v.slice(1)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it('R41 the hold does not touch layers below it, and removing from the active layer leaves the others where they are', () => {
+    const lowered = addToActiveLayers({ v: [1, 0.9, 0.9, 0.5, 0.5, 0.5] }, ONLY_FIRST, -0.7);
+    expect(lowered.v[0]).toBeCloseTo(0.6, 12); // 0.4 of drag to 0.9 (slow zone), 0.3 more
+    expect(lowered.v.slice(1)).toEqual([0.9, 0.9, 0.5, 0.5, 0.5]);
   });
 
   it('R41 a negative amount removes and the result stays inside [0, 1]', () => {
