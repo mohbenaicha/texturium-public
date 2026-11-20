@@ -99,10 +99,11 @@ export async function runLiveGeneration(args: GenerationLiveArgs): Promise<Gener
   const catalog = {
     openai: KNOWN_MODELS.filter((entry) => entry.provider === 'openai' && entry.role === 'image') as ProviderModelRecord[],
     gemini: KNOWN_MODELS.filter((entry) => entry.provider === 'gemini' && entry.role === 'image') as ProviderModelRecord[],
+    openrouter: [] as ProviderModelRecord[],
   };
   const environment = {
     catalog,
-    hasKey: { openai: args.keys.openai !== undefined, gemini: args.keys.gemini !== undefined },
+    hasKey: { openai: args.keys.openai !== undefined, gemini: args.keys.gemini !== undefined, openrouter: false },
     describeProvider: args.decomposition === null ? null : args.describe.provider,
     referenceCount: 0,
     hasExistingAlbedo: args.existingAlbedoBase64 !== undefined,

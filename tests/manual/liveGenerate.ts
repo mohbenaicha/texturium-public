@@ -12,7 +12,7 @@ import type { ResolutionKey } from '../../src/generation/catalog/modelTypes';
 const [folder, provider, modelId, resolutionKey, sizePx, quality, runNameArg] = process.argv.slice(2);
 if (!folder || !provider || !modelId || !resolutionKey || !sizePx || !quality) throw new Error('usage: liveGenerate <atlasFolder> <provider> <modelId> <resolutionKey> <sizePx> <quality|none> [runName]');
 
-const KEY_VARIABLES: Record<string, string[]> = { gemini: ['GEMINI_API_KEY'], openai: ['OPEN_AI_KEY', 'OPENAI_API_KEY'] };
+const KEY_VARIABLES: Record<string, string[]> = { gemini: ['GEMINI_API_KEY'], openai: ['OPEN_AI_KEY', 'OPENAI_API_KEY'], openrouter: ['OR_API_KEY'] };
 const apiKey = (KEY_VARIABLES[provider] ?? []).map((name) => process.env[name]).find((value) => value);
 if (!apiKey) throw new Error(`none of ${(KEY_VARIABLES[provider] ?? []).join(', ')} is set`);
 
@@ -38,7 +38,7 @@ const result = await createImageGenerator(provider as Provider, rawFetch).genera
 if (result.ok) {
   const extension = result.value.mimeType === 'image/jpeg' ? 'jpg' : result.value.mimeType === 'image/webp' ? 'webp' : 'png';
   writeFileSync(`${outFolder}/image.${extension}`, Buffer.from(await result.value.blob.arrayBuffer()));
-  console.log(`ok ${outFolder}/image.${extension} (${result.value.mimeType}, ${result.value.blob.size} bytes)`);
+  console.log(`ok ${outFolder}/image.${extension} (${result.value.mimeType}, ${result.value.blob.size} bytes)${result.value.costUsd === undefined ? '' : `, cost $${result.value.costUsd}`}`);
 } else {
   writeFileSync(`${outFolder}/error.json`, JSON.stringify(result.error, null, 2));
   console.log(`failed ${result.error.category}: ${result.error.message}`);

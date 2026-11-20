@@ -26,7 +26,7 @@ function readyPanel() {
   const panel = createGenerateStore();
   const s = panel.getState();
   s.setMaxTextureSize(8192);
-  s.setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai') });
+  s.setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai'), openrouter: [] });
   s.setSceneState({ hasModel: true, hasUvs: true });
   s.setHasKey('openai', true);
   s.setHasKey('gemini', true);
@@ -263,7 +263,7 @@ describe('runCustomAction: Retry and Keep without (custom R18, R29)', () => {
     const h = setup(success({}));
     h.panel.getState().setHasKey('openai', false);
     h.panel.getState().setHasKey('gemini', false);
-    h.panel.getState().setCatalog({ gemini: [], openai: KNOWN_MODELS.filter((model) => model.provider === 'openai' && model.role === 'image') });
+    h.panel.getState().setCatalog({ gemini: [], openai: KNOWN_MODELS.filter((model) => model.provider === 'openai' && model.role === 'image'), openrouter: [] });
     h.panel.getState().confirmCustomPlan({ sheets: [], aux: null });
     expect(await runCustomAction('p1', { ...h.deps, resume: usedResume, keepWithout: true })).toBeNull();
     expect(h.run).toHaveBeenCalledTimes(1);

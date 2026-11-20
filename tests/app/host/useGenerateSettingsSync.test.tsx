@@ -42,7 +42,7 @@ function harness(patch: { generate?: GenerateSettingsRecord; canWrite?: boolean;
   };
   const panel = createGenerateStore();
   panel.getState().setMaxTextureSize(8192);
-  if (patch.catalog !== false) panel.getState().setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: [] });
+  if (patch.catalog !== false) panel.getState().setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: [], openrouter: [] });
   const onFull = vi.fn();
   const options: GenerateSettingsSyncOptions = { store, projectId: 'p1', panel, ready: patch.ready ?? true, canWrite: patch.canWrite ?? true, onFull, delayMs: 60_000 };
   return { store, panel, onFull, options, record };

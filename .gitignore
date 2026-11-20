@@ -32,3 +32,6 @@ coverage/
 /.claude/
 /docs
 /src/materialgen/data/default-materials/
+
+# Local-only Cloudflare worker for model release/deprecation emails (never tracked or pushed)
+/model-news-worker/

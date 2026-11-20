@@ -21,7 +21,7 @@ function harness() {
   const panel = createGenerateStore();
   const s = panel.getState();
   s.setMaxTextureSize(8192);
-  s.setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai') });
+  s.setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai'), openrouter: [] });
   s.setHasKey('openai', true);
   s.setHasKey('gemini', true);
   s.selectModel('openai', 'gpt-image-2.5-sunburst');

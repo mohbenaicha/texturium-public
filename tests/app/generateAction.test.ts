@@ -12,7 +12,7 @@ function readyPanel() {
   const panel = createGenerateStore();
   const s = panel.getState();
   s.setMaxTextureSize(8192);
-  s.setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: [] });
+  s.setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: [], openrouter: [] });
   s.setSceneState({ hasModel: true, hasUvs: true });
   s.setHasKey('gemini', true);
   s.selectModel('gemini', 'gemini-nano-banana-2.1');
@@ -52,7 +52,7 @@ describe('buildGenerateInputs (R19)', () => {
   it('R8 R19 the enhancer model\'s table level goes with the inputs: none for gpt-6-luna, low for the Gemini fallback', () => {
     const panel = readyPanel();
     expect(buildGenerateInputs('p1', panel.getState())?.enhancerLevel).toBe('low'); // default: no OpenAI key, so Gemini 3.8 Flash
-    panel.getState().setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai') });
+    panel.getState().setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai'), openrouter: [] });
     panel.getState().setEnhancer({ provider: 'openai', modelId: 'gpt-6-luna' });
     expect(buildGenerateInputs('p1', panel.getState())?.enhancerLevel).toBe('none');
   });
@@ -68,7 +68,7 @@ describe('buildGenerateInputs (R19)', () => {
   it('R19 is null when no model is chosen or the chosen one is not in the list', () => {
     expect(buildGenerateInputs('p1', createGenerateStore().getState())).toBeNull();
     const panel = readyPanel();
-    panel.getState().setCatalog({ gemini: [], openai: [] });
+    panel.getState().setCatalog({ gemini: [], openai: [], openrouter: [] });
     expect(buildGenerateInputs('p1', panel.getState())).toBeNull();
   });
 });

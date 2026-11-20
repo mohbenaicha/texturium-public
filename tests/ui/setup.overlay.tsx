@@ -52,8 +52,8 @@ function Page(): React.JSX.Element {
         snapshots={snapshots}
         trims={TRIMS}
         previewsOf={(plan) => describeSheetPreviews(plan, MEASURED, { engine: { fitSheet, fitAuxGrid }, listCanvases: () => CANVASES })}
-        catalog={{ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai') }}
-        hasKey={{ gemini: true, openai: true }}
+        catalog={{ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai'), openrouter: [] }}
+        hasKey={{ gemini: true, openai: true, openrouter: false }}
         maxTextureSize={8192}
         today="2026-11-02"
         savedSetups={saved}

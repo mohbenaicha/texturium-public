@@ -50,16 +50,16 @@ describe('useGeneratePanelFeed', () => {
   it('R20 sets nothing and is not ready until the stored vault has been read', () => {
     const { panel, view, hookProps } = setup(LOCKED, { keysLoaded: false });
     expect(view.result.current.ready).toBe(false);
-    expect(panel.getState().hasKey).toEqual({ gemini: false, openai: false });
+    expect(panel.getState().hasKey).toEqual({ gemini: false, openai: false, openrouter: false });
     view.rerender({ ...hookProps, keysLoaded: true });
-    expect(panel.getState().hasKey).toEqual({ gemini: true, openai: false });
+    expect(panel.getState().hasKey).toEqual({ gemini: true, openai: false, openrouter: false });
   });
 
   it('R20 once loaded, the flags and the shipped list follow the stored keys while the vault is locked, and the enhancer stays unset', async () => {
     const { panel, view, discover } = setup(LOCKED);
     await waitFor(() => expect(view.result.current.ready).toBe(true));
-    expect(panel.getState().hasKey).toEqual({ gemini: true, openai: false });
-    expect(panel.getState().catalog).toEqual({ gemini: shipped('gemini'), openai: [] });
+    expect(panel.getState().hasKey).toEqual({ gemini: true, openai: false, openrouter: false });
+    expect(panel.getState().catalog).toEqual({ gemini: shipped('gemini'), openai: [], openrouter: [] });
     expect(panel.getState().enhancer).toBeNull();
     expect(pickEnhancerModel({ enhancer: null, provider: 'gemini', catalog: panel.getState().catalog })).not.toBeNull();
     expect(discover).not.toHaveBeenCalled();
@@ -67,16 +67,19 @@ describe('useGeneratePanelFeed', () => {
 
   it('R20 a key added, removed or wiped (status-changed) updates the flags and the list', () => {
     const { panel, change } = setup({ status: 'none', stored: [], keys: {} });
-    expect(panel.getState().catalog).toEqual({ gemini: [], openai: [] });
+    expect(panel.getState().catalog).toEqual({ gemini: [], openai: [], openrouter: [] });
     change({ status: 'locked', stored: ['gemini', 'openai'], keys: {} });
-    expect(panel.getState().hasKey).toEqual({ gemini: true, openai: true });
+    expect(panel.getState().hasKey).toEqual({ gemini: true, openai: true, openrouter: false });
     expect(panel.getState().catalog.openai).toEqual(shipped('openai'));
     change({ status: 'locked', stored: ['openai'], keys: {} });
-    expect(panel.getState().hasKey).toEqual({ gemini: false, openai: true });
+    expect(panel.getState().hasKey).toEqual({ gemini: false, openai: true, openrouter: false });
     expect(panel.getState().catalog.gemini).toEqual([]);
+    change({ status: 'locked', stored: ['openrouter'], keys: {} });
+    expect(panel.getState().hasKey).toEqual({ gemini: false, openai: false, openrouter: true });
+    expect(panel.getState().catalog.openrouter.length).toBeGreaterThan(0);
     change({ status: 'none', stored: [], keys: {} });
-    expect(panel.getState().hasKey).toEqual({ gemini: false, openai: false });
-    expect(panel.getState().catalog).toEqual({ gemini: [], openai: [] });
+    expect(panel.getState().hasKey).toEqual({ gemini: false, openai: false, openrouter: false });
+    expect(panel.getState().catalog).toEqual({ gemini: [], openai: [], openrouter: [] });
   });
 
   it('R20 models are asked for only after the vault is unlocked, with the key read at that moment, and replace the provider\'s list', async () => {

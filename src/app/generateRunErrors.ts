@@ -14,7 +14,7 @@ export function runErrorFromProvider(error: ProviderError): RunError {
   return run;
 }
 
-const PROVIDER_NAMES: Record<Provider, string> = { gemini: 'Gemini', openai: 'OpenAI' };
+const PROVIDER_NAMES: Record<Provider, string> = { gemini: 'Gemini', openai: 'OpenAI', openrouter: 'OpenRouter' };
 
 // R14: the key a step needs is not in the vault.
 export function runErrorKeyMissing(provider: Provider): RunError {

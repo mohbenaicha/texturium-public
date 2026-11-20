@@ -3,6 +3,7 @@ import { storeFailure, type StoreResult } from '../storeError';
 import { FieldProblem, isRawRecord, readBlobKey, readChoice, readCount, readList, readNonEmptyText, readNumber, readObject, readOptional, readText, readTimestamp, type RawRecord } from './fieldReaders';
 import { applyMigrationSteps, type MigrationSteps } from './migrateProjectRecord';
 import { type GenerateSettingsRecord } from './projectRecords';
+import { STORED_PROVIDERS } from './storedProviders';
 
 const LAYER_COUNT = 6;
 const FRACTION_SLACK = 1e-6; // rectangles are stored as fractions that were rounded when written
@@ -119,7 +120,7 @@ function readSheetImage(value: unknown, path: string): ReturnedImageRecord {
 function readSheetRequest(value: unknown, path: string): SheetRequestRecord {
   const raw = readObject(value, path);
   return {
-    provider: readChoice(raw['provider'], `${path}.provider`, ['gemini', 'openai'] as const),
+    provider: readChoice(raw['provider'], `${path}.provider`, STORED_PROVIDERS),
     modelId: readNonEmptyText(raw['modelId'], `${path}.modelId`),
     resolutionKey: readChoice(raw['resolutionKey'], `${path}.resolutionKey`, RESOLUTION_KEYS),
     quality: raw['quality'] === null ? null : readNonEmptyText(raw['quality'], `${path}.quality`),
@@ -175,7 +176,7 @@ function readSavedSetRecord(raw: RawRecord): SavedSetRecord {
     id: readNonEmptyText(raw['id'], 'id'),
     createdAt: readTimestamp(raw['createdAt'], 'createdAt'),
     prompt: readText(raw['prompt'], 'prompt'),
-    provider: readChoice(raw['provider'], 'provider', ['gemini', 'openai'] as const),
+    provider: readChoice(raw['provider'], 'provider', STORED_PROVIDERS),
     modelId: readText(raw['modelId'], 'modelId'),
     atlases: readList(raw['atlases'], 'atlases', readAtlas),
     cameras: readList(raw['cameras'], 'cameras', readCamera),

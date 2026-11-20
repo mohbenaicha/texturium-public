@@ -12,7 +12,7 @@ function readyState(maxTextureSize = 8192) {
   const store = createGenerateStore();
   const s = store.getState();
   s.setMaxTextureSize(maxTextureSize);
-  s.setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai') });
+  s.setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai'), openrouter: [] });
   s.setHasKey('openai', true);
   s.setHasKey('gemini', true);
   s.selectModel('openai', 'gpt-image-2.5-sunburst');
@@ -53,13 +53,13 @@ describe('buildCustomGenerateInputs (custom R13)', () => {
     const store = readyState();
     expect(buildCustomGenerateInputs('p1', store.getState(), SIZES)).toBeNull();
     store.getState().confirmCustomPlan(PLAN);
-    store.getState().setCatalog({ gemini: [], openai: KNOWN_MODELS.filter((model) => model.provider === 'openai' && model.role === 'image') });
+    store.getState().setCatalog({ gemini: [], openai: KNOWN_MODELS.filter((model) => model.provider === 'openai' && model.role === 'image'), openrouter: [] });
     expect(buildCustomGenerateInputs('p1', store.getState(), SIZES)).toBeNull();
   });
 
   it('custom R29 Keep without needs no enhancer and no panel plan: it runs on the plan the failed run used', () => {
     const store = readyState();
-    store.getState().setCatalog({ gemini: [], openai: KNOWN_MODELS.filter((model) => model.provider === 'openai' && model.role === 'image') });
+    store.getState().setCatalog({ gemini: [], openai: KNOWN_MODELS.filter((model) => model.provider === 'openai' && model.role === 'image'), openrouter: [] });
     const used = { plan: PLAN, prompt: 'p', channel: 'albedo' as const, atlasRender: 'grey' as const, tileBorder: true, references: [], enhancerImageMaxPx: 1024, referenceImageMaxPx: null };
     const checkpoint = { sheets: [], enhancedPrompt: 'text', used };
     const inputs = buildCustomGenerateInputs('p1', store.getState(), SIZES, checkpoint, true);

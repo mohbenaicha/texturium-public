@@ -67,7 +67,7 @@ export async function runLiveCustomPreset(args: { apiKey: string; preset: Preset
       model = unwrapped.value;
     }
     const image = findKnownModel('openai', IMAGE_MODEL) as ProviderModelRecord;
-    const catalog: ModelCatalog = { gemini: [], openai: KNOWN_MODELS.filter((entry) => entry.provider === 'openai') as ProviderModelRecord[] };
+    const catalog: ModelCatalog = { gemini: [], openai: KNOWN_MODELS.filter((entry) => entry.provider === 'openai') as ProviderModelRecord[], openrouter: [] };
     const plan = buildPresetPlan(args.preset, image);
     const backends = createBrowserBackends();
     const snapshots = new Map<number, Blob>();

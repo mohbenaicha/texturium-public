@@ -19,7 +19,7 @@ function harness(patch: Partial<GenerateHostOptions> = {}) {
   const panel = createGenerateStore();
   const s = panel.getState();
   s.setMaxTextureSize(8192);
-  s.setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: [] });
+  s.setCatalog({ gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: [], openrouter: [] });
   s.setHasKey('gemini', true);
   s.selectModel('gemini', 'gemini-nano-banana-2.1');
   s.setPrompt('a mossy stone');

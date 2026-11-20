@@ -35,8 +35,8 @@ beforeEach(() => {
     notice: null,
     atlasRender: 'grey',
     tileBorder: false,
-    catalog: { gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai') },
-    hasKey: { gemini: true, openai: true },
+    catalog: { gemini: KNOWN_MODELS.filter((model) => model.provider === 'gemini'), openai: KNOWN_MODELS.filter((model) => model.provider === 'openai'), openrouter: [] },
+    hasKey: { gemini: true, openai: true, openrouter: false },
     maxTextureSize: 8192,
   });
 });
