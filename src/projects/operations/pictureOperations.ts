@@ -1,10 +1,11 @@
 import type { ClearSlotsScope, PictureTarget, ProjectStore } from '../ProjectStore';
-import type { SlotRecord } from '../records/pictureRecords';
-import { StoreAbort, storeFailure } from '../storeError';
+import { MASKS_PREFIX } from '../records/projectMasksRecord';
+import { pictureBlobKey, type PictureRecord, type SlotRecord } from '../records/pictureRecords';
+import { StoreAbort, storeFailure, type StoreResult } from '../storeError';
 import { pictureFileQueueOf } from './pictureFileQueue';
-import { readProjectOrAbort, touchProject, type StoreContext } from './storeContext';
+import { readProjectOrAbort, timestampOf, touchProject, type StoreContext } from './storeContext';
 
-type PictureMethods = Pick<ProjectStore, 'applyPicture' | 'clearSlots' | 'deletePictures' | 'sweepOrphanPictures'>;
+type PictureMethods = Pick<ProjectStore, 'saveGeneratedPicture' | 'applyPicture' | 'clearSlots' | 'deletePictures' | 'sweepOrphanPictures'>;
 
 const PICTURES_PREFIX = 'pictures/';
 
@@ -30,6 +31,25 @@ export function createPictureOperations(context: StoreContext): PictureMethods {
   const { database, blobs } = context;
 
   return {
+    // A fresh id, so an earlier picture is never overwritten; the file and the record go through the picture-file queue as one job (as a bake does).
+    saveGeneratedPicture: (projectId, png, input) =>
+      pictureFileQueueOf(blobs).run(async (): Promise<StoreResult<PictureRecord>> => {
+        const id = context.newId();
+        const blobKey = pictureBlobKey(id);
+        const written = await blobs.put(projectId, blobKey, png);
+        if (!written.ok) return written;
+        const picture: PictureRecord = { id, channel: input.channel, blobKey, width: input.width, height: input.height, createdAt: timestampOf(context), origin: input.origin };
+        const committed = await database.run(['projects'], 'readwrite', async (tx) => {
+          await readProjectOrAbort(tx, projectId);
+          await touchProject(tx, context, projectId, (project) => ({ ...project, pictures: [...project.pictures, picture] }));
+        });
+        if (!committed.ok) {
+          await blobs.delete(projectId, blobKey); // nothing points at the new file
+          return committed;
+        }
+        return { ok: true, value: picture };
+      }),
+
     // The picture's own channel is the slot's channel; a target replaces what its slot held, in one step for all targets.
     applyPicture: (projectId, pictureId, targets) =>
       database.run(['projects'], 'readwrite', async (tx) => {
@@ -82,11 +102,12 @@ export function createPictureOperations(context: StoreContext): PictureMethods {
         if (!loaded.ok) return loaded;
         let keys: string[];
         try {
-          keys = await blobs.list(projectId, PICTURES_PREFIX);
+          keys = [...(await blobs.list(projectId, PICTURES_PREFIX)), ...(await blobs.list(projectId, MASKS_PREFIX))];
         } catch {
           return storeFailure('storage-unavailable', 'The browser would not list this project\'s files.');
         }
         const listed = new Set(loaded.value.pictures.map((picture) => picture.blobKey));
+        if (loaded.value.masks !== undefined) listed.add(loaded.value.masks.labelsBlobKey);
         let deleted = 0;
         for (const key of keys) {
           if (listed.has(key)) continue;

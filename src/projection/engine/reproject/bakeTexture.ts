@@ -3,6 +3,7 @@ import type { AllocationLedger } from '../budget/allocationLedger';
 import type { EngineError, Result } from '../errors';
 import { fillUncoveredTexels, type FillStats } from '../fill/fillUncoveredTexels';
 import type { ProgressHooks } from '../hooks';
+import { SET_KIND_POLICY, type SetPolicy } from '../session/setPolicy';
 import type { CoreResources } from './buildCoreResources';
 import { dilateIslandBorders } from './dilateIslandBorders';
 import { createLiveBlendMaterial, setLayerValue } from './liveBlendMaterial';
@@ -40,6 +41,7 @@ export function bakeTexture(
   ledger: AllocationLedger,
   hooks: ProgressHooks = {},
   brush?: { texture: Texture },
+  policy: Pick<SetPolicy, 'blend' | 'fill'> = SET_KIND_POLICY.albedo, // the set kind's blend and fill (mask-mode R3, R11)
 ): Result<BakeResult> {
   if (!Number.isInteger(sizePx) || sizePx < MIN_BAKE_SIZE_PX || sizePx > MAX_BAKE_SIZE_PX) {
     return {
@@ -52,7 +54,7 @@ export function bakeTexture(
   }
   if (hooks.signal?.aborted) return { ok: false, error: { code: 'aborted', message: 'The bake was cancelled.' } };
 
-  const material = createLiveBlendMaterial(core, auxBase, { uvSpace: true, brush });
+  const material = createLiveBlendMaterial(core, auxBase, { uvSpace: true, brush, blend: policy.blend });
   material.uniforms.uUnlit!.value = 1;
   layerValues.forEach((value, layer) => setLayerValue(material, layer, value));
   const mesh = new Mesh(geometry, material);
@@ -97,13 +99,13 @@ export function bakeTexture(
     ledger.untrack(COLOUR_NAME);
   }
 
-  const fillStats = fillUncoveredTexels(geometry, sizePx, colour, covered);
+  const fillStats = fillUncoveredTexels(geometry, sizePx, colour, covered, policy.fill);
   hooks.onProgress?.({ phase: 'Baking', fraction: 0.8 });
   if (hooks.signal?.aborted) return { ok: false, error: { code: 'aborted', message: 'The bake was cancelled.' } };
 
   // Every mesh texel is now coloured; make them fully opaque so the dilation treats them as filled.
   for (let t = 0; t < covered.length; t += 1) if (colour[t * 4 + 3]! > MESH_ALPHA) colour[t * 4 + 3] = OPAQUE;
-  const dilated = dilateIslandBorders(renderer, colour, sizePx, ledger);
+  const dilated = dilateIslandBorders(renderer, colour, sizePx, ledger, policy.fill);
   if (!dilated.ok) return dilated;
   hooks.onProgress?.({ phase: 'Baking', fraction: 1 });
   return { ok: true, value: { pixels: dilated.value, sizePx, fillStats } };

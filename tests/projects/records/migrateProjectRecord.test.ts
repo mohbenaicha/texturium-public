@@ -127,7 +127,6 @@ describe('migrateProjectRecord', () => {
     ['generate.quality', ['generate', 'quality'], ''],
     ['generate.quality', ['generate', 'quality'], 3],
     ['generate.quality', ['generate', 'quality'], REMOVE],
-    ['generate.channel', ['generate', 'channel'], 'normal'],
     ['generate.referenceImages[0].blobKey', ['generate', 'referenceImages', 0, 'blobKey'], 'refs/../../x.png'],
     ['setIds', ['setIds'], ['set-1', 7]],
     ['activeSetId', ['activeSetId'], 7],

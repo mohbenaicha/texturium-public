@@ -23,6 +23,7 @@ interface ProjectionModeViewProps {
   onEdited: () => void; // after a closed stroke, layer drag or Reset (the app autosaves)
   onExit: () => Promise<void>; // the app saves and disposes the session
   onBake: (result: BakeResult) => Promise<void>;
+  confirmBake?: () => Promise<boolean>; // asked before the bake starts (mask-mode R13)
   onError: (error: EngineError) => void;
   inputLocked?: boolean; // the app is saving this set to leave for another view: nothing may edit meanwhile (R30)
   store?: StoreApi<ModeState>;
@@ -34,7 +35,7 @@ interface ProjectionModeViewProps {
  * with the keys, the pointer router and the display material attached while it is mounted. Mounting runs the entry step; unmounting closes any
  * open stroke. The app places it where the canvas is and shows `ProjectionsTab` beside it.
  */
-export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEdited, onExit, onBake, onError, inputLocked = false, store = modeStore, clock = window }: ProjectionModeViewProps): React.JSX.Element {
+export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEdited, onExit, onBake, confirmBake, onError, inputLocked = false, store = modeStore, clock = window }: ProjectionModeViewProps): React.JSX.Element {
   const { phase } = useSessionSnapshot(session);
   const [pending, setPending] = useState(0); // Exit or Bake handled by the app and not finished (R30)
   const blocked = phase === 'baking' || pending > 0 || inputLocked;
@@ -63,7 +64,7 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
   // R27, R4: entering a set (or moving to another session) activates only the layer nearest the orbit camera.
   useEffect(() => {
     const direction = viewport.camera.getWorldDirection(new Vector3());
-    const result = applyEntryLayers({ store, session, orbitViewDirection: { x: direction.x, y: direction.y, z: direction.z }, viewDirections: latest.current.layers.map((layer) => layer.viewDirection), enabledLayers: session.getSnapshot().enabledLayers });
+    const result = applyEntryLayers({ store, session, orbitViewDirection: { x: direction.x, y: direction.y, z: direction.z }, viewDirections: latest.current.layers.map((layer) => layer.viewDirection), enabledLayers: session.getSnapshot().enabledLayers, kind: session.getSnapshot().kind });
     if (!result.ok) latest.current.onError(result.error);
     // Only the session decides entry: the camera moving later is not a new entry.
   }, [store, session]);
@@ -121,6 +122,7 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
         onEdited={onEdited}
         onExit={onExit}
         onBake={onBake}
+        {...(confirmBake === undefined ? {} : { confirmBake })}
         onError={onError}
         onBusyChange={changeBusy}
         locked={inputLocked}

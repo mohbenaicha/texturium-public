@@ -19,6 +19,7 @@ const SAVED: GenerateSettingsRecord = {
   prompt: 'stone wall',
   referenceImages: [{ id: 'r1', blobKey: referenceBlobKey('r1'), name: 'r1.png', width: 8, height: 8 }],
   channel: 'albedo',
+  normalDetail: 2,
   provider: 'gemini',
   modelId: 'gemini-3.1-flash-image',
   resolutionKey: '4K',
@@ -118,6 +119,20 @@ describe('useGenerateSettingsSync (generate R22)', () => {
     await act(async () => hook.result.current.flush());
     const saved = h.store.saveProject.mock.calls[0]?.[0] as { generate: GenerateSettingsRecord };
     expect(saved.generate).toMatchObject({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
+  });
+
+  it('normal-map R1 and R5 the project\'s channel and Detail fill the panel, and a change of either is saved', async () => {
+    const h = harness({ generate: { ...SAVED, channel: 'normal', normalDetail: 4 } });
+    h.panel.getState().setSceneState({ hasModel: true, hasUvs: true, albedoPictureIds: ['a'], sourceIsSquare: true });
+    const hook = await seeded(h);
+    expect(h.panel.getState()).toMatchObject({ channel: 'normal', normalDetail: 4 });
+    act(() => {
+      h.panel.getState().setNormalDetail(1);
+      h.panel.getState().setChannel('albedo');
+    });
+    await act(async () => hook.result.current.flush());
+    const saved = h.store.saveProject.mock.calls[0]?.[0] as { generate: GenerateSettingsRecord };
+    expect(saved.generate).toMatchObject({ channel: 'albedo', normalDetail: 1 });
   });
 
   it('R22 nothing is saved before the delay has passed, and exactly one save when it has', async () => {

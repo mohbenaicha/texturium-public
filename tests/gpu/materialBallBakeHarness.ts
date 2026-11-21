@@ -1,7 +1,7 @@
 import { AmbientLight, Color, DirectionalLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, Scene, SphereGeometry, SRGBColorSpace, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import baseMaterialsFile from '../../src/materialgen/data/base-materials.json';
-import { GENERIC, parseBaseMaterials, type BaseMaterial } from '../../src/materialgen/masks/table/baseMaterials';
+import baseMaterialsFile from '../../src/materialMasks/data/base-materials.json';
+import { GENERIC, parseBaseMaterials, type BaseMaterial } from '../../src/materialMasks/table/baseMaterials';
 
 export interface MaterialBallSheet {
   ok: boolean;

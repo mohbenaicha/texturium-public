@@ -319,3 +319,17 @@ describe('createBrushStroke: safety', () => {
     expect(onEdited).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('createBrushStroke in a mask set (mask-mode R5)', () => {
+  it('mask-mode R5 a stamp is fixed at strength 100% and softness 0 whatever the sliders hold, and names the operation the user chose', () => {
+    const { store, stroke, stamps } = setup();
+    store.getState().enterSet([true, false, false, false, false, false], 'mask');
+    store.getState().setBrush({ sizePx: 60, strength: 20, softness: 0.8 });
+    stroke.start(100, 100);
+    expect(stamps()[0]).toMatchObject({ hardness: 1, strength: 1, op: 'add' });
+    stroke.end();
+    store.getState().selectOperation('restore');
+    stroke.start(100, 100);
+    expect(stamps().at(-1)).toMatchObject({ op: 'restore' });
+  });
+});

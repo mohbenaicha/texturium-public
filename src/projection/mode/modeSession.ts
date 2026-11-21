@@ -21,6 +21,8 @@ export type ModeSession = Pick<
   | 'weightRevision'
   | 'displayMaterial'
   | 'setDebugProjection'
+  | 'setMaskOpacity'
+  | 'setMaxAngle'
   | 'bake'
 >;
 

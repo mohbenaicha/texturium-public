@@ -17,7 +17,7 @@ export function buildGenerateInputs(projectId: string, state: GenerateState, siz
   return {
     projectId,
     prompt: state.prompt,
-    channel: state.channel,
+    channel: 'albedo', // a projection run makes albedo; Normal has its own run (normal-map R7)
     references: state.references.map((reference) => reference.blob),
     provider,
     modelId,

@@ -96,3 +96,14 @@ describe('applyEntryLayers', () => {
     expect(session.callsTo('setLayerActive').map((call) => call.args)).toHaveLength(6);
   });
 });
+
+describe('applyEntryLayers for a mask set (mask-mode R2)', () => {
+  it('mask-mode R2 the entry records the set kind and activates only the nearest layer', () => {
+    const store = createModeStore();
+    const session = createFakeProjectionSession();
+    const result = applyEntryLayers({ store, session, kind: 'mask', orbitViewDirection: { x: 0.1, y: 0, z: 1 }, viewDirections: CORE });
+    expect(result.ok).toBe(true);
+    expect(store.getState().kind).toBe('mask');
+    expect(store.getState().activeLayers).toEqual([false, false, true, false, false, false]);
+  });
+});

@@ -2,6 +2,7 @@
 // are copied unchanged. Bytes are copied raw, with no colour conversion, so nothing outside the border changes.
 uniform sampler2D uSource;
 uniform float uSize;
+uniform float uPick; // 1 (mask-mode R11): an empty texel takes the colour of its nearest filled neighbour instead of the mean; ties go to the lower texel index (the loop visits them in index order)
 
 void main() {
   ivec2 here = ivec2(gl_FragCoord.xy);
@@ -13,6 +14,8 @@ void main() {
   int size = int(uSize);
   vec3 sum = vec3(0.0);
   float count = 0.0;
+  float nearest = 1e9;
+  vec3 nearestColour = vec3(0.0);
   for (int y = -2; y <= 2; y++) {
     for (int x = -2; x <= 2; x++) {
       ivec2 there = here + ivec2(x, y);
@@ -21,8 +24,13 @@ void main() {
       if (other.a > 0.5) {
         sum += other.rgb;
         count += 1.0;
+        float distanceSquared = float(x * x + y * y);
+        if (distanceSquared < nearest) {
+          nearest = distanceSquared;
+          nearestColour = other.rgb;
+        }
       }
     }
   }
-  gl_FragColor = count > 0.0 ? vec4(sum / count, 1.0) : own;
+  gl_FragColor = count > 0.0 ? vec4(uPick > 0.5 ? nearestColour : sum / count, 1.0) : own;
 }

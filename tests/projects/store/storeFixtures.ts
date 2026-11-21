@@ -5,6 +5,7 @@ import { createBrowserProjectStore } from '../../../src/projects/createBrowserPr
 import type { NewProjectInput, NewSetInput, ProjectStore } from '../../../src/projects/ProjectStore';
 import { openProjectsDatabase, type ProjectsDatabase } from '../../../src/projects/storage/indexedDbRecords';
 import { createMemoryBlobStore, type MemoryBlobStore } from '../../../src/projects/storage/memoryBlobStore';
+import { paletteFor } from '../../../src/materialMasks';
 import { omit } from '../projectFixtures';
 
 export interface TestStore {
@@ -37,7 +38,7 @@ export function sampleNewProject(overrides: Partial<NewProjectInput> = {}): NewP
     name: 'Skarrik helmet',
     mesh: { id: 'mesh-1', name: 'helmet', vertexCount: 120, triangleCount: 200, uvSource: 'file' },
     model: bytes(1, 2, 3, 4),
-    generate: { prompt: '', referenceImages: [], channel: 'albedo', provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', atlasKey: '2K', atlasRender: 'grey', tileBorder: true, quality: 'medium', mode: 'standard', customPlan: null, customSetups: [] },
+    generate: { prompt: '', referenceImages: [], channel: 'albedo', normalDetail: 2, provider: 'gemini', modelId: 'gemini-3-pro-image', resolutionKey: '2K', atlasKey: '2K', atlasRender: 'grey', tileBorder: true, quality: 'medium', mode: 'standard', customPlan: null, customSetups: [] },
     ...overrides,
   };
 }
@@ -62,6 +63,7 @@ export function sampleNewSet(id: string, overrides: Partial<NewSetInput> = {}): 
   });
   return {
     id,
+    kind: 'albedo',
     createdAt: '2026-10-18T10:00:00.000Z',
     prompt: 'green armour',
     provider: 'gemini',
@@ -124,3 +126,9 @@ export function brushTile(layerIndex: number, tx: number, ty: number, fill: numb
 }
 
 export const neutralTile = (layerIndex: number, tx: number, ty: number): BrushTileRecord => brushTile(layerIndex, tx, ty, HALF_ONE);
+
+/** A mask set of three components: the albedo set's cameras and image, a plan in place of an enhanced prompt (mask-mode R21). */
+export function sampleNewMaskSet(id: string, overrides: Partial<NewSetInput> = {}): NewSetInput {
+  const components = [0, 1, 2].map((k) => ({ name: `part ${k}`, description: `what part ${k} is`, location: `where part ${k} is` }));
+  return sampleNewSet(id, { kind: 'mask', maskPlan: { albedoPictureId: 'pic-1', describeModelId: 'gpt-image-2.5-sunburst', userPrompt: '', components, palette: paletteFor(3) }, ...overrides });
+}

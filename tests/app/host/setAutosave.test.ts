@@ -7,14 +7,15 @@ const OK = { ok: true as const, value: undefined };
 const tile = (layerIndex: number, tx: number, ty: number): BrushTileRecord => ({ layerIndex, tx, ty, size: 64, halfFloats: new Uint16Array(64 * 64).fill(0x3000 + tx) });
 const values = (first: number) => ({ v: [first, 0.5, 0.5, 0.5, 0.5, 0.5] });
 
-function session(layerFirst: number, tiles: BrushTileRecord[] = []) {
-  return { exportState: vi.fn(() => ({ ok: true as const, value: { layerValues: values(layerFirst), changedBrushTiles: tiles } })) };
+function session(layerFirst: number, tiles: BrushTileRecord[] = [], maxAngleDeg?: number) {
+  return { exportState: vi.fn(() => ({ ok: true as const, value: { layerValues: values(layerFirst), changedBrushTiles: tiles, ...(maxAngleDeg === undefined ? {} : { maxAngleDeg }) } })) };
 }
 
 function harness(patch: { saveLayerValues?: () => Promise<typeof OK | ReturnType<typeof storeFailure>>; saveBrushTiles?: () => Promise<typeof OK | ReturnType<typeof storeFailure>> } = {}) {
   const store = {
     saveLayerValues: vi.fn(patch.saveLayerValues ?? (async () => OK)),
     saveBrushTiles: vi.fn(patch.saveBrushTiles ?? (async () => OK)),
+    saveMaxAngle: vi.fn<(setId: string, maxAngleDeg: number) => Promise<typeof OK | ReturnType<typeof storeFailure>>>(async () => OK),
   };
   const onFull = vi.fn();
   const autosave = createSetAutosave({ store: store as never, onFull });
@@ -52,6 +53,32 @@ describe('createSetAutosave (mode R30, R32)', () => {
     h.autosave.noteEdited('set-1', session(0.5));
     await vi.advanceTimersByTimeAsync(1500);
     expect(h.store.saveLayerValues).toHaveBeenCalledTimes(1);
+  });
+
+  it('engine R55 a changed max angle is written once, with the latest angle of the edits within 1.5 s', async () => {
+    const h = harness();
+    h.autosave.noteEdited('set-1', session(0.5, [], 70));
+    h.autosave.noteEdited('set-1', session(0.5, [], 45));
+    expect(h.store.saveMaxAngle).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(h.store.saveMaxAngle.mock.calls).toEqual([['set-1', 45]]);
+  });
+
+  it('engine R55 an edit that reports no angle change never touches the stored angle', async () => {
+    const h = harness();
+    h.autosave.noteEdited('set-1', session(0.5));
+    await h.autosave.flush();
+    expect(h.store.saveMaxAngle).not.toHaveBeenCalled();
+  });
+
+  it('engine R55 a failed angle write stays queued and the next flush writes it; a full disk calls onFull', async () => {
+    const h = harness();
+    h.store.saveMaxAngle.mockImplementationOnce(async () => storeFailure('quota-exceeded', 'no space'));
+    h.autosave.noteEdited('set-1', session(0.5, [], 30));
+    expect(await h.autosave.flush()).toMatchObject({ ok: false, error: { code: 'quota-exceeded' } });
+    expect(h.onFull).toHaveBeenCalledTimes(1);
+    expect(await h.autosave.flush()).toEqual(OK);
+    expect(h.store.saveMaxAngle).toHaveBeenLastCalledWith('set-1', 30);
   });
 
   it('R30 flush writes at once what is waiting', async () => {

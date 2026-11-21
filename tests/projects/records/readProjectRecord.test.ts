@@ -93,7 +93,6 @@ describe('readProjectRecord', () => {
       ['pictures[0].width', (raw) => void (((raw['pictures'] as RawRecord[])[0] as RawRecord)['width'] = 0)],
       ['pictures[0].origin.setId', (raw) => void ((((raw['pictures'] as RawRecord[])[0] as RawRecord)['origin'] as RawRecord)['setId'] = '')],
       ['generate.provider', (raw) => void ((raw['generate'] as RawRecord)['provider'] = 'claude')],
-      ['generate.channel', (raw) => void ((raw['generate'] as RawRecord)['channel'] = 'normal')],
       ['generate.referenceImages[0].blobKey', (raw) => void ((((raw['generate'] as RawRecord)['referenceImages'] as RawRecord[])[0] as RawRecord)['blobKey'] = '/abs.png')],
       ['setIds[1]', (raw) => void ((raw['setIds'] as unknown[])[1] = 4)],
       ['activeSetId', (raw) => void (raw['activeSetId'] = '')],

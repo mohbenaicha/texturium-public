@@ -33,7 +33,7 @@ describe('buildSessionGpu', () => {
   it('R35 a stored brush tile that cannot be uploaded returns an internal error and releases the core and brush resources', async () => {
     const result = await buildSessionGpu(
       {} as WebGLRenderer,
-      { geometry: new BufferGeometry(), cameras: [], images: sourceFromBitmap({ width: 64, height: 64 } as ImageBitmap), atlases: [createAtlasRecord([820, 820, 820, 820, 820, 820], 2048)], brushTiles: [{ layerIndex: 0, tx: 0, ty: 0, size: 64, halfFloats: new Uint16Array(64 * 64) }] },
+      { geometry: new BufferGeometry(), cameras: [], images: sourceFromBitmap({ width: 64, height: 64 } as ImageBitmap), atlases: [createAtlasRecord([820, 820, 820, 820, 820, 820], 2048)], brushTiles: [{ layerIndex: 0, tx: 0, ty: 0, size: 64, halfFloats: new Uint16Array(64 * 64) }], cutCos: { value: 0 } },
       new AllocationLedger(),
     );
     expect(result.ok).toBe(false);

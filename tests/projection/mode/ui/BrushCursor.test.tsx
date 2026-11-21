@@ -171,3 +171,15 @@ describe('BrushCursor', () => {
     expect(clock.isWaiting()).toBe(false);
   });
 });
+
+describe('BrushCursor in a mask set (mask-mode R7)', () => {
+  it('mask-mode R7 the cursor shows the size circle only: no inner circle and no strength number', () => {
+    const { store, move, radius } = setup();
+    act(() => store.getState().enterSet([true, false, false, false, false, false], 'mask'));
+    act(() => store.getState().setBrush({ sizePx: 90 }));
+    move(200, 150);
+    expect(radius('outer')).toBe(90);
+    expect(document.querySelector('[data-part="inner"]')).toBeNull();
+    expect(screen.getByTestId('brush-cursor').textContent).toBe('');
+  });
+});

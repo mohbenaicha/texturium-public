@@ -5,7 +5,7 @@ import type { ProgressHooks } from '../hooks';
 import { LAYER_COUNT } from '../weights/layerValues';
 import { createEmptyOverlapTable, type OverlapTable } from '../weights/overlapTable';
 import type { CoreResources } from './buildCoreResources';
-import { createLayerUniforms } from './layerUniforms';
+import { createUnlimitedLayerUniforms } from './layerUniforms';
 import { SHARPNESS_EXPONENT } from './reprojectParams';
 import overlapWeightsFragment from './shaders/overlapWeights.frag.glsl?raw';
 import { createUvMaterial } from './uvPassMaterial';
@@ -40,7 +40,8 @@ export function measureOverlap(
   });
   ledger.track(TARGET_NAME, { width: OVERLAP_SIZE_PX, height: OVERLAP_SIZE_PX, format: 'RGBA8' });
 
-  const uniforms = { ...createLayerUniforms(core), uFirstLayer: { value: 0 }, uSharp: { value: SHARPNESS_EXPONENT } };
+  // Without the set's max angle (R55): the table is measured once at entry and kept when the angle changes.
+  const uniforms = { ...createUnlimitedLayerUniforms(core), uFirstLayer: { value: 0 }, uSharp: { value: SHARPNESS_EXPONENT } };
   const material = createUvMaterial(overlapWeightsFragment, uniforms, false);
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;

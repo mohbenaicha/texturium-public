@@ -6,6 +6,8 @@ import type { ModeSession } from '../modeSession';
 import { modeStore, type ModeState } from '../modeStore';
 import { useSessionSnapshot } from '../useSessionSnapshot';
 import { BrushSliders } from './BrushSliders';
+import { MaskOpacitySlider } from './MaskOpacitySlider';
+import { MaxAngleSlider } from './MaxAngleSlider';
 import { ModeIndicator } from './ModeIndicator';
 import { OperationToggle } from './OperationToggle';
 import { ResetDialog } from './ResetDialog';
@@ -21,6 +23,8 @@ interface ProjectionToolbarProps {
   onEdited: () => void; // after a Reset, like after a stroke
   onExit: () => Promise<void>;
   onBake: (result: BakeResult) => Promise<void>;
+  /** Asked before the bake starts (mask-mode R13: "Replace the current material masks?"); false leaves everything as it is. */
+  confirmBake?: () => Promise<boolean>;
   onError: (error: EngineError) => void;
   onBusyChange?: (busy: boolean) => void; // true from the click on Exit or Bake, false once the app has settled it (the view blocks input meanwhile)
   locked?: boolean; // the app is leaving for another view: every button is off, like during Exit
@@ -29,7 +33,7 @@ interface ProjectionToolbarProps {
 const PROGRESS_FALLBACK = { rebuilding: 'Rebuilding graphics', baking: 'Baking' } as const;
 
 // R6-R8, R13, R14, R26, R28, R29: the floating toolbar, a column of compact rows at the bottom right of the free part of the viewport (layout in ProjectionToolbar.css).
-export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, onBake, onError, onBusyChange, locked: appLocked = false }: ProjectionToolbarProps): React.JSX.Element {
+export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, onBake, confirmBake, onError, onBusyChange, locked: appLocked = false }: ProjectionToolbarProps): React.JSX.Element {
   const mode = useModeSelector(store, (state) => state.mode);
   const operation = useModeSelector(store, (state) => state.operation);
   const brush = useModeSelector(store, (state) => state.brush);
@@ -40,6 +44,7 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
   const [exiting, setExiting] = useState(false);
   const [baking, setBaking] = useState(false);
 
+  const isMask = snapshot.kind === 'mask';
   const phase = snapshot.phase;
   // R30: from the click on Exit or Bake until the app has handled it, nothing may edit (the app is about to save and dispose the session).
   const locked = appLocked || exiting || baking || phase === 'baking';
@@ -89,6 +94,7 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
 
   const bake = async (): Promise<void> => {
     closeOpenStroke();
+    if (confirmBake !== undefined && !(await confirmBake())) return; // declined: nothing changes and the projection stays open (mask-mode R13)
     setBaking(true);
     onBusyChange?.(true);
     try {
@@ -99,6 +105,18 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
       setBaking(false);
       onBusyChange?.(false);
     }
+  };
+
+  const changeMaskOpacity = (opacity: number): void => {
+    const result = session.setMaskOpacity(opacity);
+    if (!result.ok) onError(result.error);
+  };
+
+  // R38: applied once per gesture (the slider commits on release); the app autosaves it like a stroke (R30).
+  const changeMaxAngle = (degrees: number): void => {
+    const result = session.setMaxAngle(degrees);
+    if (result.ok) onEdited();
+    else onError(result.error);
   };
 
   const changeDebug = (on: boolean): void => {
@@ -114,12 +132,15 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
         <div className="projection-toolbar__row">
           <span className="projection-toolbar__label">Blend mode</span>
           <ModeIndicator mode={mode} onChange={() => state.toggleMode()} disabled={locked} />
+          {isMask && <span className="projection-toolbar__badge">Mask</span>}
         </div>
-        <OperationToggle mode={mode} operation={operation} onSelect={(next) => state.selectOperation(next)} disabled={!editable} />
+        <OperationToggle mode={mode} operation={operation} kind={snapshot.kind} onSelect={(next) => state.selectOperation(next)} disabled={!editable} />
         {/* R6: Layer mode keeps this space (the same rows, unseen and out of reach), so the toolbar does not change height when the mode does. */}
         <div className="projection-toolbar__sliders" {...(mode === 'brush' ? {} : { 'data-placeholder': '', 'aria-hidden': true, inert: true })}>
-          <BrushSliders brush={brush} onChange={(patch) => state.setBrush(patch)} disabled={!editable || mode !== 'brush'} />
+          <BrushSliders brush={brush} kind={snapshot.kind} onChange={(patch) => state.setBrush(patch)} disabled={!editable || mode !== 'brush'} />
         </div>
+        {isMask && <MaskOpacitySlider opacity={snapshot.maskOpacity} hasUnderlay={snapshot.underlay} onChange={changeMaskOpacity} disabled={!editable} />}
+        <MaxAngleSlider degrees={snapshot.maxAngleDeg} onChange={changeMaxAngle} disabled={!editable} />
         <Toggle label="Debug view" hint="Colours each projection layer so you can see which one covers where." checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} dense />
         <div className="projection-toolbar__actions">
           <Button disabled={!editable} onClick={() => setResetOpen(true)}>
@@ -129,7 +150,7 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
             Exit
           </Button>
           <Button variant="primary" disabled={!editable} loading={baking} onClick={() => void bake()}>
-            Bake
+            {isMask ? 'Bake masks' : 'Bake'}
           </Button>
         </div>
         {working && (

@@ -3,14 +3,18 @@ import { storeFailure, type StoreResult } from '../storeError';
 import { FieldProblem, isRawRecord, readBlobKey, readChoice, readCount, readList, readNonEmptyText, readNumber, readObject, readOptional, readText, readTimestamp, type RawRecord } from './fieldReaders';
 import { applyMigrationSteps, type MigrationSteps } from './migrateProjectRecord';
 import { type GenerateSettingsRecord } from './projectRecords';
+import { readMaskPlan, type MaskPlan } from './maskPlanRecord';
 import { STORED_PROVIDERS } from './storedProviders';
 
 const LAYER_COUNT = 6;
 const FRACTION_SLACK = 1e-6; // rectangles are stored as fractions that were rounded when written
 const RESOLUTION_KEYS: readonly GenerateSettingsRecord['resolutionKey'][] = ['1K', '2K', '2.8K', '4K'];
 
-/** The set schema: 2 holds several images (custom R25). It is separate from the app-settings and project versions. */
-export const SET_SCHEMA_VERSION = 2;
+/** The set schema: 2 holds several images (custom R25); 3 adds `kind` and `maskPlan` (mask-mode R21). It is separate from the app-settings and project versions. */
+export const SET_SCHEMA_VERSION = 3;
+
+/** Which kind of projection this set is: the albedo colours of today, or flat material colours that become masks (mask-mode). */
+export type SetKind = 'albedo' | 'mask';
 
 // What one image was asked for (custom R26); quality is null for a set that was migrated from version 1, which did not record it.
 export interface SheetRequestRecord {
@@ -26,9 +30,11 @@ export interface SavedSetRecord {
   schemaVersion: number;
   projectId: string;
   id: string;
+  kind: SetKind;
+  maskPlan?: MaskPlan; // present exactly when kind is 'mask'
   createdAt: string;
   prompt: string;
-  enhancedPrompt?: string;
+  enhancedPrompt?: string; // absent on a mask set
   provider: GenerateSettingsRecord['provider'];
   modelId: string;
   atlases: AtlasRecord[];
@@ -37,6 +43,7 @@ export interface SavedSetRecord {
   images: ReturnedImageRecord[];
   sheetRequests: SheetRequestRecord[];
   layerValues: LayerValues;
+  maxAngleDeg?: number; // engine R55: 10 to 90; absent (a set from before the setting) reads as 90
   status: 'ready' | 'needs-rebake';
   baked?: { sizePx: number; at: string }; // the picture this made is found through PictureRecord.origin, not from here
 }
@@ -54,7 +61,10 @@ function upgradeSetFromV1(record: RawRecord): RawRecord {
   };
 }
 
-const SET_MIGRATION_STEPS: MigrationSteps = { 1: upgradeSetFromV1 };
+// 2 -> 3 (mask-mode R21): every earlier set is an albedo set with no plan.
+const upgradeSetFromV2 = (record: RawRecord): RawRecord => ({ ...record, kind: 'albedo' });
+
+const SET_MIGRATION_STEPS: MigrationSteps = { 1: upgradeSetFromV1, 2: upgradeSetFromV2 };
 
 function readCanvas(value: unknown, path: string): AtlasRecord['canvas'] {
   const raw = readObject(value, path);
@@ -156,6 +166,9 @@ function checkImagesAgree(record: SavedSetRecord): void {
   if (!record.cameras.some((camera) => camera.role === 'core' && camera.imageIndex !== null)) throw new FieldProblem('cameras'); // at least one core camera is enabled
 }
 
+// Engine R55: the stored max angle is 10 to 90 degrees (the engine's own range, kept here because projects may import engine types only).
+export const MAX_ANGLE_RANGE_DEG = { min: 10, max: 90 } as const;
+
 // Six numbers; anything outside 0..1 is pulled back in (engine data-model: clamped on load).
 function readLayerValues(value: unknown, path: string): LayerValues {
   const raw = readObject(value, path);
@@ -169,11 +182,18 @@ function readBaked(value: unknown, path: string): NonNullable<SavedSetRecord['ba
   return { sizePx: readCount(raw['sizePx'], `${path}.sizePx`, 1), at: readTimestamp(raw['at'], `${path}.at`) };
 }
 
+// mask-mode R21: a mask set has a plan and no enhanced prompt; an albedo set has no plan.
+function checkKindAgrees(record: SavedSetRecord): void {
+  if (record.kind === 'mask' && (record.maskPlan === undefined || record.enhancedPrompt !== undefined)) throw new FieldProblem('maskPlan');
+  if (record.kind === 'albedo' && record.maskPlan !== undefined) throw new FieldProblem('maskPlan');
+}
+
 function readSavedSetRecord(raw: RawRecord): SavedSetRecord {
   const record: SavedSetRecord = {
     schemaVersion: SET_SCHEMA_VERSION,
     projectId: readNonEmptyText(raw['projectId'], 'projectId'),
     id: readNonEmptyText(raw['id'], 'id'),
+    kind: readChoice(raw['kind'], 'kind', ['albedo', 'mask'] as const),
     createdAt: readTimestamp(raw['createdAt'], 'createdAt'),
     prompt: readText(raw['prompt'], 'prompt'),
     provider: readChoice(raw['provider'], 'provider', STORED_PROVIDERS),
@@ -190,6 +210,11 @@ function readSavedSetRecord(raw: RawRecord): SavedSetRecord {
   if (enhancedPrompt !== undefined) record.enhancedPrompt = enhancedPrompt;
   const baked = readOptional(raw['baked'], (present) => readBaked(present, 'baked'));
   if (baked) record.baked = baked;
+  const maxAngleDeg = readOptional(raw['maxAngleDeg'], (present) => Math.min(MAX_ANGLE_RANGE_DEG.max, Math.max(MAX_ANGLE_RANGE_DEG.min, readNumber(present, 'maxAngleDeg')))); // pulled into the range, like the layer values on load
+  if (maxAngleDeg !== undefined) record.maxAngleDeg = maxAngleDeg;
+  const maskPlan = readOptional(raw['maskPlan'], (present) => readMaskPlan(present, 'maskPlan'));
+  if (maskPlan) record.maskPlan = maskPlan;
+  checkKindAgrees(record);
   checkImagesAgree(record);
   return record;
 }

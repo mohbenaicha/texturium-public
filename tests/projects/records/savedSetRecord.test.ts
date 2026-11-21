@@ -4,7 +4,7 @@ import { omit, roundTripped } from '../projectFixtures';
 import { CORE_IDS, sampleNewSet } from '../store/storeFixtures';
 
 const stored = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
-  schemaVersion: 2,
+  schemaVersion: 3,
   projectId: 'p1',
   ...(roundTripped(sampleNewSet('set-1')) as Record<string, unknown>),
   ...overrides,
@@ -19,6 +19,19 @@ describe('stored projection set records', () => {
     const raw = stored({ enhancedPrompt: 'richer', baked: { sizePx: 4096, at: '2026-10-18T11:00:00.000Z' }, status: 'needs-rebake' });
     const result = migrateSavedSetRecord(raw);
     expect(result).toEqual({ ok: true, value: raw });
+  });
+
+  it('engine R55 a set stored before the max angle existed reads without one, and a stored angle reads back, clamped to 10..90', () => {
+    const plain = migrateSavedSetRecord(stored());
+    expect(plain.ok && plain.value).not.toHaveProperty('maxAngleDeg');
+    const kept = migrateSavedSetRecord(stored({ maxAngleDeg: 62 }));
+    expect(kept.ok && kept.value.maxAngleDeg).toBe(62);
+    const low = migrateSavedSetRecord(stored({ maxAngleDeg: 2 }));
+    expect(low.ok && low.value.maxAngleDeg).toBe(10);
+    const high = migrateSavedSetRecord(stored({ maxAngleDeg: 400 }));
+    expect(high.ok && high.value.maxAngleDeg).toBe(90);
+    const wrongType = migrateSavedSetRecord(stored({ maxAngleDeg: 'wide' }));
+    expect(!wrongType.ok && wrongType.error.code).toBe('corrupt');
   });
 
   it('R4 fields we do not know are dropped, at the top and inside the parts the store checks', () => {
@@ -270,7 +283,7 @@ describe('a version 1 set migrates to version 2 (custom R26)', () => {
     const result = migrateSavedSetRecord(v1());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.schemaVersion).toBe(2);
+    expect(result.value.schemaVersion).toBe(3);
     expect(result.value.images).toEqual([{ blobKey: 'sets/set-1/returned.png', sha256: 'abc123', width: 1024, height: 1024, mime: 'image/png' }]);
     expect(result.value.atlases).toHaveLength(1);
     expect(result.value.atlases[0]).toMatchObject({ canvas: { width: 2048, height: 2048 }, kind: 'core', cameraIds: CORE_IDS, squarePx: CORE_IDS.map(() => 820) });

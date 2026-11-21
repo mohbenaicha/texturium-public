@@ -10,9 +10,9 @@ const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 // R41: above the exclusive start the R52 ramp takes an even share from 64% to 100% within a tenth of the value range, so a drag amount
 // moves the value only a quarter as far there. The drag coordinate is the value itself below the start and stretched above it.
 const SLOW_ZONE_STRETCH = 4;
-const toDragCoordinate = (value: number): number =>
+export const toDragCoordinate = (value: number): number =>
   value <= EXCLUSIVE_VALUE_START ? value : EXCLUSIVE_VALUE_START + (value - EXCLUSIVE_VALUE_START) * SLOW_ZONE_STRETCH;
-const fromDragCoordinate = (coordinate: number): number =>
+export const fromDragCoordinate = (coordinate: number): number =>
   coordinate <= EXCLUSIVE_VALUE_START ? coordinate : EXCLUSIVE_VALUE_START + (coordinate - EXCLUSIVE_VALUE_START) / SLOW_ZONE_STRETCH;
 
 // R41: add (positive) or remove (negative) the amount on every active layer. Inactive layers keep their values, except that they

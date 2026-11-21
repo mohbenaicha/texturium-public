@@ -1,3 +1,4 @@
+import { LinearMipmapLinearFilter, NearestFilter } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AllocationLedger, bytesForTexture } from '../../../../src/projection/engine/budget/allocationLedger';
 import type { CameraRecord } from '../../../../src/projection/engine/capture/captureTypes';
@@ -210,5 +211,34 @@ describe('uploadCoreAtlas with several images (custom R21, R22, R24)', () => {
     const result = await uploadCoreAtlas(source, placed([0, 0, 1, 1, null, null]), atlases, new AllocationLedger());
     expect(!result.ok && [result.error.code, result.error.message]).toEqual(['image-unreadable', "The set's image 2 could not be read."]);
     expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a mask set (palette-snap, mask-mode R10)', () => {
+    const palette = [{ hex: '#FF0000' }, { hex: '#00FF00' }];
+
+    it('mask-mode R10 the texture is filtered nearest with no mipmaps, and the ledger counts no mip chain', async () => {
+      const ledger = new AllocationLedger();
+      const result = await uploadCoreAtlas(image(), cameras, [createAtlasRecord([400, 300, 360, 300, 200, 200, 100], 2048)], ledger, Number.POSITIVE_INFINITY, undefined, palette);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect([result.value.minFilter, result.value.magFilter]).toEqual([NearestFilter, NearestFilter]);
+      expect(result.value.generateMipmaps).toBe(false);
+      expect(ledger.entries().map((entry) => entry.bytes)).toEqual([bytesForTexture({ width: 400, height: 400, layers: 6, format: 'RGBA8', mips: false })]);
+    });
+
+    it('mask-mode R10 each tile is read one to one from the returned image, not resampled before it is classified', async () => {
+      await uploadCoreAtlas(image(), cameras, [createAtlasRecord([400, 300, 360, 300, 200, 200, 100], 2048)], new AllocationLedger(), Number.POSITIVE_INFINITY, undefined, palette);
+      expect(drawImage).toHaveBeenCalledTimes(6);
+      for (const call of drawImage.mock.calls) {
+        const [, , , sourceW, sourceH, , , destW, destH] = call as number[];
+        expect([sourceW, sourceH]).toEqual([destW, destH]);
+      }
+      expect(fillRect).not.toHaveBeenCalled(); // no snapshot-colour padding: outside the tile is none
+    });
+
+    it('mask-mode R10 the smooth path is unchanged when no palette is given: linear mip filtering', async () => {
+      const result = await uploadCoreAtlas(image(), cameras, [createAtlasRecord([400, 300, 360, 300, 200, 200, 100], 2048)], new AllocationLedger());
+      expect(result.ok && [result.value.minFilter, result.value.generateMipmaps]).toEqual([LinearMipmapLinearFilter, true]);
+    });
   });
 });

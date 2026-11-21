@@ -19,6 +19,10 @@ uniform float uUnlit;
 uniform float uExclusiveValue; // R52: the layer value at which a layer turns exclusive
 uniform float uExclusiveGain; // R52: the brush gain at which a layer turns exclusive
 uniform float uMaxGain;
+#ifdef HARD_BLEND
+uniform sampler2D uUnderlay; // mask-mode R9: the albedo picture in force, sampled in UV
+uniform float uMaskOpacity; // 1 shows the mask colour only; the bake always uses 1
+#endif
 #ifdef WEIGHT_SHARE
 uniform int uShareLayer; // R54: the layer whose share of the blend is drawn as grey instead of the colour
 #endif
@@ -47,6 +51,12 @@ void main() {
   float exclusive[6];
   float strongest = 0.0;
   float strongestWeight = 0.0; // the largest G of any core layer here, before exclusivity
+#ifdef HARD_BLEND
+  int winner = -1; // mask-mode R3: the layer whose colour the texel shows, found by (tier, weight, index)
+  float bestTier = 0.0;
+  float bestWeight = -1.0;
+  vec3 winnerColour = vec3(0.0);
+#endif
   for (int i = 0; i < 6; i++) {
     present[i] = 0.0;
     // The mip level comes from derivatives, taken before any branch so they stay defined.
@@ -64,6 +74,19 @@ void main() {
     float gm = g * edgeMultiplier(uLayerValue[i], reach, uRmax);
     vec2 brushInset = vec2(0.5 / uMapSize);
     float gain = texture(uBrush, vec3(clamp(uv, brushInset, 1.0 - brushInset), float(i))).r;
+#ifdef HARD_BLEND
+    // Must stay identical to weights/hardBlendWinner.ts. Tier 0: a none pixel (alpha 0) or a dead brush gain; 2: a claim; 1: competes. The first layer in index order wins a tie.
+    vec4 texel = textureLod(uCoreAtlas, vec3(clamp(uv, vec2(0.5 / uColorSize), vec2(1.0 - 0.5 / uColorSize)), float(i)), 0.0);
+    float tier = (texel.a < 0.5 || gain <= 0.5) ? 0.0 : (((gain >= 1.5 || uLayerValue[i] >= 0.95) && g > 0.001) ? 2.0 : 1.0);
+    float hardWeight = gm * gainWeight(gain, uExclusiveGain);
+    if (tier > 0.0 && (tier > bestTier || (tier == bestTier && hardWeight > bestWeight))) {
+      winner = i;
+      bestTier = tier;
+      bestWeight = hardWeight;
+      winnerColour = texel.rgb;
+    }
+    continue;
+#endif
     present[i] = 1.0;
     uvs[i] = uv;
     lods[i] = lod;
@@ -75,6 +98,27 @@ void main() {
     gmsum += gm;
     strongestWeight = max(strongestWeight, g);
   }
+#ifdef HARD_BLEND
+  // mask-mode R3: the winner's colour exactly (no sum, no aux base, no exclusivity); no winner is an uncovered texel. The weight preview draws the ownership of the layer asked for.
+#ifdef WEIGHT_SHARE
+  gl_FragColor = vec4(vec3(winner == uShareLayer ? 1.0 : 0.0), 1.0);
+  return;
+#else
+  bool hardReached = winner >= 0;
+  float hardShade = uUnlit > 0.5 ? 1.0 : 0.8 + 0.2 * dot(N, normalize(vec3(0.3, 0.8, 0.5)));
+  vec3 hardColour = hardReached ? winnerColour : uBg;
+#ifndef BAKE_UV
+  if (uMaskOpacity < 0.999) hardColour = mix(texture(uUnderlay, vUv).rgb, hardColour, uMaskOpacity); // display only, never in the bake (mask-mode R9)
+#endif
+#ifdef BAKE_UV
+  gl_FragColor = vec4(hardColour * hardShade, hardReached ? 1.0 : 0.6);
+#else
+  gl_FragColor = vec4(hardColour * hardShade, 1.0);
+#endif
+  #include <colorspace_fragment>
+  return;
+#endif
+#endif
   // Second pass: an exclusive layer keeps its weight and takes the others' away, gradually below full exclusiveness (R52).
   vec2 colorInset = vec2(0.5 / uColorSize);
   for (int i = 0; i < 6; i++) {

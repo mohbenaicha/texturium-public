@@ -25,7 +25,7 @@ import { buildDepthMaps } from './buildDepthMaps';
 import type { CoreResources } from './buildCoreResources';
 import { buildReachMaps } from './buildReachMaps';
 import { computeTileDestination } from './computeTileDestination';
-import { createCameraUniforms, createLayerUniforms } from './layerUniforms';
+import { createCameraUniforms, createUnlimitedLayerUniforms } from './layerUniforms';
 import { readTileSquarePx } from './cameraTile';
 import { createImageCursor, type ImageSource } from './imageSource';
 import { readTileBottomUp } from './readTileBottomUp';
@@ -139,8 +139,8 @@ export async function accumulateAuxBase(
     renderer.setRenderTarget(accumulation);
     renderer.clear();
 
-    // Texels a core layer already reaches.
-    const coverageMaterial = createUvMaterial(coreCoverageFragment, createLayerUniforms(core), false);
+    // Texels a core layer already reaches. Without the set's max angle (R55): the aux base is built once and not rebuilt when the angle changes.
+    const coverageMaterial = createUvMaterial(coreCoverageFragment, createUnlimitedLayerUniforms(core), false);
     try {
       draw(coverageMaterial, flags, true);
     } finally {

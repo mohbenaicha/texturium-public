@@ -13,7 +13,7 @@ export function createWeightShareMaterial(live: ShaderMaterial): ShaderMaterial 
   return new ShaderMaterial({
     vertexShader: live.vertexShader,
     fragmentShader: live.fragmentShader,
-    defines: { WEIGHT_SHARE: 1 },
+    defines: { ...live.defines, WEIGHT_SHARE: 1 }, // keeps HARD_BLEND, so a mask set's preview draws the ownership map (mask-mode R8)
     uniforms: { ...live.uniforms, uShareLayer: { value: 0 } },
     blending: NoBlending,
   });

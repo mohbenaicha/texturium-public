@@ -52,6 +52,7 @@ export function buildCustomSetRecord({ setId, createdAt, prompt, enhancedPrompt,
   const lead = kept[0]!.job.settings;
   return {
     id: setId,
+    kind: 'albedo' as const,
     createdAt,
     prompt,
     enhancedPrompt,

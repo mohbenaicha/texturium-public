@@ -3,9 +3,11 @@ import type { createSession, EngineError, LoadedModel, ProjectionSession, SetIma
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { runErrorFromEngine, runErrorFromStore } from '../generateRunErrors';
+import { pickUnderlayPicture } from './pickUnderlayPicture';
 
 export interface EnterSetDeps {
-  store: Pick<ProjectStore, 'loadSet' | 'readBlob' | 'loadBrushTiles'>;
+  store: Pick<ProjectStore, 'loadSet' | 'readBlob' | 'loadBrushTiles' | 'loadProject'>;
+  materials?: readonly { index: number }[]; // the shown model's materials: a mask set shows the albedo that is in force on all of them (mask-mode R9)
   engine: { createSession: typeof createSession };
   renderer: Parameters<typeof createSession>[0];
   model: LoadedModel;
@@ -35,6 +37,20 @@ function stockSetImages(projectId: string, set: SavedSetRecord, deps: EnterSetDe
   };
 }
 
+// mask-mode R9: the albedo picture shown under a mask set, or undefined when there is no single albedo or its file cannot be read (the set still opens).
+async function readUnderlay(projectId: string, deps: EnterSetDeps): Promise<ImageBitmap | undefined> {
+  const project = await deps.store.loadProject(projectId);
+  if (!project.ok) return undefined;
+  const picture = pickUnderlayPicture(project.value, deps.materials ?? []);
+  if (picture === null) return undefined;
+  try {
+    const blob = await deps.store.readBlob(projectId, picture.blobKey);
+    return blob === null ? undefined : await deps.decodeImage(blob);
+  } catch {
+    return undefined;
+  }
+}
+
 // Mode R31: opens a stored set in the engine: its record, its stored brush tiles and its images (read by the engine as it needs them).
 export async function runEnterSet(projectId: string, setId: string, deps: EnterSetDeps): Promise<EnterOutcome> {
   const loaded = await deps.store.loadSet(setId);
@@ -44,12 +60,20 @@ export async function runEnterSet(projectId: string, setId: string, deps: EnterS
 
   const tiles = await deps.store.loadBrushTiles(setId);
   if (!tiles.ok) return failure(runErrorFromStore(tiles.error));
+  const underlay = set.kind === 'mask' ? await readUnderlay(projectId, deps) : undefined;
   try {
     await deps.waitForPaint();
-    const session = await deps.engine.createSession(deps.renderer, deps.model, set, stockSetImages(projectId, set, deps), tiles.value);
-    if (!session.ok) return failure(runErrorFromEngine(session.error));
-    return { ok: true, value: { set, session: session.value } };
+    const images = stockSetImages(projectId, set, deps);
+    const session = set.kind === 'mask'
+      ? await deps.engine.createSession(deps.renderer, deps.model, { ...set, palette: set.maskPlan?.palette ?? [] }, images, tiles.value, {}, underlay ? { underlay } : undefined)
+      : await deps.engine.createSession(deps.renderer, deps.model, set, images, tiles.value);
+    if (!session.ok) {
+      underlay?.close();
+      return failure(runErrorFromEngine(session.error));
+    }
+    return { ok: true, value: { set, session: session.value } }; // a session that was given the underlay owns it now
   } catch (error) {
+    underlay?.close();
     return failure({ category: 'engine', retryable: true, message: 'The projection set could not be opened.', details: error instanceof Error ? error.message : String(error) });
   }
 }

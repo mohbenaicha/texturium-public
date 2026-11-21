@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSetOperations, isNeutralTile, isValidTile } from '../../../src/projects/operations/setOperations';
 import { createProjectOperations } from '../../../src/projects/operations/projectOperations';
+import { bakeSetId } from '../projectFixtures';
 import { blobBytes, brushTile, bytes, neutralTile, sampleNewProject, sampleNewSet } from '../store/storeFixtures';
 import { createOperationsTestWithProject } from './operationsFixtures';
 
@@ -47,7 +48,7 @@ describe('set operations on a context', () => {
     const input = { ...sampleNewSet('set-1'), projectId: 'liar', schemaVersion: 7 };
     await sets.saveSet(projectId, input);
     const loaded = await sets.loadSet('set-1');
-    expect(loaded.ok && [loaded.value.projectId, loaded.value.schemaVersion]).toEqual([projectId, 2]);
+    expect(loaded.ok && [loaded.value.projectId, loaded.value.schemaVersion]).toEqual([projectId, 3]);
   });
 
   it('projects R4 a set id that is already used by another project is refused and that project keeps its set', async () => {
@@ -94,6 +95,33 @@ describe('set operations on a context', () => {
     expect(await sets.saveLayerValues('set-1', { v: [-0.01, 0, 0, 0, 0, 0] })).toMatchObject({ ok: false, error: { code: 'corrupt' } });
     const loaded = await sets.loadSet('set-1');
     expect(loaded.ok && loaded.value.layerValues.v).toEqual([0, 1, 0, 1, 0, 1]);
+  });
+
+  it('engine R55 saving the max angle patches only that field, so the stored layer values and status stay as they were', async () => {
+    const { context, projectId } = await createOperationsTestWithProject();
+    const sets = createSetOperations(context);
+    await sets.saveSet(projectId, sampleNewSet('set-1'));
+    await sets.saveLayerValues('set-1', { v: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6] });
+    expect(await sets.saveMaxAngle('set-1', 55)).toEqual({ ok: true, value: undefined });
+    const loaded = await sets.loadSet('set-1');
+    expect(loaded.ok && [loaded.value.maxAngleDeg, loaded.value.layerValues.v, loaded.value.status]).toEqual([55, [0.1, 0.2, 0.3, 0.4, 0.5, 0.6], 'ready']);
+  });
+
+  it('engine R55 a max angle outside 10..90 or not a number is refused and the stored one stays', async () => {
+    const { context, projectId } = await createOperationsTestWithProject();
+    const sets = createSetOperations(context);
+    await sets.saveSet(projectId, sampleNewSet('set-1'));
+    await sets.saveMaxAngle('set-1', 10);
+    for (const bad of [9.9, 90.1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(await sets.saveMaxAngle('set-1', bad), String(bad)).toMatchObject({ ok: false, error: { code: 'corrupt' } });
+    }
+    const loaded = await sets.loadSet('set-1');
+    expect(loaded.ok && loaded.value.maxAngleDeg).toBe(10);
+  });
+
+  it('engine R55 saving the max angle of a set that does not exist reports not-found', async () => {
+    const { context } = await createOperationsTestWithProject();
+    expect(await createSetOperations(context).saveMaxAngle('missing', 40)).toMatchObject({ ok: false, error: { code: 'not-found' } });
   });
 
   it('projects R4 saved tiles come back without the set id, and a later neutral tile at the same place removes the stored one', async () => {
@@ -173,7 +201,7 @@ describe('set operations on a context', () => {
     await sets.saveBake('set-1', bytes(3), 1024);
     const project = await projects.loadProject(projectId);
     const pictures = project.ok ? project.value.pictures : [];
-    expect(pictures.map((picture) => [picture.origin.setId, picture.width])).toEqual([
+    expect(pictures.map((picture) => [bakeSetId(picture), picture.width])).toEqual([
       ['set-1', 512],
       ['set-2', 512],
       ['set-1', 1024],

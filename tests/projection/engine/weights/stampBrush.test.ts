@@ -4,6 +4,7 @@ import type { CoreResources } from '../../../../src/projection/engine/reproject/
 import type { BrushMaps } from '../../../../src/projection/engine/weights/brushMaps';
 import { stampBrush, type BrushStamp } from '../../../../src/projection/engine/weights/stampBrush';
 import { FULL_EXPOSURE } from '../../../../src/projection/engine/weights/strokeCoverage';
+import type { TileKey } from '../../../../src/projection/engine/weights/undoStack';
 import { createCameraRecord } from '../../../support/fakeRenderer';
 
 const MAP_SIZE = 64;
@@ -46,14 +47,16 @@ function setup() {
     cameras: Array.from({ length: 6 }, (_, i) => createCameraRecord(`core-${i}`)),
     dispose: () => undefined,
   } as CoreResources;
-  const stamp = (op: BrushStamp['op'], strength = 0.5, exposure?: number): void =>
-    void stampBrush(
+  const stamp = (op: BrushStamp['op'], strength = 0.5, exposure?: number, active = [true, true, false, false, false, false], enabled?: boolean[]): TileKey[] =>
+    stampBrush(
       renderer,
       brush,
       core,
       { point: [0, 0, 0], radiusWorld: 0.3, hardness: 0.5, strength, op, ...(exposure === undefined ? {} : { exposure }) },
-      [true, true, false, false, false, false],
+      active,
       [0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+      undefined,
+      enabled,
     );
   return { drawn, disposed, stamp, scratchTarget, coverageTarget };
 }
@@ -92,6 +95,35 @@ describe('stampBrush', () => {
     expect(material.uniforms.uExposure!.value).toBe(0);
     stamp('add', 0.5, Number.NaN);
     expect(material.uniforms.uExposure!.value).toBe(0);
+  });
+
+  it('mask-mode R5 a claim writes every enabled layer (not only the active one) and names the active layer to the shader', () => {
+    const { drawn, stamp } = setup();
+    const tiles = stamp('claim', 1, undefined, [false, false, true, false, false, false], [true, true, true, true, false, false]);
+    const layers = new Set(tiles.map((tile) => tile.layer));
+    expect([...layers].sort()).toEqual([0, 1, 2, 3]);
+    const material = drawn[0] as ShaderMaterial;
+    expect(material.uniforms.uOp!.value).toBe(4);
+    expect(material.uniforms.uClaimLayer!.value).toBe(2);
+  });
+
+  it('mask-mode R5 a claim with no active layer does nothing', () => {
+    const { drawn, stamp } = setup();
+    expect(stamp('claim', 1, undefined, [false, false, false, false, false, false])).toEqual([]);
+    expect(drawn).toHaveLength(0);
+  });
+
+  it('mask-mode R5 restore-all writes every enabled layer, active or not, and needs no active layer', () => {
+    const { drawn, stamp } = setup();
+    const tiles = stamp('restoreAll', 1, undefined, [false, false, false, false, false, false], [true, false, true, false, false, false]);
+    expect([...new Set(tiles.map((tile) => tile.layer))].sort()).toEqual([0, 2]);
+    expect((drawn[0] as ShaderMaterial).uniforms.uOp!.value).toBe(5);
+  });
+
+  it('mask-mode R5 the other operations still write only the active layers', () => {
+    const { stamp } = setup();
+    const tiles = stamp('add', 0.5, undefined, [true, false, false, false, false, false], [true, true, true, true, true, true]);
+    expect([...new Set(tiles.map((tile) => tile.layer))]).toEqual([0]);
   });
 
   it('R53 the stamp reads the stroke coverage and writes the new gain and coverage from the scratch into the maps and the coverage buffer', () => {

@@ -60,7 +60,13 @@ export function SavedSetsList({ rows, disabledReason, enterError, onEnter, onDel
               <div className="saved-sets__text">
                 <time dateTime={row.set.createdAt}>{new Date(row.set.createdAt).toLocaleString()}</time>
                 <span className="saved-sets__prompt">{row.set.prompt}</span>
-                {row.set.status === 'needs-rebake' && <span className="saved-sets__mark">Needs re-bake</span>}
+                {row.set.kind === 'mask' && (
+                  <>
+                    <span className="saved-sets__mark">Mask</span>
+                    <span className="saved-sets__count">{`${row.set.maskPlan?.components.length ?? 0} materials`}</span>
+                  </>
+                )}
+                {row.set.status === 'needs-rebake' &&<span className="saved-sets__mark">Needs re-bake</span>}
               </div>
               <div className="saved-sets__actions">
                 <Button variant="primary" disabled={disabledReason !== null} onClick={() => onEnter(row.set.id)}>

@@ -42,27 +42,55 @@ function weldVertices(geometry: BufferGeometry): WeldedMesh {
   return { positions, weldedId };
 }
 
-// Each welded vertex takes the mean colour of the covered texels under its face corners. Colours are averaged as stored.
+// 'average' (colour): the mean of the covered texels' colours. 'pick' (mask-mode R11): one existing colour, never a blend, so every texel stays
+// an exact palette colour; each rule below says which one.
+export type FillMode = 'average' | 'pick';
+
+const packColour = (color: Uint8ClampedArray, texel: number): number => (color[texel * 4]! << 16) | (color[texel * 4 + 1]! << 8) | color[texel * 4 + 2]!;
+
+// Each welded vertex takes the mean colour of the covered texels under its face corners (colours are averaged as stored), or in pick mode
+// the colour most of those texels hold (ties: the lower packed RGB value).
 function colourVerticesFromCoveredTexels(
   geometry: BufferGeometry,
   welded: WeldedMesh,
   sizePx: number,
   color: Uint8ClampedArray,
   covered: Uint8Array,
+  mode: FillMode,
 ): { colours: Float32Array; has: Uint8Array } {
   const uv = geometry.getAttribute('uv');
   const index = geometry.index!;
   const vertexCount = welded.positions.length / 3;
   const sum = new Float32Array(vertexCount * 3);
   const count = new Int32Array(vertexCount);
+  const votes: Map<number, number>[] = mode === 'pick' ? Array.from({ length: vertexCount }, () => new Map<number, number>()) : [];
   const clamp = (value: number): number => Math.min(sizePx - 1, Math.max(0, value));
   for (let corner = 0; corner < index.count; corner += 1) {
     const v = index.getX(corner);
     const texel = clamp(Math.floor(uv.getY(v) * sizePx)) * sizePx + clamp(Math.floor(uv.getX(v) * sizePx));
     if (!covered[texel]) continue;
     const p = welded.weldedId[v]!;
+    if (mode === 'pick') {
+      const packed = packColour(color, texel);
+      votes[p]!.set(packed, (votes[p]!.get(packed) ?? 0) + 1);
+      count[p]! += 1;
+      continue;
+    }
     for (let c = 0; c < 3; c += 1) sum[p * 3 + c]! += color[texel * 4 + c]!;
     count[p]! += 1;
+  }
+  if (mode === 'pick') {
+    const picked = new Float32Array(vertexCount * 3);
+    const hasPicked = new Uint8Array(vertexCount);
+    for (let p = 0; p < vertexCount; p += 1) {
+      let best = -1;
+      let bestVotes = 0;
+      for (const [packed, n] of votes[p]!) if (n > bestVotes || (n === bestVotes && packed < best)) [best, bestVotes] = [packed, n];
+      if (bestVotes === 0) continue;
+      picked.set([(best >> 16) & 255, (best >> 8) & 255, best & 255], p * 3);
+      hasPicked[p] = 1;
+    }
+    return { colours: picked, has: hasPicked };
   }
   const colours = new Float32Array(vertexCount * 3);
   const has = new Uint8Array(vertexCount);
@@ -75,7 +103,8 @@ function colourVerticesFromCoveredTexels(
 }
 
 // Spreads colour along mesh edges to the vertices that have none, weighting neighbours by 1 / distance^2, until nothing changes.
-function propagateAlongEdges(geometry: BufferGeometry, welded: WeldedMesh, colours: Float32Array, has: Uint8Array): void {
+// In pick mode an uncoloured vertex takes the colour of its nearest coloured neighbour instead (ties: the lower vertex id).
+function propagateAlongEdges(geometry: BufferGeometry, welded: WeldedMesh, colours: Float32Array, has: Uint8Array, mode: FillMode): void {
   const index = geometry.index!;
   const vertexCount = welded.positions.length / 3;
   const neighbours: Set<number>[] = Array.from({ length: vertexCount }, () => new Set<number>());
@@ -100,6 +129,16 @@ function propagateAlongEdges(geometry: BufferGeometry, welded: WeldedMesh, colou
   for (;;) {
     const reached: { p: number; rgb: [number, number, number] }[] = [];
     for (const p of pending) {
+      if (mode === 'pick') {
+        let nearest = -1;
+        let nearestDistance = Number.POSITIVE_INFINITY;
+        for (const n of [...neighbours[p]!].sort((a, b) => a - b)) {
+          const d = has[n] ? distanceSquared(p, n) : Number.POSITIVE_INFINITY;
+          if (d < nearestDistance) [nearest, nearestDistance] = [n, d];
+        }
+        if (nearest >= 0) reached.push({ p, rgb: [colours[nearest * 3]!, colours[nearest * 3 + 1]!, colours[nearest * 3 + 2]!] });
+        continue;
+      }
       let weightSum = 0;
       const rgb: [number, number, number] = [0, 0, 0];
       for (const n of neighbours[p]!) {
@@ -119,7 +158,8 @@ function propagateAlongEdges(geometry: BufferGeometry, welded: WeldedMesh, colou
   }
 }
 
-// Rasterises each triangle in UV space and gives the uncovered texels the barycentric blend of the coloured vertices.
+// Rasterises each triangle in UV space and gives the uncovered texels the barycentric blend of the coloured vertices; in pick mode the
+// colour of the nearest corner (the largest weight, ties: the first corner).
 function writeBackByBarycentric(
   geometry: BufferGeometry,
   welded: WeldedMesh,
@@ -128,6 +168,7 @@ function writeBackByBarycentric(
   covered: Uint8Array,
   colours: Float32Array,
   has: Uint8Array,
+  mode: FillMode,
 ): Uint8Array {
   const uv = geometry.getAttribute('uv');
   const index = geometry.index!;
@@ -156,6 +197,12 @@ function writeBackByBarycentric(
         const weights = [l0, l1, l2].map((l, k) => (has[p[k]!] ? Math.max(l, BARYCENTRIC_SLACK) : 0));
         const total = weights[0]! + weights[1]! + weights[2]!;
         if (total <= 0) continue;
+        if (mode === 'pick') {
+          const nearest = p[weights[1]! > weights[0]! && weights[1]! >= weights[2]! ? 1 : weights[2]! > weights[0]! && weights[2]! > weights[1]! ? 2 : 0]!;
+          color.set([colours[nearest * 3]!, colours[nearest * 3 + 1]!, colours[nearest * 3 + 2]!], texel * 4);
+          filled[texel] = 1;
+          continue;
+        }
         for (let c = 0; c < 3; c += 1) {
           color[texel * 4 + c] = (colours[p[0] * 3 + c]! * weights[0]! + colours[p[1] * 3 + c]! * weights[1]! + colours[p[2] * 3 + c]! * weights[2]!) / total;
         }
@@ -166,8 +213,9 @@ function writeBackByBarycentric(
   return filled;
 }
 
-// Texels of faces whose vertices never got a colour (slivers) take the mean of their 8 image neighbours, a ring at a time.
-function pushIntoLeftoverTexels(sizePx: number, color: Uint8ClampedArray, covered: Uint8Array, filled: Uint8Array): { pushed: number; remaining: number } {
+// Texels of faces whose vertices never got a colour (slivers) take the mean of their 8 image neighbours, a ring at a time; in pick mode
+// the colour of the nearest of them (a side neighbour before a diagonal one, then the lower texel index).
+function pushIntoLeftoverTexels(sizePx: number, color: Uint8ClampedArray, covered: Uint8Array, filled: Uint8Array, mode: FillMode): { pushed: number; remaining: number } {
   let remaining: number[] = [];
   for (let t = 0; t < sizePx * sizePx; t += 1) if (color[t * 4 + 3]! > MESH_ALPHA && !covered[t] && !filled[t]) remaining.push(t);
   const start = remaining.length;
@@ -178,6 +226,8 @@ function pushIntoLeftoverTexels(sizePx: number, color: Uint8ClampedArray, covere
       const y = (t - x) / sizePx;
       let n = 0;
       const rgb: [number, number, number] = [0, 0, 0];
+      let nearest = -1;
+      let nearestDistance = Number.POSITIVE_INFINITY;
       for (let dy = -1; dy <= 1; dy += 1) {
         for (let dx = -1; dx <= 1; dx += 1) {
           const nx = x + dx;
@@ -185,11 +235,17 @@ function pushIntoLeftoverTexels(sizePx: number, color: Uint8ClampedArray, covere
           if ((dx === 0 && dy === 0) || nx < 0 || ny < 0 || nx >= sizePx || ny >= sizePx) continue;
           const u = ny * sizePx + nx;
           if (!covered[u] && !filled[u]) continue;
+          if (mode === 'pick') {
+            const d = dx * dx + dy * dy;
+            if (d < nearestDistance || (d === nearestDistance && u < nearest)) [nearest, nearestDistance] = [u, d];
+            continue;
+          }
           n += 1;
           for (let c = 0; c < 3; c += 1) rgb[c]! += color[u * 4 + c]!;
         }
       }
-      if (n > 0) updates.push({ t, rgb: [rgb[0] / n, rgb[1] / n, rgb[2] / n] });
+      if (nearest >= 0) updates.push({ t, rgb: [color[nearest * 4]!, color[nearest * 4 + 1]!, color[nearest * 4 + 2]!] });
+      else if (n > 0) updates.push({ t, rgb: [rgb[0] / n, rgb[1] / n, rgb[2] / n] });
     }
     if (updates.length === 0) break;
     for (const { t, rgb } of updates) {
@@ -203,12 +259,12 @@ function pushIntoLeftoverTexels(sizePx: number, color: Uint8ClampedArray, covere
 
 // R18: texels no view reached are filled from surface neighbours, not UV neighbours. `color` is RGBA (top row first, alpha above
 // 127 marks a mesh texel) and is changed in place; `covered` marks the texels a view reached and is left alone.
-export function fillUncoveredTexels(geometry: BufferGeometry, sizePx: number, color: Uint8ClampedArray, covered: Uint8Array): FillStats {
+export function fillUncoveredTexels(geometry: BufferGeometry, sizePx: number, color: Uint8ClampedArray, covered: Uint8Array, mode: FillMode = 'average'): FillStats {
   const welded = weldVertices(geometry);
-  const { colours, has } = colourVerticesFromCoveredTexels(geometry, welded, sizePx, color, covered);
-  propagateAlongEdges(geometry, welded, colours, has);
-  const filled = writeBackByBarycentric(geometry, welded, sizePx, color, covered, colours, has);
-  const leftovers = pushIntoLeftoverTexels(sizePx, color, covered, filled);
+  const { colours, has } = colourVerticesFromCoveredTexels(geometry, welded, sizePx, color, covered, mode);
+  propagateAlongEdges(geometry, welded, colours, has, mode);
+  const filled = writeBackByBarycentric(geometry, welded, sizePx, color, covered, colours, has, mode);
+  const leftovers = pushIntoLeftoverTexels(sizePx, color, covered, filled, mode);
 
   let meshTexels = 0;
   let coveredTexels = 0;

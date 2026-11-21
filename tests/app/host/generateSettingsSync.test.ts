@@ -8,6 +8,7 @@ const base: GenerateSettingsRecord = {
   prompt: 'old',
   referenceImages: [],
   channel: 'albedo',
+  normalDetail: 2,
   provider: 'gemini',
   modelId: 'gemini-3-pro-image',
   resolutionKey: '2K',
@@ -42,6 +43,7 @@ describe('recordFromPanelSettings (R22)', () => {
       prompt: 'new',
       referenceImages: [{ id: 'r1', blobKey: referenceBlobKey('r1'), name: 'r1.png', width: 8, height: 4 }],
       channel: 'albedo',
+      normalDetail: 2,
       provider: 'openai',
       modelId: 'gpt-image-2.5-sunburst',
       resolutionKey: '4K',
@@ -61,6 +63,19 @@ describe('recordFromPanelSettings (R22)', () => {
     const saved = recordFromPanelSettings(panel({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] }), base);
     expect(saved).toMatchObject({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
     expect(panelSettingsFromRecord(saved, () => null).settings).toMatchObject({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
+  });
+
+  it('normal-map R1 the chosen channel and normal-map R5 the Detail go into the record and come back out', () => {
+    const saved = recordFromPanelSettings(panel({ channel: 'normal', normalDetail: 4 }), base);
+    expect(saved).toMatchObject({ channel: 'normal', normalDetail: 4 });
+    expect(panelSettingsFromRecord(saved, () => null).settings).toMatchObject({ channel: 'normal', normalDetail: 4 });
+    const metal = recordFromPanelSettings(panel({ channel: 'metal-rough' }), base);
+    expect(panelSettingsFromRecord(metal, () => null).settings.channel).toBe('metal-rough');
+  });
+
+  it('normal-map R1 a panel that does not say keeps the stored channel and Detail', () => {
+    const stored = { ...base, channel: 'normal' as const, normalDetail: 3 as const };
+    expect(recordFromPanelSettings(panel(), stored)).toMatchObject({ channel: 'normal', normalDetail: 3 });
   });
 
   it('R22 a choice the panel has not made yet keeps the stored value, so the record is always complete', () => {

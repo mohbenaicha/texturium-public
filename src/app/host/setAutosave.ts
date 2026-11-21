@@ -3,10 +3,13 @@ import { createDebouncedSaver } from '../../projects/autosave/debouncedSaver';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { StoreResult } from '../../projects/storeError';
 
-type Edit = { kind: 'layers'; setId: string; layerValues: LayerValues } | { kind: 'tile'; setId: string; tile: BrushTileRecord };
+type Edit =
+  | { kind: 'layers'; setId: string; layerValues: LayerValues }
+  | { kind: 'angle'; setId: string; maxAngleDeg: number }
+  | { kind: 'tile'; setId: string; tile: BrushTileRecord };
 
 interface SetAutosaveDeps {
-  store: Pick<ProjectStore, 'saveLayerValues' | 'saveBrushTiles'>;
+  store: Pick<ProjectStore, 'saveLayerValues' | 'saveMaxAngle' | 'saveBrushTiles'>;
   onFull: () => void; // the disk is full or unavailable: the app shows the quota warning
   delayMs?: number;
 }
@@ -32,6 +35,9 @@ export function createSetAutosave({ store, onFull, delayMs }: SetAutosaveDeps): 
         if (value.kind === 'layers') {
           const saved = await store.saveLayerValues(value.setId, value.layerValues);
           if (!saved.ok) return saved;
+        } else if (value.kind === 'angle') {
+          const saved = await store.saveMaxAngle(value.setId, value.maxAngleDeg);
+          if (!saved.ok) return saved;
         } else {
           tilesBySet.set(value.setId, [...(tilesBySet.get(value.setId) ?? []), value.tile]);
         }
@@ -49,6 +55,7 @@ export function createSetAutosave({ store, onFull, delayMs }: SetAutosaveDeps): 
       const exported = session.exportState();
       if (!exported.ok) return exported;
       saver.queue(`layers:${setId}`, { kind: 'layers', setId, layerValues: exported.value.layerValues });
+      if (exported.value.maxAngleDeg !== undefined) saver.queue(`angle:${setId}`, { kind: 'angle', setId, maxAngleDeg: exported.value.maxAngleDeg });
       for (const tile of exported.value.changedBrushTiles) saver.queue(`tile:${setId}:${tile.layerIndex}.${tile.tx}.${tile.ty}`, { kind: 'tile', setId, tile });
       return { ok: true, value: undefined };
     },

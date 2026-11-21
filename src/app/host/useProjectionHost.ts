@@ -5,6 +5,7 @@ import { flushOnTabHide } from '../../projects/autosave/flushOnTabHide';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { ModelMaterialRecord, Viewport } from '../../viewport';
+import type { MasksController } from '../masks/MasksController';
 import { runDeleteSet } from './deleteSetFlow';
 import { encodeBakePng } from './encodeBakePng';
 import { runEnterSet } from './enterSetFlow';
@@ -25,7 +26,8 @@ interface ProjectionHostDeps {
 const defaultDeps: ProjectionHostDeps = { createSession, decodeImage: (blob) => createImageBitmap(blob), encodePng: encodeBakePng, waitForPaint };
 
 export interface ProjectionHostOptions {
-  store: Pick<ProjectStore, 'loadProject' | 'loadSet' | 'deleteSet' | 'readBlob' | 'loadBrushTiles' | 'saveLayerValues' | 'saveBrushTiles' | 'saveBake' | 'applyPicture'>;
+  store: Pick<ProjectStore, 'loadProject' | 'loadSet' | 'deleteSet' | 'readBlob' | 'loadBrushTiles' | 'saveLayerValues' | 'saveMaxAngle' | 'saveBrushTiles' | 'saveBake' | 'applyPicture' | 'markSetBaked'>;
+  masks?: Pick<MasksController, 'replace' | 'flush'>; // a Bake masks hands its labels to the project's masks controller (mask-mode R13); a projection opens only after its pending save (R14)
   projectId: string;
   viewport: Pick<Viewport, 'renderer' | 'on'> | null;
   engineModel: LoadedModel | null;
@@ -70,7 +72,7 @@ interface LiveSet {
  * leaving it (Exit or Bake) and giving it up when the project is left.
  */
 export function useProjectionHost(options: ProjectionHostOptions): ProjectionHost {
-  const { store, projectId, viewport, engineModel, canWrite, taskRunning, reportFull, materials, onPicturesChanged, deps = defaultDeps } = options;
+  const { store, masks, projectId, viewport, engineModel, canWrite, taskRunning, reportFull, materials, onPicturesChanged, deps = defaultDeps } = options;
   const [state, dispatch] = useReducer(reduceHostState, initialHostState);
   const live = useRef<LiveSet | null>(null);
   const working = useRef(false); // an Enter or a leave is running: a second one is refused at once
@@ -120,7 +122,8 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       }
       working.current = true;
       dispatch({ type: 'entering' });
-      const outcome = await runEnterSet(projectId, setId, { store, engine: { createSession: deps.createSession }, renderer: viewport.renderer, model: engineModel, decodeImage: deps.decodeImage, waitForPaint: deps.waitForPaint });
+      await masks?.flush(); // mask-mode R14: the owned pictures are current on disk before a projection opens
+      const outcome = await runEnterSet(projectId, setId, { store, engine: { createSession: deps.createSession }, renderer: viewport.renderer, model: engineModel, ...(materials ? { materials } : {}), decodeImage: deps.decodeImage, waitForPaint: deps.waitForPaint });
       working.current = false;
       if (!alive.current) {
         if (outcome.ok) outcome.value.session.dispose(); // the project was left meanwhile
@@ -129,7 +132,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       if (outcome.ok) openSet(outcome.value.set, outcome.value.session);
       else dispatch({ type: 'enter-failed', error: outcome.error });
     },
-    [canWrite, taskRunning, viewport, engineModel, projectId, store, deps, openSet],
+    [canWrite, taskRunning, viewport, engineModel, projectId, store, masks, deps, openSet, materials],
   );
 
   const enterGenerated = useCallback(
@@ -159,7 +162,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       if (current === null || working.current) return false;
       working.current = true;
       dispatch({ type: 'leaving' });
-      const outcome = await runLeaveSet(kind, { ...current, ...(bake === undefined ? {} : { bake }) }, { store, encodePng: deps.encodePng, materials });
+      const outcome = await runLeaveSet(kind, { ...current, ...(bake === undefined ? {} : { bake }) }, { store, encodePng: deps.encodePng, materials, masks });
       working.current = false;
       if (!outcome.ok) {
         if (alive.current) dispatch({ type: 'leave-failed', kind, ...(bake === undefined ? {} : { bake }), error: outcome.error });
@@ -179,7 +182,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       if (outcome.notice !== undefined) dispatch({ type: 'mode-error', message: outcome.notice });
       return true;
     },
-    [store, deps, materials, refreshRows, onPicturesChanged],
+    [store, masks, deps, materials, refreshRows, onPicturesChanged],
   );
 
   const removeSet = useCallback(

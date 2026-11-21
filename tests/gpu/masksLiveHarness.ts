@@ -11,7 +11,7 @@ import { runGeneration } from '../../src/materialgen/generation/run/runGeneratio
 import type { RunCheckpoint } from '../../src/materialgen/generation/run/runTypes';
 import { inspectMasksRun } from '../../src/materialgen/generation/plan/inspectPlan';
 import type { GenerationPlan } from '../../src/materialgen/generation/plan/planTypes';
-import { createMasksSteps, type MasksBuild } from '../../src/materialgen/masks';
+import { createMasksSteps, type MasksBuild } from '../../src/materialMasks';
 import { decodeImageFile } from '../../src/materialgen/maps';
 
 export interface MasksLiveArgs {

@@ -6,6 +6,7 @@ export function referencedBlobKeys(project: ProjectRecord, sets: readonly SavedS
   const keys = new Set<string>([project.modelBlobKey]);
   if (project.originalModelBlobKey !== undefined) keys.add(project.originalModelBlobKey);
   for (const picture of project.pictures) keys.add(picture.blobKey);
+  if (project.masks !== undefined) keys.add(project.masks.labelsBlobKey);
   for (const reference of project.generate.referenceImages) keys.add(reference.blobKey);
   for (const set of sets) for (const image of set.images) keys.add(image.blobKey);
   return [...keys];

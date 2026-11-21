@@ -8,7 +8,7 @@ import { test } from '@playwright/test';
 // Run: npx playwright test -c playwright.manual.config.ts generationLive
 type Key = '1K' | '2K';
 type Settings = { provider: 'openai' | 'gemini'; modelId: string; resolutionKey: Key; quality: string | null };
-type Map3 = 'albedo' | 'normal' | 'height';
+type Map3 = 'albedo' | 'height'; // the normal map is computed from the height, not generated (normal-from-height R1)
 interface Scenario {
   title: string;
   images: Array<{ maps: Map3[]; settings: Settings }>;
@@ -20,22 +20,20 @@ interface Scenario {
 const QUALITY = process.env['GEN_QUALITY'] ?? 'low';
 const gpt = (resolutionKey: Key, quality: string): Settings => ({ provider: 'openai', modelId: 'gpt-image-2.5-sunburst', resolutionKey, quality });
 const gemini = (resolutionKey: Key): Settings => ({ provider: 'gemini', modelId: 'gemini-nano-banana-2.1', resolutionKey, quality: 'minimal' });
-const one = (settings: Settings[]): Scenario['images'] => settings.map((s, i) => ({ maps: [(['albedo', 'normal', 'height'] as const)[i]!], settings: s }));
+const one = (settings: Settings[]): Scenario['images'] => settings.map((s, i) => ({ maps: [(['albedo', 'height'] as const)[i]!], settings: s }));
 
 const SCENARIOS: Record<string, Scenario> = {
-  A: { title: 'preset 2 (GPT only, 2.5 Sunburst medium, one map per image, decomposition)', images: one([gpt('1K', 'medium'), gpt('1K', 'medium'), gpt('1K', 'medium')]), decomposition: gpt('1K', 'medium') },
-  B: { title: 'preset 3 (Gemini minimal albedo, GPT 2.5 Sunburst medium for the rest, decomposition)', images: one([gemini('1K'), gpt('1K', 'medium'), gpt('1K', 'medium')]), decomposition: gpt('1K', 'medium') },
-  C1: { title: 'Custom: Albedo + Normal packed on Image 1, Height on Image 2', images: [{ maps: ['albedo', 'normal'], settings: gpt('1K', 'medium') }, { maps: ['height'], settings: gpt('1K', 'medium') }], decomposition: null },
-  C2: { title: 'Custom: Albedo + Normal + Height packed on one image', images: [{ maps: ['albedo', 'normal', 'height'], settings: gpt('1K', 'medium') }], decomposition: null },
-  E1: { title: 'repeat of A without the decomposition', images: one([gpt('1K', 'medium'), gpt('1K', 'medium'), gpt('1K', 'medium')]), decomposition: null },
-  E2: { title: 'Custom: three maps packed at 2K', images: [{ maps: ['albedo', 'normal', 'height'], settings: gpt('2K', 'medium') }], decomposition: null },
-  E3: { title: 'Custom: Albedo + Normal packed on Gemini (minimal, 1K)', images: [{ maps: ['albedo', 'normal'], settings: gemini('1K') }], decomposition: null },
-  E4: { title: 'Normal and Height at high quality, lead albedo from A', images: one([gpt('1K', 'medium'), gpt('1K', 'high'), gpt('1K', 'high')]), decomposition: null, leadFrom: 'A' },
+  A: { title: 'preset 2 (GPT only, 2.5 Sunburst medium, one map per image, decomposition)', images: one([gpt('1K', 'medium'), gpt('1K', 'medium')]), decomposition: gpt('1K', 'medium') },
+  B: { title: 'preset 3 (Gemini minimal albedo, GPT 2.5 Sunburst medium for the rest, decomposition)', images: one([gemini('1K'), gpt('1K', 'medium')]), decomposition: gpt('1K', 'medium') },
+  C1: { title: 'Custom: Albedo + Height packed on one image', images: [{ maps: ['albedo', 'height'], settings: gpt('1K', 'medium') }], decomposition: null },
+  E1: { title: 'repeat of A without the decomposition', images: one([gpt('1K', 'medium'), gpt('1K', 'medium')]), decomposition: null },
+  E2: { title: 'Custom: Albedo + Height packed at 2K', images: [{ maps: ['albedo', 'height'], settings: gpt('2K', 'medium') }], decomposition: null },
+  E3: { title: 'Custom: Albedo + Height packed on Gemini (minimal, 1K)', images: [{ maps: ['albedo', 'height'], settings: gemini('1K') }], decomposition: null },
+  E4: { title: 'Height at high quality, lead albedo from A', images: one([gpt('1K', 'medium'), gpt('1K', 'high')]), decomposition: null, leadFrom: 'A' },
   // Existing-Albedo scenarios (generation R6, R7): one image each, at GEN_QUALITY (low or medium). F2 and F4 take F1's albedo as the project's Albedo, so F1 runs first in the same GEN_RUN.
   F1: { title: 'single map, no existing Albedo: Albedo alone', images: [{ maps: ['albedo'], settings: gpt('1K', QUALITY) }], decomposition: null },
-  F2: { title: 'single map, existing Albedo (from F1): Normal alone', images: [{ maps: ['normal'], settings: gpt('1K', QUALITY) }], decomposition: null, existingFrom: 'F1' },
-  F3: { title: 'multi map, no existing Albedo: Albedo + Normal + Height packed in one image', images: [{ maps: ['albedo', 'normal', 'height'], settings: gpt('1K', QUALITY) }], decomposition: null },
-  F4: { title: 'multi map, existing Albedo (from F1): Normal + Height packed in one image', images: [{ maps: ['normal', 'height'], settings: gpt('1K', QUALITY) }], decomposition: null, existingFrom: 'F1' },
+  F2: { title: 'single map, existing Albedo (from F1): Height alone', images: [{ maps: ['height'], settings: gpt('1K', QUALITY) }], decomposition: null, existingFrom: 'F1' },
+  F3: { title: 'multi map, no existing Albedo: Albedo + Height packed in one image', images: [{ maps: ['albedo', 'height'], settings: gpt('1K', QUALITY) }], decomposition: null },
 };
 const NAMES = (process.env['GEN_SCENARIOS'] ?? Object.keys(SCENARIOS).join(',')).split(',');
 const LIVE = process.env['GEN_LIVE'] === '1';

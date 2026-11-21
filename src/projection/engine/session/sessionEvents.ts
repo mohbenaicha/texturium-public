@@ -35,6 +35,9 @@ function isChanged(current: SessionSnapshot, patch: Partial<SessionSnapshot>): b
     (patch.canUndo !== undefined && patch.canUndo !== current.canUndo) ||
     (patch.canRedo !== undefined && patch.canRedo !== current.canRedo) ||
     (patch.debugOn !== undefined && patch.debugOn !== current.debugOn) ||
+    (patch.maskOpacity !== undefined && patch.maskOpacity !== current.maskOpacity) ||
+    (patch.maxAngleDeg !== undefined && patch.maxAngleDeg !== current.maxAngleDeg) ||
+    (patch.underlay !== undefined && patch.underlay !== current.underlay) ||
     (patch.memoryMiB !== undefined && patch.memoryMiB !== current.memoryMiB) ||
     (patch.phase !== undefined && patch.phase !== current.phase)
   );

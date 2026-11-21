@@ -1,5 +1,6 @@
 import type { StoreApi } from 'zustand';
 import type { Result } from '../../engine';
+import { MODE_AVAILABILITY } from '../modeAvailability';
 import type { ModeSession } from '../modeSession';
 import { LAYER_COUNT, type ModeState } from '../modeStore';
 
@@ -9,7 +10,9 @@ export function toggleLayerActive(store: Pick<StoreApi<ModeState>, 'getState'>,s
   if (!Number.isInteger(layer) || layer < 0 || layer >= LAYER_COUNT) {
     return { ok: false, error: { code: 'internal', message: `There is no layer ${layer}.` } };
   }
-  const result = session.setLayerActive(layer, store.getState().activeLayers[layer] !== true);
+  const { activeLayers, kind } = store.getState();
+  const oneActive = MODE_AVAILABILITY[kind].maxActiveLayers === 1; // mask-mode R2: a press always means "this one", so it is never switched off
+  const result = session.setLayerActive(layer, oneActive || activeLayers[layer] !== true);
   if (result.ok) store.getState().toggleLayerActive(layer); // the store follows the session: a refused change leaves both as they were
   return result;
 }

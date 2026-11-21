@@ -53,3 +53,25 @@ describe('applyBrushDrag', () => {
     expect(JSON.stringify(store.getState().brush)).toBe(before);
   });
 });
+
+describe('applyBrushDrag in a mask set (mask-mode R5)', () => {
+  const maskStore = () => {
+    const store = createModeStore();
+    store.getState().enterSet([true, false, false, false, false, false], 'mask');
+    return store;
+  };
+
+  it('mask-mode R5 strength and softness drags are consumed and change nothing', () => {
+    const store = maskStore();
+    const before = { ...store.getState().brush };
+    expect(applyBrushDrag(store, { kind: 'brush-strength', delta: 30, axis: 'y' })).toBe(true);
+    expect(applyBrushDrag(store, { kind: 'brush-softness', delta: 30, axis: 'x' })).toBe(true);
+    expect(store.getState().brush).toEqual(before);
+  });
+
+  it('mask-mode R5 the size drag works as before', () => {
+    const store = maskStore();
+    applyBrushDrag(store, { kind: 'brush-size', delta: 20, axis: 'x' });
+    expect(store.getState().brush.sizePx).toBe(60 + 20 * SIZE_PER_PX);
+  });
+});

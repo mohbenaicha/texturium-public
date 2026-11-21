@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { StoreApi } from 'zustand';
 import type { Vector3 } from 'three';
 import type { ViewportHandle } from '../../../viewport';
+import { MODE_AVAILABILITY } from '../modeAvailability';
 import { modeStore, type ModeState } from '../modeStore';
 import { useModeSelector } from './useModeSelector';
 import './BrushCursor.css';
@@ -27,6 +28,7 @@ interface PointerSpot {
 export function BrushCursor({ handle, store = modeStore, strokeRadiusWorld, clock = window }: BrushCursorProps): React.JSX.Element | null {
   const mode = useModeSelector(store, (state) => state.mode);
   const brush = useModeSelector(store, (state) => state.brush);
+  const kind = useModeSelector(store, (state) => state.kind);
   const [spot, setSpot] = useState<PointerSpot | null>(null);
 
   useEffect(() => {
@@ -74,13 +76,16 @@ export function BrushCursor({ handle, store = modeStore, strokeRadiusWorld, cloc
   if (mode !== 'brush' || spot === null) return null;
   const outer = spot.point === null ? brush.sizePx : handle.pixelsAt(spot.point, strokeRadiusWorld() ?? handle.worldRadiusAt(spot.point, brush.sizePx));
   const inner = outer * (1 - brush.softness);
+  const { strength, softness } = MODE_AVAILABILITY[kind].brushControls; // mask-mode R7: what the kind does not use is not drawn
   return (
     <svg className="brush-cursor" data-testid="brush-cursor" style={{ left: `${spot.x}px`, top: `${spot.y}px`, pointerEvents: 'none' }} width={1} height={1} aria-hidden="true">
       <circle data-part="outer" r={outer} />
-      <circle data-part="inner" r={inner} />
-      <text textAnchor="middle" dominantBaseline="central">
-        {Math.round(brush.strength)}
-      </text>
+      {softness && <circle data-part="inner" r={inner} />}
+      {strength && (
+        <text textAnchor="middle" dominantBaseline="central">
+          {Math.round(brush.strength)}
+        </text>
+      )}
     </svg>
   );
 }

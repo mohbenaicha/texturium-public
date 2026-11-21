@@ -203,3 +203,31 @@ describe('mode keys: 1-6', () => {
     expect(store.getState().flashRequest?.id).toBe(1);
   });
 });
+
+describe('mode keys in a mask set (mask-mode R5, R2)', () => {
+  const maskSetup = () => {
+    const parts = setup();
+    parts.store.getState().enterSet([false, false, true, false, false, false], 'mask');
+    return parts;
+  };
+
+  it('mask-mode R5 S and E do nothing; A and R still choose Add and Restore', () => {
+    const { store, press } = maskSetup();
+    press('r');
+    expect(store.getState().operation).toBe('restore');
+    press('s');
+    press('e');
+    expect(store.getState().operation).toBe('restore');
+    press('a');
+    expect(store.getState().operation).toBe('add');
+  });
+
+  it('mask-mode R2 key 3 on the only active layer keeps it active, key 5 moves to layer 5', () => {
+    const { store, session, press } = maskSetup();
+    press('3');
+    expect(store.getState().activeLayers).toEqual([false, false, true, false, false, false]);
+    expect(session.callsTo('setLayerActive').at(-1)?.args).toEqual([2, true]);
+    press('5');
+    expect(store.getState().activeLayers).toEqual([false, false, false, false, true, false]);
+  });
+});

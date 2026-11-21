@@ -34,6 +34,16 @@
   color: var(--text-dim);
 }
 
+/* mask-mode R1: marks a mask set in the first row. */
+.projection-toolbar__badge {
+  flex: none;
+  margin-left: auto;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+}
+
 /* Both toggles fill their row and share the width equally; their radii are the ui-kit's, the same as the buttons'. */
 .projection-toolbar .ui-segmented {
   display: flex;

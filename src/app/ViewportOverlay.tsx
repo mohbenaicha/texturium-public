@@ -14,6 +14,8 @@ import type { SetLayerViews } from './host/describeSetLayers';
 import { HostMessage } from './host/HostMessage';
 import type { ProjectionHost } from './host/useProjectionHost';
 import { SaveEditsMessage } from './meshEdit/SaveEditsMessage';
+import { ProjectMasksControl } from './masks/ProjectMasksControl';
+import type { MasksUi } from './masks/useMasksController';
 import type { MeshEditMode } from './meshEdit/useMeshEditMode';
 import { useViewportSettings } from '../shell';
 import { ViewportStats } from './ViewportStats';
@@ -31,10 +33,14 @@ interface ViewportOverlayProps {
   setupOpen: boolean; // the custom generation setup overlay is shown (custom R2)
   onSetupClose: () => void;
   meshEdit: MeshEditMode; // the mesh edit mode (spec mesh/edit)
+  masks: MasksUi; // the project's material masks (mask-mode R17)
+  hasMasksRecord: boolean; // the project has a masks record, so the Material Masks button is shown
+  canWrite: boolean; // false while another tab holds the project: the masks can be seen, not changed
+  confirmBake?: () => Promise<boolean>; // asked before a mask set's Bake replaces edited masks (mask-mode R13)
 }
 
 // What is drawn over the viewport: the corner with the gear popover and the model's counts, the projection tools of the open set, the leave-failure message and, while something is loading (the model, UVs or a projection set being built), the loading overlay.
-export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount, engineModel, setupOpen, onSetupClose, meshEdit }: ViewportOverlayProps): React.JSX.Element {
+export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount, engineModel, setupOpen, onSetupClose, meshEdit, masks, hasMasksRecord, canWrite, confirmBake }: ViewportOverlayProps): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { settings, change } = useViewportSettings(store, viewport);
   const unwrap = useStore(generateStore, (state) => state.unwrap);
@@ -50,15 +56,18 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
         gridShown={settings.grid}
         onGridShownChange={(grid) => change({ grid })}
         moreButtons={
-          <IconButton
-            testId="viewport-edit-mesh"
-            label="Edit mesh"
-            icon={<Icon name="edit-mesh" />}
-            pressed={meshEdit.running !== null}
-            disabled={meshEdit.running === null && meshEdit.entryBlock !== null}
-            {...(meshEdit.entryBlock === null ? {} : { disabledReason: meshEdit.entryBlock })}
-            onClick={meshEdit.enter}
-          />
+          <>
+            <IconButton
+              testId="viewport-edit-mesh"
+              label="Edit mesh"
+              icon={<Icon name="edit-mesh" />}
+              pressed={meshEdit.running !== null}
+              disabled={meshEdit.running === null && meshEdit.entryBlock !== null}
+              {...(meshEdit.entryBlock === null ? {} : { disabledReason: meshEdit.entryBlock })}
+              onClick={meshEdit.enter}
+            />
+            <ProjectMasksControl masks={masks} hasRecord={hasMasksRecord} setOpen={host.open !== null} canWrite={canWrite} />
+          </>
         }
       >
         <ViewportStats triangleCount={triangleCount} vertexCount={vertexCount} />
@@ -73,6 +82,7 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
           onExit={async () => void (await host.leave('exit'))}
           onBake={async (result) => void (await host.leave('bake', result))}
           onError={host.reportModeError}
+          {...(confirmBake === undefined ? {} : { confirmBake })}
           inputLocked={inputLocked}
         />
       )}

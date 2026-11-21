@@ -210,3 +210,57 @@ describe('modeStore: active layers, brush, debug and flash (R8, R17, R19, R27)',
     expect(b.getState().mode).toBe('brush');
   });
 });
+
+describe('modeStore: a mask set (mask-mode R2, R5)', () => {
+  const maskStore = (layer = 2) => {
+    const store = createModeStore();
+    store.getState().enterSet(closest(layer), 'mask');
+    return store;
+  };
+
+  it('mask-mode R1 entering a set records its kind; a set entered without one is an albedo set', () => {
+    expect(maskStore().getState().kind).toBe('mask');
+    expect(entered().getState().kind).toBe('albedo');
+    const store = maskStore();
+    store.getState().enterSet(closest(1));
+    expect(store.getState().kind).toBe('albedo');
+  });
+
+  it('mask-mode R5 Remove and Equalize cannot be selected in a mask set; Add and Restore can', () => {
+    const store = maskStore();
+    expect(store.getState().selectOperation('remove')).toBe(false);
+    expect(store.getState().selectOperation('equalize')).toBe(false);
+    expect(store.getState().operation).toBe('add');
+    expect(store.getState().selectOperation('restore')).toBe(true);
+    expect(store.getState().operation).toBe('restore');
+  });
+
+  it('mask-mode R6 Layer mode of a mask set only has Add/Remove: Restore carries over as Add, not Equalize', () => {
+    const store = maskStore();
+    store.getState().selectOperation('restore');
+    store.getState().toggleMode();
+    expect(store.getState().mode).toBe('layer');
+    expect(store.getState().operation).toBe('add');
+    expect(layerOperation(store.getState())).toBe('add-remove');
+  });
+
+  it('mask-mode R2 activating a layer deactivates the others', () => {
+    const store = maskStore(2);
+    store.getState().toggleLayerActive(4);
+    expect(store.getState().activeLayers).toEqual(closest(4));
+  });
+
+  it('mask-mode R2 toggling the only active layer keeps it active', () => {
+    const store = maskStore(2);
+    store.getState().toggleLayerActive(2);
+    expect(store.getState().activeLayers).toEqual(closest(2));
+  });
+
+  it('mask-mode R1 an albedo set still toggles each layer on its own', () => {
+    const store = entered(2);
+    store.getState().toggleLayerActive(4);
+    expect(store.getState().activeLayers).toEqual([false, false, true, false, true, false]);
+    store.getState().toggleLayerActive(2);
+    expect(store.getState().activeLayers).toEqual(closest(4));
+  });
+});

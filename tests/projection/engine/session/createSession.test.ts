@@ -193,3 +193,181 @@ describe('createSession with several images (custom R22, R23, R24)', () => {
     expect(tally.open).toBe(0);
   });
 });
+
+describe('createSession for a mask set (mask-mode R2, R3, R9, R10)', () => {
+  const picture = (side: number): ImageBitmap => ({ width: side, height: side, close: () => undefined }) as unknown as ImageBitmap;
+  const kindSet = (kind?: 'albedo' | 'mask'): ProjectionSetRecord => ({
+    id: 'set-1',
+    ...(kind ? { kind } : {}),
+    ...(kind === 'mask' ? { palette: [{ hex: '#FF0000' }, { hex: '#00FF00' }] } : {}),
+    atlases: [atlasOf('core', ['camera-0', 'camera-1', 'camera-2', 'camera-3', 'camera-4', 'camera-5'])],
+    cameras: [0, 1, 2, 3, 4, 5].map((i) => placed(`camera-${i}`, 'core', 0)),
+    layerValues: createDefaultLayerValues(),
+  });
+  const open = async (set: ProjectionSetRecord, underlay?: ImageBitmap) => {
+    const { renderer } = fakeGpuRenderer();
+    const { images } = countingImages(1);
+    const opened = await createSession(renderer, model(), set, images, [], {}, underlay ? { underlay } : {});
+    if (!opened.ok) throw new Error('entry failed');
+    return opened.value;
+  };
+
+  it('mask-mode R2 the snapshot names the kind, one active layer allowed and the underlay', async () => {
+    const session = await open(kindSet('mask'), picture(256));
+    expect(session.getSnapshot()).toMatchObject({ kind: 'mask', maxActiveLayers: 1, underlay: true, maskOpacity: 1 });
+    session.dispose();
+  });
+
+  it('mask-mode R2 a set without a kind reads as an albedo set: six active layers, no underlay', async () => {
+    const session = await open(kindSet(), picture(256));
+    expect(session.getSnapshot()).toMatchObject({ kind: 'albedo', maxActiveLayers: 6, underlay: false });
+    expect(session.setMaskOpacity(0.3).ok).toBe(true);
+    expect(session.getSnapshot().maskOpacity).toBe(1);
+    session.dispose();
+  });
+
+  it('mask-mode R2 activating layers keeps exactly one active in a mask set, and many in an albedo set', async () => {
+    const mask = await open(kindSet('mask'));
+    mask.setLayerActive(1, true);
+    mask.setLayerActive(3, true);
+    expect(mask.getSnapshot().activeLayers).toEqual([false, false, false, true, false, false]);
+    mask.dispose();
+    const albedo = await open(kindSet('albedo'));
+    albedo.setLayerActive(1, true);
+    albedo.setLayerActive(3, true);
+    expect(albedo.getSnapshot().activeLayers).toEqual([false, true, false, true, false, false]);
+    albedo.dispose();
+  });
+
+  it('mask-mode R9 the opacity is clamped, published, and does nothing without an underlay picture', async () => {
+    const without = await open(kindSet('mask'));
+    expect(without.getSnapshot().underlay).toBe(false);
+    without.setMaskOpacity(0.2);
+    expect(without.getSnapshot().maskOpacity).toBe(1);
+    without.dispose();
+    const session = await open(kindSet('mask'), picture(256));
+    session.setMaskOpacity(0.25);
+    expect(session.getSnapshot().maskOpacity).toBe(0.25);
+    session.setMaskOpacity(7);
+    expect(session.getSnapshot().maskOpacity).toBe(1);
+    session.setMaskOpacity(-1);
+    expect(session.getSnapshot().maskOpacity).toBe(0);
+    session.dispose();
+  });
+
+  it('mask-mode R9 the opacity never enters the exported state', async () => {
+    const session = await open(kindSet('mask'), picture(256));
+    const before = JSON.stringify(session.exportState());
+    session.setMaskOpacity(0.1);
+    expect(JSON.stringify(session.exportState())).toBe(before);
+    session.dispose();
+  });
+
+  it('mask-mode R9 an underlay picture too large for the GPU keeps the opacity control off', async () => {
+    const session = await open(kindSet('mask'), picture(9000));
+    expect(session.getSnapshot().underlay).toBe(false);
+    session.dispose();
+  });
+});
+
+describe('createSession max projection angle (engine R55)', () => {
+  const angleSet = (maxAngleDeg?: number): ProjectionSetRecord => ({
+    id: 'set-1',
+    atlases: [atlasOf('core', ['camera-0', 'camera-1', 'camera-2', 'camera-3', 'camera-4', 'camera-5'])],
+    cameras: [0, 1, 2, 3, 4, 5].map((i) => placed(`camera-${i}`, 'core', 0)),
+    layerValues: createDefaultLayerValues(),
+    ...(maxAngleDeg === undefined ? {} : { maxAngleDeg }),
+  });
+  const open = async (set: ProjectionSetRecord) => {
+    const { renderer, canvas } = fakeGpuRenderer();
+    const { images } = countingImages(1);
+    const opened = await createSession(renderer, model(), set, images, []);
+    if (!opened.ok) throw new Error('entry failed');
+    return { session: opened.value, canvas };
+  };
+  const cutOf = (session: Awaited<ReturnType<typeof open>>['session']): number => session.liveBlendMaterial.uniforms.uCutCos!.value as number;
+  const cosine = (degrees: number): number => Math.cos((degrees * Math.PI) / 180);
+
+  it('engine R55 a set with no stored angle opens at 90 degrees: the plain facing test, and nothing to save', async () => {
+    const { session } = await open(angleSet());
+    expect(session.getSnapshot().maxAngleDeg).toBe(90);
+    expect(cutOf(session)).toBe(0);
+    const exported = session.exportState();
+    expect(exported.ok && exported.value.maxAngleDeg).toBeUndefined();
+    session.dispose();
+  });
+
+  it('engine R55 a stored angle is applied on entry and is not reported again as a change', async () => {
+    const { session } = await open(angleSet(60));
+    expect(session.getSnapshot().maxAngleDeg).toBe(60);
+    expect(cutOf(session)).toBeCloseTo(0.5, 12);
+    const exported = session.exportState();
+    expect(exported.ok && exported.value.maxAngleDeg).toBeUndefined();
+    session.dispose();
+  });
+
+  it('engine R55 setting the angle moves the live material, the layer coverage flash and the snapshot with one write', async () => {
+    const { session } = await open(angleSet());
+    const seen: number[] = [];
+    session.on('state-changed', (snapshot) => seen.push(snapshot.maxAngleDeg));
+    const coverage = session.layerCoverageMaterial(0);
+    expect(session.setMaxAngle(45).ok).toBe(true);
+    expect(cutOf(session)).toBeCloseTo(cosine(45), 12);
+    expect(coverage.ok && coverage.value.uniforms.uCutCos).toBe(session.liveBlendMaterial.uniforms.uCutCos);
+    expect(session.getSnapshot().maxAngleDeg).toBe(45);
+    await vi.waitFor(() => expect(seen).toEqual([45])); // state-changed goes out on the next animation frame
+    session.dispose();
+  });
+
+  it('engine R55 the export reports a changed angle once, like a changed brush tile', async () => {
+    const { session } = await open(angleSet());
+    session.setMaxAngle(45);
+    const first = session.exportState();
+    expect(first.ok && first.value.maxAngleDeg).toBe(45);
+    const second = session.exportState();
+    expect(second.ok && second.value.maxAngleDeg).toBeUndefined();
+    session.setMaxAngle(90);
+    const back = session.exportState();
+    expect(back.ok && back.value.maxAngleDeg).toBe(90);
+    session.dispose();
+  });
+
+  it('engine R55 an angle outside 10..90 is clamped, a non-finite one is ignored, and setting the same angle again publishes nothing', async () => {
+    const { session } = await open(angleSet());
+    session.setMaxAngle(3);
+    expect(session.getSnapshot().maxAngleDeg).toBe(10);
+    session.setMaxAngle(500);
+    expect(session.getSnapshot().maxAngleDeg).toBe(90);
+    session.setMaxAngle(40);
+    const revision = session.weightRevision;
+    expect(session.setMaxAngle(Number.NaN).ok).toBe(true);
+    expect(session.setMaxAngle(40).ok).toBe(true);
+    expect(session.weightRevision).toBe(revision); // neither call changed anything
+    expect(session.getSnapshot().maxAngleDeg).toBe(40);
+    session.dispose();
+  });
+
+  it('engine R55 changing the angle is not an undo step and leaves the layer values alone, but it makes a held weight preview stale', async () => {
+    const { session } = await open(angleSet());
+    const before = session.getSnapshot().layerValues;
+    const revision = session.weightRevision;
+    session.setMaxAngle(30);
+    expect(session.getSnapshot().canUndo).toBe(false);
+    expect(session.getSnapshot().layerValues).toEqual(before);
+    expect(session.weightRevision).toBe(revision + 1);
+    session.dispose();
+  });
+
+  it('engine R55 the angle stays across a rebuild after context loss and still reaches the rebuilt materials', async () => {
+    const { session, canvas } = await open(angleSet(60));
+    canvas.dispatchEvent(new Event('webglcontextlost'));
+    expect(session.setMaxAngle(20).ok).toBe(false); // refused while the session waits for the rebuild
+    expect((await session.rebuild()).ok).toBe(true);
+    expect(session.getSnapshot().maxAngleDeg).toBe(60);
+    expect(cutOf(session)).toBeCloseTo(0.5, 12);
+    session.setMaxAngle(30);
+    const coverage = session.layerCoverageMaterial(1);
+    expect(coverage.ok && coverage.value.uniforms.uCutCos!.value).toBeCloseTo(cosine(30), 12);
+    session.dispose();
+  });
+});

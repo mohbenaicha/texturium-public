@@ -1,4 +1,4 @@
-import type { BufferGeometry, ShaderMaterial, WebGLRenderer } from 'three';
+import type { BufferGeometry, IUniform, ShaderMaterial, Texture, WebGLRenderer } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
 import type { AtlasRecord, CameraRecord } from '../capture/captureTypes';
 import { engineFailure, type Result } from '../errors';
@@ -8,12 +8,16 @@ import type { ImageSource } from '../reproject/imageSource';
 import { computeCoverageMask } from '../reproject/coverageMask';
 import { buildDebugProjection, type DebugProjection } from '../reproject/debugProjection';
 import { LayerCoverageMaterials } from '../reproject/layerCoverageMaterial';
+import { computeCutCos } from '../reproject/maxAngle';
 import { createWeightShareMaterial, renderLayerWeightShare } from '../reproject/renderLayerWeightShare';
 import type { BrushMaps } from '../weights/brushMaps';
 import { LAYER_COUNT } from '../weights/layerValues';
 import type { OverlapTable } from '../weights/overlapTable';
 import { stampBrush, type BrushStamp } from '../weights/stampBrush';
 import type { TileKey } from '../weights/undoStack';
+import type { PaletteColours } from '../reproject/paletteSnap';
+import { createUnderlayTexture, trackUnderlay } from './maskUnderlay';
+import type { SetPolicy } from './setPolicy';
 import { buildSessionGpu, createOrRefreshLiveMaterial, type SessionGpu } from './buildSessionResources';
 import type { BrushTileRecord } from './sessionTypes';
 
@@ -35,6 +39,9 @@ interface ResidentGpuInputs {
   images: ImageSource; // opened again by a rebuild; nothing decoded is kept here
   gpu: SessionGpu;
   ledger: AllocationLedger;
+  cutCos: IUniform<number>; // R55: the max-angle uniform every material of the set shares; kept across rebuilds
+  policy: Pick<SetPolicy, 'blend' | 'fill'>; // the set kind's policy, fixed for the set's life
+  palette?: ReadonlyArray<PaletteColours>; // a mask set's colours, kept for a rebuild after context loss
 }
 
 // What is resident on the GPU for one projection set (R35): the core resources, brush maps and aux base, the live blend material,
@@ -50,13 +57,14 @@ export class ResidentGpuSet {
   private debug: DebugProjection | undefined;
   private weightShare: ShaderMaterial | undefined; // R54: made on the first weight preview
   private maskCache: { sizePx: number; bitmap: Promise<Result<ImageBitmap>> } | undefined;
+  private underlay: { texture: Texture; bitmap: ImageBitmap } | undefined; // mask-mode R9
   private readonly auxCameras: CameraRecord[];
   private readonly inputs: Omit<ResidentGpuInputs, 'gpu'>; // what a rebuild needs; the first GPU set is not kept here, so a rebuild lets it go
 
   constructor({ gpu, ...inputs }: ResidentGpuInputs) {
     this.inputs = inputs;
     this.current = gpu;
-    this.live = createOrRefreshLiveMaterial(this.current);
+    this.live = createOrRefreshLiveMaterial(this.current, undefined, inputs.policy.blend);
     this.auxCameras = inputs.cameras.slice(LAYER_COUNT);
   }
 
@@ -71,6 +79,31 @@ export class ResidentGpuSet {
 
   get debugOn(): boolean {
     return this.debug !== undefined;
+  }
+
+  // mask-mode R9: the albedo picture shown under the masks. False when it is too large (the opacity control then stays off).
+  // The set keeps the picture for its life, so a rebuild after context loss shows it again.
+  setUnderlay(bitmap: ImageBitmap): boolean {
+    const texture = createUnderlayTexture(bitmap, this.inputs.renderer.capabilities?.maxTextureSize ?? Number.POSITIVE_INFINITY);
+    if (!texture) {
+      bitmap.close?.(); // the set owns the picture it was given, taken or not
+      return false;
+    }
+    this.underlay?.texture.dispose();
+    this.underlay?.bitmap.close?.();
+    this.underlay = { texture, bitmap };
+    trackUnderlay(this.inputs.ledger, bitmap);
+    this.live.uniforms.uUnderlay!.value = texture;
+    return true;
+  }
+
+  get hasUnderlay(): boolean {
+    return this.underlay !== undefined;
+  }
+
+  // mask-mode R9: display only (the bake builds its own material with opacity 1). Without an underlay it does nothing.
+  setMaskOpacity(value: number): void {
+    if (this.underlay) this.live.uniforms.uMaskOpacity!.value = value;
   }
 
   get memoryMiB(): number {
@@ -100,16 +133,25 @@ export class ResidentGpuSet {
     return renderLayerWeightShare(renderer, geometry, this.weightShare, cameras[layer]!, layer, sizePx, ledger);
   }
 
+  // R55: one write to the shared uniform moves the live blend, the coverage flash, the weight preview, the brush stamps and the bake. What
+  // was drawn once and kept (the cached coverage mask and the debug view) is made again.
+  setMaxAngle(maxAngleDeg: number): void {
+    this.inputs.cutCos.value = computeCutCos(maxAngleDeg);
+    closeCachedMask(this.maskCache);
+    this.maskCache = undefined;
+    if (this.debug) this.buildDebug();
+  }
+
   // R24, R25, R27: one stamp into the brush maps; the tiles it changed.
-  stamp(stamp: BrushStamp, active: boolean[], layerValues: number[], captureBefore: (keys: TileKey[]) => void): TileKey[] {
-    return stampBrush(this.inputs.renderer, this.current.brush, this.current.core, stamp, active, layerValues, captureBefore);
+  stamp(stamp: BrushStamp, active: boolean[], layerValues: number[], captureBefore: (keys: TileKey[]) => void, enabled?: boolean[]): TileKey[] {
+    return stampBrush(this.inputs.renderer, this.current.brush, this.current.core, stamp, active, layerValues, captureBefore, enabled);
   }
 
   // R30: the blend of the six layers (with their brushes and the aux base) written into a texture of sizePx.
   // Asynchronous so the session stays in `baking` across at least one await, as the contract has it.
   async bake(layerValues: number[], sizePx: number, hooks: ProgressHooks): Promise<Result<BakeResult>> {
     const { renderer, geometry, ledger } = this.inputs;
-    return bakeTexture(renderer, geometry, this.current.core, this.current.aux.target.texture, layerValues, sizePx, ledger, hooks, this.current.brush);
+    return bakeTexture(renderer, geometry, this.current.core, this.current.aux.target.texture, layerValues, sizePx, ledger, hooks, this.current.brush, this.inputs.policy);
   }
 
   // R32: the debug view on or off; asking for what is already so changes nothing.
@@ -146,9 +188,9 @@ export class ResidentGpuSet {
   // R38, first half of a rebuild: frees the current GPU set and builds a new one from the original inputs and the given brush
   // tiles. Nothing points at the new set until adopt(); a failed build leaves the old one freed (the session stays in `rebuilding`).
   async buildReplacement(brushTiles: BrushTileRecord[], hooks: ProgressHooks): Promise<Result<SessionGpu>> {
-    const { renderer, geometry, cameras, images, atlases, ledger } = this.inputs;
+    const { renderer, geometry, cameras, images, atlases, ledger, palette, cutCos } = this.inputs;
     this.discard();
-    return buildSessionGpu(renderer, { geometry, cameras, images, atlases, brushTiles, overlap: this.current.overlap }, ledger, hooks);
+    return buildSessionGpu(renderer, { geometry, cameras, images, atlases, brushTiles, cutCos, ...(palette ? { palette } : {}), overlap: this.current.overlap }, ledger, hooks);
   }
 
   // R38, second half: the new set replaces the old one; the live and coverage materials are pointed at it, and the debug view
@@ -156,7 +198,8 @@ export class ResidentGpuSet {
   adopt(gpu: SessionGpu): void {
     this.current = gpu;
     this.freed = false;
-    createOrRefreshLiveMaterial(this.current, this.live);
+    createOrRefreshLiveMaterial(this.current, this.live, this.inputs.policy.blend);
+    if (this.underlay) trackUnderlay(this.inputs.ledger, this.underlay.bitmap); // discard() cleared the ledger
     this.layerCoverage.refresh(this.current.core);
     if (this.debug) this.buildDebug();
   }
@@ -180,6 +223,9 @@ export class ResidentGpuSet {
     this.inputs.ledger.clear();
     this.debug = undefined;
     this.live.dispose();
+    this.underlay?.texture.dispose();
+    this.underlay?.bitmap.close?.();
+    this.underlay = undefined;
     this.weightShare?.dispose();
     this.weightShare = undefined;
     this.layerCoverage.dispose();

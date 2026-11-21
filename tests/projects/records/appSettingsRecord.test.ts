@@ -6,7 +6,7 @@ const catalog = { fetchedAt: '2026-10-18T09:00:00.000Z', gemini: [{ id: 'gemini-
 describe('app settings record', () => {
   it('R5 anything missing or not an object gives the defaults', () => {
     for (const raw of [undefined, null, 'text', 5, [], {}]) expect(readAppSettings(raw), String(raw)).toEqual(DEFAULT_APP_SETTINGS);
-    expect(DEFAULT_APP_SETTINGS).toEqual({ schemaVersion: 1, lastOpenProjectId: null, enhancer: null, enhancerImageMaxPx: 1024, referenceImageMaxPx: 1024, catalog: null, viewport: {}, panels: { leftPx: null, rightPx: null } });
+    expect(DEFAULT_APP_SETTINGS).toEqual({ schemaVersion: 1, lastOpenProjectId: null, enhancer: null, enhancerImageMaxPx: 1024, referenceImageMaxPx: 1024, catalog: null, viewport: {}, panels: { leftPx: null, rightPx: null }, maskOverlayOpacity: 0.5 });
   });
 
   it('settings R14 the enhancer image size reads 512, 1024 or 2048 and anything else as 1024', () => {
@@ -30,6 +30,7 @@ describe('app settings record', () => {
       catalog,
       viewport: { hdri: 'studio', wireframe: true },
       panels: { leftPx: 320, rightPx: 300 },
+      maskOverlayOpacity: 0.8,
     };
     expect(readAppSettings(full)).toEqual(full);
   });
@@ -71,5 +72,21 @@ describe('app settings record', () => {
     expect(read.viewport).toEqual(input.viewport);
     (read.viewport as Record<string, unknown>)['hdri'] = 'other';
     expect(input.viewport.hdri).toBe('studio');
+  });
+});
+
+describe('the mask overlay opacity preference (mask-mode R18)', () => {
+  it('mask-mode R18 the default is 0.5', () => {
+    expect(DEFAULT_APP_SETTINGS.maskOverlayOpacity).toBe(0.5);
+    expect(readAppSettings({}).maskOverlayOpacity).toBe(0.5);
+  });
+
+  it('mask-mode R18 a stored value from 0 to 1 is kept, one outside is clamped, and one that is not a number falls back to the default', () => {
+    expect(readAppSettings({ maskOverlayOpacity: 0.25 }).maskOverlayOpacity).toBe(0.25);
+    expect(readAppSettings({ maskOverlayOpacity: 0 }).maskOverlayOpacity).toBe(0);
+    expect(readAppSettings({ maskOverlayOpacity: 7 }).maskOverlayOpacity).toBe(1);
+    expect(readAppSettings({ maskOverlayOpacity: -2 }).maskOverlayOpacity).toBe(0);
+    expect(readAppSettings({ maskOverlayOpacity: 'x' }).maskOverlayOpacity).toBe(0.5);
+    expect(readAppSettings({ maskOverlayOpacity: Number.NaN }).maskOverlayOpacity).toBe(0.5);
   });
 });

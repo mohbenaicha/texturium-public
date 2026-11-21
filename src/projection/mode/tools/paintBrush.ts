@@ -1,6 +1,7 @@
 import type { StoreApi } from 'zustand';
 import type { BrushStamp, EngineError, Result } from '../../engine';
 import type { ViewportHandle } from '../../../viewport';
+import { MODE_AVAILABILITY } from '../modeAvailability';
 import type { ModeSession } from '../modeSession';
 import type { ModeState } from '../modeStore';
 
@@ -123,8 +124,10 @@ export function createBrushStroke({ store, session, handle, onEdited, onError }:
   return {
     start(clientX, clientY) {
       if (open !== null || !isReady()) return;
-      const { brush, operation } = store.getState();
-      press = { sizePx: brush.sizePx, hardness: 1 - brush.softness, strength: brush.strength / 100, op: operation };
+      const { brush, operation, kind } = store.getState();
+      const controls = MODE_AVAILABILITY[kind].brushControls;
+      // mask-mode R5: a control that is off is fixed at its end: strength 100%, softness 0 (hardness 1).
+      press = { sizePx: brush.sizePx, hardness: controls.softness ? 1 - brush.softness : 1, strength: controls.strength ? brush.strength / 100 : 1, op: operation };
       sample(clientX, clientY);
     },
     move: sample,

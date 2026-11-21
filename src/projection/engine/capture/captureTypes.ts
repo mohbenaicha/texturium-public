@@ -41,10 +41,15 @@ export interface ReturnedImageRecord {
 // Snapshots are drawn on this uniform opaque grey (data-model.md, CapturedAtlas).
 export const SNAPSHOT_BACKGROUND = 0x303030;
 
+// mask-generation R4: the background of a mask run's atlas, far from black and white (the palette's two greys); mask-mode R10 classes pixels near it as "none".
+export const MASK_ATLAS_BACKGROUND = 0x808080;
+
 // R10: what a caller may change in the snapshots. `wireframe` draws the model's triangle edges over the grey render and is ignored with a `look`;
 // `depth` makes every tile a depth map (white near, black far, scaled to the model's range in that view) and is ignored with a `look`;
 // `tileBorder` draws a white border around every tile, whatever the render.
 export interface SnapshotOptions {
+  albedo?: ImageBitmap; // mask-generation R4: every tile is the model drawn unlit with this picture through its UVs (flat colour, no light); ignored with a `look`
+  background?: number; // the colour the tiles are drawn on (0xRRGGBB); SNAPSHOT_BACKGROUND when omitted
   look?: SnapshotLook;
   wireframe?: boolean;
   depth?: boolean;

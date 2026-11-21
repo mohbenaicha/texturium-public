@@ -27,7 +27,8 @@ export function recordFromPanelSettings(panel: SavedPanelSettings, stored: Gener
   return {
     prompt: panel.prompt,
     referenceImages: [...shown, ...unreadable.filter((record) => !shown.some((reference) => reference.id === record.id))],
-    channel: 'albedo',
+    channel: panel.channel ?? stored.channel,
+    normalDetail: panel.normalDetail ?? stored.normalDetail,
     provider: panel.provider ?? stored.provider,
     modelId: panel.modelId ?? stored.modelId,
     resolutionKey: panel.resolutionKey ?? stored.resolutionKey,
@@ -53,6 +54,8 @@ export function panelSettingsFromRecord(record: GenerateSettingsRecord, readFile
   const settings: SavedPanelSettings = {
     prompt: record.prompt,
     references,
+    channel: record.channel,
+    normalDetail: record.normalDetail,
     provider: record.provider,
     modelId: record.modelId,
     resolutionKey: record.resolutionKey,

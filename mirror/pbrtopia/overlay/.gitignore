@@ -12,4 +12,4 @@ coverage/
 /src-tauri/gen/
 
 # Downloaded after approval, never committed
-/src/materialgen/data/minilm/onnx/
+/src/materialMasks/data/minilm/onnx/

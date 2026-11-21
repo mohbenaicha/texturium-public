@@ -1,5 +1,7 @@
 import type { BrushTileRecord, LayerValues, MeshRecord } from '../projection/engine';
-import type { PictureChannel, PictureRecord } from './records/pictureRecords';
+import type { MaskMatch } from './records/maskPlanRecord';
+import type { PictureChannel, PictureOrigin, PictureRecord } from './records/pictureRecords';
+import type { ProjectMasksRecord } from './records/projectMasksRecord';
 import type { GenerateSettingsRecord, ProjectRecord } from './records/projectRecords';
 import type { SavedSetRecord } from './records/savedSetRecord';
 import type { SharedProjectStore } from './SharedProjectStore';
@@ -17,6 +19,12 @@ export interface PictureTarget {
   materialIndex: number;
   materialName: string;
 }
+
+/** A picture made by the generate step (normal-map R10) or by a masks bake (mask-mode R14): its channel, size as returned, and where it came from. */
+export type GeneratedPictureInput = { width: number; height: number } & (
+  | { channel: 'normal'; origin: Extract<PictureOrigin, { kind: 'generate' }> }
+  | { channel: 'rough' | 'metal'; origin: Extract<PictureOrigin, { kind: 'masks' }> }
+);
 
 export type ClearSlotsScope = { pictureIds: string[] } | { slots: { materialIndex: number; channel: PictureChannel }[] } | 'all';
 
@@ -61,12 +69,27 @@ export interface ProjectStore extends SharedProjectStore {
   /** Changed tiles only; a neutral tile (all 1.0) removes the stored one. */
   /** Patches `layerValues` only, so the store-owned `baked` and `status` stay as stored (the autosave of an open set). */
   saveLayerValues(setId: string, layerValues: LayerValues): Promise<StoreResult<void>>;
+  /** Patches `maxAngleDeg` only (engine R55), for the autosave of an open set; a value outside 10..90 or not finite is `corrupt`. */
+  saveMaxAngle(setId: string, maxAngleDeg: number): Promise<StoreResult<void>>;
+  /** Patches `maskPlan.matches` of a mask set only (mask-mode R21): one match per component, or `corrupt`. */
+  saveMaskMatches(setId: string, matches: MaskMatch[]): Promise<StoreResult<void>>;
   saveBrushTiles(setId: string, tiles: BrushTileRecord[]): Promise<StoreResult<void>>;
   loadBrushTiles(setId: string): Promise<StoreResult<BrushTileRecord[]>>;
   markSetsNeedRebake(projectId: string): Promise<StoreResult<void>>;
+  /** Mask-mode R16: marks the set ready and baked at `sizePx`, without making a picture (a masks bake). */
+  markSetBaked(setId: string, sizePx: number): Promise<StoreResult<void>>;
   // pictures and slots (specs/app/textures/contracts.md)
   /** Stores the PNG as a new albedo picture and marks the set baked. Changes no slot and deletes nothing. */
   saveBake(setId: string, png: Blob, sizePx: number): Promise<StoreResult<PictureRecord>>;
+  /** Stores the PNG as a new picture of the input's channel under a fresh id (normal-map R10). Changes no slot and deletes nothing. */
+  saveGeneratedPicture(projectId: string, png: Blob, input: GeneratedPictureInput): Promise<StoreResult<PictureRecord>>;
+  /** Mask-mode R14: gives an existing generated picture new contents under a new file key (new file, record commit, old file deleted); its id, slots and time stay. */
+  rewriteGeneratedPicture(projectId: string, pictureId: string, png: Blob): Promise<StoreResult<void>>;
+  /**
+   * Mask-mode R13, R15: stores the project's masks record. With `labels`, the file at `record.labelsBlobKey` is written first, then the record, then the previous file is deleted;
+   * without, the record alone changes and its file must already be stored. `null` removes the record and its file.
+   */
+  saveMasks(projectId: string, record: ProjectMasksRecord | null, labels?: Blob): Promise<StoreResult<void>>;
   /** Sets the picture's channel on every target in one step, replacing what those slots held. */
   applyPicture(projectId: string, pictureId: string, targets: PictureTarget[]): Promise<StoreResult<void>>;
   /** Removes override records only (by picture, by slot, or all); pictures and files stay. */

@@ -1,4 +1,4 @@
-import type { BufferGeometry, ShaderMaterial, WebGLRenderer } from 'three';
+import type { BufferGeometry, IUniform, ShaderMaterial, WebGLRenderer } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
 import type { AtlasRecord, CameraRecord } from '../capture/captureTypes';
 import type { Result } from '../errors';
@@ -6,6 +6,7 @@ import type { ProgressHooks } from '../hooks';
 import { accumulateAuxBase, type AuxBaseResources } from '../reproject/accumulateAuxBase';
 import { buildCoreResources, type CoreResources } from '../reproject/buildCoreResources';
 import type { ImageSource } from '../reproject/imageSource';
+import type { PaletteColours } from '../reproject/paletteSnap';
 import { createLiveBlendMaterial } from '../reproject/liveBlendMaterial';
 import { measureOverlap } from '../reproject/measureOverlap';
 import { createBrushMaps, type BrushMaps } from '../weights/brushMaps';
@@ -28,13 +29,15 @@ interface SessionGpuInputs {
   images: ImageSource;
   atlases: AtlasRecord[];
   brushTiles: BrushTileRecord[];
+  palette?: ReadonlyArray<PaletteColours>; // a mask set's colours (policy upload 'palette-snap'); absent for an albedo set
   overlap?: OverlapTable; // given on a rebuild: the table does not depend on layer values or the GPU
+  cutCos: IUniform<number>; // R55: the session's max-angle uniform, shared by every material made from the core resources
 }
 
 // Entry-time chain (architecture: ENTER SET): core resources, brush maps with the stored tiles written in, overlap table, aux
 // base. Everything made so far is released if a later step fails. Used by createSession and by rebuild.
 export async function buildSessionGpu(renderer: WebGLRenderer, inputs: SessionGpuInputs, ledger: AllocationLedger, hooks: ProgressHooks = {}): Promise<Result<SessionGpu>> {
-  const core = await buildCoreResources(renderer, inputs.geometry, inputs.cameras, inputs.images, inputs.atlases, ledger, hooks);
+  const core = await buildCoreResources(renderer, inputs.geometry, inputs.cameras, inputs.images, inputs.atlases, ledger, hooks, inputs.palette, inputs.cutCos);
   if (!core.ok) return core;
 
   const brush = createBrushMaps(renderer, core.value.mapSizePx, ledger);
@@ -86,11 +89,11 @@ export async function buildSessionGpu(renderer: WebGLRenderer, inputs: SessionGp
 
 // The live material for a GPU set. On a rebuild the existing material is kept (the viewport holds it) and only the values of
 // its uniforms are replaced by the new textures.
-export function createOrRefreshLiveMaterial(gpu: SessionGpu, existing?: ShaderMaterial): ShaderMaterial {
-  const fresh = createLiveBlendMaterial(gpu.core, gpu.aux.target.texture, { brush: gpu.brush });
+export function createOrRefreshLiveMaterial(gpu: SessionGpu, existing?: ShaderMaterial, blend: 'soft' | 'hard' = 'soft'): ShaderMaterial {
+  const fresh = createLiveBlendMaterial(gpu.core, gpu.aux.target.texture, { brush: gpu.brush, blend });
   if (!existing) return fresh;
   for (const [name, uniform] of Object.entries(fresh.uniforms)) {
-    if (name === 'uLayerValue') continue; // the layer values live in the session, not the GPU set
+    if (name === 'uLayerValue' || name === 'uUnderlay' || name === 'uMaskOpacity') continue; // the layer values and the underlay live in the session, not the GPU set
     if (existing.uniforms[name]) existing.uniforms[name]!.value = uniform.value;
     else existing.uniforms[name] = uniform;
   }

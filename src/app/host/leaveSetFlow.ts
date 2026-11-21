@@ -4,6 +4,7 @@ import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { ModelMaterialRecord } from '../../viewport';
 import { runErrorFromEngine, runErrorFromStore } from '../generateRunErrors';
+import { bakeMasksFlow, type BakeMasksDeps } from '../masks/bakeMasksFlow';
 import type { SetAutosave } from './setAutosave';
 
 export interface LeaveContext {
@@ -14,9 +15,10 @@ export interface LeaveContext {
 }
 
 interface LeaveDeps {
-  store: Pick<ProjectStore, 'saveBake' | 'applyPicture'>;
+  store: Pick<ProjectStore, 'saveBake' | 'applyPicture' | 'markSetBaked'>;
   encodePng: (result: BakeResult) => Promise<Blob>;
   materials: readonly ModelMaterialRecord[] | null; // the shown model's materials, for applying the bake; null: no model is shown
+  masks?: BakeMasksDeps['masks']; // the project's masks controller: a Bake masks hands it the labels (mask-mode R13)
 }
 
 type LeaveOutcome = { ok: true; notice?: string } | { ok: false; error: RunError };
@@ -37,21 +39,28 @@ export async function runLeaveSet(kind: 'exit' | 'bake', context: LeaveContext, 
   let notice: string | undefined;
   if (kind === 'bake') {
     if (context.bake === undefined) return failure({ category: 'engine', retryable: false, message: 'There is no bake to store.' });
-    let png: Blob;
-    try {
-      png = await deps.encodePng(context.bake);
-    } catch (error) {
-      return failure({ category: 'engine', retryable: true, message: 'The baked texture could not be encoded.', details: error instanceof Error ? error.message : String(error) });
-    }
-    const stored = await deps.store.saveBake(set.id, png, context.bake.sizePx);
-    if (!stored.ok) return failure(runErrorFromStore(stored.error));
-    const targets = deps.materials?.map((material) => ({ materialIndex: material.index, materialName: material.name }));
-    const applied = targets === undefined ? null : await deps.store.applyPicture(set.projectId, stored.value.id, targets);
-    if (applied === null || !applied.ok) notice = NOT_APPLIED;
+    const baked = set.kind === 'mask' ? await bakeMasksFlow(set, context.bake, { store: deps.store, masks: deps.masks }) : await saveBakeFlow(set, context.bake, deps); // the one place Bake branches on the kind (mask-mode R11)
+    if (!baked.ok) return failure(baked.error);
+    notice = baked.notice;
   }
   session.dispose();
   autosave.dispose();
   return notice === undefined ? { ok: true } : { ok: true, notice };
+}
+
+// Mode R32, textures R12: the bake as an albedo picture, applied to every material.
+async function saveBakeFlow(set: SavedSetRecord, bake: BakeResult, deps: LeaveDeps): Promise<{ ok: true; notice?: string } | { ok: false; error: RunError }> {
+  let png: Blob;
+  try {
+    png = await deps.encodePng(bake);
+  } catch (error) {
+    return { ok: false, error: { category: 'engine', retryable: true, message: 'The baked texture could not be encoded.', details: error instanceof Error ? error.message : String(error) } };
+  }
+  const stored = await deps.store.saveBake(set.id, png, bake.sizePx);
+  if (!stored.ok) return { ok: false, error: runErrorFromStore(stored.error) };
+  const targets = deps.materials?.map((material) => ({ materialIndex: material.index, materialName: material.name }));
+  const applied = targets === undefined ? null : await deps.store.applyPicture(set.projectId, stored.value.id, targets);
+  return applied === null || !applied.ok ? { ok: true, notice: NOT_APPLIED } : { ok: true };
 }
 
 // Mode R32 "Leave without saving": after the person confirmed, whatever is not stored is dropped.

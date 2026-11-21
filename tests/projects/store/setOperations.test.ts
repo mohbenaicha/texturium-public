@@ -1,3 +1,4 @@
+import { bakeSetId } from '../projectFixtures';
 import { describe, expect, it } from 'vitest';
 import { blobBytes, brushTile, bytes, createTestStore, neutralTile, sampleNewProject, sampleNewSet } from './storeFixtures';
 
@@ -14,7 +15,7 @@ describe('saving and loading sets', () => {
     const input = sampleNewSet('set-1', { enhancedPrompt: 'much richer prompt' });
     expect(await store.saveSet('id-1', input)).toEqual({ ok: true, value: undefined });
     const loaded = await store.loadSet('set-1');
-    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 2, projectId: 'id-1' } });
+    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 3, projectId: 'id-1' } });
     const project = await store.loadProject('id-1');
     expect(project.ok && project.value.setIds).toEqual(['set-1']);
   });
@@ -65,7 +66,7 @@ describe('saving layer values only (P15)', () => {
     await store.saveSet('id-1', input);
     expect(await store.saveLayerValues('set-1', NEW_VALUES)).toEqual({ ok: true, value: undefined });
     const loaded = await store.loadSet('set-1');
-    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 2, projectId: 'id-1', layerValues: NEW_VALUES } });
+    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 3, projectId: 'id-1', layerValues: NEW_VALUES } });
   });
 
   it('R4 a layer write after a bake leaves the bake and the ready status intact', async () => {
@@ -200,7 +201,7 @@ describe('deleting a set', () => {
     const after = await store.loadProject('id-1');
     expect(after.ok && after.value.setIds).toEqual(['set-2']);
     expect(after.ok && after.value.activeSetId).toBeUndefined();
-    expect(after.ok && after.value.pictures.map((picture) => picture.origin.setId)).toEqual(['set-1', 'set-2']);
+    expect(after.ok && after.value.pictures.map((picture) => bakeSetId(picture))).toEqual(['set-1', 'set-2']);
     expect(after.ok && (await blobs.list('id-1', 'pictures/')).length).toBe(2);
     expect((await store.loadSet('set-1')).ok).toBe(false);
     expect(await store.loadBrushTiles('set-1')).toEqual({ ok: true, value: [] });
@@ -241,7 +242,7 @@ describe('deleting a set', () => {
     expect(await store.deleteSet('set-1', 'id-1')).toEqual({ ok: true, value: undefined });
     const project = await store.loadProject('id-1');
     expect(project.ok && project.value.setIds).toEqual(['set-2']);
-    expect(project.ok && project.value.pictures.map((picture) => picture.origin.setId)).toEqual(['set-1']);
+    expect(project.ok && project.value.pictures.map((picture) => bakeSetId(picture))).toEqual(['set-1']);
   });
 
   it('R35 with a project id, a set that belongs to another project is left whole and only the id leaves the listing project', async () => {

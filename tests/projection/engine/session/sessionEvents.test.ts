@@ -3,6 +3,11 @@ import { createSessionEvents } from '../../../../src/projection/engine/session/s
 import type { SessionSnapshot } from '../../../../src/projection/engine/session/sessionTypes';
 
 const initial: SessionSnapshot = {
+  kind: 'albedo',
+  maxActiveLayers: 6,
+  underlay: false,
+  maskOpacity: 1,
+  maxAngleDeg: 90,
   activeLayers: [false, false, false, false, false, false],
   enabledLayers: [true, true, true, true, true, true],
   layerValues: { v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] },
@@ -45,6 +50,21 @@ describe('session snapshot (A8)', () => {
     expect(events.getSnapshot()).toBe(first);
     expect(events.update({ activeLayers: [true, false, false, false, false, false] })).toBe(true);
     expect(events.getSnapshot().activeLayers[0]).toBe(true);
+  });
+
+  it('mask-mode R9 a new mask opacity or underlay is a change, an equal one is not', () => {
+    const events = createSessionEvents(initial, createManualFrames().schedule);
+    expect(events.update({ maskOpacity: 1, underlay: false })).toBe(false);
+    expect(events.update({ maskOpacity: 0.5 })).toBe(true);
+    expect(events.getSnapshot().maskOpacity).toBe(0.5);
+    expect(events.update({ underlay: true })).toBe(true);
+  });
+
+  it('engine R55 a new max angle is a change, an equal one is not', () => {
+    const events = createSessionEvents(initial, createManualFrames().schedule);
+    expect(events.update({ maxAngleDeg: 90 })).toBe(false);
+    expect(events.update({ maxAngleDeg: 60 })).toBe(true);
+    expect(events.getSnapshot().maxAngleDeg).toBe(60);
   });
 
   it('contract the snapshot is immutable: it is frozen and later changes to the arrays passed in do not reach it', () => {

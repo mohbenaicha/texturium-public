@@ -12,7 +12,7 @@ import { runGeneration } from '../../src/materialgen/generation/run/runGeneratio
 import type { RunCheckpoint } from '../../src/materialgen/generation/run/runTypes';
 import { inspectPlan } from '../../src/materialgen/generation/plan/inspectPlan';
 import type { GenerationPlan, PlanMap } from '../../src/materialgen/generation/plan/planTypes';
-import { createMasksSteps } from '../../src/materialgen/masks';
+import { createMasksSteps } from '../../src/materialMasks';
 import { decodeImageFile, encodePngBlob, type GeneratedMap } from '../../src/materialgen/maps';
 
 export interface GenerationLiveArgs {

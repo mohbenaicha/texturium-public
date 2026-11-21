@@ -4,12 +4,12 @@ import { isPlainSetId, setBlobPrefix, SETS_BLOB_PREFIX } from '../records/blobKe
 import { pictureBlobKey, type PictureRecord } from '../records/pictureRecords';
 import { pictureFileQueueOf } from './pictureFileQueue';
 import { type ProjectRecord } from '../records/projectRecords';
-import { migrateSavedSetRecord, SET_SCHEMA_VERSION, type SavedSetRecord } from '../records/savedSetRecord';
+import { MAX_ANGLE_RANGE_DEG, migrateSavedSetRecord, SET_SCHEMA_VERSION, type SavedSetRecord } from '../records/savedSetRecord';
 import type { RecordTransaction } from '../storage/indexedDbRecords';
 import { StoreAbort, storeFailure, type StoreResult } from '../storeError';
 import { abortNotFound, readProjectOrAbort, storeSucceeded, timestampOf, touchProject, valueOrAbort, type StoreContext } from './storeContext';
 
-type SetMethods = Pick<ProjectStore, 'saveSet' | 'loadSet' | 'deleteSet' | 'sweepOrphanSetFiles' | 'saveLayerValues' | 'saveBrushTiles' | 'loadBrushTiles' | 'markSetsNeedRebake' | 'saveBake' | 'clearOverrides'>;
+type SetMethods = Pick<ProjectStore, 'saveSet' | 'loadSet' | 'deleteSet' | 'sweepOrphanSetFiles' | 'saveLayerValues' | 'saveMaxAngle' | 'saveMaskMatches' | 'saveBrushTiles' | 'loadBrushTiles' | 'markSetsNeedRebake' | 'markSetBaked' | 'saveBake' | 'clearOverrides'>;
 
 const TILE_SIZE = 64;
 const LAYER_COUNT = 6;
@@ -160,6 +160,28 @@ export function createSetOperations(context: StoreContext): SetMethods {
       });
     },
 
+    // Patches `maxAngleDeg` only, so it never disturbs a paint autosave running at the same time (engine R55).
+    async saveMaxAngle(setId, maxAngleDeg) {
+      const inRange = Number.isFinite(maxAngleDeg) && maxAngleDeg >= MAX_ANGLE_RANGE_DEG.min && maxAngleDeg <= MAX_ANGLE_RANGE_DEG.max;
+      if (!inRange) return storeFailure('corrupt', `The max angle must be a number from ${MAX_ANGLE_RANGE_DEG.min} to ${MAX_ANGLE_RANGE_DEG.max}.`);
+      return database.run(['projects', 'sets'], 'readwrite', async (tx) => {
+        const set = await readWholeSetOrAbort(tx, setId);
+        await tx.put('sets', { ...set, maxAngleDeg });
+        await touchProject(tx, context, set.projectId);
+      });
+    },
+
+    // Patches `maskPlan.matches` only (like saveLayerValues patches layerValues), so a paint autosave running at the same time is not disturbed (mask-mode R21).
+    async saveMaskMatches(setId, matches) {
+      return database.run(['projects', 'sets'], 'readwrite', async (tx) => {
+        const set = await readWholeSetOrAbort(tx, setId);
+        if (set.kind !== 'mask' || set.maskPlan === undefined) throw new StoreAbort(storeFailure('corrupt', 'Only a mask set has materials to match.').error);
+        if (matches.length !== set.maskPlan.components.length) throw new StoreAbort(storeFailure('corrupt', 'There must be one match for each component.').error);
+        await tx.put('sets', { ...set, maskPlan: { ...set.maskPlan, matches: matches.map((match) => ({ ...match, top3: [...match.top3] })) } });
+        await touchProject(tx, context, set.projectId);
+      });
+    },
+
     async saveBrushTiles(setId, tiles) {
       if (!tiles.every(isValidTile)) return storeFailure('corrupt', 'A brush tile has the wrong size, layer or position.');
       return database.run(['projects', 'sets', 'brushTiles'], 'readwrite', async (tx) => {
@@ -185,6 +207,14 @@ export function createSetOperations(context: StoreContext): SetMethods {
           await tx.put('sets', { ...(whole.ok ? whole.value : set), status: 'needs-rebake' });
         }
         await touchProject(tx, context, projectId);
+      }),
+
+    // Mask-mode R16: a masks bake makes no picture of its own; the set is only marked ready and baked.
+    markSetBaked: (setId, sizePx) =>
+      database.run(['projects', 'sets'], 'readwrite', async (tx) => {
+        const set = await readWholeSetOrAbort(tx, setId);
+        await tx.put('sets', { ...set, status: 'ready', baked: { sizePx, at: timestampOf(context) } });
+        await touchProject(tx, context, set.projectId);
       }),
 
     // The picture goes under a fresh id, so an earlier picture is never overwritten; the records add it in one transaction. No slot changes and nothing is deleted.

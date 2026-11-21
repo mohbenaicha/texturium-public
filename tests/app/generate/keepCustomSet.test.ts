@@ -88,7 +88,7 @@ describe('keepCustomSet', () => {
     expect([...files]).toEqual(['sets/set-9/images/0', 'sets/set-9/images/1']);
     expect([...records]).toEqual(['set-9']);
     expect(log).toEqual(['blob sets/set-9/images/0', 'blob sets/set-9/images/1', 'record', 'paint', 'createSession']);
-    expect(result).toMatchObject({ ok: true, value: { session, set: { id: 'set-9', projectId: 'p1', schemaVersion: 2 } } });
+    expect(result).toMatchObject({ ok: true, value: { session, set: { id: 'set-9', projectId: 'p1', schemaVersion: 3 } } });
   });
 
   it('custom R21 the session is given the images lazily, with their stored sizes, decoded one at a time from the validated files', async () => {

@@ -32,7 +32,7 @@ const twoImageSet = () => sampleTwoImageSet('set-1');
 const NEW_VALUES = { v: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4] };
 
 function expectWholeVersion2(raw: Record<string, unknown>): void {
-  expect(raw['schemaVersion']).toBe(2);
+  expect(raw['schemaVersion']).toBe(3);
   expect(raw).not.toHaveProperty('atlas');
   expect(raw).not.toHaveProperty('returnedImage');
   expect(Array.isArray(raw['atlases'])).toBe(true);
@@ -51,7 +51,7 @@ describe('writes of a version 1 set (custom R26)', () => {
     expect((raw['images'] as { blobKey: string }[]).map((image) => image.blobKey)).toEqual(['sets/set-1/returned.png']);
     expect((raw['cameras'] as { imageIndex: number }[]).map((camera) => camera.imageIndex)).toEqual([0, 0, 0, 0, 0, 0]);
     const loaded = await test.store.loadSet('set-1');
-    expect(loaded.ok && [loaded.value.schemaVersion, loaded.value.images.length, loaded.value.layerValues]).toEqual([2, 1, NEW_VALUES]);
+    expect(loaded.ok && [loaded.value.schemaVersion, loaded.value.images.length, loaded.value.layerValues]).toEqual([3, 1, NEW_VALUES]);
   });
 
   it('custom R26 a bake stores the whole version 2 record with the bake and the ready status', async () => {
@@ -78,7 +78,7 @@ describe('writes of a version 1 set (custom R26)', () => {
     expect(await test.store.saveLayerValues('set-1', NEW_VALUES)).toEqual({ ok: true, value: undefined });
     expectWholeVersion2(await storedRaw(test, 'set-1'));
     const loaded = await test.store.loadSet('set-1');
-    expect(loaded.ok && [loaded.value.schemaVersion, loaded.value.images.map((image) => image.blobKey), loaded.value.atlases[0]!.canvas]).toEqual([2, ['sets/set-1/returned.png'], { width: 2048, height: 2048 }]);
+    expect(loaded.ok && [loaded.value.schemaVersion, loaded.value.images.map((image) => image.blobKey), loaded.value.atlases[0]!.canvas]).toEqual([3, ['sets/set-1/returned.png'], { width: 2048, height: 2048 }]);
     const tiles = await test.store.loadBrushTiles('set-1');
     expect(tiles.ok && tiles.value.map((tile) => [tile.layerIndex, tile.tx, tile.ty])).toEqual([[0, 1, 2]]);
   });
@@ -113,7 +113,7 @@ describe('writes of a version 2 set (custom R26)', () => {
     const test = await withTwoImageSet();
     await test.store.saveLayerValues('set-1', NEW_VALUES);
     const loaded = await test.store.loadSet('set-1');
-    expect(loaded).toEqual({ ok: true, value: { ...twoImageSet(), schemaVersion: 2, projectId: 'id-1', layerValues: NEW_VALUES } });
+    expect(loaded).toEqual({ ok: true, value: { ...twoImageSet(), schemaVersion: 3, projectId: 'id-1', layerValues: NEW_VALUES } });
     expectWholeVersion2(await storedRaw(test, 'set-1'));
   });
 
@@ -122,7 +122,7 @@ describe('writes of a version 2 set (custom R26)', () => {
     await test.store.saveBake('set-1', bytes(7), 512);
     await test.store.markSetsNeedRebake('id-1');
     const loaded = await test.store.loadSet('set-1');
-    expect(loaded.ok && { ...loaded.value, status: 'x', baked: undefined }).toEqual({ ...twoImageSet(), schemaVersion: 2, projectId: 'id-1', status: 'x', baked: undefined });
+    expect(loaded.ok && { ...loaded.value, status: 'x', baked: undefined }).toEqual({ ...twoImageSet(), schemaVersion: 3, projectId: 'id-1', status: 'x', baked: undefined });
     expect(loaded.ok && [loaded.value.status, loaded.value.baked?.sizePx]).toEqual(['needs-rebake', 512]);
     expectWholeVersion2(await storedRaw(test, 'set-1'));
   });

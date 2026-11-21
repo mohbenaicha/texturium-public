@@ -3,9 +3,11 @@ import { engineFailure, type EngineError, type Result } from './errors';
 import type { ProgressHooks } from './hooks';
 import type { BakeResult } from './reproject/bakeTexture';
 import { setLayerValue } from './reproject/liveBlendMaterial';
+import { resolveMaxAngleDeg } from './reproject/maxAngle';
 import { BrushMapStore } from './session/brushMapStore';
 import type { SessionParts } from './session/createSession';
 import { LayerWeightState, type LayerDrag } from './session/layerWeightState';
+import { SET_KIND_POLICY, stampOpFor, type SetKind, type SetPolicy } from './session/setPolicy';
 import { ResidentGpuSet } from './session/residentGpuSet';
 import { createSessionEvents, type SessionEvents } from './session/sessionEvents';
 import { SessionLifecycle } from './session/sessionLifecycle';
@@ -34,6 +36,11 @@ export class ProjectionSession {
   private readonly releaseSlot: () => void;
   private readonly events: SessionEvents;
   private readonly lifecycle = new SessionLifecycle();
+  private maskOpacity = 1; // mask-mode R9: resets to 1 on entering a set
+  private maxAngleDeg: number; // R55: stored with the set
+  private maxAngleUnexported = false; // changed since the last exportState
+  private readonly kind: SetKind;
+  private readonly policy: SetPolicy;
   private readonly weights: LayerWeightState;
   private readonly brush: BrushMapStore;
   private readonly undoStack: UndoStack;
@@ -47,8 +54,12 @@ export class ProjectionSession {
   constructor(parts: SessionParts) {
     this.renderer = parts.renderer;
     this.releaseSlot = parts.releaseSlot;
-    this.gpuSet = new ResidentGpuSet({ renderer: parts.renderer, geometry: parts.geometry, cameras: parts.set.cameras, atlases: parts.set.atlases, images: parts.images, gpu: parts.gpu, ledger: parts.ledger });
-    this.weights = new LayerWeightState(parts.set.layerValues, parts.set.cameras.slice(0, LAYER_COUNT).map((camera) => camera.imageIndex !== null));
+    this.kind = parts.set.kind ?? 'albedo';
+    this.policy = SET_KIND_POLICY[this.kind];
+    this.maxAngleDeg = resolveMaxAngleDeg(parts.set.maxAngleDeg);
+    this.gpuSet = new ResidentGpuSet({ renderer: parts.renderer, geometry: parts.geometry, cameras: parts.set.cameras, atlases: parts.set.atlases, images: parts.images, gpu: parts.gpu, ledger: parts.ledger, cutCos: parts.cutCos, policy: this.policy, ...(this.policy.upload === 'palette-snap' ? { palette: parts.set.palette ?? [] } : {}) });
+    if (this.policy.underlay && parts.underlay) this.gpuSet.setUnderlay(parts.underlay);
+    this.weights = new LayerWeightState(parts.set.layerValues, parts.set.cameras.slice(0, LAYER_COUNT).map((camera) => camera.imageIndex !== null), this.policy.maxActiveLayers);
     this.brush = new BrushMapStore(() => this.gpuSet.brushMaps, parts.gpu.brush.mapSizePx, parts.brushTiles);
     this.undoStack = new UndoStack(this.brush);
     this.syncMaterial();
@@ -120,7 +131,7 @@ export class ProjectionSession {
   stamp(stamp: BrushStamp): Result<void> {
     return this.edit(() => {
       this.revision += 1;
-      const tiles = this.gpuSet.stamp(stamp, this.weights.active, this.weights.values.v, (keys) => this.undoStack.captureBefore(keys));
+      const tiles = this.gpuSet.stamp({ ...stamp, op: stampOpFor(this.policy, stamp.op) }, this.weights.active, this.weights.values.v, (keys) => this.undoStack.captureBefore(keys), this.weights.enabled);
       for (const key of tiles) this.touched.set(`${key.layer}/${key.tx}/${key.ty}`, key);
     });
   }
@@ -176,6 +187,36 @@ export class ProjectionSession {
     return result;
   }
 
+  // mask-mode R9: how much of the mask colour shows over the albedo underlay, 0 to 1. Display only: it never reaches the bake, the
+  // brush maps or the exported state. Does nothing unless the set has an underlay.
+  setMaskOpacity(value: number): Result<void> {
+    const blocked = this.lifecycle.checkUsable();
+    if (blocked) return blocked;
+    if (!this.policy.underlay || !this.gpuSet.hasUnderlay || !Number.isFinite(value)) return OK;
+    const next = Math.min(1, Math.max(0, value));
+    if (next === this.maskOpacity) return OK;
+    this.maskOpacity = next;
+    this.gpuSet.setMaskOpacity(next);
+    this.publish();
+    return OK;
+  }
+
+  // R55: the set's max projection angle in degrees (10 to 90, clamped; a non-finite value is ignored). One uniform write, no rebuild; not an
+  // undo step. It changes what every weight is, so a weight preview made before it is stale (R54).
+  setMaxAngle(degrees: number): Result<void> {
+    const blocked = this.lifecycle.checkUsable();
+    if (blocked) return blocked;
+    if (!Number.isFinite(degrees)) return OK;
+    const next = resolveMaxAngleDeg(degrees);
+    if (next === this.maxAngleDeg) return OK;
+    this.maxAngleDeg = next;
+    this.maxAngleUnexported = true;
+    this.revision += 1;
+    this.gpuSet.setMaxAngle(next);
+    this.publish();
+    return OK;
+  }
+
   // R33: see ResidentGpuSet.coverageMask. The snapshot is not republished, as before.
   async coverageMask(sizePx: number): Promise<Result<ImageBitmap>> {
     const blocked = this.lifecycle.checkUsable();
@@ -202,10 +243,14 @@ export class ProjectionSession {
     }
   }
 
-  // R38: the layer values and every brush tile that differs from the last export; works while the context is lost.
+  // R38: the layer values, every brush tile that differs from the last export, and the max angle (R55) if it differs too; works while
+  // the context is lost.
   exportState(): Result<ExportedState> {
     if (this.lifecycle.is('disposed')) return this.abortedError();
-    return { ok: true, value: { layerValues: { v: [...this.weights.values.v] }, changedBrushTiles: this.brush.exportChanges() } };
+    const changedBrushTiles = this.brush.exportChanges();
+    const maxAngle = this.maxAngleUnexported ? { maxAngleDeg: this.maxAngleDeg } : {};
+    this.maxAngleUnexported = false;
+    return { ok: true, value: { layerValues: { v: [...this.weights.values.v] }, changedBrushTiles, ...maxAngle } };
   }
 
   // R38: after context loss, rebuilds the GPU set from the original inputs, writes the brush tiles back from the CPU copy and
@@ -370,6 +415,11 @@ export class ProjectionSession {
 
   private buildSnapshot(): SessionSnapshot {
     return {
+      kind: this.kind,
+      maxActiveLayers: this.policy.maxActiveLayers,
+      underlay: this.policy.underlay && this.gpuSet.hasUnderlay,
+      maskOpacity: this.maskOpacity,
+      maxAngleDeg: this.maxAngleDeg,
       activeLayers: this.weights.active,
       enabledLayers: this.weights.enabled,
       layerValues: this.weights.values,

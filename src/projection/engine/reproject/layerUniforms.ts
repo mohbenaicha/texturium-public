@@ -31,13 +31,21 @@ export function createCameraUniforms(
     uTol: { value: DEPTH_TOLERANCE },
     uSlope: { value: DEPTH_SLOPE_FACTOR },
     uMapSize: { value: mapSizePx },
-    uCutCos: { value: 0 }, // R13: only texels turned away from the camera are rejected, no angular cutoff
+    uCutCos: { value: 0 }, // R13: only texels turned away from the camera are rejected; the set's max angle (R55) replaces this in createLayerUniforms
     uUseReach: { value: 1 },
     uTaper: { value: computeTaperWidthPx(mapSizePx) },
   };
 }
 
-// The six core cameras and their maps.
-export function createLayerUniforms(resources: CoreResources): Record<string, IUniform> {
+// The six core cameras and their maps, with no angle limit: for the passes whose result is kept when the limit changes (the aux base
+// and the overlap table, R55).
+export function createUnlimitedLayerUniforms(resources: CoreResources): Record<string, IUniform> {
   return createCameraUniforms(resources.cameras, resources.depth, resources.reach, resources.mapSizePx);
+}
+
+// The six core cameras and their maps, held to the set's max angle (R55): every material made from the same resources shares the one
+// `uCutCos` object, so a single write moves all of them.
+export function createLayerUniforms(resources: CoreResources): Record<string, IUniform> {
+  const uniforms = createUnlimitedLayerUniforms(resources);
+  return resources.cutCos ? { ...uniforms, uCutCos: resources.cutCos } : uniforms;
 }

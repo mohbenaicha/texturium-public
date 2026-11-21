@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
 import { generateStore } from '../generation';
 import { meshEditSaveStore } from '../meshEdit/apply/saveState';
+import { useMasksPackagePrompt } from '../materialMasks/ui';
 import { loadModel } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
 import { AppShell, rememberOpenProject, useRouteGuard, usePanelWidths, useProjectLock, useStorageWarning } from '../shell';
@@ -12,6 +13,8 @@ import { useEngineModel } from './host/useEngineModel';
 import { createLayerPictureDeps, useLayerPictures } from './host/useLayerPictures';
 import { useGenerateWiring } from './host/useGenerateWiring';
 import { useMeshEditMode } from './meshEdit/useMeshEditMode';
+import { useConfirmMasksReplace } from './masks/useConfirmMasksReplace';
+import { useMasksController } from './masks/useMasksController';
 import { useProjectionHost } from './host/useProjectionHost';
 import { ProjectLeftPanel } from './ProjectLeftPanel';
 import { ProjectRightPanel } from './ProjectRightPanel';
@@ -51,7 +54,11 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const storage = useStorageWarning(store);
   const engine = useEngineModel({ store, project: shownProject, loadModel });
   const taskRunning = useStore(generateStore, (state) => state.status === 'running' || state.unwrap.status === 'running');
-  const host = useProjectionHost({ store, projectId, viewport, engineModel: engine.model, canWrite, taskRunning, reportFull: storage.reportFull, materials, onPicturesChanged: () => void refreshProject() });
+  const masks = useMasksController({ store, projectId, viewport, project: shownProject, materials });
+  const host = useProjectionHost({ store, projectId, viewport, engineModel: engine.model, canWrite, taskRunning, reportFull: storage.reportFull, materials, masks: masks.controller, onPicturesChanged: () => void refreshProject() });
+  const confirmReplace = useConfirmMasksReplace({ controller: masks.controller });
+  const flushMasks = masks.controller.flush; // mask-mode R14: the masks are saved before the project closes, is exported or downloaded as a model
+  const afterFlush = (action: () => void | Promise<void>) => (): void => void flushMasks().then(action);
   const { unreadable } = useAppliedPictures({ store, projectId, project: shownProject, materials, modelKey, viewport });
   const storingEdits = useStore(meshEditSaveStore, (state) => state.phase !== 'idle'); // mesh edit R33: the applied edits are being stored, or storing failed
   const setOrTaskBlock = host.open !== null || host.busy || taskRunning || storingEdits ? 'Wait for the current task to finish.' : null; // textures R16, R18
@@ -59,13 +66,20 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const modelDownload = useModelDownload({ store, project: shownProject, materials, blockReason: setOrTaskBlock }); // reads and writes nothing in the project, so read-only does not stop it
   useOrphanPictureSweep({ store, projectId, enabled: modelShown && canWrite });
   useOrphanSetFileSweep({ store, projectId, enabled: modelShown && canWrite });
-  const generate = useGenerateWiring({ store, projectId, viewport, engineModel: engine.model, project: shownProject, host, canWrite, reloadModel, reportFull: storage.reportFull });
+  const masksPackage = useMasksPackagePrompt(); // mask-generation R5: asked before the first paid call of a mask run; its dialog is drawn with the viewport
+  const generate = useGenerateWiring({ store, projectId, viewport, engineModel: engine.model, project: shownProject, materials, onPicturesChanged: () => void refreshProject(), host, canWrite, reloadModel, reportFull: storage.reportFull, ensureMasksPackage: masksPackage.ensure });
   useEffect(() => {
     if (host.open !== null) setLeftTab('projections');
   }, [host.open, setLeftTab]);
   useProjectThumbnail({ store, projectId, viewport, enabled: modelShown && canWrite, onSaved: storage.check });
   const projectExport = useProjectExport(store, project === null ? null : { id: projectId, name: project.name });
-  const leave = useLeaveProject({ store, projectId, viewport, canSaveThumbnail: modelShown && canWrite, isSetOpen: host.open !== null, leaveSet: () => host.leave('exit') });
+  const leave = useLeaveProject({ store, projectId, viewport, canSaveThumbnail: modelShown && canWrite, isSetOpen: host.open !== null, leaveSet: async () => {
+      const left = await host.leave('exit');
+      if (left) await flushMasks();
+      return left;
+    } });
+  const showProjectList = afterFlush(() => leave.showProjectList());
+  const showSettings = afterFlush(() => leave.showSettings());
 
   const [setupOpen, setSetupOpen] = useState(false); // the custom generation setup overlay (custom R2)
   const closeSetup = useCallback(() => setSetupOpen(false), []);
@@ -80,7 +94,9 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
       return false;
     }
     if (!(await meshEdit.requestLeave())) return false; // mesh edit R4: unapplied edits ask Apply, Discard or Stay
-    return host.open === null || (await host.leave('exit'));
+    const left = host.open === null || (await host.leave('exit'));
+    if (left) await flushMasks();
+    return left;
   });
   const exportBlock = host.open !== null ? 'Exit projection mode to export.' : taskBlock;
   const layerPictureDeps = useMemo(() => createLayerPictureDeps(store), [store]);
@@ -104,19 +120,20 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
       topBar={
         <ProjectTopBar
           projectName={project?.name ?? null}
-          onOpenProjects={() => void leave.showProjectList()}
-          onOpenSettings={() => void leave.showSettings()}
+          onOpenProjects={showProjectList}
+          onOpenSettings={showSettings}
           settingsDisabledReason={taskBlock}
-          onExportProject={() => void projectExport.start()}
+          onExportProject={afterFlush(() => projectExport.start())}
           exporting={projectExport.exporting}
           exportDisabledReason={exportBlock}
-          onDownloadModel={() => void modelDownload.start()}
+          onDownloadModel={afterFlush(() => modelDownload.start())}
           downloadingModel={modelDownload.downloading}
           downloadModelDisabledReason={modelDownload.disabledReason}
         />
       }
       left={<ProjectLeftPanel store={store} projectId={projectId} shell={shell} projectName={project?.name ?? ''} pictureProject={shownProject} textures={textures} materials={materials} unreadable={unreadable} pictureLockReason={pictureLockReason} refreshPictures={refreshProject} uvProject={shownProject} host={host} layerViews={layerViews} />}
       viewport={
+        <>
         <ViewportCanvas
           shortcuts={shortcutSetFor({ meshEditRunning: meshEdit.running !== null, projectionOpen: host.open !== null })}
           onReady={setViewport}
@@ -134,9 +151,16 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
               setupOpen={setupOpen}
               onSetupClose={closeSetup}
               meshEdit={meshEdit}
+              masks={masks}
+              hasMasksRecord={project?.masks !== undefined || masks.state !== null}
+              canWrite={canWrite}
+              {...(host.open?.set.kind === 'mask' ? { confirmBake: confirmReplace.confirm } : {})}
             />
           )}
         />
+        {masksPackage.dialog}
+        {confirmReplace.dialog}
+        </>
       }
       right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} {...(hasHiddenParts ? { uvNotice: 'Hidden parts will be shown.' } : {})} setupLocked={setupOpen} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: () => setSetupOpen(true) })} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
     />

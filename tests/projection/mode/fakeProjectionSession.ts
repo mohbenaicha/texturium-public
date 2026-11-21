@@ -33,6 +33,11 @@ const OK: Result<void> = { ok: true, value: undefined };
 
 export function createFakeSnapshot(patch: Partial<SessionSnapshot> = {}): SessionSnapshot {
   return {
+    kind: 'albedo',
+    maxActiveLayers: 6,
+    underlay: false,
+    maskOpacity: 1,
+    maxAngleDeg: 90,
     activeLayers: [false, false, false, false, false, false],
     enabledLayers: [true, true, true, true, true, true],
     layerValues: { v: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] },
@@ -128,7 +133,19 @@ export function createFakeProjectionSession(initial: Partial<SessionSnapshot> = 
     listenerCount: (event) => listeners[event].size,
     setLayerActive(layer, active) {
       const result = record('setLayerActive', [layer, active], layer);
-      if (result.ok) change({ activeLayers: snapshot.activeLayers.map((value, i) => (i === layer ? active : value)) });
+      // As the real session: where one layer may be active, switching one on switches the others off.
+      if (result.ok) change({ activeLayers: snapshot.activeLayers.map((value, i) => (i === layer ? active : active && snapshot.maxActiveLayers === 1 ? false : value)) });
+      return result;
+    },
+    setMaskOpacity(value) {
+      const result = record('setMaskOpacity', [value]);
+      if (result.ok && snapshot.underlay) change({ maskOpacity: Math.min(1, Math.max(0, value)) });
+      return result;
+    },
+    // As the real session: a value outside 10..90 is clamped, a non-finite one is ignored, and the same angle changes nothing.
+    setMaxAngle(degrees) {
+      const result = record('setMaxAngle', [degrees]);
+      if (result.ok && Number.isFinite(degrees)) change({ maxAngleDeg: Math.min(90, Math.max(10, degrees)) });
       return result;
     },
     bitmaps,

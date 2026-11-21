@@ -16,9 +16,13 @@ import { COVERAGE_FLOW, FULL_EXPOSURE } from './strokeCoverage';
 import type { TileKey } from './undoStack';
 
 const LAYER_COUNT = 6;
-const OPS = { add: 0, remove: 1, restore: 2, equalize: 3 } as const;
+const OPS = { add: 0, remove: 1, restore: 2, equalize: 3, claim: 4, restoreAll: 5 } as const;
 
-type BrushOp =keyof typeof OPS;
+// claim and restoreAll are the mask set operations (mask-mode R5): one stamp finishes the job, no strength, softness or build-up.
+// claim: the active layer's gain becomes the maximum and every other layer's becomes 0, at every surface point the active layer sees.
+// restoreAll: every enabled layer's gain in the disc goes back to 1. Both touch the layers that are not active too.
+type BrushOp = keyof typeof OPS;
+const isMaskOp = (op: BrushOp): boolean => op === 'claim' || op === 'restoreAll';
 
 // R24, R53: a stamp is a surface point, a radius in world units, hardness (0-1: how much of the radius is full strength), strength,
 // exposure (radii of travel the stamp stands for, or hold time counted as travel) and an operation. It acts on every active layer
@@ -66,10 +70,14 @@ export function stampBrush(
   activeLayers: boolean[],
   layerValues: number[],
   beforeWrite?: (tiles: TileKey[]) => void,
+  enabledLayers: boolean[] = new Array<boolean>(LAYER_COUNT).fill(true),
 ): TileKey[] {
   const radius = finiteOr(stamp.radiusWorld, 0);
   if (radius <= 0) return [];
-  const rects = core.cameras.map((camera, layer) => (activeLayers[layer] ? computeStampRect(camera, brush.mapSizePx, stamp.point, radius) : null));
+  const claimLayer = activeLayers.findIndex(Boolean);
+  if (stamp.op === 'claim' && claimLayer < 0) return []; // nothing to claim for
+  const touched = isMaskOp(stamp.op) ? enabledLayers : activeLayers; // a claim also writes the layers that are not active
+  const rects = core.cameras.map((camera, layer) => (touched[layer] ? computeStampRect(camera, brush.mapSizePx, stamp.point, radius) : null));
   const tiles = rects.flatMap((rect, layer) => (rect ? listTilesInRect(brush.mapSizePx, rect).map(({ tx, ty }) => ({ layer, tx, ty })) : []));
   if (tiles.length === 0) return [];
   beforeWrite?.(tiles);
@@ -94,6 +102,7 @@ export function stampBrush(
       uStrength: { value: 0 },
       uExposure: { value: 0 },
       uOp: { value: 0 },
+      uClaimLayer: { value: 0 },
       uMinGain: { value: MIN_GAIN },
       uMaxGain: { value: MAX_GAIN },
       uExclusiveGain: { value: EXCLUSIVE_GAIN_START },
@@ -110,6 +119,7 @@ export function stampBrush(
   uniforms.uStrength!.value = Math.min(1, Math.max(0, finiteOr(stamp.strength, 0)));
   uniforms.uExposure!.value = Math.max(0, finiteOr(stamp.exposure ?? FULL_EXPOSURE, 0));
   uniforms.uOp!.value = OPS[stamp.op];
+  uniforms.uClaimLayer!.value = Math.max(0, claimLayer);
   uniforms.uCoverage!.value = coverage.texture; // the scratch and coverage buffers are made again after each stroke
   copyMaterial.uniforms.uSource!.value = scratch.texture;
   rects.forEach((rect, layer) => {

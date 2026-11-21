@@ -324,7 +324,7 @@ describe('runGenerate: aux views the layout dropped (R49)', () => {
       for (const [kept, dropped] of [[['a1'], ['a2', 'a3', 'a4']], [['a1', 'a2', 'a3'], ['a4']]] as const) {
         const h = withCapture([...kept], [...dropped]);
         await runGenerate(inputs(), h.deps);
-        const reloaded = migrateSavedSetRecord(JSON.parse(JSON.stringify({ schemaVersion: 2, projectId: 'p1', ...(h.saved.get('set-1') as object) })));
+        const reloaded = migrateSavedSetRecord(JSON.parse(JSON.stringify({ schemaVersion: 3, projectId: 'p1', ...(h.saved.get('set-1') as object) })));
         expect(reloaded.ok, JSON.stringify(reloaded)).toBe(true);
       }
     });

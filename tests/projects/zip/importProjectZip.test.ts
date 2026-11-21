@@ -1,3 +1,4 @@
+import { bakeSetId } from '../projectFixtures';
 import { Unzip, unzipSync, Zip, ZipDeflate, zipSync, type Zippable } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { importProjectZip, type ImportTarget } from '../../../src/projects/zip/importProjectZip';
@@ -89,7 +90,7 @@ describe('importProjectZip', () => {
     expect(result.value.setIds).toEqual(['imported-2', 'imported-3']);
     const newSetId = (setId: string): string => result.value.setIds[['set-1', 'set-2'].indexOf(setId)]!;
     const forTarget = (key: string): string => key.replace(/^sets\/(set-\d)\//, (_, id: string) => `sets/${newSetId(id)}/`);
-    expect(result.value.pictures).toEqual(original.value.pictures.map((picture) => ({ ...picture, origin: { ...picture.origin, setId: newSetId(picture.origin.setId) } })));
+    expect(result.value.pictures).toEqual(original.value.pictures.map((picture) => ({ ...picture, origin: { ...picture.origin, setId: newSetId(bakeSetId(picture)!) } })));
     expect(result.value.slots).toEqual(original.value.slots);
     for (const setId of ['set-1', 'set-2']) {
       const [a, b] = await Promise.all([source.store.loadSet(setId), target.store.loadSet(newSetId(setId))]);
@@ -163,7 +164,7 @@ describe('importProjectZip', () => {
     }
     const tileCounts = await Promise.all(result.value.setIds.map(async (setId) => { const tiles = await source.store.loadBrushTiles(setId); return tiles.ok ? tiles.value.length : -1; }));
     expect(tileCounts.sort()).toEqual([1, 2]);
-    expect(result.value.setIds).toContain(result.value.pictures[0]?.origin.setId);
+    expect(result.value.setIds).toContain(bakeSetId(result.value.pictures[0]!));
     const original = await source.store.loadProject(source.projectId);
     expect(original.ok && original.value.setIds).toEqual(['set-1', 'set-2']); // the project already there is untouched
   });

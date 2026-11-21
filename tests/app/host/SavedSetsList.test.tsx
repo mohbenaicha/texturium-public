@@ -132,3 +132,21 @@ describe('SavedSetsList (mode R31)', () => {
     expect(onEnter).not.toHaveBeenCalled();
   });
 });
+
+describe('SavedSetsList mask rows (mask-mode R1)', () => {
+  const maskRow = (id: string, count: number): SavedSetRow => ({
+    ok: true,
+    set: { id, createdAt: '2026-10-19T10:30:00.000Z', prompt: 'p', status: 'ready', kind: 'mask', maskPlan: { components: Array.from({ length: count }, () => ({})) } } as unknown as SavedSetRecord,
+  });
+
+  it('mask-mode R1 a mask set row carries a Mask tag and its component count; an albedo row carries neither', () => {
+    render(<SavedSetsList rows={[maskRow('m', 5), row('a', 'albedo set')]} disabledReason={null} enterError={null} onEnter={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getAllByText('Mask')).toHaveLength(1);
+    expect(screen.getByText('5 materials')).toBeTruthy();
+  });
+
+  it('mask-mode R1 two components read "2 materials"', () => {
+    render(<SavedSetsList rows={[maskRow('m', 2)]} disabledReason={null} enterError={null} onEnter={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByText('2 materials')).toBeTruthy();
+  });
+});

@@ -18,7 +18,8 @@ uniform float uRadius;
 uniform float uHardness;
 uniform float uStrength;
 uniform float uExposure; // R53: radii of travel (or hold time as travel) this stamp stands for
-uniform int uOp; // 0 add, 1 remove, 2 restore, 3 equalize
+uniform int uOp; // 0 add, 1 remove, 2 restore, 3 equalize, 4 claim, 5 restore all (the last two are the mask set operations, mask-mode R5)
+uniform int uClaimLayer; // claim: the one active layer
 uniform float uMinGain;
 uniform float uMaxGain;
 uniform float uExclusiveGain; // R52: the gain at which a layer turns exclusive; equalize never goes above it
@@ -81,6 +82,20 @@ float stepFraction(float strength, float before, float after) {
   return clamp(strength * (after - before) / remaining, 0.0, 1.0);
 }
 
+// Mask-mode R5: the claim and restore-all stamps. Hard disc, no coverage, no strength: every layer pixel whose surface point lies in the
+// sphere is written outright. A claim writes the maximum gain on the active layer and 0 on every other layer, only at points the active
+// layer sees (so a disc across its silhouette, or behind an occluder, leaves the other layers there as they were).
+float maskOpResult(float old, int op, vec3 world, vec3 n) {
+  if (distance(world, uPoint) > uRadius) return old;
+  if (op == 5) return 1.0;
+  vec2 uv;
+  float cosine;
+  float reach;
+  float visible;
+  if (!layerSees(uClaimLayer, world, n, uv, cosine, reach, visible)) return old;
+  return uLayer == uClaimLayer ? uMaxGain : uMinGain;
+}
+
 void main() {
   ivec2 px = ivec2(gl_FragCoord.xy);
   float old = texelFetch(uBrush, ivec3(px, uLayer), 0).r;
@@ -89,6 +104,14 @@ void main() {
   float nextCoverage = coverage;
   float depth = texelFetch(uDepth, ivec3(px, uLayer), 0).r;
   float reach = texelFetch(uReach, ivec3(px, uLayer), 0).r * 255.0;
+  if (uOp >= 4) {
+    if (depth < uBackground) {
+      vec3 maskWorld = worldAt(uLayer, px, depth);
+      result = maskOpResult(old, uOp, maskWorld, normalAt(uLayer, px, maskWorld));
+    }
+    gl_FragColor = vec4(clamp(result, uMinGain, uMaxGain), coverage, 0.0, 1.0);
+    return;
+  }
   bool usable = depth < uBackground && !(uUseReach > 0.5 && reach < 0.5) && layerSeesStampPoint(uLayer);
   if (usable) {
     vec3 world = worldAt(uLayer, px, depth);

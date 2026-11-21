@@ -41,6 +41,9 @@ import { captureSheetFixture } from './captureSheetHarness';
 import { multiImageSessionFixture } from './multiImageSessionHarness';
 import { runLiveCustomPreset } from './customLiveHarness';
 import { runLiveMasks } from './masksLiveHarness';
+import { runLiveMasksProject } from './masksProjectLiveHarness';
+import { runLiveNormal } from './normalLiveHarness';
+import { runLiveHeight } from './heightLiveHarness';
 import { runLiveGeneration } from './generationLiveHarness';
 import { sessionCacheFixture, sessionContextLossFixture, sessionEditFixture, sessionExportFixture, sessionLifecycleFixture, sessionMemoryFixture, sessionPresetFixture, sessionResetUndoFixture, sessionRobustnessFixture, sessionStrokeRollbackFixture, sessionVramFixture } from './sessionHarness';
 import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, overlapFixture } from './bakeHarness';
@@ -649,6 +652,9 @@ declare global {
       multiImageSessionFixture: typeof multiImageSessionFixture;
       runLiveCustomPreset: typeof runLiveCustomPreset;
       runLiveMasks: typeof runLiveMasks;
+      runLiveMasksProject: typeof runLiveMasksProject;
+      runLiveNormal: typeof runLiveNormal;
+      runLiveHeight: typeof runLiveHeight;
       runLiveGeneration: typeof runLiveGeneration;
       captureSheetFixture: typeof captureSheetFixture;
       sessionLifecycleFixture: typeof sessionLifecycleFixture;
@@ -720,6 +726,9 @@ window.harness = {
   multiImageSessionFixture,
   runLiveCustomPreset,
   runLiveMasks,
+  runLiveMasksProject,
+  runLiveNormal,
+  runLiveHeight,
   runLiveGeneration,
   captureSheetFixture,
   sessionLifecycleFixture,

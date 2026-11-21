@@ -216,6 +216,7 @@ async function validateAndKeep(
   const setId = deps.newId();
   const newSet = {
     id: setId,
+    kind: 'albedo' as const,
     createdAt: deps.now().toISOString(),
     prompt: inputs.prompt,
     enhancedPrompt,

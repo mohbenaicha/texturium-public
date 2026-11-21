@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BakeResult } from '../../../../src/projection/engine';
 import { createModeStore } from '../../../../src/projection/mode/modeStore';
 import { ProjectionToolbar } from '../../../../src/projection/mode/ui/ProjectionToolbar';
+import { describeTooltipOf } from '../../../support/tooltipDescription';
 import { createFakeProjectionSession } from '../fakeProjectionSession';
 
 afterEach(cleanup);
@@ -74,7 +75,7 @@ describe('ProjectionToolbar: modes and tools', () => {
     expect(reserved().querySelectorAll('.ui-slider').length).toBe(3);
     expect(reserved().getAttribute('aria-hidden')).toBeNull();
     act(() => store.getState().toggleMode());
-    expect(screen.queryAllByRole('slider')).toEqual([]); // nothing to use or hear
+    expect(screen.queryAllByRole('slider').map((slider) => slider.getAttribute('aria-label'))).toEqual(['Max angle']); // nothing else to use or hear (the set-wide max angle is outside the reserved space, mode R38)
     expect(reserved().querySelectorAll('.ui-slider').length).toBe(3); // the same three rows, so the same height
     expect(reserved().getAttribute('aria-hidden')).toBe('true');
     expect(reserved().hasAttribute('inert')).toBe(true);
@@ -93,7 +94,7 @@ describe('ProjectionToolbar: modes and tools', () => {
     fireEvent.change(screen.getByRole('slider', { name: 'Softness' }), { target: { value: '20' } });
     expect(store.getState().brush).toMatchObject({ sizePx: 100, softness: 0.2 });
     act(() => store.getState().toggleMode());
-    expect(screen.queryAllByRole('slider')).toEqual([]);
+    expect(screen.queryAllByRole('slider').map((slider) => slider.getAttribute('aria-label'))).toEqual(['Max angle']); // no brush slider; the set-wide max angle stays (mode R38)
   });
 
   it('R13 there is no Select tool, global blend slider or pair slider in either mode', () => {
@@ -101,7 +102,7 @@ describe('ProjectionToolbar: modes and tools', () => {
     for (const mode of ['brush', 'layer']) {
       if (store.getState().mode !== mode) act(() => store.getState().toggleMode());
       expect(screen.queryByText(/select|global|pair/i)).toBeNull();
-      expect(screen.queryAllByRole('slider').map((slider) => slider.getAttribute('aria-label'))).toEqual(mode === 'brush' ? ['Size', 'Strength', 'Softness'] : []);
+      expect(screen.queryAllByRole('slider').map((slider) => slider.getAttribute('aria-label'))).toEqual(mode === 'brush' ? ['Size', 'Strength', 'Softness', 'Max angle'] : ['Max angle']); // the max angle is a set setting, not a blend slider (mode R38)
     }
   });
 });
@@ -320,5 +321,106 @@ describe('ProjectionToolbar: rebuilding after a lost context', () => {
   it('R28 Exit stays available while rebuilding so the user can leave', () => {
     const { button } = setup({ phase: 'rebuilding' });
     expect(button('Exit')).toHaveProperty('disabled', false);
+  });
+});
+
+describe('ProjectionToolbar max angle slider (mode R38, engine R55)', () => {
+  const slider = (): HTMLInputElement => screen.getByRole('slider', { name: 'Max angle' }) as HTMLInputElement;
+
+  it('mode R38 the slider runs 10 to 90 degrees in steps of 1 and shows the set\'s angle in degrees', () => {
+    setup({ maxAngleDeg: 65 });
+    expect([slider().min, slider().max, slider().step, slider().value]).toEqual(['10', '90', '1', '65']);
+    expect(screen.getByText('65°')).toBeTruthy();
+  });
+
+  it('mode R38 the readout follows the drag but the session is told once, on release, and the app is told to autosave', () => {
+    const { session, props } = setup();
+    fireEvent.pointerDown(slider());
+    fireEvent.change(slider(), { target: { value: '70' } });
+    fireEvent.change(slider(), { target: { value: '55' } });
+    expect(screen.getByText('55°')).toBeTruthy();
+    expect(session.callsTo('setMaxAngle')).toHaveLength(0);
+    fireEvent.pointerUp(window);
+    expect(session.callsTo('setMaxAngle').map((call) => call.args)).toEqual([[55]]);
+    expect(props.onEdited).toHaveBeenCalledTimes(1);
+  });
+
+  it('mode R38 the reset arrow puts 90 back and is disabled at 90', () => {
+    const { session } = setup({ maxAngleDeg: 40 });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Max angle' }));
+    expect(session.callsTo('setMaxAngle').at(-1)?.args).toEqual([90]);
+    expect((screen.getByRole('button', { name: 'Reset Max angle' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('mode R38 it is there for albedo and mask sets and in both blend modes', () => {
+    const { store, unmount } = setup();
+    expect(slider()).toBeTruthy();
+    act(() => store.getState().toggleMode());
+    expect(slider().disabled).toBe(false);
+    unmount();
+    cleanup();
+    setup({ kind: 'mask', maxActiveLayers: 1 });
+    expect(slider().disabled).toBe(false);
+  });
+
+  it('mode R38 while the session rebuilds or bakes the slider is greyed out', () => {
+    setup({ phase: 'rebuilding' });
+    expect(slider().disabled).toBe(true);
+    cleanup();
+    setup({ phase: 'baking' });
+    expect(slider().disabled).toBe(true);
+  });
+
+  it('mode R38 a refused change goes to onError and does not trigger an autosave', () => {
+    const { session, props } = setup();
+    session.failNext('setMaxAngle', { code: 'internal', message: 'nope' });
+    fireEvent.pointerDown(slider());
+    fireEvent.change(slider(), { target: { value: '30' } });
+    fireEvent.pointerUp(window);
+    expect(props.onError).toHaveBeenCalledWith({ code: 'internal', message: 'nope' });
+    expect(props.onEdited).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProjectionToolbar for a mask set (mask-mode R1, R5, R9)', () => {
+  it('mask-mode R1 a mask set shows the Mask badge and the Bake masks button; an albedo set shows neither', () => {
+    const { button, unmount } = setup({ kind: 'mask', maxActiveLayers: 1 });
+    expect(screen.getByText('Mask')).toBeTruthy();
+    expect(button('Bake masks')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Bake' })).toBeNull();
+    unmount();
+    cleanup();
+    setup();
+    expect(screen.queryByText('Mask')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Bake' })).toBeTruthy();
+  });
+
+  it('mask-mode R5 Remove, Equalize, Strength and Softness are drawn disabled in a mask set', () => {
+    setup({ kind: 'mask', maxActiveLayers: 1 });
+    expect((screen.getByRole('radio', { name: 'Remove' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('radio', { name: 'Equalize' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('slider', { name: 'Strength' }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('slider', { name: 'Softness' }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('slider', { name: 'Size' }) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it('mask-mode R9 the Mask opacity slider is in a mask set only, starts at 100% and reports 0 to 1 to the session', () => {
+    const { session } = setup({ kind: 'mask', maxActiveLayers: 1, underlay: true });
+    const slider = screen.getByRole('slider', { name: 'Mask opacity' }) as HTMLInputElement;
+    expect(slider.value).toBe('100');
+    fireEvent.change(slider, { target: { value: '40' } });
+    expect(session.callsTo('setMaskOpacity').at(-1)?.args).toEqual([0.4]);
+  });
+
+  it('mask-mode R9 without an albedo underlay the slider is disabled with "No albedo to show under the masks."', () => {
+    setup({ kind: 'mask', maxActiveLayers: 1, underlay: false });
+    const slider = screen.getByRole('slider', { name: 'Mask opacity' }) as HTMLInputElement;
+    expect(slider.disabled).toBe(true);
+    expect(describeTooltipOf(screen.getByText('Mask opacity'))).toContain('No albedo to show under the masks.');
+  });
+
+  it('mask-mode R9 an albedo set has no Mask opacity slider', () => {
+    setup();
+    expect(screen.queryByRole('slider', { name: 'Mask opacity' })).toBeNull();
   });
 });

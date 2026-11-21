@@ -117,4 +117,49 @@ describe('fillUncoveredTexels on the validation models', () => {
       }
     }, 120_000);
   }
+
+  describe("pick mode (mask-mode R11): every texel keeps one existing colour, never a mix", () => {
+    const isPicked = (color: Uint8ClampedArray, texel: number, colours: [number, number, number][]): boolean =>
+      colours.some((rgb) => rgb[0] === color[texel] && rgb[1] === color[texel + 1] && rgb[2] === color[texel + 2]);
+
+    it('mask-mode R11 a texel between a near red vertex and a far blue one takes the nearest vertex colour exactly, not the weighted blend', () => {
+      const geometry = mesh([0, 0, 0, 1, 0, 0, 0, 2, 0], [4.5, 4.5, 20.5, 4.5, 4.5, 20.5], [0, 1, 2]);
+      const { color, covered } = rasterizeUvFaces(geometry, N, () => undefined);
+      for (const [x, y, rgb] of [[20.5, 4.5, RED], [4.5, 20.5, BLUE]] as const) {
+        covered[Math.floor(y) * N + Math.floor(x)] = 1;
+        color.set(rgb, texelAt(x, y));
+      }
+      fillUncoveredTexels(geometry, N, color, covered, 'pick');
+      expect([...color.subarray(texelAt(4.5, 4.5), texelAt(4.5, 4.5) + 3)]).toEqual(RED); // the average mode gives (204, 0, 51)
+      for (let t = 0; t < N * N; t += 1) if (color[t * 4 + 3]! > 127) expect(isPicked(color, t * 4, [RED, BLUE])).toBe(true);
+    });
+
+    it('mask-mode R11 a vertex takes the colour held by most covered texels under its faces', () => {
+      // One welded vertex P is a corner of three faces whose UV copies of P sit on texels coloured red, red and blue.
+      const geometry = mesh(
+        [0, 0, 0, 1, 0, 0, 0, 1, 0, /* P again */ 0, 0, 0, 0, 1, 0, -1, 0, 0, /* P again */ 0, 0, 0, -1, 0, 0, 0, -1, 0],
+        [4.5, 4.5, 12.5, 4.5, 4.5, 12.5, 20.5, 4.5, 20.5, 12.5, 28.5, 4.5, 4.5, 20.5, 12.5, 20.5, 4.5, 28.5],
+        [0, 1, 2, 3, 4, 5, 6, 7, 8],
+      );
+      const { color, covered } = rasterizeUvFaces(geometry, N, () => undefined);
+      for (const [x, y, rgb] of [[4.5, 4.5, RED], [20.5, 4.5, RED], [4.5, 20.5, BLUE]] as const) {
+        covered[Math.floor(y) * N + Math.floor(x)] = 1;
+        color.set(rgb, texelAt(x, y));
+      }
+      fillUncoveredTexels(geometry, N, color, covered, 'pick');
+      const inside = texelAt(6.5, 6.5); // a texel inside the first face, next to vertex P
+      expect([...color.subarray(inside, inside + 3)]).toEqual(RED);
+    });
+
+    it('mask-mode R11 average mode is the default and is unchanged', () => {
+      const geometry = mesh([0, 0, 0, 1, 0, 0, 0, 2, 0], [4.5, 4.5, 20.5, 4.5, 4.5, 20.5], [0, 1, 2]);
+      const { color, covered } = rasterizeUvFaces(geometry, N, () => undefined);
+      for (const [x, y, rgb] of [[20.5, 4.5, RED], [4.5, 20.5, BLUE]] as const) {
+        covered[Math.floor(y) * N + Math.floor(x)] = 1;
+        color.set(rgb, texelAt(x, y));
+      }
+      fillUncoveredTexels(geometry, N, color, covered, 'average');
+      expect(Math.abs(color[texelAt(4.5, 4.5)]! - 204)).toBeLessThanOrEqual(2);
+    });
+  });
 });

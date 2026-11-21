@@ -16,6 +16,7 @@ import {
 } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
 import type { Result } from '../errors';
+import type { FillMode } from '../fill/fillUncoveredTexels';
 import dilateFragment from './shaders/dilate.frag.glsl?raw';
 
 const SOURCE_NAME = 'bake dilation source (transient)';
@@ -25,7 +26,7 @@ const FULL_SCREEN_VERTEX = 'void main() { gl_Position = vec4(position.xy, 0.0, 1
 // R30: one GPU dilation pass over a bake. `color` is RGBA bytes, alpha 255 on filled texels and 0 elsewhere; a texel with
 // alpha 0 takes the mean of the filled texels in its 5x5 neighbourhood, so island borders spread two texels outwards.
 // Rows keep the order they came in. The source and the ping-pong target are transient and freed before returning.
-export function dilateIslandBorders(renderer: WebGLRenderer, color: Uint8ClampedArray, sizePx: number, ledger: AllocationLedger): Result<Uint8ClampedArray> {
+export function dilateIslandBorders(renderer: WebGLRenderer, color: Uint8ClampedArray, sizePx: number, ledger: AllocationLedger, mode: FillMode = 'average'): Result<Uint8ClampedArray> {
   const source = new DataTexture(new Uint8Array(color.buffer as ArrayBuffer, color.byteOffset, color.length), sizePx, sizePx, RGBAFormat, UnsignedByteType);
   source.colorSpace = NoColorSpace;
   source.minFilter = NearestFilter;
@@ -41,7 +42,7 @@ export function dilateIslandBorders(renderer: WebGLRenderer, color: Uint8Clamped
   const material = new ShaderMaterial({
     vertexShader: FULL_SCREEN_VERTEX,
     fragmentShader: dilateFragment,
-    uniforms: { uSource: { value: source }, uSize: { value: sizePx } },
+    uniforms: { uSource: { value: source }, uSize: { value: sizePx }, uPick: { value: mode === 'pick' ? 1 : 0 } },
     depthTest: false,
     depthWrite: false,
     blending: NoBlending,

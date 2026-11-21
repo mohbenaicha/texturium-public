@@ -5,7 +5,7 @@ import type { BrushTileRecord, LoadedModel, SetImages } from '../../../src/proje
 import type { SavedSetRecord } from '../../../src/projects/records/savedSetRecord';
 import { sampleNewSet } from '../../projects/store/storeFixtures';
 
-const SET: SavedSetRecord = { ...sampleNewSet('set-1'), schemaVersion: 2, projectId: 'p1' };
+const SET: SavedSetRecord = { ...sampleNewSet('set-1'), schemaVersion: 3, projectId: 'p1' };
 const TILES: BrushTileRecord[] = [{ layerIndex: 0, tx: 1, ty: 2, size: 64, halfFloats: new Uint16Array(64 * 64) }];
 const MODEL: LoadedModel = { geometry: new BufferGeometry(), meshRecord: { id: 'm', name: 'm', vertexCount: 1, triangleCount: 1, uvSource: 'file' }, bounds: { center: new Vector3(), radius: 1 } };
 
@@ -97,5 +97,70 @@ describe('runEnterSet (mode R31)', () => {
   it('R31 an engine call that throws is an error result, not a rejection', async () => {
     const h = harness({ createSession: async () => { throw new Error('boom'); } });
     expect(await runEnterSet('p1', 'set-1', h.deps)).toMatchObject({ ok: false, error: { category: 'engine', details: 'boom' } });
+  });
+});
+
+describe('runEnterSet for a mask set (mask-mode R1, R9, R10)', () => {
+  const PALETTE = [
+    { label: 0 as const, hex: '#e6194b', name: 'red' },
+    { label: 1 as const, hex: '#3cb44b', name: 'green' },
+  ];
+  const MASK_SET = {
+    ...SET,
+    kind: 'mask',
+    maskPlan: { albedoPictureId: 'a', describeModelId: 'describer', userPrompt: '', components: [{ name: 'metal', description: 'd', location: 'l' }, { name: 'cloth', description: 'd', location: 'l' }], palette: PALETTE },
+  } as unknown as SavedSetRecord;
+  const PICTURE = { id: 'a', channel: 'albedo', blobKey: 'pictures/a.png', width: 64, height: 64, createdAt: '2026-11-20T10:00:00.000Z', origin: { kind: 'bake', setId: 's' } };
+  const withPicture = { pictures: [PICTURE], slots: [{ materialIndex: 0, materialName: 'm', channel: 'albedo', pictureId: 'a' }] };
+  const maskHarness = (project: { pictures: unknown[]; slots: unknown[] }, patch: Parameters<typeof harness>[0] = {}) => {
+    const h = harness({ ...patch, store: { loadSet: vi.fn(async () => ({ ok: true as const, value: MASK_SET })), loadProject: vi.fn(async () => ({ ok: true as const, value: project })), ...patch.store } as never });
+    (h.deps as { materials: unknown }).materials = [{ index: 0, name: 'm' }];
+    return h;
+  };
+  const sessionArgs = (h: ReturnType<typeof harness>): unknown[] => h.raw.engine.createSession.mock.calls[0] as unknown[];
+
+  it('mask-mode R10 the engine gets the set with its palette colours, in label order', async () => {
+    const h = maskHarness(withPicture);
+    await runEnterSet('p1', 'set-1', h.deps);
+    expect(sessionArgs(h)[2]).toMatchObject({ kind: 'mask', palette: [{ hex: '#e6194b' }, { hex: '#3cb44b' }] });
+    expect(sessionArgs(h)[4]).toEqual(TILES); // mask-mode R1: re-entering restores the stored brush tiles, as for an albedo set
+  });
+
+  it('mask-mode R9 the albedo picture in force on the materials goes to the engine as the underlay', async () => {
+    const h = maskHarness(withPicture);
+    await runEnterSet('p1', 'set-1', h.deps);
+    expect(h.raw.store.readBlob).toHaveBeenCalledWith('p1', 'pictures/a.png');
+    expect(sessionArgs(h)[6]).toEqual({ underlay: h.bitmap });
+  });
+
+  it('mask-mode R9 with no single albedo the set still opens, without an underlay and without reading a picture', async () => {
+    const h = maskHarness({ pictures: [], slots: [] });
+    const result = await runEnterSet('p1', 'set-1', h.deps);
+    expect(result.ok).toBe(true);
+    expect(h.raw.store.readBlob).not.toHaveBeenCalled();
+    expect(sessionArgs(h)[6]).toBeUndefined();
+  });
+
+  it('mask-mode R9 an albedo file that is missing or unreadable opens the set without an underlay', async () => {
+    const missing = maskHarness(withPicture, { store: { readBlob: vi.fn(async () => null) } as never });
+    expect((await runEnterSet('p1', 'set-1', missing.deps)).ok).toBe(true);
+    expect(sessionArgs(missing)[6]).toBeUndefined();
+    const broken = maskHarness(withPicture, { decodeImage: async () => { throw new Error('bad png'); } });
+    expect((await runEnterSet('p1', 'set-1', broken.deps)).ok).toBe(true);
+    expect(sessionArgs(broken)[6]).toBeUndefined();
+  });
+
+  it('mask-mode R9 an engine that refuses the set leaves no picture open', async () => {
+    const h = maskHarness(withPicture, { createSession: async () => ({ ok: false as const, error: { code: 'internal' as const, message: 'no' } }) });
+    const result = await runEnterSet('p1', 'set-1', h.deps);
+    expect(result.ok).toBe(false);
+    expect(h.bitmap.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('mask-mode R1 an albedo set is opened exactly as before: no project read, no palette, no options', async () => {
+    const h = harness();
+    await runEnterSet('p1', 'set-1', h.deps);
+    expect(sessionArgs(h)).toHaveLength(5);
+    expect(sessionArgs(h)[2]).toBe(SET);
   });
 });

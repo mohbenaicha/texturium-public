@@ -99,4 +99,30 @@ describe('createLayerUniforms', () => {
     expect(uniforms.uReach!.value).toBe(resources.reach);
     expect(uniforms.uMapSize!.value).toBe(819);
   });
+
+  const resourcesWith = (cutCos?: { value: number }): CoreResources => ({
+    coreAtlas: new DataArrayTexture(),
+    depth: new DataArrayTexture(),
+    reach: new DataArrayTexture(),
+    mapSizePx: 64,
+    colorSizePx: 64,
+    cameras: Array.from({ length: 6 }, (_, i) => sideCamera(`core-${i}`, 1, 9)),
+    ...(cutCos ? { cutCos } : {}),
+    dispose: () => undefined,
+  });
+
+  it('engine R55 the cut cosine is the set\'s one shared uniform object, so every material made from the set follows one write', () => {
+    const shared = { value: 0.5 };
+    const resources = resourcesWith(shared);
+    const first = createLayerUniforms(resources);
+    const second = createLayerUniforms(resources);
+    expect(first.uCutCos).toBe(shared);
+    expect(second.uCutCos).toBe(shared);
+    shared.value = 0.9;
+    expect(first.uCutCos!.value).toBe(0.9);
+  });
+
+  it('engine R55 resources built without a limit keep the plain facing test (cut cosine 0)', () => {
+    expect(createLayerUniforms(resourcesWith()).uCutCos!.value).toBe(0);
+  });
 });

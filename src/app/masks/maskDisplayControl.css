@@ -1,0 +1,11 @@
+/* The popover scrolls inside itself, so a long list of components never makes the page scroll (mask-mode R18). */
+.mask-display {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 320px;
+  max-width: calc(100vw - 2 * var(--space-4));
+  max-height: calc(100vh - 240px);
+  overflow-y: auto;
+  padding-right: var(--space-2);
+}

@@ -1,5 +1,5 @@
 ﻿// @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectView } from '../../src/app/ProjectView';
@@ -148,6 +148,9 @@ vi.mock('../../src/app/textures/useOrphanPictureSweep', () => ({ useOrphanPictur
 vi.mock('../../src/app/generate/useOrphanSetFileSweep', () => ({ useOrphanSetFileSweep: () => undefined }));
 vi.mock('../../src/app/uv/UvTab', () => ({ UvTab: () => <div data-testid="uv-tab" /> }));
 vi.mock('../../src/app/uv/useUvLayout', () => ({ useUvLayout: () => ({}) }));
+vi.mock('../../src/app/masks/useMasksController', () => ({
+  useMasksController: () => ({ controller: { flush: async () => true, state: () => null, message: () => null, subscribe: () => () => undefined, replace: vi.fn() }, state: null, overlayOn: false, setOverlayOn: vi.fn(), opacity: 0.5, setOpacity: vi.fn(), setHighlight: vi.fn() }),
+}));
 vi.mock('../../src/app/useLeaveProject', () => ({ useLeaveProject: (args: Record<string, unknown>) => { wiring.leaveArgs = args; return wiring.leave; } }));
 vi.mock('../../src/shell/usePanelWidths', () => ({
   usePanelWidths: () => ({ widths: { left: 296, right: 288 }, loaded: true, resize: vi.fn(), commit: vi.fn(), reset: vi.fn(), limits: () => ({ min: 220, max: 560 }) }),
@@ -422,11 +425,11 @@ describe('ProjectView', () => {
     expect(alerts).toEqual(['Export failed.', 'Settings were not saved.', 'The bake failed.']);
   });
 
-  it('textures R15 the Download model button runs the download, which gets the shown project and its materials', () => {
+  it('textures R15 the Download model button runs the download, which gets the shown project and its materials', async () => {
     render(view('p6'));
     expect(wiring.downloadArgs).toMatchObject({ store: STORE, project: PROJECT, materials: wiring.materials, blockReason: null });
     fireEvent.click(button('Download model'));
-    expect(wiring.modelDownload.start).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(wiring.modelDownload.start).toHaveBeenCalledTimes(1)); // mask-mode R14: the masks are saved first
   });
 
   it('textures R16 Download model is busy while it runs, shows its reason when off, and its failure is an alert in the right panel', () => {
@@ -488,9 +491,11 @@ describe('ProjectView', () => {
     fireEvent.click(button('Export project'));
     fireEvent.click(button('Settings'));
     fireEvent.click(button('Projects'));
-    expect(wiring.exportStart).toHaveBeenCalledTimes(1);
-    expect(wiring.leave.showSettings).toHaveBeenCalledTimes(1);
-    expect(wiring.leave.showProjectList).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(wiring.exportStart).toHaveBeenCalledTimes(1);
+      expect(wiring.leave.showSettings).toHaveBeenCalledTimes(1);
+      expect(wiring.leave.showProjectList).toHaveBeenCalledTimes(1);
+    }); // mask-mode R14: each first saves the masks
   });
 
   it('projects R13 an export in progress shows on the Export button', () => {

@@ -1,3 +1,4 @@
+import { addToActiveLayersForClaim } from '../weights/claimDrag';
 import { addToActiveLayers, equalizeActiveLayers, restoreActiveLayers } from '../weights/layerDrag';
 import { clampLayerValues, LAYER_COUNT, resetAllLayerValues, resetLayerValue, roundLayerValues, type LayerValues } from '../weights/layerValues';
 import type { OverlapTable } from '../weights/overlapTable';
@@ -15,9 +16,12 @@ export class LayerWeightState {
   private flags: boolean[] = new Array<boolean>(LAYER_COUNT).fill(false);
   readonly enabled: boolean[];
 
-  constructor(initial: LayerValues, enabled: boolean[] = new Array<boolean>(LAYER_COUNT).fill(true)) {
+  readonly maxActiveLayers: number;
+
+  constructor(initial: LayerValues, enabled: boolean[] = new Array<boolean>(LAYER_COUNT).fill(true), maxActiveLayers: number = LAYER_COUNT) {
     this.current = clampLayerValues(initial);
     this.enabled = enabled;
+    this.maxActiveLayers = maxActiveLayers;
   }
 
   isEnabled(layer: number): boolean {
@@ -36,8 +40,13 @@ export class LayerWeightState {
     return Number.isInteger(layer) && layer >= 0 && layer < LAYER_COUNT;
   }
 
+  // With one layer allowed (a mask set), activating a layer deactivates the others, and the only active layer cannot be switched off (mask-mode R2).
   setActive(layer: number, active: boolean): void {
-    this.flags = this.flags.map((value, i) => (i === layer ? active && this.isEnabled(i) : value));
+    if (this.maxActiveLayers === 1) {
+      if (active && this.isEnabled(layer)) this.flags = this.flags.map((_, i) => i === layer);
+      return;
+    }
+    this.flags =this.flags.map((value, i) => (i === layer ? active && this.isEnabled(i) : value));
   }
 
   // R25: add or remove weight on the active layers, or equalize them (a positive amount) or restore them (a negative one).
@@ -45,6 +54,10 @@ export class LayerWeightState {
   applyDrag(drag: LayerDrag, overlap: OverlapTable): void {
     if (this.enabled.filter(Boolean).length < 2) return;
     const amount = Math.min(1, Math.max(-1, Number.isFinite(drag.amount) ? drag.amount : 0));
+    if (this.maxActiveLayers === 1) { // a mask set: the claim step instead of the exclusive ramp, and no equalize (mask-mode R6)
+      if (drag.op === 'add-remove') this.current = addToActiveLayersForClaim(this.current, this.flags, amount);
+      return;
+    }
     if (drag.op === 'add-remove') this.current = addToActiveLayers(this.current, this.flags, amount);
     else this.current = amount >= 0 ? equalizeActiveLayers(this.current, this.flags, amount, overlap) : restoreActiveLayers(this.current, this.flags, amount);
   }

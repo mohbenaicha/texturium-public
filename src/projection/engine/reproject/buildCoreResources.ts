@@ -1,4 +1,4 @@
-import type { BufferGeometry, DataArrayTexture, WebGLRenderer } from 'three';
+import type { BufferGeometry, DataArrayTexture, IUniform, WebGLRenderer } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
 import { atlasSidePx, type AtlasRecord, type CameraRecord } from '../capture/captureTypes';
 import type { Result } from '../errors';
@@ -8,6 +8,7 @@ import { buildDepthMaps } from './buildDepthMaps';
 import { buildReachMaps } from './buildReachMaps';
 import type { ImageSource } from './imageSource';
 import { computeMapSizePx } from './reprojectParams';
+import type { PaletteColours } from './paletteSnap';
 import { uploadCoreAtlas } from './uploadCoreAtlas';
 
 // The resident GPU data of the six core layers (R35, R44). One t x t layer per core camera in each array.
@@ -18,6 +19,7 @@ export interface CoreResources {
   mapSizePx: number; // t, the side of the depth, reach and brush maps
   colorSizePx: number; // L, the side of each colour layer of the core atlas
   cameras: RigCameraRecord[]; // the six core cameras, in layer order
+  cutCos?: IUniform<number>; // R55: the set's `uCutCos`, owned by the session and shared by every material made from these resources; absent = no limit
   dispose(): void;
 }
 
@@ -32,11 +34,13 @@ export async function buildCoreResources(
   atlases: AtlasRecord[],
   ledger: AllocationLedger,
   hooks: ProgressHooks = {},
+  palette?: ReadonlyArray<PaletteColours>, // a mask set: the tiles are snapped to these colours on upload (mask-mode R10)
+  cutCos?: IUniform<number>, // R55: the session's max-angle uniform, kept by the resources so a rebuild shares the same one
 ): Promise<Result<CoreResources>> {
   const mapSizePx = computeMapSizePx(Math.max(...atlases.map(atlasSidePx)));
   const core = cameras.slice(0, 6);
 
-  const coreAtlas = await uploadCoreAtlas(source, core, atlases, ledger, renderer.capabilities?.maxTextureSize, hooks.signal);
+  const coreAtlas = await uploadCoreAtlas(source, core, atlases, ledger, renderer.capabilities?.maxTextureSize, hooks.signal, palette);
   if (!coreAtlas.ok) return coreAtlas;
   hooks.onProgress?.({ phase: 'Uploading the core atlas', fraction: 1 });
 
@@ -59,6 +63,7 @@ export async function buildCoreResources(
       mapSizePx,
       colorSizePx: coreAtlas.value.image.width,
       cameras: core,
+      ...(cutCos ? { cutCos } : {}),
       dispose() {
         coreAtlas.value.dispose();
         depth.value.texture.dispose();

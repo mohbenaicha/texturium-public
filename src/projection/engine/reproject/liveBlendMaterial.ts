@@ -1,4 +1,4 @@
-import { Color, DataArrayTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, Vector2, type Texture } from 'three';
+import { Color, DataArrayTexture, DataTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, Vector2, type Texture } from 'three';
 import type { CoreResources } from './buildCoreResources';
 import { createLayerUniforms } from './layerUniforms';
 import { MAX_GAIN } from '../weights/brushMaps';
@@ -13,6 +13,7 @@ import liveBlendVertex from './shaders/liveBlend.vert.glsl?raw';
 interface LiveBlendOptions {
   uvSpace?: boolean; // draw the mesh into its UV square instead of the viewport (the bake, R30)
   brush?: { texture: Texture } | undefined; // the brush maps (R24); without them every gain is 1
+  blend?: 'soft' | 'hard'; // the set kind policy's blend (mask-mode R3); absent is soft, the shader of before masks
 }
 
 // A 1 x 1 x 6 texture of gain 1, bound when there are no brush maps. Its sampler is clamped, so any coordinate reads 1.
@@ -30,6 +31,16 @@ function getNeutralBrushTexture(): DataArrayTexture {
   return neutralBrushTexture;
 }
 
+// A 1 x 1 white texture bound as the underlay until a mask set gives a picture (mask-mode R9).
+let neutralUnderlayTexture: DataTexture | undefined;
+function getNeutralUnderlayTexture(): DataTexture {
+  if (!neutralUnderlayTexture) {
+    neutralUnderlayTexture = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    neutralUnderlayTexture.needsUpdate = true;
+  }
+  return neutralUnderlayTexture;
+}
+
 // R13, R16, R19-R21, R24, R30, R40, R42: the live viewport material. Every layer value starts at 0.5 (multiplier 1) and every
 // brush gain at 1, so the weight is cos times the edge taper. auxBase is the UV-space aux accumulation (texture of accumulateAuxBase). The bake
 // uses the same material in UV space, so preview and bake share one weight function (R33).
@@ -37,7 +48,7 @@ export function createLiveBlendMaterial(resources: CoreResources, auxBase: Textu
   return new ShaderMaterial({
     vertexShader: liveBlendVertex,
     fragmentShader: `${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${liveBlendFragment}`,
-    defines: options.uvSpace ? { BAKE_UV: 1 } : {},
+    defines: { ...(options.uvSpace ? { BAKE_UV: 1 } : {}), ...(options.blend === 'hard' ? { HARD_BLEND: 1 } : {}) },
     ...(options.uvSpace ? { side: DoubleSide, depthTest: false, depthWrite: false, blending: NoBlending } : {}),
     uniforms: {
       ...createLayerUniforms(resources),
@@ -54,6 +65,8 @@ export function createLiveBlendMaterial(resources: CoreResources, auxBase: Textu
       uMaxGain: { value: MAX_GAIN },
       uBg: { value: new Color(0x000000) },
       uUnlit: { value: 0 },
+      uUnderlay: { value: getNeutralUnderlayTexture() },
+      uMaskOpacity: { value: 1 },
     },
   });
 }

@@ -29,10 +29,10 @@ async function projectOf(store: ProjectStore) {
 }
 
 describe('a new project (textures R17, projects R9)', () => {
-  it('textures R17 starts at schema version 2 with no pictures and no slots, and stores the model file only', async () => {
+  it('textures R17 starts at schema version 4 with no pictures and no slots, and stores the model file only', async () => {
     const { store, blobs } = await storeWithSet();
     const project = await projectOf(store);
-    expect(project).toMatchObject({ schemaVersion: 2, pictures: [], slots: [] });
+    expect(project).toMatchObject({ schemaVersion: 4, pictures: [], slots: [] });
     expect(await blobs.list('id-1')).toEqual(['model.glb']);
   });
 });

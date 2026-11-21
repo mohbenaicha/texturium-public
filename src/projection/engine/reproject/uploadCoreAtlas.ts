@@ -1,10 +1,12 @@
-import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, SRGBColorSpace, UnsignedByteType } from 'three';
+import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RGBAFormat, SRGBColorSpace, UnsignedByteType } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
 import type { AtlasRecord, CameraRecord } from '../capture/captureTypes';
 import { engineFailure, type Result } from '../errors';
 import { readReturnedScale, readTileSquarePx } from './cameraTile';
 import { computeTileDestination } from './computeTileDestination';
 import type { ImageSource } from './imageSource';
+import { placeSnappedTile, snapTileToPalette, type PaletteColours } from './paletteSnap';
+import { readNativeTile } from './readNativeTile';
 import { readTileBottomUp } from './readTileBottomUp';
 import { releaseDataAfterUpload } from './releaseDataAfterUpload';
 
@@ -30,10 +32,12 @@ export async function uploadCoreAtlas(
   ledger: AllocationLedger,
   maxSidePx = Number.POSITIVE_INFINITY,
   signal?: AbortSignal,
+  palette?: ReadonlyArray<PaletteColours>, // given for a mask set (policy upload 'palette-snap', mask-mode R10); absent: the smooth path
 ): Promise<Result<DataArrayTexture>> {
   const core = cameras.slice(0, CORE_LAYER_COUNT);
   const sizePx = computeLayerSidePx(core, atlases, source, maxSidePx);
-  const spec = { width: sizePx, height: sizePx, layers: CORE_LAYER_COUNT, format: 'RGBA8', mips: true } as const;
+  const snap = palette !== undefined;
+  const spec = { width: sizePx, height: sizePx, layers: CORE_LAYER_COUNT, format: 'RGBA8', mips: !snap } as const;
   const canvas = new OffscreenCanvas(sizePx, sizePx);
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
   context.imageSmoothingEnabled = true;
@@ -51,6 +55,11 @@ export async function uploadCoreAtlas(
       core.forEach((camera, layer) => {
         if (camera.imageIndex !== imageIndex) return;
         const squarePx = readTileSquarePx(camera, atlases);
+        if (palette) {
+          const tile = readNativeTile(opened.value.bitmap, camera.cropRect);
+          placeSnappedTile(snapTileToPalette(tile, palette), computeTileDestination(camera.trimRect, squarePx, sizePx), sizePx, data, layer * layerBytes);
+          return;
+        }
         readTileBottomUp(context, opened.value.bitmap, camera.cropRect, computeTileDestination(camera.trimRect, squarePx, sizePx), sizePx, data, layer * layerBytes);
       });
     } finally {
@@ -62,9 +71,9 @@ export async function uploadCoreAtlas(
   texture.format = RGBAFormat;
   texture.type = UnsignedByteType;
   texture.colorSpace = SRGBColorSpace;
-  texture.generateMipmaps = true;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.magFilter = LinearFilter;
+  texture.generateMipmaps = !snap;
+  texture.minFilter = snap ? NearestFilter : LinearMipmapLinearFilter; // a mask tile is never filtered: a texel shows one palette colour or nothing
+  texture.magFilter = snap ? NearestFilter : LinearFilter;
   releaseDataAfterUpload(texture);
   texture.needsUpdate = true;
   ledger.track('core atlas', spec);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SavedSetRecord } from '../../../src/projects/records/savedSetRecord';
 import { reidentifyImport, type ImportedParts } from '../../../src/projects/zip/reidentifyImport';
-import { omit, sampleProjectRecord } from '../projectFixtures';
+import { bakeSetId, omit, sampleProjectRecord } from '../projectFixtures';
 import { brushTile, sampleNewSet } from '../store/storeFixtures';
 
 const savedSet = (id: string, extra: Partial<SavedSetRecord> = {}): SavedSetRecord => ({ ...sampleNewSet(id), schemaVersion: 2, projectId: 'zip-project', ...extra });
@@ -36,7 +36,7 @@ describe('reidentifyImport', () => {
     const { parts } = reidentifyImport(sampleParts(), IDS);
     expect(parts.sets[0]!.images[0]!.blobKey).toBe('sets/new-1/images/0');
     expect(parts.sets[1]!.baked).toBeUndefined();
-    expect(parts.project.pictures.map((picture) => picture.origin.setId)).toEqual(['new-1']);
+    expect(parts.project.pictures.map((picture) => bakeSetId(picture))).toEqual(['new-1']);
   });
 
   it('projects R12 files that belong to no set keep their keys: the model, the pictures and the reference images', () => {

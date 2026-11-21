@@ -2,8 +2,12 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { StoreApi } from 'zustand';
 import { waitForPaint } from '../waitForPaint';
 import { fingerprintImage, listAtlasSizes, makeImagePreview, runLogStore, scaleImageToMaxSide, type GenerateState, type RunLogActions, type UvOptions } from '../../generation';
+import { createWorkerEmbedder } from '../../materialMasks';
+import { loadBaseMaterials } from '../../materialMasks/table/loadBaseMaterials';
+import { loadMaterialVectors } from '../../materialMasks/table/loadMaterialVectors';
 import {
   captureAtlas,
+  captureLabelledSheet,
   chooseCameras,
   captureSheet,
   createDefaultLayerValues,
@@ -14,18 +18,27 @@ import {
   fitSheet,
   loadModel,
   measureTrimRects,
+  readUvMesh,
   validateReturned,
   type LoadedModel,
 } from '../../projection/engine';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { ProjectRecord } from '../../projects/records/projectRecords';
-import type { Viewport } from '../../viewport';
+import type { ModelMaterialRecord, Viewport } from '../../viewport';
 import type { ResolvedBackends } from '../../shell';
 import { runGenerateAction, type RetryState } from '../generateAction';
 import { createSheetModels } from '../generate/buildCustomGenerateInputs';
 import type { CustomGenerateDeps } from '../generate/customTypes';
 import { runCustomAction, type RetryCustomState } from '../generate/runCustomAction';
 import { runCustomGenerate } from '../generate/runCustomGenerate';
+import { describeAlbedoScene, toPictureTargets } from '../generate/findSourceAlbedo';
+import { runNormalAction, type RetryNormalState } from '../generate/runNormalAction';
+import { decodePixelPicture, encodePixelPicture } from '../generate/normalPictureCodec';
+import { runNormalGenerate, type NormalPixelDeps } from '../generate/runNormalGenerate';
+import { createBrowserNormalWork } from '../../generation/normal/runNormalWork';
+import { runMaskAction, type RetryMaskState } from '../generate/runMaskAction';
+import { runMaskGenerate } from '../generate/runMaskGenerate';
+import type { MaskMatchingDeps } from '../generate/startMaskMatching';
 import { runGenerate, type GenerateDeps } from '../generateFlow';
 import { runGenerateUvAction } from '../generateUvAction';
 import { previewAtlas, type PreviewAtlasOutcome } from '../previewAtlas';
@@ -34,11 +47,15 @@ import type { ProjectionHost } from './useProjectionHost';
 interface GenerateHostDeps {
   run: typeof runGenerate;
   runCustom: typeof runCustomGenerate;
+  runNormal: typeof runNormalGenerate;
+  runMask: typeof runMaskGenerate;
   runUv: typeof runGenerateUvAction;
   previewAtlas: typeof previewAtlas;
+  maskMatching: MaskMatchingDeps; // mask-generation R12: the shipped table and vectors, and the embedder (which falls back to keywords on its own)
   engine: {
     chooseCameras: typeof chooseCameras;
     captureAtlas: typeof captureAtlas;
+    captureLabelledSheet: typeof captureLabelledSheet;
     validateReturned: typeof validateReturned;
     createSession: typeof createSession;
     createDefaultLayerValues: typeof createDefaultLayerValues;
@@ -47,6 +64,7 @@ interface GenerateHostDeps {
     exportModelGlb: typeof exportModelGlb;
   };
   customEngine: CustomGenerateDeps['engine'];
+  normalPixels: Omit<NormalPixelDeps, 'readMesh'> & { readUvMesh: typeof readUvMesh }; // normal-map R7, R20: the mesh accessor, the off-thread work and the picture codec
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
   scaleImage: GenerateDeps['scaleImage'];
   fingerprintImage: GenerateDeps['fingerprintImage'];
@@ -59,10 +77,14 @@ interface GenerateHostDeps {
 const defaultDeps: GenerateHostDeps = {
   run: runGenerate,
   runCustom: runCustomGenerate,
+  runNormal: runNormalGenerate,
+  runMask: runMaskGenerate,
   runUv: runGenerateUvAction,
   previewAtlas,
-  engine: { chooseCameras, captureAtlas, validateReturned, createSession, createDefaultLayerValues, loadModel, ensureUvs, exportModelGlb },
+  maskMatching: { loadTable: loadBaseMaterials, loadVectors: loadMaterialVectors, embedder: createWorkerEmbedder() },
+  engine: { chooseCameras, captureAtlas, captureLabelledSheet, validateReturned, createSession, createDefaultLayerValues, loadModel, ensureUvs, exportModelGlb },
   customEngine: { chooseCameras, measureTrimRects, fitSheet, fitAuxGrid, captureSheet, validateReturned, createSession, createDefaultLayerValues },
+  normalPixels: { readUvMesh, work: createBrowserNormalWork(), decodePicture: decodePixelPicture, encodePicture: encodePixelPicture },
   decodeImage: (blob) => createImageBitmap(blob),
   scaleImage: scaleImageToMaxSide,
   fingerprintImage,
@@ -73,7 +95,7 @@ const defaultDeps: GenerateHostDeps = {
 };
 
 export interface GenerateHostOptions {
-  store: Pick<ProjectStore, 'saveSet' | 'writeBlob' | 'deleteSet' | 'sweepOrphanSetFiles' | 'loadProject' | 'readBlob' | 'replaceProjectModel' | 'loadAppSettings'>;
+  store: Pick<ProjectStore, 'saveSet' | 'writeBlob' | 'deleteSet' | 'sweepOrphanSetFiles' | 'loadProject' | 'readBlob' | 'replaceProjectModel' | 'loadAppSettings' | 'saveGeneratedPicture' | 'applyPicture' | 'saveMaskMatches'>;
   projectId: string;
   panel: StoreApi<GenerateState>;
   backends: Pick<ResolvedBackends, 'createImageGenerator' | 'createPromptEnhancer' | 'keys'>;
@@ -82,8 +104,11 @@ export interface GenerateHostOptions {
   project: ProjectRecord | null;
   host: Pick<ProjectionHost, 'enterGenerated' | 'open' | 'busy'>;
   canWrite: boolean;
+  materials?: readonly ModelMaterialRecord[] | null; // the shown model's materials (normal-map R2): where the source albedo is read and the result applied; null until listed
+  onPicturesChanged?: () => void; // a normal map was stored: the project's pictures are read again
+  ensureMasksPackage?: () => Promise<void>; // mask-generation R5: asked before the first paid call of a mask run; absent = no question
   reloadModel: () => Promise<string | null>; // the project's model changed (Generate UV): read and show it again; the message when it could not be shown
-  runLog?: Pick<RunLogActions, 'begin' | 'resume' | 'setAtlas' | 'setEnhancedPrompt' | 'setImage' | 'setSheetPicture' | 'finish'>; // the session's run log (generate R25); defaults to the app's
+  runLog?: Pick<RunLogActions, 'begin' | 'resume' | 'setAtlas' | 'setEnhancedPrompt' | 'setImage' | 'setNormalMade' | 'setMaskSheet' | 'setMaskComponents' | 'setSheetPicture' | 'finish'>; // the session's run log (generate R25); defaults to the app's
   deps?: GenerateHostDeps;
 }
 
@@ -102,18 +127,22 @@ export interface GenerateHost {
  * every project change and on unmount), so a run from an earlier visit can never write to the panel.
  */
 export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
-  const { projectId, panel, project, engineModel, host, canWrite } = options;
+  const { projectId, panel, project, engineModel, host, canWrite, materials } = options;
   const latest = useRef(options);
   latest.current = options;
   const visit = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const retry = useRef<RetryState | null>(null);
   const retryCustom = useRef<RetryCustomState | null>(null);
+  const retryNormal = useRef<RetryNormalState | null>(null);
+  const retryMask = useRef<RetryMaskState | null>(null);
 
   useEffect(() => {
     visit.current += 1;
     retry.current = null;
     retryCustom.current = null;
+    retryNormal.current = null;
+    retryMask.current = null;
     panel.getState().setEnhancerSnapshot(null); // R41: a snapshot belongs to the project it was made in
     return () => {
       visit.current += 1;
@@ -127,9 +156,21 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
   const hasEngineModel = engineModel !== null;
   const setOpen = host.open !== null;
   const setBusy = host.busy;
+  // normal-map R2: the albedo picture in force on every material, known once the project and the material list are
+  const albedoScene = project !== null && materials != null ? describeAlbedoScene(project, toPictureTargets(materials)) : null;
+  const albedoKey = albedoScene === null ? '' : `${albedoScene.ids.map((id) => id ?? '-').join('|')}:${String(albedoScene.square)}`;
   useEffect(() => {
-    panel.getState().setSceneState({ hasModel: hasProject && hasEngineModel, hasUvs: uvSource !== 'none', readOnly: !canWrite, setOpen, setBusy });
-  }, [panel, hasProject, hasEngineModel, uvSource, canWrite, setOpen, setBusy]);
+    const scene = latest.current;
+    const known = scene.project !== null && scene.materials != null ? describeAlbedoScene(scene.project, toPictureTargets(scene.materials)) : null;
+    panel.getState().setSceneState({
+      hasModel: hasProject && hasEngineModel,
+      hasUvs: uvSource !== 'none',
+      readOnly: !canWrite,
+      setOpen,
+      setBusy,
+      ...(known === null ? {} : { albedoPictureIds: known.ids, sourceIsSquare: known.square }),
+    });
+  }, [panel, hasProject, hasEngineModel, uvSource, canWrite, setOpen, setBusy, albedoKey]);
 
   const startRun = useCallback(async (resume: RetryState | null): Promise<void> => {
     const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, runLog, deps = defaultDeps } = latest.current;
@@ -215,16 +256,96 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
     if (controller.current === mine) controller.current = null;
   }, []);
 
+  // normal-map R7, R11: one call on the albedo picture in force; no viewport, engine capture or projection set is involved. Retry repeats the call.
+  const startNormalRun = useCallback(async (resume: RetryNormalState | null): Promise<void> => {
+    const { store, projectId: id, panel: generatePanel, backends, engineModel: model, materials: shown, runLog, onPicturesChanged, deps = defaultDeps } = latest.current;
+    if (shown == null) return;
+    const pixelDeps = deps.normalPixels ?? defaultDeps.normalPixels;
+    const mine = new AbortController();
+    controller.current = mine;
+    const token = visit.current;
+    const kept = await runNormalAction(id, {
+      panel: generatePanel,
+      run: deps.runNormal,
+      runDeps: {
+        store,
+        keys: backends.keys,
+        createImageGenerator: backends.createImageGenerator,
+        engine: { validateReturned: deps.engine.validateReturned },
+        pixels: { readMesh: () => (model === null ? null : pixelDeps.readUvMesh(model)), work: pixelDeps.work, decodePicture: pixelDeps.decodePicture, encodePicture: pixelDeps.encodePicture },
+      },
+      materials: toPictureTargets(shown),
+      signal: mine.signal,
+      isCurrentRun: () => visit.current === token,
+      log: runLog ?? runLogStore.getState(),
+      makePreview: deps.makePreview,
+      onPicturesChanged: onPicturesChanged ?? (() => undefined),
+      now: () => deps.now().getTime(),
+      ...(resume === null ? {} : { resume }),
+    });
+    if (visit.current === token) retryNormal.current = kept;
+    if (controller.current === mine) controller.current = null;
+  }, []);
+
+  // mask-generation R3-R12: describe, then one image call on the albedo atlas, then a mask set that opens in projection mode. Retry passes the checkpoint back.
+  const startMaskRun = useCallback(async (resume: RetryMaskState | null): Promise<void> => {
+    const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, materials: shown, runLog, ensureMasksPackage, deps = defaultDeps } = latest.current;
+    if (viewport === null || model === null || shown == null) return;
+    const mine = new AbortController();
+    controller.current = mine;
+    const token = visit.current;
+    const kept = await runMaskAction(id, {
+      panel: generatePanel,
+      run: deps.runMask,
+      runDeps: {
+        renderer: viewport.renderer,
+        model,
+        engine: deps.engine,
+        createImageGenerator: backends.createImageGenerator,
+        createPromptEnhancer: backends.createPromptEnhancer,
+        keys: backends.keys,
+        store,
+        ensureMasksPackage: ensureMasksPackage ?? (async () => undefined),
+        matching: deps.maskMatching,
+        decodeImage: deps.decodeImage,
+        waitForPaint: deps.waitForPaint,
+        newId: deps.newId,
+        now: deps.now,
+      },
+      materials: toPictureTargets(shown),
+      loadImageSizes: async () => {
+        const settings = await store.loadAppSettings();
+        return { enhancerImageMaxPx: settings.enhancerImageMaxPx, referenceImageMaxPx: settings.referenceImageMaxPx };
+      },
+      signal: mine.signal,
+      enterGenerated: (set, session) => latest.current.host.enterGenerated(set, session),
+      isCurrentRun: () => visit.current === token,
+      log: runLog ?? runLogStore.getState(),
+      makePreview: deps.makePreview,
+      now: () => deps.now().getTime(),
+      ...(resume === null ? {} : { resume }),
+    });
+    if (visit.current === token) retryMask.current = kept;
+    if (controller.current === mine) controller.current = null;
+  }, []);
+
   const onGenerate = useCallback(() => {
     retry.current = null;
     retryCustom.current = null;
-    if (latest.current.panel.getState().mode === 'custom') void startCustomRun(null, false);
-    else void startRun(null);
-  }, [startRun, startCustomRun]);
+    retryNormal.current = null;
+    retryMask.current = null;
+    const channel = latest.current.panel.getState().channel;
+    if (channel === 'normal') void startNormalRun(null);
+    else if (channel === 'metal-rough') void startMaskRun(null);
+    else if (channel === 'albedo' && latest.current.panel.getState().mode === 'custom') void startCustomRun(null, false);
+    else if (channel === 'albedo') void startRun(null);
+  }, [startRun, startCustomRun, startNormalRun, startMaskRun]);
   const onRetry = useCallback(() => {
-    if (retryCustom.current !== null) void startCustomRun(retryCustom.current, false);
+    if (retryMask.current !== null) void startMaskRun(retryMask.current);
+    else if (retryNormal.current !== null) void startNormalRun(retryNormal.current);
+    else if (retryCustom.current !== null) void startCustomRun(retryCustom.current, false);
     else void startRun(retry.current);
-  }, [startRun, startCustomRun]);
+  }, [startRun, startCustomRun, startNormalRun, startMaskRun]);
   const onKeepWithout = useCallback(() => {
     if (retryCustom.current !== null) void startCustomRun(retryCustom.current, true);
   }, [startCustomRun]);

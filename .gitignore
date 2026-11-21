@@ -28,7 +28,7 @@ coverage/
 !/src/**/*.md
 !/mirror/**/*.md
 /icons/
-/src/materialgen/data/minilm/onnx/
+/src/materialMasks/data/minilm/onnx/
 /.claude/
 /docs
 /src/materialgen/data/default-materials/

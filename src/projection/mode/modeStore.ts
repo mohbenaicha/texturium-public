@@ -1,4 +1,6 @@
 import { createStore } from 'zustand';
+import type { SetKind } from '../engine';
+import { MODE_AVAILABILITY } from './modeAvailability';
 
 export type Mode = 'brush' | 'layer';
 export type Operation = 'add' | 'remove' | 'equalize' | 'restore';
@@ -17,13 +19,14 @@ export interface FlashRequest {
 }
 
 export interface ModeState {
+  kind: SetKind; // the kind of the set that is open (mask-mode R1): what the toolbar, keys and layer toggles allow come from it
   mode: Mode;
   operation: Operation;
   activeLayers: boolean[];
   brush: BrushSettings;
   debugOn: boolean;
   flashRequest: FlashRequest | null; // the layer a key or click just switched and asked to flash (R16, R17, R19, `pressLayer`); the view carries it out
-  enterSet: (activeLayers: boolean[]) => void;
+  enterSet: (activeLayers: boolean[], kind?: SetKind) => void;
   toggleMode: () => void;
   selectOperation: (operation: Operation) => boolean;
   setActiveLayers: (flags: boolean[]) => void;
@@ -67,6 +70,7 @@ function readBrushPatch(current: BrushSettings, patch: Partial<BrushSettings>): 
 // R5-R9, R27: the UI state of projection mode. Nothing here is saved; weights and brush maps stay in the engine session.
 export const createModeStore = () =>
   createStore<ModeState>((set, get) => ({
+    kind: 'albedo',
     mode: 'brush',
     operation: 'add',
     activeLayers: NO_LAYERS(),
@@ -74,19 +78,23 @@ export const createModeStore = () =>
     debugOn: false,
     flashRequest: null,
 
-    enterSet: (activeLayers) => {
+    enterSet: (activeLayers, kind = 'albedo') => {
       if (activeLayers.length !== LAYER_COUNT) return;
-      set({ mode: 'brush', operation: 'add', activeLayers: [...activeLayers], brush: { ...DEFAULT_BRUSH }, debugOn: false });
+      set({ kind, mode: 'brush', operation: 'add', activeLayers: [...activeLayers], brush: { ...DEFAULT_BRUSH }, debugOn: false });
     },
 
     toggleMode: () => {
-      const { mode, operation } = get();
+      const { mode, operation, kind } = get();
       const next: Mode = mode === 'brush' ? 'layer' : 'brush';
-      set({ mode: next, operation: carryOperation(operation, next) });
+      const carried = carryOperation(operation, next);
+      // mask-mode R6: Layer mode of a mask set has no Equalize, so what would have become Equalize stays Add.
+      const allowed = next === 'brush' || MODE_AVAILABILITY[kind].layerOperations.includes(layerOperation({ operation: carried }));
+      set({ mode: next, operation: allowed ? carried : 'add' });
     },
 
     selectOperation: (operation) => {
-      if (!isOperationAvailable(get().mode, operation)) return false;
+      const { mode, kind } = get();
+      if (!isOperationAvailable(mode, operation) || !MODE_AVAILABILITY[kind].operations.includes(operation)) return false;
       set({ operation });
       return true;
     },
@@ -97,6 +105,10 @@ export const createModeStore = () =>
 
     toggleLayerActive: (layer) => {
       if (!isLayerIndex(layer)) return;
+      if (MODE_AVAILABILITY[get().kind].maxActiveLayers === 1) {
+        set({ activeLayers: get().activeLayers.map((_, i) => i === layer) }); // mask-mode R2: the chosen layer is the only active one, and choosing the active one keeps it
+        return;
+      }
       set({ activeLayers: get().activeLayers.map((active, i) => (i === layer ? !active : active)) });
     },
 
