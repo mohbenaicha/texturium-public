@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../src/ui-kit';
 import { KNOWN_MODELS } from '../../src/generation/catalog/knownModels';
-import type { CustomPlanRecord, NamedPlanRecord, SheetSettings } from '../../src/generation';
+import type { AtlasRender, CustomPlanRecord, NamedPlanRecord, SheetSettings } from '../../src/generation';
 import { SetupOverlay } from '../../src/generation/ui/custom/SetupOverlay';
 import type { RunMeasurements } from '../../src/app/generate/customTypes';
 import { describeSheetPreviews } from '../../src/app/generate/setupPreview';
@@ -38,6 +38,7 @@ async function drawSnapshot(index: number): Promise<Blob> {
 
 function Page(): React.JSX.Element {
   const [snapshots, setSnapshots] = useState<Blob[] | null>(null);
+  const [render, setRender] = useState<AtlasRender>('grey');
   const [saved, setSaved] = useState<NamedPlanRecord[]>([{ name: 'Orc head', plan: planOf([[0, 1], [2, 3]]) }]);
   const count = Number(new URLSearchParams(window.location.search).get('images') ?? '4');
   const cameras = [[0], [2], [1, 3], [4, 5], [], []].slice(0, count);
@@ -61,6 +62,8 @@ function Page(): React.JSX.Element {
         onCancel={() => undefined}
         onSaveSetup={(name, plan) => setSaved((list) => [...list.filter((entry) => entry.name !== name), { name, plan }])}
         onDeleteSetup={(name) => setSaved((list) => list.filter((entry) => entry.name !== name))}
+        atlasRender={render}
+        onAtlasRenderChange={setRender}
       />
     </div>
   );

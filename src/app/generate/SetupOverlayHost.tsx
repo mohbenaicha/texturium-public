@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { generateStore, SetupOverlay, type CustomPlanRecord, type SheetPreview } from '../../generation';
-import { captureSnapshots, chooseCameras, fitAuxGrid, fitSheet, measureTrimRects, type LoadedModel } from '../../projection/engine';
+import { captureSheet, captureSnapshots, chooseCameras, fitAuxGrid, fitSheet, measureTrimRects, type LoadedModel } from '../../projection/engine';
 import type { Viewport } from '../../viewport';
 import { waitForPaint as waitForNextPaint } from '../waitForPaint';
 import { createSheetModels } from './buildCustomGenerateInputs';
 import type { MaskAlbedoOutcome } from './loadMaskAlbedo';
+import { previewAuxSheet } from './previewAuxSheet';
 import { captureSetupPreview, describeSheetPreviews, type SetupPreview } from './setupPreview';
 
 interface SetupOverlayHostProps {
@@ -16,6 +17,7 @@ interface SetupOverlayHostProps {
   describePreviews?: typeof describeSheetPreviews;
   waitForPaint?: () => Promise<void>;
   loadAlbedo?: () => Promise<MaskAlbedoOutcome>; // mask-generation R23: Metal-Roughness draws the snapshots from the albedo; the host closes the bitmap
+  previewAux?: typeof previewAuxSheet; // custom R51: the aux card's Preview atlas
 }
 
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -25,7 +27,7 @@ const today = (): string => new Date().toISOString().slice(0, 10);
  * the atlas render or the tile border changes. The gear has already turned Custom on; Confirm stores the plan and keeps it, Cancel (or Escape, or failed
  * snapshots) drops the edits and switches back to Standard.
  */
-export function SetupOverlayHost({ viewport, engineModel, onClose, capture = captureSetupPreview, describePreviews = describeSheetPreviews, waitForPaint = waitForNextPaint, loadAlbedo }: SetupOverlayHostProps): React.JSX.Element {
+export function SetupOverlayHost({ viewport, engineModel, onClose, capture = captureSetupPreview, describePreviews = describeSheetPreviews, waitForPaint = waitForNextPaint, loadAlbedo, previewAux = previewAuxSheet }: SetupOverlayHostProps): React.JSX.Element {
   const { customPlan, customSetups, catalog, hasKey, maxTextureSize, atlasRender, tileBorder, channel } = useStore(generateStore);
   const [preview, setPreview] = useState<SetupPreview | null>(null);
   const latest = useRef({ viewport, onClose, capture, waitForPaint, loadAlbedo });
@@ -84,6 +86,16 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
     [preview, describePreviews, catalog, maxTextureSize],
   );
 
+  // Custom R51: the aux card's Preview atlas. The paint wait puts the busy state on screen before the engine's blocking work.
+  const previewAuxOf = useCallback(
+    async (plan: CustomPlanRecord) => {
+      await waitForPaint();
+      const deps = { renderer: viewport.renderer, model: engineModel, engine: { chooseCameras, measureTrimRects, fitSheet, fitAuxGrid, captureSheet }, listCanvases: createSheetModels(catalog, maxTextureSize).listCanvases, maxRenderPx: maxTextureSize, snapshotLook: viewport.snapshotLook };
+      return previewAux({ plan, atlasRender, tileBorder }, deps, { signal: new AbortController().signal, onProgress: () => undefined });
+    },
+    [previewAux, waitForPaint, viewport, engineModel, catalog, maxTextureSize, atlasRender, tileBorder],
+  );
+
   return (
     <SetupOverlay
       activePlan={customPlan}
@@ -96,6 +108,9 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
       today={today()}
       savedSetups={customSetups}
       auxiliary={channel !== 'metal-rough'} // mask-generation R17, R20: a mask run has no auxiliary sheet
+      onPreviewAux={previewAuxOf}
+      atlasRender={atlasRender}
+      onAtlasRenderChange={generateStore.getState().setAtlasRender}
       onConfirm={(plan) => {
         generateStore.getState().confirmCustomPlan(plan);
         onClose();
