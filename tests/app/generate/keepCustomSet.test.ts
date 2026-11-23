@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { paletteFor } from '../../../src/materialMasks';
 import { keepCustomSet, type KeepCustomDeps } from '../../../src/app/generate/keepCustomSet';
 import type { RunMeasurements, SheetJob, SheetProgress } from '../../../src/app/generate/customTypes';
 import type { CameraRecord, CapturedSheet, ProjectionSession, RigCameraRecord, SelectionResult, SetImages } from '../../../src/projection/engine';
@@ -158,5 +159,41 @@ describe('keepCustomSet', () => {
     const result = await keepCustomSet({ ...args, progress: kept }, deps);
     expect(log.filter((entry) => entry.startsWith('blob'))).toEqual(['blob sets/set-9/images/0']);
     expect(result.ok).toBe(true);
+  });
+});
+
+describe('keepCustomSet for a mask run (mask-generation R22)', () => {
+  const components = [
+    { name: 'steel', description: 'grey metal', location: 'front: body' },
+    { name: 'leather', description: 'brown straps', location: 'front: belt' },
+  ];
+  const maskPlan = { albedoPictureId: 'pic-1', describeModelId: 'gpt-6-luna', userPrompt: 'a chest', components, palette: paletteFor(2) };
+
+  it('mask-generation R22 saves a mask set with one image per sheet, the plan and no enhanced prompt, and opens the session with the palette and the underlay', async () => {
+    const { deps, session } = setup();
+    const saved: Record<string, unknown>[] = [];
+    const seen: { set: Record<string, unknown>; options: unknown }[] = [];
+    const store = { ...deps.store, saveSet: async (_project: string, record: never) => { saved.push(record); return { ok: true as const, value: undefined }; } };
+    const engine = { ...deps.engine, createSession: (async (_r: unknown, _m: unknown, set: Record<string, unknown>, _i: unknown, _t: unknown, _h: unknown, options: unknown) => { seen.push({ set, options }); return { ok: true, value: session }; }) as unknown as KeepCustomDeps['engine']['createSession'] };
+    const underlay = { close() {} } as unknown as ImageBitmap;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose
+    const { enhancedPrompt: _ignored, ...rest } = args;
+    const result = await keepCustomSet({ ...rest, prompt: 'a chest', progress: progress(), mask: { plan: maskPlan, underlay } }, { ...deps, store, engine });
+    expect(result.ok).toBe(true);
+    expect(saved[0]).toMatchObject({ kind: 'mask', prompt: 'a chest', maskPlan });
+    expect(saved[0]).not.toHaveProperty('enhancedPrompt');
+    expect((saved[0]!.images as unknown[]).length).toBe(2);
+    expect((saved[0]!.sheetRequests as unknown[]).length).toBe(2);
+    expect(seen[0]!.set.palette).toEqual(maskPlan.palette);
+    expect(seen[0]!.options).toEqual({ underlay });
+  });
+
+  it('mask-generation R22 without a mask plan the set stays an albedo set (no palette, no underlay)', async () => {
+    const { deps, session } = setup();
+    const seen: unknown[][] = [];
+    const engine = { ...deps.engine, createSession: (async (...given: unknown[]) => { seen.push(given); return { ok: true, value: session }; }) as unknown as KeepCustomDeps['engine']['createSession'] };
+    await keepCustomSet({ ...args, progress: progress() }, { ...deps, engine });
+    expect(seen[0]![2]).not.toHaveProperty('palette');
+    expect(seen[0]![6]).toBeUndefined();
   });
 });

@@ -27,6 +27,8 @@ function harness() {
   const runAlbedo = vi.fn();
   const runNormal = vi.fn();
   const ensureMasksPackage = vi.fn(async () => undefined);
+  const previewAtlas = vi.fn(async () => ({ ok: true as const, value: new Blob(['grey']) }));
+  const previewMaskAtlas = vi.fn(async () => ({ ok: true as const, value: new Blob(['colour']) }));
   const host = { enterGenerated: vi.fn(() => true), open: null, busy: false };
   const backends = { createImageGenerator: vi.fn(), createPromptEnhancer: vi.fn(), keys: { ensureUnlocked: vi.fn(), resolveKey: vi.fn() }, keysLoaded: true };
   const store = { name: 'store', loadAppSettings: vi.fn(async () => DEFAULT_APP_SETTINGS) };
@@ -44,10 +46,34 @@ function harness() {
     reloadModel: vi.fn(async () => null),
     ensureMasksPackage,
     runLog: createRunLogStore().getState(),
-    deps: { runMask, run: runAlbedo, runNormal, maskMatching: { name: 'matching' }, engine: { name: 'engine' }, makePreview: vi.fn(async (blob: Blob) => blob), decodeImage: vi.fn(), waitForPaint: vi.fn(), newId: () => 'id', now: () => new Date(0) },
+    deps: { runMask, run: runAlbedo, runNormal, previewAtlas, previewMaskAtlas, maskMatching: { name: 'matching' }, engine: { name: 'engine' }, makePreview: vi.fn(async (blob: Blob) => blob), decodeImage: vi.fn(), waitForPaint: vi.fn(), newId: () => 'id', now: () => new Date(0) },
   } as unknown as GenerateHostOptions;
-  return { panel, runMask, runAlbedo, runNormal, runs, ensureMasksPackage, backends, store, options };
+  return { panel, runMask, runAlbedo, runNormal, runs, ensureMasksPackage, backends, store, options, previewAtlas, previewMaskAtlas };
 }
+
+describe('useGenerateHost: the atlas preview of Metal-Roughness (mask-generation R23)', () => {
+  it('mask-generation R23 the eye of Metal-Roughness previews the mask atlas (albedo, no tile border) at the atlas size, not the grey one', async () => {
+    const h = harness();
+    const hook = renderHook((props: GenerateHostOptions) => useGenerateHost(props), { initialProps: h.options });
+    act(() => h.panel.getState().setChannel('metal-rough'));
+    const outcome = await hook.result.current.onPreviewAtlas();
+    expect(outcome.ok).toBe(true);
+    expect(h.previewAtlas).not.toHaveBeenCalled();
+    expect(h.previewMaskAtlas).toHaveBeenCalledTimes(1);
+    const [request, deps] = h.previewMaskAtlas.mock.calls[0] as unknown as [{ projectId: string; atlasSizePx: number; materials: unknown[] }, { store: unknown; engine: unknown }];
+    expect(request).toMatchObject({ projectId: 'a', materials: [{ materialIndex: 0, materialName: 'M0' }, { materialIndex: 1, materialName: 'M1' }] });
+    expect(request.atlasSizePx).toBeGreaterThan(0);
+    expect(deps.store).toBe(h.store);
+  });
+
+  it('mask-generation R23 the Albedo channel\'s eye still previews the render the panel has', async () => {
+    const h = harness();
+    const hook = renderHook((props: GenerateHostOptions) => useGenerateHost(props), { initialProps: h.options });
+    await hook.result.current.onPreviewAtlas();
+    expect(h.previewAtlas).toHaveBeenCalledTimes(1);
+    expect(h.previewMaskAtlas).not.toHaveBeenCalled();
+  });
+});
 
 describe('useGenerateHost: the mask run (mask-generation R3, R5, R11)', () => {
   it('mask-generation R3 Generate masks starts the mask run, not the albedo or normal run, with the app\'s store, keys, engine, matching data and the masks package question', async () => {

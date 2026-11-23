@@ -4,6 +4,7 @@ import { DEFAULT_SELECTION_OPTIONS } from '../../projection/engine';
 import type { captureSnapshots, chooseCameras, LoadedModel, measureTrimRects, SnapshotLook } from '../../projection/engine';
 import { buildSnapshotOptions } from '../captureViews';
 import { runErrorFromEngine } from '../generateRunErrors';
+import { maskSnapshotOptions } from './captureMaskViews';
 import type { RunMeasurements } from './customTypes';
 import { planSheetJobs, type PlanSheetJobsDeps } from './planSheetJobs';
 
@@ -24,13 +25,14 @@ export interface SetupPreview {
 }
 
 // Custom R3, R5: what the setup overlay shows before any edit: one snapshot per core camera, drawn like a run's sheets, and the measurements behind the cards' canvas boxes.
-export async function captureSetupPreview(deps: SetupPreviewDeps, request: { atlasRender: AtlasRender; tileBorder: boolean }, hooks: Hooks): Promise<{ ok: true; value: SetupPreview } | { ok: false; error: RunError }> {
+// With `albedo` (Metal-Roughness, mask-generation R23) the snapshots are drawn the way a mask run draws a sheet, whatever render and border the panel has.
+export async function captureSetupPreview(deps: SetupPreviewDeps, request: { atlasRender: AtlasRender; tileBorder: boolean; albedo?: ImageBitmap }, hooks: Hooks): Promise<{ ok: true; value: SetupPreview } | { ok: false; error: RunError }> {
   const selection = deps.engine.chooseCameras(deps.renderer, deps.model, { ...DEFAULT_SELECTION_OPTIONS, maxAux: 20, minAux: 10 }, hooks);
   if (!selection.ok) return { ok: false, error: runErrorFromEngine(selection.error) };
   const cores = selection.value.cameras.slice(0, CORE_CAMERA_COUNT);
   const trims = deps.engine.measureTrimRects(deps.renderer, deps.model.geometry, cores, hooks);
   if (!trims.ok) return { ok: false, error: runErrorFromEngine(trims.error) };
-  const taken = await deps.engine.captureSnapshots(deps.renderer, deps.model, cores, SNAPSHOT_SIDE_PX, hooks, buildSnapshotOptions(request.atlasRender, request.tileBorder, deps.snapshotLook));
+  const taken = await deps.engine.captureSnapshots(deps.renderer, deps.model, cores, SNAPSHOT_SIDE_PX, hooks, request.albedo === undefined ? buildSnapshotOptions(request.atlasRender, request.tileBorder, deps.snapshotLook) : maskSnapshotOptions(request.albedo));
   if (!taken.ok) return { ok: false, error: runErrorFromEngine(taken.error) };
   return { ok: true, value: { snapshots: taken.value.map((snapshot) => snapshot.png), measured: { selection: selection.value, trims: trims.value } } };
 }

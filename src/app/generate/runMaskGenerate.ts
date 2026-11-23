@@ -116,7 +116,7 @@ export async function runMaskGenerate(given: MaskRunInputs, deps: MaskRunDeps): 
   deps.onAtlasCaptured(captured.atlas.png);
 
   if (checkpoint.components === undefined) {
-    const failed = begin('describe') ?? (await describe(inputs, deps, captured.sheetPng, checkpoint));
+    const failed = begin('describe') ?? (await describeMaterials(inputs, deps, captured.sheetPng, checkpoint));
     if (failed) return stop(failed.error);
   }
   const components = checkpoint.components!;
@@ -143,10 +143,10 @@ export async function runMaskGenerate(given: MaskRunInputs, deps: MaskRunDeps): 
   return { ok: true, value: kept.value };
 }
 
-type SourceOutcome = { ok: true; value: { id: string; blob: Blob } } | StepFailure;
+export type SourceOutcome = { ok: true; value: { id: string; blob: Blob } } | StepFailure;
 
 // mask-generation R4: the one albedo picture that is in force on every material is what the atlas is drawn from and what is shown under the masks.
-async function readSourceAlbedo(inputs: MaskRunInputs, deps: MaskRunDeps): Promise<SourceOutcome> {
+export async function readSourceAlbedo(inputs: Pick<MaskRunInputs, 'projectId' | 'materials'>, deps: { store: Pick<MaskRunDeps['store'], 'loadProject' | 'readBlob'> }): Promise<SourceOutcome> {
   const loaded = await deps.store.loadProject(inputs.projectId);
   if (!loaded.ok) return failure(runErrorFromStore(loaded.error));
   const source = findSourceAlbedo(loaded.value, inputs.materials);
@@ -174,7 +174,7 @@ async function capture(inputs: MaskRunInputs, deps: MaskRunDeps, albedoBlob: Blo
 }
 
 // mask-generation R7, R14, R16: the describe call through the describe model, read and repaired by the mask core (at most 2 calls).
-async function describe(inputs: MaskRunInputs, deps: MaskRunDeps, sheet: Blob, checkpoint: MaskRunCheckpoint): Promise<StepFailure | null> {
+export async function describeMaterials(inputs: Pick<MaskRunInputs, 'describe' | 'describeLevel' | 'prompt'>, deps: Pick<MaskRunDeps, 'keys' | 'createPromptEnhancer' | 'signal'>, sheet: Blob, checkpoint: Pick<MaskRunCheckpoint, 'components'>): Promise<StepFailure | null> {
   const { provider, modelId } = inputs.describe;
   let askFailure: RunError | null = null;
   const ask = async (text: string): Promise<StepOutcome<string>> => {

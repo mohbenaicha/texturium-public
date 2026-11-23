@@ -10,7 +10,7 @@ export interface CustomSetParts {
   setId: string;
   createdAt: string;
   prompt: string;
-  enhancedPrompt: string;
+  enhancedPrompt?: string; // absent on a mask run (mask-generation R22)
   jobs: SheetJob[];
   progress: SheetProgress[];
   measurements: RunMeasurements;
@@ -55,7 +55,7 @@ export function buildCustomSetRecord({ setId, createdAt, prompt, enhancedPrompt,
     kind: 'albedo' as const,
     createdAt,
     prompt,
-    enhancedPrompt,
+    ...(enhancedPrompt === undefined ? {} : { enhancedPrompt }),
     provider: lead.provider,
     modelId: lead.modelId,
     atlases,

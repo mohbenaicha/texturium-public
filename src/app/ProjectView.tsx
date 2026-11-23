@@ -28,6 +28,8 @@ import { useShellPanels } from './useShellPanels';
 import { useAppliedPictures } from './textures/useAppliedPictures';
 import { useOrphanSetFileSweep } from './generate/useOrphanSetFileSweep';
 import { useOrphanPictureSweep } from './textures/useOrphanPictureSweep';
+import { toPictureTargets } from './generate/findSourceAlbedo';
+import { loadMaskAlbedo, type MaskAlbedoOutcome } from './generate/loadMaskAlbedo';
 import { ViewportOverlay } from './ViewportOverlay';
 import './ProjectView.css';
 
@@ -83,6 +85,10 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
 
   const [setupOpen, setSetupOpen] = useState(false); // the custom generation setup overlay (custom R2)
   const closeSetup = useCallback(() => setSetupOpen(false), []);
+  const readMaskAlbedo = useCallback(async (): Promise<MaskAlbedoOutcome> => { // mask-generation R23: the setup snapshots of Metal-Roughness come from the albedo
+    if (materials == null) return { ok: false, error: { category: 'engine', retryable: false, message: 'The model is not ready yet.' } };
+    return loadMaskAlbedo({ projectId, materials: toPictureTargets(materials) }, { store, decodeImage: (blob) => createImageBitmap(blob) });
+  }, [store, projectId, materials]);
   const meshEdit = useMeshEditMode({ store, projectId, viewport, project: shownProject, modelLoading: loading, canWrite, busy: setOrTaskBlock !== null || setupOpen, reloadModel, adoptProject });
   const hasHiddenParts = !loading && (viewport?.modelAsset()?.meshes.some((mesh) => mesh.hidden !== undefined) ?? false);
 
@@ -150,6 +156,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
               engineModel={engine.model}
               setupOpen={setupOpen}
               onSetupClose={closeSetup}
+              loadMaskAlbedo={readMaskAlbedo}
               meshEdit={meshEdit}
               masks={masks}
               hasMasksRecord={project?.masks !== undefined || masks.state !== null}

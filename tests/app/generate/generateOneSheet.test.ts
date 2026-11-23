@@ -170,3 +170,14 @@ describe('generateOneSheet', () => {
     expect(returned.map(([index]) => index)).toEqual([1]);
   });
 });
+
+describe('generateOneSheet with its own prompt (mask-generation R21)', () => {
+  it('mask-generation R21 a prompt in the context is sent as it is, with the snapshot as image 1 and no reference', async () => {
+    const { deps, requests } = setup();
+    const result = await generateOneSheet(job(), progress(), context({ prompt: 'Paint it #FF0000 steel.' }), deps);
+    expect(result.ok).toBe(true);
+    expect(requests[0]!.prompt).toBe('Paint it #FF0000 steel.');
+    expect(requests[0]!.references).toEqual([]);
+    expect(await requests[0]!.images[0]!.text()).toBe('sheet');
+  });
+});

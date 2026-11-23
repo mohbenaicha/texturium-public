@@ -134,3 +134,12 @@ describe('describeSheetPreviews (custom R5)', () => {
   });
 });
 
+
+describe('captureSetupPreview with the albedo of a mask run (mask-generation R23)', () => {
+  it('mask-generation R23 draws the snapshots like a mask sheet: unlit albedo on 0x808080, no tile border, whatever render and border the panel has', async () => {
+    const engine = fakeEngine();
+    const albedo = { width: 8, height: 8 } as unknown as ImageBitmap;
+    await captureSetupPreview(deps(engine), { atlasRender: 'wireframe', tileBorder: true, albedo }, hooks);
+    expect(engine.captureSnapshots.mock.calls[0]![5]).toEqual({ albedo, background: 0x808080, tileBorder: false });
+  });
+});

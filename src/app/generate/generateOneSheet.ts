@@ -16,6 +16,7 @@ export interface SheetCallContext {
   atlasRender: AtlasRender;
   references: Blob[]; // the lead: the user's references as sent; a follow-up: the lead's returned image only (R13)
   leadCameras: number[] | null; // set on a follow-up sheet: the cameras the lead image shows (R14)
+  prompt?: string; // mask-generation R21: the sheet's whole prompt, sent as it is in place of the recipe, description and tile text
 }
 
 export type SheetOutcome = { ok: true; value: ValidatedImage } | { ok: false; error: RunError; step: Extract<RunStep, 'generate' | 'validate'> };
@@ -46,7 +47,7 @@ export async function generateOneSheet(job: SheetJob, progress: SheetProgress, c
     const resolved = await deps.keys.resolveKey(settings.provider, deps.signal);
     if (!resolved.ok) return fail('generate', resolved.error.code === 'vault-missing' ? { ...runErrorKeyMissing(settings.provider), retryable: true } : runErrorFromKey(resolved.error)); // R19: the vault locked mid-run; Retry asks to unlock again
     const apiKey = resolved.value;
-    const prompt = buildSheetImagePrompt({
+    const prompt = context.prompt ?? buildSheetImagePrompt({
       recipe: recipeForChannel(context.channel, context.atlasRender),
       description: context.description,
       referenceCount: context.references.length,

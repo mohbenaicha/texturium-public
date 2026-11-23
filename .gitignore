@@ -35,3 +35,10 @@ coverage/
 
 # Local-only Cloudflare worker for model release/deprecation emails (never tracked or pushed)
 /model-news-worker/
+
+# Local scratch: proof-of-concept scripts, vitest cache, loose test assets in the root
+/scripts/poc/
+/.vitest/
+/*.zip
+/*.jpg
+/*.png

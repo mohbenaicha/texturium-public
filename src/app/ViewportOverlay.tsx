@@ -9,6 +9,7 @@ import { MeshEditView } from '../meshEdit/ui/MeshEditView';
 import { Icon, IconButton, LoadingOverlay } from '../ui-kit';
 import { ViewportCorner, ViewportSettingsPanel, type Viewport } from '../viewport';
 import { describeViewportBusy } from './describeViewportBusy';
+import type { MaskAlbedoOutcome } from './generate/loadMaskAlbedo';
 import { SetupOverlayHost } from './generate/SetupOverlayHost';
 import type { SetLayerViews } from './host/describeSetLayers';
 import { HostMessage } from './host/HostMessage';
@@ -32,6 +33,7 @@ interface ViewportOverlayProps {
   engineModel: LoadedModel | null; // the model the setup overlay takes its snapshots of; null while there is none
   setupOpen: boolean; // the custom generation setup overlay is shown (custom R2)
   onSetupClose: () => void;
+  loadMaskAlbedo: () => Promise<MaskAlbedoOutcome>; // the albedo picture the setup snapshots of Metal-Roughness are drawn from (mask-generation R23)
   meshEdit: MeshEditMode; // the mesh edit mode (spec mesh/edit)
   masks: MasksUi; // the project's material masks (mask-mode R17)
   hasMasksRecord: boolean; // the project has a masks record, so the Material Masks button is shown
@@ -40,7 +42,7 @@ interface ViewportOverlayProps {
 }
 
 // What is drawn over the viewport: the corner with the gear popover and the model's counts, the projection tools of the open set, the leave-failure message and, while something is loading (the model, UVs or a projection set being built), the loading overlay.
-export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount, engineModel, setupOpen, onSetupClose, meshEdit, masks, hasMasksRecord, canWrite, confirmBake }: ViewportOverlayProps): React.JSX.Element {
+export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount, engineModel, setupOpen, onSetupClose, loadMaskAlbedo, meshEdit, masks, hasMasksRecord, canWrite, confirmBake }: ViewportOverlayProps): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { settings, change } = useViewportSettings(store, viewport);
   const unwrap = useStore(generateStore, (state) => state.unwrap);
@@ -101,7 +103,7 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
       )}
       <HostMessage failure={host.leaveFailure} onRetry={() => void host.retry()} onDiscard={host.discard} />
       <SaveEditsMessage failure={meshEdit.saveFailure} onAnswer={meshEdit.answerSave} />
-      {setupOpen && engineModel !== null && <SetupOverlayHost viewport={viewport} engineModel={engineModel} onClose={onSetupClose} />}
+      {setupOpen && engineModel !== null && <SetupOverlayHost viewport={viewport} engineModel={engineModel} onClose={onSetupClose} loadAlbedo={loadMaskAlbedo} />}
       {busy !== null && <LoadingOverlay {...busy} />}
     </>
   );

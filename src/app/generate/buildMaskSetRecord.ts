@@ -23,6 +23,34 @@ export interface MaskSetParts {
   layerValues: NewSetInput['layerValues'];
 }
 
+interface MaskPlanParts {
+  userPrompt: string;
+  describeModelId: string;
+  components: ReadonlyArray<Component>;
+  matches: MaterialMatch[] | null;
+  albedoPictureId: string;
+}
+
+/** mask-generation R15: the plan of a mask set: the components, palette entry k for component k, the source albedo and the matches when known. */
+export function buildMaskPlan(parts: MaskPlanParts): NonNullable<NewSetInput['maskPlan']> {
+  const userPrompt = parts.userPrompt.trim();
+  return {
+    albedoPictureId: parts.albedoPictureId,
+    describeModelId: parts.describeModelId,
+    userPrompt,
+    components: parts.components.map((component) => ({ name: component.name, description: component.description, location: component.location })),
+    palette: paletteFor(parts.components.length),
+    ...(parts.matches === null ? {} : { matches: parts.matches.map((match) => ({ ...match, top3: [...match.top3] })) }),
+  };
+}
+
+/** mask-generation R22: a custom run's set record (one image per sheet) made a mask set: kind `mask`, the user's description as the prompt, the plan, no enhanced prompt. */
+export function asMaskSetRecord(record: NewSetInput, maskPlan: NonNullable<NewSetInput['maskPlan']>): NewSetInput {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose
+  const { enhancedPrompt: _none, ...rest } = record;
+  return { ...rest, kind: 'mask', prompt: maskPlan.userPrompt, maskPlan };
+}
+
 /**
  * mask-generation R15: the mask set of a run. Kind `mask`, the six core cameras all on its one image, no auxiliary view, no enhanced prompt, and the plan
  * (components, palette entry k for component k, the source albedo, the matches when known).
@@ -43,13 +71,6 @@ export function buildMaskSetRecord(parts: MaskSetParts): NewSetInput {
     sheetRequests: [{ provider: parts.provider, modelId: parts.modelId, resolutionKey: parts.resolutionKey, quality: parts.quality }],
     layerValues: parts.layerValues,
     status: 'ready',
-    maskPlan: {
-      albedoPictureId: parts.albedoPictureId,
-      describeModelId: parts.describeModelId,
-      userPrompt,
-      components: parts.components.map((component) => ({ name: component.name, description: component.description, location: component.location })),
-      palette: paletteFor(parts.components.length),
-      ...(parts.matches === null ? {} : { matches: parts.matches.map((match) => ({ ...match, top3: [...match.top3] })) }),
-    },
+    maskPlan: buildMaskPlan(parts),
   };
 }

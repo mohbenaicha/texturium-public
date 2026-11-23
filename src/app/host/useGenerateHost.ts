@@ -37,6 +37,9 @@ import { decodePixelPicture, encodePixelPicture } from '../generate/normalPictur
 import { runNormalGenerate, type NormalPixelDeps } from '../generate/runNormalGenerate';
 import { createBrowserNormalWork } from '../../generation/normal/runNormalWork';
 import { runMaskAction, type RetryMaskState } from '../generate/runMaskAction';
+import { previewMaskAtlas } from '../generate/previewMaskAtlas';
+import { runMaskCustomAction, type RetryMaskCustomState } from '../generate/runMaskCustomAction';
+import { runMaskCustomGenerate } from '../generate/runMaskCustomGenerate';
 import { runMaskGenerate } from '../generate/runMaskGenerate';
 import type { MaskMatchingDeps } from '../generate/startMaskMatching';
 import { runGenerate, type GenerateDeps } from '../generateFlow';
@@ -49,8 +52,10 @@ interface GenerateHostDeps {
   runCustom: typeof runCustomGenerate;
   runNormal: typeof runNormalGenerate;
   runMask: typeof runMaskGenerate;
+  runMaskCustom: typeof runMaskCustomGenerate;
   runUv: typeof runGenerateUvAction;
   previewAtlas: typeof previewAtlas;
+  previewMaskAtlas: typeof previewMaskAtlas;
   maskMatching: MaskMatchingDeps; // mask-generation R12: the shipped table and vectors, and the embedder (which falls back to keywords on its own)
   engine: {
     chooseCameras: typeof chooseCameras;
@@ -79,8 +84,10 @@ const defaultDeps: GenerateHostDeps = {
   runCustom: runCustomGenerate,
   runNormal: runNormalGenerate,
   runMask: runMaskGenerate,
+  runMaskCustom: runMaskCustomGenerate,
   runUv: runGenerateUvAction,
   previewAtlas,
+  previewMaskAtlas,
   maskMatching: { loadTable: loadBaseMaterials, loadVectors: loadMaterialVectors, embedder: createWorkerEmbedder() },
   engine: { chooseCameras, captureAtlas, captureLabelledSheet, validateReturned, createSession, createDefaultLayerValues, loadModel, ensureUvs, exportModelGlb },
   customEngine: { chooseCameras, measureTrimRects, fitSheet, fitAuxGrid, captureSheet, validateReturned, createSession, createDefaultLayerValues },
@@ -136,6 +143,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
   const retryCustom = useRef<RetryCustomState | null>(null);
   const retryNormal = useRef<RetryNormalState | null>(null);
   const retryMask = useRef<RetryMaskState | null>(null);
+  const retryMaskCustom = useRef<RetryMaskCustomState | null>(null);
 
   useEffect(() => {
     visit.current += 1;
@@ -143,6 +151,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
     retryCustom.current = null;
     retryNormal.current = null;
     retryMask.current = null;
+    retryMaskCustom.current = null;
     panel.getState().setEnhancerSnapshot(null); // R41: a snapshot belongs to the project it was made in
     return () => {
       visit.current += 1;
@@ -329,23 +338,70 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
     if (controller.current === mine) controller.current = null;
   }, []);
 
+  // mask-generation R17-R22: the same run in custom mode: the plan's sheets are each drawn from the albedo and decomposed in one call. Retry passes the checkpoint back.
+  const startMaskCustomRun = useCallback(async (resume: RetryMaskCustomState | null): Promise<void> => {
+    const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, materials: shown, runLog, ensureMasksPackage, deps = defaultDeps } = latest.current;
+    if (viewport === null || model === null || shown == null) return;
+    const mine = new AbortController();
+    controller.current = mine;
+    const token = visit.current;
+    const { catalog, maxTextureSize } = generatePanel.getState();
+    const kept = await runMaskCustomAction(id, {
+      panel: generatePanel,
+      run: deps.runMaskCustom,
+      runDeps: {
+        renderer: viewport.renderer,
+        model,
+        engine: { ...deps.customEngine, captureLabelledSheet: deps.engine.captureLabelledSheet },
+        models: createSheetModels(catalog, maxTextureSize),
+        createImageGenerator: backends.createImageGenerator,
+        createPromptEnhancer: backends.createPromptEnhancer,
+        keys: backends.keys,
+        store,
+        ensureMasksPackage: ensureMasksPackage ?? (async () => undefined),
+        matching: deps.maskMatching,
+        decodeImage: deps.decodeImage,
+        waitForPaint: deps.waitForPaint,
+        newId: deps.newId,
+        now: deps.now,
+      },
+      materials: toPictureTargets(shown),
+      loadImageSizes: async () => {
+        const settings = await store.loadAppSettings();
+        return { enhancerImageMaxPx: settings.enhancerImageMaxPx, referenceImageMaxPx: settings.referenceImageMaxPx };
+      },
+      signal: mine.signal,
+      enterGenerated: (set, session) => latest.current.host.enterGenerated(set, session),
+      isCurrentRun: () => visit.current === token,
+      log: runLog ?? runLogStore.getState(),
+      makePreview: deps.makePreview,
+      now: () => deps.now().getTime(),
+      ...(resume === null ? {} : { resume }),
+    });
+    if (visit.current === token) retryMaskCustom.current = kept;
+    if (controller.current === mine) controller.current = null;
+  }, []);
+
   const onGenerate = useCallback(() => {
     retry.current = null;
     retryCustom.current = null;
     retryNormal.current = null;
     retryMask.current = null;
-    const channel = latest.current.panel.getState().channel;
+    retryMaskCustom.current = null;
+    const { channel, mode } = latest.current.panel.getState();
     if (channel === 'normal') void startNormalRun(null);
+    else if (channel === 'metal-rough' && mode === 'custom') void startMaskCustomRun(null);
     else if (channel === 'metal-rough') void startMaskRun(null);
     else if (channel === 'albedo' && latest.current.panel.getState().mode === 'custom') void startCustomRun(null, false);
     else if (channel === 'albedo') void startRun(null);
-  }, [startRun, startCustomRun, startNormalRun, startMaskRun]);
+  }, [startRun, startCustomRun, startNormalRun, startMaskRun, startMaskCustomRun]);
   const onRetry = useCallback(() => {
-    if (retryMask.current !== null) void startMaskRun(retryMask.current);
+    if (retryMaskCustom.current !== null) void startMaskCustomRun(retryMaskCustom.current);
+    else if (retryMask.current !== null) void startMaskRun(retryMask.current);
     else if (retryNormal.current !== null) void startNormalRun(retryNormal.current);
     else if (retryCustom.current !== null) void startCustomRun(retryCustom.current, false);
     else void startRun(retry.current);
-  }, [startRun, startCustomRun, startNormalRun, startMaskRun]);
+  }, [startRun, startCustomRun, startNormalRun, startMaskRun, startMaskCustomRun]);
   const onKeepWithout = useCallback(() => {
     if (retryCustom.current !== null) void startCustomRun(retryCustom.current, true);
   }, [startCustomRun]);
@@ -353,11 +409,18 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
 
   // R38: the atlas a run with the panel's size and render would send; no run, no provider, no log row.
   const onPreviewAtlas = useCallback(async (): Promise<PreviewAtlasOutcome> => {
-    const { panel: generatePanel, viewport, engineModel: model, deps = defaultDeps } = latest.current;
+    const { store, projectId: id, panel: generatePanel, viewport, engineModel: model, materials: shown, deps = defaultDeps } = latest.current;
     if (viewport === null || model === null) return { ok: false, error: 'The model is not ready yet.' };
     const state = generatePanel.getState();
     const atlas = listAtlasSizes(state.maxTextureSize).find((option) => option.key === state.atlasKey);
     if (atlas === undefined) return { ok: false, error: 'This device cannot make an atlas of that size.' };
+    if (state.channel === 'metal-rough') { // mask-generation R23: a mask run's atlas, drawn from the albedo
+      if (shown == null) return { ok: false, error: 'The model is not ready yet.' };
+      return deps.previewMaskAtlas(
+        { projectId: id, materials: toPictureTargets(shown), atlasSizePx: atlas.sizePx },
+        { renderer: viewport.renderer, model, engine: deps.engine, store, decodeImage: deps.decodeImage, signal: new AbortController().signal },
+      );
+    }
     return deps.previewAtlas(
       { atlasSizePx: atlas.sizePx, atlasRender: state.atlasRender, tileBorder: state.tileBorder },
       { renderer: viewport.renderer, model, engine: deps.engine, snapshotLook: () => viewport.snapshotLook(), signal: new AbortController().signal },

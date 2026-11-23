@@ -2,6 +2,7 @@ import { CUSTOM_OVERVIEW_SIZE_PX, type RunError, type RunStep } from '../../gene
 import { buildSnapshotOptions } from '../captureViews';
 import { runErrorFromKey } from '../generateRunErrors';
 import { captureJob, captureOverview, gatherMeasurements } from './captureCustomSheets';
+import { collectSheetFailures, type SheetsFailure } from './collectSheetFailures';
 import type { CustomCheckpoint, CustomGenerateDeps, CustomGenerateInputs, CustomOutcome, RunMeasurements, SheetJob } from './customTypes';
 import { enhanceFromImage } from './enhanceFromImage';
 import { generateOneSheet, type SheetCallContext, type SheetOutcome } from './generateOneSheet';
@@ -101,12 +102,6 @@ export async function runCustomGenerate(given: CustomGenerateInputs, deps: Custo
   return { ok: true, value: { set: kept.value.set, session: kept.value.session, enhancedPrompt } };
 }
 
-interface SheetsFailure {
-  error: RunError;
-  step: RunStep;
-  sheets: number[];
-}
-
 // R13, R16, R18: the lead first with the user's references, then every other sheet at once with the lead's image as the only reference.
 async function generateSheets(jobs: SheetJob[], inputs: CustomGenerateInputs, description: string, checkpoint: CustomCheckpoint, deps: CustomGenerateDeps): Promise<SheetsFailure | null> {
   const [lead, ...followers] = jobs as [SheetJob, ...SheetJob[]];
@@ -133,19 +128,5 @@ async function generateSheets(jobs: SheetJob[], inputs: CustomGenerateInputs, de
     if (outcome.ok) reportFinished();
     return outcome;
   });
-  const settled = await runSheetsTogether(tasks, deps.signal);
-
-  const failures = settled.flatMap((result, position): SheetsFailure[] => {
-    const job = pending[position]!;
-    if (result.status === 'done') return result.value.ok ? [] : [{ error: result.value.error, step: result.value.step, sheets: [job.index] }];
-    if (result.status === 'skipped') return [{ error: CANCELLED, step: 'generate', sheets: [job.index] }];
-    const details = result.error instanceof Error ? result.error.message : String(result.error);
-    return [{ error: { category: 'engine', retryable: true, message: `Image ${job.index + 1}: the request could not be made.`, details }, step: 'generate', sheets: [job.index] }];
-  });
-  if (deps.signal.aborted) return { error: CANCELLED, step: 'generate', sheets: failures.flatMap((failure) => failure.sheets) };
-  if (failures.length === 0) return null;
-  // R18: Retry is offered when any failed sheet can be asked again; the other failures stay in the details.
-  const shown = failures.find((failure) => failure.error.retryable) ?? failures[0]!;
-  const details = failures.length === 1 ? shown.error.details : failures.map((failure) => failure.error.message).join('\n');
-  return { error: details === undefined ? shown.error : { ...shown.error, details }, step: shown.step, sheets: failures.flatMap((failure) => failure.sheets) };
+  return collectSheetFailures(await runSheetsTogether(tasks, deps.signal), pending, deps.signal); // R18
 }

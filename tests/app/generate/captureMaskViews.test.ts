@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { captureMaskViews, type CaptureMaskViewsDeps } from '../../../src/app/generate/captureMaskViews';
+import { captureMaskAtlas, captureMaskViews, maskSnapshotOptions, type CaptureMaskViewsDeps } from '../../../src/app/generate/captureMaskViews';
 import { MASK_ATLAS_BACKGROUND } from '../../../src/projection/engine';
 import type { RigCameraRecord, SelectionResult } from '../../../src/projection/engine';
 
@@ -45,8 +45,17 @@ describe('captureMaskViews (mask-generation R4, R6)', () => {
     const { deps, albedo, calls } = makeDeps();
     await captureMaskViews({ atlasSizePx: 2048, sheetMaxPx: 1024 }, albedo, deps);
     expect(calls.atlas[0]!.size).toBe(2048);
-    expect(calls.atlas[0]!.options).toEqual({ albedo, background: MASK_ATLAS_BACKGROUND });
-    expect((calls.atlas[0]!.options as { tileBorder?: boolean }).tileBorder).toBeUndefined();
+    expect(calls.atlas[0]!.options).toEqual({ albedo, background: MASK_ATLAS_BACKGROUND, tileBorder: false });
+    expect(calls.atlas[0]!.options).toEqual(maskSnapshotOptions(albedo)); // the one look every mask picture uses (mask-generation R23)
+  });
+
+  it('mask-generation R23 the atlas alone is captured without the labelled sheet, with the same cameras and look', async () => {
+    const { deps, albedo, calls } = makeDeps();
+    const result = await captureMaskAtlas({ atlasSizePx: 1024 }, albedo, deps);
+    expect(result.ok).toBe(true);
+    expect(calls.sheet).toHaveLength(0);
+    expect(calls.atlas[0]!.cameras).toHaveLength(6);
+    expect(calls.atlas[0]!.options).toEqual(maskSnapshotOptions(albedo));
   });
 
   it('mask-generation R6 the labelled sheet comes from the same six cameras as the atlas, with the view names, at the enhancer size', async () => {

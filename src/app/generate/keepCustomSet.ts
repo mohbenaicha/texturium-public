@@ -2,7 +2,9 @@ import type { RunError } from '../../generation';
 import type { ProjectionSession, SetImages } from '../../projection/engine';
 import { SET_SCHEMA_VERSION, type SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { runErrorFromEngine, runErrorFromStore } from '../generateRunErrors';
+import type { NewSetInput } from '../../projects/ProjectStore';
 import { buildCustomSetRecord } from './buildCustomSetRecord';
+import { asMaskSetRecord } from './buildMaskSetRecord';
 import type { CustomGenerateDeps, RunMeasurements, SheetJob, SheetProgress } from './customTypes';
 
 export type KeepCustomDeps = Pick<CustomGenerateDeps, 'renderer' | 'model' | 'decodeImage' | 'waitForPaint' | 'report' | 'signal' | 'newId' | 'now'> & {
@@ -13,10 +15,11 @@ export type KeepCustomDeps = Pick<CustomGenerateDeps, 'renderer' | 'model' | 'de
 export interface KeepCustomArgs {
   projectId: string;
   prompt: string;
-  enhancedPrompt: string;
+  enhancedPrompt?: string; // absent on a mask run
   jobs: SheetJob[];
   progress: SheetProgress[]; // sheets without a validated image are left out (R29)
   measurements: RunMeasurements;
+  mask?: { plan: NonNullable<NewSetInput['maskPlan']>; underlay: ImageBitmap }; // mask-generation R22: the set is a mask set; the session takes the underlay when it opens
 }
 
 export type KeepCustomResult = { ok: true; value: { set: SavedSetRecord; session: ProjectionSession } } | { ok: false; error: RunError };
@@ -43,7 +46,8 @@ function openFromBlobs(blobs: Blob[], sizes: SetImages['sizes'], decodeImage: Ke
 export async function keepCustomSet(args: KeepCustomArgs, deps: KeepCustomDeps): Promise<KeepCustomResult> {
   if (deps.signal.aborted) return { ok: false, error: CANCELLED };
   const setId = deps.newId();
-  const record = buildCustomSetRecord({ ...args, setId, createdAt: deps.now().toISOString(), layerValues: deps.engine.createDefaultLayerValues() });
+  const custom = buildCustomSetRecord({ ...args, setId, createdAt: deps.now().toISOString(), layerValues: deps.engine.createDefaultLayerValues() });
+  const record = args.mask === undefined ? custom : asMaskSetRecord(custom, args.mask.plan);
   const blobs = args.jobs.flatMap((job) => {
     const image = args.progress[job.index]?.image;
     return image === undefined || args.progress[job.index]?.captured === undefined ? [] : [image.blob];
@@ -63,10 +67,10 @@ export async function keepCustomSet(args: KeepCustomArgs, deps: KeepCustomDeps):
 
   await deps.waitForPaint();
   const images = openFromBlobs(blobs, record.images.map((image) => ({ width: image.width, height: image.height })), deps.decodeImage);
-  const session = await deps.engine.createSession(deps.renderer, deps.model, record, images, [], {
-    signal: deps.signal,
-    onProgress: (update) => deps.report('validate', update.fraction),
-  });
+  const hooks = { signal: deps.signal, onProgress: (update: { fraction: number }) => deps.report('validate', update.fraction) };
+  const session = args.mask === undefined
+    ? await deps.engine.createSession(deps.renderer, deps.model, record, images, [], hooks)
+    : await deps.engine.createSession(deps.renderer, deps.model, { ...record, palette: args.mask.plan.palette }, images, [], hooks, { underlay: args.mask.underlay });
   if (!session.ok) return abandon(runErrorFromEngine(session.error));
   if (deps.signal.aborted) {
     session.value.dispose();
