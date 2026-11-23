@@ -262,7 +262,7 @@ describe('useProjectionHost (mode R31)', () => {
       entered = result.current.enterGenerated(SET, h.session as never);
     });
     expect(entered).toBe(true);
-    expect(result.current.open?.set).toBe(SET);
+    await waitFor(() => expect(result.current.open?.set).toBe(SET)); // once its start image has been handed over (engine R56)
     await waitFor(() => expect(h.store.loadSet.mock.calls.length).toBeGreaterThan(reads));
   });
 });

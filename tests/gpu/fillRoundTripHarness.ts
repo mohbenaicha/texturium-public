@@ -188,7 +188,7 @@ async function bakeThroughSession(
   const set: ProjectionSetRecord = { id: 'set-1', atlases: [atlas], cameras, layerValues: createDefaultLayerValues() };
   const opened = await createSession(renderer, model, set, bitmap, [], {});
   if (!opened.ok) throw new Error(`session: ${opened.error.message}`);
-  const baked = await opened.value.bake({ sizePx: bakePx });
+  const baked = await opened.value.bake({ sizePx: bakePx, fill: true });
   if (!baked.ok) throw new Error(`bake: ${baked.error.message}`);
   const flipped = new ImageData(bakePx, bakePx);
   for (let y = 0; y < bakePx; y += 1) flipped.data.set(baked.value.pixels.subarray((bakePx - 1 - y) * bakePx * 4, (bakePx - y) * bakePx * 4), y * bakePx * 4);

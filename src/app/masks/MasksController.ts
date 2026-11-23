@@ -1,5 +1,4 @@
 import {
-  DEFAULT_FEATHER,
   chooseMaterial,
   createBakeQueue,
   hasMix,
@@ -19,8 +18,11 @@ import {
 import type { PictureTarget, ProjectStore } from '../../projects/ProjectStore';
 import type { MaskPlan } from '../../projects/records/maskPlanRecord';
 import { masksBlobKey, type ProjectMasksRecord } from '../../projects/records/projectMasksRecord';
-import { buildRowsFromPlan, resolvePlanMatches } from './buildRowsFromPlan';
+import { resolvePlanMatches } from './buildRowsFromPlan';
+import { buildMergedCore } from './buildMergedCore';
 import { createIdleSaver, type IdleSaver } from './idleSaver';
+import { mergeLabels } from './mergeLabels';
+import { resampleBytes } from './resampleBytes';
 import { writeOwnedPictures, type OwnedMaps, type OwnedWriterDeps } from './ownedPictureWriter';
 
 export const MASKS_NOT_SAVED = 'The masks could not be saved.';
@@ -45,6 +47,15 @@ export interface MasksControllerState {
   message: string | null;
 }
 
+export interface BakeMasksInput {
+  setLabels: Uint8Array; // size x size: the set's label where the bake touched a texel, NONE_LABEL elsewhere
+  hiddenTexels: Uint8Array | null; // size x size, 1 under a hidden triangle
+  startMaps: BakedMaps; // the rough and metal images as they are now, at size
+  size: number;
+  plan: MaskPlan;
+  setId: string;
+}
+
 export type ReplaceResult = { ok: true; value: undefined; notice?: string } | { ok: false; error: string };
 
 export interface MasksControllerPorts {
@@ -55,10 +66,11 @@ export interface MasksControllerPorts {
   now(): number;
   loadTable(): Promise<BaseMaterialTable>;
   matchNow(components: readonly Component[]): Promise<MaterialMatch[] | null>;
-  bake(input: { labels: PixelImage; record: MasksRecord; grey?: PixelImage; edges: 'clamp' }): Promise<BakedMaps>;
+  bake(input: { labels: PixelImage; record: MasksRecord; grey?: PixelImage; edges: 'clamp'; base?: BakedMaps; keep?: Uint8Array }): Promise<BakedMaps>;
   encodeGrey(image: PixelImage): Promise<Blob>;
   decodeLabels(blob: Blob): Promise<Uint8Array | null>;
-  loadGrey(albedoPictureId: string, size: number): Promise<PixelImage | null>; // the source albedo's grey at the labels' size
+  loadGrey(albedoPictureId: string | null, size: number): Promise<PixelImage | null>; // the source albedo's grey at the labels' size
+  loadOwnedMaps?(ids: { rough: string | null; metal: string | null }, size: number): Promise<BakedMaps | null>; // the two owned pictures as stored, for an edit that follows a reload (mask-mode R14); absent or null: no start
   idleMs?: number;
 }
 
@@ -69,7 +81,8 @@ export interface MasksController {
   /** The in-memory maps the viewport shows; called after every finished bake. */
   onMaps(callback: (maps: OwnedMaps) => void): () => void;
   load(record: ProjectMasksRecord | undefined): Promise<void>;
-  replace(input: { labels: Uint8Array; size: number; plan: MaskPlan; setId: string }): Promise<ReplaceResult>;
+  /** Mask-mode R11: merges the set's labels into the record (or replaces it, plan.replaceCurrent), bakes on the start maps, writes the pictures, the labels and the record. */
+  bake(input: BakeMasksInput): Promise<ReplaceResult>;
   editRows(labels: readonly number[], patch: RowPatch): void;
   setFeather(pixels: number): void;
   resetAll(): void;
@@ -165,7 +178,8 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
         publish();
         try {
           const grey = hasMix(next.rows) && albedo.sourceAvailable ? await readGrey(current) : undefined;
-          const baked = await ports.bake({ labels: labelsImage(pixels, current.size), record: next, ...(grey === undefined ? {} : { grey }), edges: 'clamp' });
+          const start = maps !== null ? { rough: maps.rough, metal: maps.metal } : await ports.loadOwnedMaps?.({ rough: current.roughPictureId, metal: current.metalPictureId }, current.size); // texels with no mask keep what the pictures hold now (R14)
+          const baked = await ports.bake({ labels: labelsImage(pixels, current.size), record: next, ...(grey === undefined ? {} : { grey }), edges: 'clamp', ...(start === null || start === undefined ? {} : { base: start }) });
           if (disposed || mine !== generation) return false;
           record = { ...(record as ProjectMasksRecord), core: next };
           maps = baked;
@@ -246,30 +260,50 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
       return undefined;
     },
 
-    async replace({ labels: pixels, size, plan, setId }) {
-      await saver.flush(); // the masks being replaced keep what they last showed
+    async bake({ setLabels, hiddenTexels, startMaps, size, plan, setId }) {
+      await saver.flush(); // the masks being merged into keep what they last showed
       if (disposed) return { ok: false, error: MASKS_NOT_SAVED };
       const loaded = await ensureTable();
       if (loaded === null) return { ok: false, error: 'The material list could not be loaded.' };
+      const current = record;
+      const replaceCurrent = plan.replaceCurrent === true;
+      const merging = current !== null && labels !== null && !replaceCurrent;
+      const target = merging ? Math.max(size, current.size) : size; // R11 step 1: a merge never loses the record's resolution
+      const bytesAt = (data: Uint8Array): Uint8Array => resampleBytes(data, size, target);
+      const merged = mergeLabels({
+        record: current === null ? null : { size: current.size, componentIds: current.componentIds },
+        recordLabels: labels,
+        setLabels: bytesAt(setLabels),
+        plan,
+        hiddenTexels: hiddenTexels === null ? null : bytesAt(hiddenTexels),
+        replaceCurrent,
+        size: target,
+      });
+      if (!merged.ok) return { ok: false, error: merged.error };
       const matches = await resolvePlanMatches(plan, ports.matchNow);
-      const core: MasksRecord = { source: 'model', palette: plan.palette, feather: DEFAULT_FEATHER, rows: buildRowsFromPlan(plan, matches, loaded) };
+      const core = buildMergedCore(merging ? current.core : null, merged.value, plan, matches, loaded);
+      const base: BakedMaps = { rough: { ...startMaps.rough, width: target, height: target, data: bytesAt(startMaps.rough.data) }, metal: { ...startMaps.metal, width: target, height: target, data: bytesAt(startMaps.metal.data) } };
+      const grey = hasMix(core.rows) ? ((await ports.loadGrey(plan.albedoPictureId, target)) ?? undefined) : undefined;
       let baked: BakedMaps;
       try {
-        baked = await ports.bake({ labels: labelsImage(pixels, size), record: core, edges: 'clamp' });
+        baked = await ports.bake({ labels: labelsImage(merged.value.labels, target), record: core, edges: 'clamp', base, ...(hiddenTexels === null ? {} : { keep: bytesAt(hiddenTexels) }), ...(grey === undefined ? {} : { grey }) });
       } catch {
         return { ok: false, error: BAKE_FAILED };
       }
-      const written = await writeOwnedPictures(ownedDeps(), { setId, ids: { rough: null, metal: null }, maps: baked, applyTo: 'all' });
+      const ids = merging ? { rough: current.roughPictureId, metal: current.metalPictureId } : { rough: null, metal: null };
+      const written = await writeOwnedPictures(ownedDeps(), { setId, ids, maps: baked, applyTo: merging ? 'empty' : 'all' });
       if (!written.ok) return { ok: false, error: MASKS_NOT_SAVED };
-      const next: ProjectMasksRecord = { setId, albedoPictureId: plan.albedoPictureId, size, labelsBlobKey: masksBlobKey(ports.newId()), roughPictureId: written.value.rough, metalPictureId: written.value.metal, core, createdAt: ports.now() };
-      const saved = await ports.store.saveMasks(ports.projectId, next, await ports.encodeGrey(labelsImage(pixels, size)));
+      const next: ProjectMasksRecord = {
+        setId, albedoPictureId: plan.albedoPictureId, size: target, labelsBlobKey: masksBlobKey(ports.newId()), roughPictureId: written.value.rough, metalPictureId: written.value.metal,
+        componentIds: merged.value.componentIds, core, createdAt: ports.now(),
+      };
+      const saved = await ports.store.saveMasks(ports.projectId, next, await ports.encodeGrey(labelsImage(merged.value.labels, target)));
       if (!saved.ok) return { ok: false, error: MASKS_NOT_SAVED };
       if (disposed) return { ok: true, value: undefined };
-      adopt(next, pixels, baked);
+      adopt(next, merged.value.labels, baked);
       for (const listener of [...mapListeners]) listener(baked);
       return 'notApplied' in written ? { ok: true, value: undefined, notice: NOT_APPLIED } : { ok: true, value: undefined };
     },
-
     editRows(wanted, patch) {
       if (patch.mix?.on === true && !albedo.sourceAvailable) return; // the colour mixin needs the source albedo
       const set = new Set(wanted);

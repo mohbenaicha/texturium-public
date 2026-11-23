@@ -1,7 +1,7 @@
 import type { StoreApi } from 'zustand';
 import { describeGenerateAvailability, describeSheetCaption, findCatalogModel, pickEnhancerModel, type CustomPlanRecord, type GenerateState, type RunLogActions } from '../../generation';
 import type { ProjectionSession } from '../../projection/engine';
-import type { PictureTarget } from '../../projects/ProjectStore';
+import type { SourceMaterial } from './readAlbedoInForce';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { ImageSizeCaps } from '../buildGenerateInputs';
 import { describeRunError, IMAGE_PREVIEW_SIDE, SAVED_NOT_OPENED, waitForPreviews } from '../generateAction';
@@ -17,7 +17,7 @@ export interface MaskCustomActionDeps {
   panel: StoreApi<GenerateState>;
   run: typeof runMaskCustomGenerate;
   runDeps: Omit<MaskCustomDeps, 'signal' | 'report' | 'onSheetCaptured' | 'onSheetReturned' | 'onLabelledSheet' | 'onComponents'>;
-  materials: PictureTarget[]; // every material of the shown model: the source albedo is the picture in force on all of them
+  materials: SourceMaterial[]; // every material of the shown model: the source albedo is the picture in force on all of them
   signal: AbortSignal;
   enterGenerated: (set: SavedSetRecord, session: ProjectionSession) => boolean; // false: the host refused and disposed the session
   isCurrentRun: () => boolean; // false once the project was left (a per-visit token): nothing more is written to the panel
@@ -31,7 +31,7 @@ export interface MaskCustomActionDeps {
 const ATLAS_PREVIEW_SIDE = 2048;
 
 // mask-generation R21: the panel's confirmed plan and describe model as the inputs of one custom mask run; null without a plan or a describe model.
-function buildMaskCustomInputs(projectId: string, state: GenerateState, sizes: ImageSizeCaps, materials: PictureTarget[], resume?: MaskCustomCheckpoint): MaskCustomInputs | null {
+function buildMaskCustomInputs(projectId: string, state: GenerateState, sizes: ImageSizeCaps, materials: SourceMaterial[], resume?: MaskCustomCheckpoint): MaskCustomInputs | null {
   const describe = pickEnhancerModel(state);
   if (state.customPlan === null || describe === null) return null;
   return {
@@ -42,6 +42,7 @@ function buildMaskCustomInputs(projectId: string, state: GenerateState, sizes: I
     describeLevel: findCatalogModel(state.catalog, describe.provider, describe.modelId)?.enhancerLevel ?? null,
     enhancerImageMaxPx: sizes.enhancerImageMaxPx,
     materials,
+    ...(state.replaceCurrentMasks ? { replaceCurrent: true } : {}),
     ...(resume === undefined ? {} : { resume }),
   };
 }

@@ -3,10 +3,10 @@ import type { Canvas, CanvasRule, GeneratedImage, ImageGenerator, NormalDetail, 
 import type { NormalWork } from '../../generation/normal/runNormalWork';
 import type { Provider, ProviderKeySource } from '../../keys';
 import type { validateReturned } from '../../projection/engine';
-import type { PictureTarget, ProjectStore } from '../../projects/ProjectStore';
+import type { ProjectStore } from '../../projects/ProjectStore';
 import { logGenerateText } from '../logGenerateText';
 import { runErrorFromKey, runErrorFromProvider, runErrorFromStore, runErrorKeyMissing } from '../generateRunErrors';
-import { findSourceAlbedo } from './findSourceAlbedo';
+import { readAlbedoInForce, type AlbedoReaders, type SourceMaterial } from './readAlbedoInForce';
 import { validateSquareReturn } from './validateSquareReturn';
 
 export const NORMAL_SAVED_NOT_APPLIED = 'The normal map was saved but could not be applied. Apply it from the Materials tab.';
@@ -25,7 +25,7 @@ export interface NormalRunInputs {
   sizePx: number; // the square side the resolution key stands for
   quality: string | null;
   canvases: CanvasRule | undefined; // the model's shapes per resolution (custom generation R12); the run needs a square one
-  materials: PictureTarget[]; // every material of the model: the source albedo is read from them and the result is applied to them
+  materials: SourceMaterial[]; // every material of the model: the source albedo is read from them and the result is applied to them
 }
 
 // The pixel side of the run: the shown model's mesh, the off-thread work, and the picture codec (all replaceable in tests).
@@ -42,6 +42,7 @@ export interface NormalRunDeps {
   createImageGenerator: (provider: Provider) => ImageGenerator;
   engine: { validateReturned: typeof validateReturned };
   pixels: NormalPixelDeps;
+  readModelAlbedo?: AlbedoReaders['readModelAlbedo']; // the model's own albedo of a material, when no picture overrides it (textures R25)
   signal: AbortSignal;
   report: (step: RunStep, fraction: number) => void;
   onSourceRead: (png: Blob) => void; // the upright sheet about to be sent: the run log row keeps a preview of it (R12)
@@ -70,16 +71,16 @@ export async function runNormalGenerate(inputs: NormalRunInputs, deps: NormalRun
 
   const loaded = await deps.store.loadProject(inputs.projectId);
   if (!loaded.ok) return { ok: false, error: runErrorFromStore(loaded.error) };
-  const source = findSourceAlbedo(loaded.value, inputs.materials);
-  if (source === null) return fail('validation', NO_SOURCE);
+  const read = await readAlbedoInForce(loaded.value, inputs.materials, { readPictureBlob: (blobKey) => deps.store.readBlob(inputs.projectId, blobKey), ...(deps.readModelAlbedo === undefined ? {} : { readModelAlbedo: deps.readModelAlbedo }) });
+  if (!read.ok) return read.reason === 'none' ? fail('validation', NO_SOURCE) : fail('storage-failed', 'The albedo picture could not be read.');
+  const source = read.value;
   if (source.width !== source.height) return fail('validation', NOT_SQUARE);
   const canvas = pickSquareCanvas(inputs.canvases, inputs.resolutionKey);
   if (canvas === null) return fail('validation', NO_SQUARE_CANVAS);
   const mesh = deps.pixels.readMesh();
   if (mesh === null) return fail('validation', NO_UV_LAYOUT);
 
-  const albedoPng = await deps.store.readBlob(inputs.projectId, source.blobKey);
-  if (albedoPng === null) return fail('storage-failed', 'The albedo picture could not be read.');
+  const albedoPng = source.blob;
   if (deps.signal.aborted) return cancelled();
 
   // R15-R17: the upright sheet. Refusals (no baked area, no fit) come back before any provider call.

@@ -4,12 +4,12 @@ import { buildMaskDecomposition, MASK_COMPONENT_LIMITS, MASK_DESCRIBE_INSTRUCTIO
 import type { Provider, ProviderKeySource } from '../../keys';
 import { paletteFor, runDescribeStep, type Component, type StepOutcome } from '../../materialMasks';
 import type { captureAtlas, captureLabelledSheet, chooseCameras, createDefaultLayerValues, createSession, LoadedModel, ProjectionSession, validateReturned } from '../../projection/engine';
-import type { PictureTarget, ProjectStore } from '../../projects/ProjectStore';
+import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { logGenerateText } from '../logGenerateText';
 import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore, runErrorKeyMissing } from '../generateRunErrors';
 import { captureMaskViews, type CaptureMaskViewsResult } from './captureMaskViews';
-import { findSourceAlbedo } from './findSourceAlbedo';
+import { readAlbedoInForce, type AlbedoReaders, type SourceMaterial } from './readAlbedoInForce';
 import { keepMaskSet } from './keepMaskSet';
 import { startMaskMatching, type MaskMatching, type MaskMatchingDeps } from './startMaskMatching';
 
@@ -27,7 +27,8 @@ export interface MaskRunInputs {
   describe: EnhancerChoice; // the describe model
   describeLevel: string | null;
   enhancerImageMaxPx: number; // the labelled sheet's longest side (generate R29)
-  materials: PictureTarget[]; // every material of the model: the source albedo is the picture in force on all of them
+  materials: SourceMaterial[]; // every material of the model: the source albedo is the image in force on all of them (textures R24)
+  replaceCurrent?: boolean; // mask-mode R25: written into the set's plan
   resume?: MaskRunCheckpoint;
 }
 
@@ -56,6 +57,7 @@ export interface MaskRunDeps {
   store: Pick<ProjectStore, 'loadProject' | 'readBlob' | 'saveSet' | 'writeBlob' | 'deleteSet' | 'saveMaskMatches'>;
   ensureMasksPackage: () => Promise<void>; // mask-generation R5: asked before the first paid call; never rejects
   matching: MaskMatchingDeps; // the shipped table and vectors, and the embedder when the package is there (R12)
+  readModelAlbedo?: AlbedoReaders['readModelAlbedo']; // the model's own albedo of a material, when no picture overrides it (textures R25)
   decodeImage: (image: Blob) => Promise<ImageBitmap>;
   waitForPaint: () => Promise<void>;
   report: (step: MaskRunStep, fraction: number) => void;
@@ -133,7 +135,7 @@ export async function runMaskGenerate(given: MaskRunInputs, deps: MaskRunDeps): 
   const finishing = begin('validate');
   if (finishing) return stop(finishing.error);
   const kept = await keepMaskSet(
-    { projectId: inputs.projectId, userPrompt: inputs.prompt, provider: inputs.provider, modelId: inputs.modelId, resolutionKey: inputs.resolutionKey, quality: inputs.quality, describe: inputs.describe, components, albedo: { pictureId: source.value.id, blob: source.value.blob }, captured, image, matching },
+    { projectId: inputs.projectId, userPrompt: inputs.prompt, provider: inputs.provider, modelId: inputs.modelId, resolutionKey: inputs.resolutionKey, quality: inputs.quality, describe: inputs.describe, components, albedo: { pictureId: source.value.id, blob: source.value.blob }, captured, image, matching, ...(inputs.replaceCurrent === true ? { replaceCurrent: true } : {}) },
     { ...deps, report: (fraction) => deps.report('validate', fraction) },
   );
   if (!kept.ok) {
@@ -143,17 +145,15 @@ export async function runMaskGenerate(given: MaskRunInputs, deps: MaskRunDeps): 
   return { ok: true, value: kept.value };
 }
 
-export type SourceOutcome = { ok: true; value: { id: string; blob: Blob } } | StepFailure;
+export type SourceOutcome = { ok: true; value: { id: string | null; blob: Blob } } | StepFailure; // id null: the model's own albedo
 
 // mask-generation R4: the one albedo picture that is in force on every material is what the atlas is drawn from and what is shown under the masks.
-export async function readSourceAlbedo(inputs: Pick<MaskRunInputs, 'projectId' | 'materials'>, deps: { store: Pick<MaskRunDeps['store'], 'loadProject' | 'readBlob'> }): Promise<SourceOutcome> {
+export async function readSourceAlbedo(inputs: Pick<MaskRunInputs, 'projectId' | 'materials'>, deps: Pick<MaskRunDeps, 'readModelAlbedo'> & { store: Pick<MaskRunDeps['store'], 'loadProject' | 'readBlob'> }): Promise<SourceOutcome> {
   const loaded = await deps.store.loadProject(inputs.projectId);
   if (!loaded.ok) return failure(runErrorFromStore(loaded.error));
-  const source = findSourceAlbedo(loaded.value, inputs.materials);
-  if (source === null) return failure({ category: 'validation', retryable: false, message: NO_SOURCE });
-  const blob = await deps.store.readBlob(inputs.projectId, source.blobKey);
-  if (blob === null) return failure({ category: 'storage-failed', retryable: false, message: 'The albedo picture could not be read.' });
-  return { ok: true, value: { id: source.id, blob } };
+  const read = await readAlbedoInForce(loaded.value, inputs.materials, { readPictureBlob: (blobKey) => deps.store.readBlob(inputs.projectId, blobKey), ...(deps.readModelAlbedo === undefined ? {} : { readModelAlbedo: deps.readModelAlbedo }) });
+  if (!read.ok) return read.reason === 'none' ? failure({ category: 'validation', retryable: false, message: NO_SOURCE }) : failure({ category: 'storage-failed', retryable: false, message: 'The albedo picture could not be read.' });
+  return { ok: true, value: { id: read.value.id, blob: read.value.blob } };
 }
 
 async function capture(inputs: MaskRunInputs, deps: MaskRunDeps, albedoBlob: Blob, checkpoint: MaskRunCheckpoint): Promise<StepFailure | null> {

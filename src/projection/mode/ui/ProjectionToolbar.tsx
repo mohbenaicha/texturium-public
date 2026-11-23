@@ -22,7 +22,10 @@ interface ProjectionToolbarProps {
   closeOpenStroke: () => void; // ends a brush stroke or drag that is still open (the tools own it)
   onEdited: () => void; // after a Reset, like after a stroke
   onExit: () => Promise<void>;
-  onBake: (result: BakeResult) => Promise<void>;
+  /** Asked at the bake's size, once per bake: the texels under hidden triangles (mesh edit R30), or null when nothing is hidden. The bake never writes them. */
+  hiddenTexelsFor?: (sizePx: number) => Uint8Array | null;
+  /** The finished bake with the hidden-texel mask it was made with (the app needs both to store masks, mask-mode R11). */
+  onBake: (result: BakeResult, hiddenTexels: Uint8Array | null) => Promise<void>;
   /** Asked before the bake starts (mask-mode R13: "Replace the current material masks?"); false leaves everything as it is. */
   confirmBake?: () => Promise<boolean>;
   onError: (error: EngineError) => void;
@@ -30,10 +33,13 @@ interface ProjectionToolbarProps {
   locked?: boolean; // the app is leaving for another view: every button is off, like during Exit
 }
 
+const FILL_GAPS_MASK_HINT = 'Extends the current masks to all metal-roughness map areas that are visible but not covered by a mask.';
+const DEBUG_ON_HINT = 'Turn off Debug view to see it.'; // the debug view replaces the blend the existing view draws on (mode R39)
+const FILL_GAPS_ALBEDO_HINT = 'Fills visible areas no camera reaches from the surface around them. Off keeps the existing texture there.';
 const PROGRESS_FALLBACK = { rebuilding: 'Rebuilding graphics', baking: 'Baking' } as const;
 
 // R6-R8, R13, R14, R26, R28, R29: the floating toolbar, a column of compact rows at the bottom right of the free part of the viewport (layout in ProjectionToolbar.css).
-export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, onBake, confirmBake, onError, onBusyChange, locked: appLocked = false }: ProjectionToolbarProps): React.JSX.Element {
+export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, hiddenTexelsFor, onBake, confirmBake, onError, onBusyChange, locked: appLocked = false }: ProjectionToolbarProps): React.JSX.Element {
   const mode = useModeSelector(store, (state) => state.mode);
   const operation = useModeSelector(store, (state) => state.operation);
   const brush = useModeSelector(store, (state) => state.brush);
@@ -43,6 +49,7 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
   const [resetOpen, setResetOpen] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [baking, setBaking] = useState(false);
+  const [fillGaps, setFillGaps] = useState(false); // mode R40: off at every entry, never kept
 
   const isMask = snapshot.kind === 'mask';
   const phase = snapshot.phase;
@@ -98,8 +105,9 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
     setBaking(true);
     onBusyChange?.(true);
     try {
-      const result = await session.bake({ sizePx: bakeSizePx });
-      if (result.ok) await onBake(result.value);
+      const hiddenTexels = hiddenTexelsFor?.(bakeSizePx) ?? null;
+      const result = await session.bake({ sizePx: bakeSizePx, fill: fillGaps, hiddenTexels });
+      if (result.ok) await onBake(result.value, hiddenTexels);
       else onError(result.error);
     } finally {
       setBaking(false);
@@ -125,6 +133,11 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
     else onError(result.error);
   };
 
+  const changeExisting = (on: boolean): void => {
+    const result = session.setExistingView(on);
+    if (!result.ok) onError(result.error);
+  };
+
   return (
     <>
       {locked && <div className="projection-toolbar__blocker" data-testid="projection-blocker" />}
@@ -142,6 +155,15 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
         {isMask && <MaskOpacitySlider opacity={snapshot.maskOpacity} hasUnderlay={snapshot.underlay} onChange={changeMaskOpacity} disabled={!editable} />}
         <MaxAngleSlider degrees={snapshot.maxAngleDeg} onChange={changeMaxAngle} disabled={!editable} />
         <Toggle label="Debug view" hint="Colours each projection layer so you can see which one covers where." checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} dense />
+        <Toggle
+          label={isMask ? 'Existing masks' : 'Existing texture'}
+          hint={snapshot.debugOn ? DEBUG_ON_HINT : snapshot.existingAvailable ? (isMask ? 'Shows the current masks where no camera reaches. The bake is not affected.' : 'Shows the current texture where no camera reaches. The bake is not affected.') : isMask ? 'There are no masks yet.' : 'There is no existing texture.'}
+          checked={snapshot.existingOn}
+          onChange={changeExisting}
+          disabled={!editable || !snapshot.existingAvailable || snapshot.debugOn}
+          dense
+        />
+        <Toggle label="Fill gaps" hint={isMask ? FILL_GAPS_MASK_HINT : FILL_GAPS_ALBEDO_HINT} checked={fillGaps} onChange={setFillGaps} disabled={!editable} dense />
         <div className="projection-toolbar__actions">
           <Button disabled={!editable} onClick={() => setResetOpen(true)}>
             Reset

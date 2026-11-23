@@ -120,10 +120,12 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
     async replaceProjectModel(id, model) {
       let replacedKey = '';
       let originalKey: string | undefined;
+      let removedLabelsKey: string | undefined;
       const updated = await database.run(['projects'], 'readwrite', async (tx) => {
         const stored = await readProjectOrAbort(tx, id);
         replacedKey = stored.modelBlobKey;
         originalKey = model.originalModelBlobKey === undefined ? stored.originalModelBlobKey : (model.originalModelBlobKey ?? undefined);
+        if (model.slots !== 'keep') removedLabelsKey = stored.masks?.labelsBlobKey; // mask-mode R26: new UVs make the masks record meaningless
         const next: ProjectRecord = {
           ...stored,
           modelBlobKey: model.modelBlobKey,
@@ -133,9 +135,11 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
         };
         if (originalKey === undefined) delete next.originalModelBlobKey;
         else next.originalModelBlobKey = originalKey;
+        if (model.slots !== 'keep') delete next.masks;
         await tx.put('projects', next);
       });
       if (!updated.ok) return updated;
+      if (removedLabelsKey !== undefined) await blobs.delete(id, removedLabelsKey); // best effort, like the replaced model file
       const restoring = model.originalModelBlobKey === null;
       const deletable = replacedKey !== model.modelBlobKey && replacedKey !== originalKey && (restoring || replacedKey.startsWith(EDITED_MODEL_PREFIX));
       if (deletable) await blobs.delete(id, replacedKey); // best effort: a file left behind is only wasted space

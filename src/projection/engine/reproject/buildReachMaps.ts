@@ -9,9 +9,12 @@ export function buildReachMaps(
   sizePx: number,
   ledger: AllocationLedger,
   ledgerName = 'reach maps',
+  seesNothing: readonly boolean[] = [], // R15: a layer marked true (a camera with no image, custom R22) keeps reach 0 everywhere, so the blend never counts it as reaching a texel
 ): DataArrayTexture {
   const data = new Uint8Array(depthLayers.length * sizePx * sizePx);
-  depthLayers.forEach((depth, layer) => data.set(computeReachMap(depth, sizePx), layer * sizePx * sizePx));
+  depthLayers.forEach((depth, layer) => {
+    if (!seesNothing[layer]) data.set(computeReachMap(depth, sizePx), layer * sizePx * sizePx);
+  });
   const texture = new DataArrayTexture(data, sizePx, sizePx, depthLayers.length);
   texture.format = RedFormat;
   texture.type = UnsignedByteType;

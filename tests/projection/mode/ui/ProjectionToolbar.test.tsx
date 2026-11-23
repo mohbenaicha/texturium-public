@@ -179,10 +179,10 @@ describe('ProjectionToolbar: debug, exit, bake', () => {
     const { session, props, button } = setup();
     fireEvent.click(button('Bake'));
     expect(props.closeOpenStroke).toHaveBeenCalled();
-    expect(session.callsTo('bake')[0]?.args).toEqual([{ sizePx: 2048 }]);
+    expect(session.callsTo('bake')[0]?.args).toEqual([{ sizePx: 2048, fill: false, hiddenTexels: null }]);
     const result = { ok: true as const, value: { textureKey: 'bake' } as unknown as BakeResult };
     await act(async () => session.finishBake(result));
-    expect(props.onBake).toHaveBeenCalledWith(result.value);
+    expect(props.onBake).toHaveBeenCalledWith(result.value, null);
     expect(props.onError).not.toHaveBeenCalled();
   });
 
@@ -395,12 +395,12 @@ describe('ProjectionToolbar for a mask set (mask-mode R1, R5, R9)', () => {
     expect(screen.getByRole('button', { name: 'Bake' })).toBeTruthy();
   });
 
-  it('mask-mode R5 Remove, Equalize, Strength and Softness are drawn disabled in a mask set', () => {
+  it('mask-mode R5 Remove, Equalize, Strength and Softness are not shown in a mask set (Remove and Equalize are drawn disabled)', () => {
     setup({ kind: 'mask', maxActiveLayers: 1 });
     expect((screen.getByRole('radio', { name: 'Remove' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('radio', { name: 'Equalize' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('slider', { name: 'Strength' }) as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByRole('slider', { name: 'Softness' }) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole('slider', { name: 'Strength' })).toBeNull(); // Fill gaps takes their place (mode R40)
+    expect(screen.queryByRole('slider', { name: 'Softness' })).toBeNull();
     expect((screen.getByRole('slider', { name: 'Size' }) as HTMLInputElement).disabled).toBe(false);
   });
 

@@ -20,7 +20,7 @@ function setup(outcome: MaskCustomOutcome | ((deps: MaskCustomDeps, inputs: Mask
   panel.getState().setCatalog({ gemini: [known('gemini', 'gemini-nano-banana-2.1'), known('gemini', 'gemini-3.8-flash')], openai: [], openrouter: [] });
   panel.getState().setHasKey('gemini', true);
   panel.getState().selectModel('gemini', 'gemini-nano-banana-2.1');
-  panel.getState().setSceneState({ hasModel: true, hasUvs: true, albedoPictureIds: ['a', 'a'], sourceIsSquare: true });
+  panel.getState().setSceneState({ hasModel: true, hasUvs: true, albedoInForce: { kind: 'picture', id: 'a' }, sourceIsSquare: true });
   panel.getState().setChannel('metal-rough');
   panel.getState().setMode('custom');
   panel.getState().setPrompt('a worn chest');

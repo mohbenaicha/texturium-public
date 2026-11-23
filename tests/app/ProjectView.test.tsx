@@ -73,9 +73,10 @@ vi.mock('../../src/generation', () => ({
 vi.mock('../../src/app/generate/SetupOverlayHost', () => ({ SetupOverlayHost: () => <div data-testid="setup-overlay" /> }));
 vi.mock('../../src/projection/engine', () => ({ checkUvOverlap: vi.fn(), loadModel: vi.fn() }));
 vi.mock('../../src/projection/mode', () => ({
-  ProjectionModeView: (props: { session: unknown; viewport: unknown; layers: unknown; bakeSizePx: number; inputLocked: boolean; onEdited: () => void; onExit: () => Promise<void>; onBake: (result: unknown) => Promise<void>; onError: (message: string) => void }) => (
+  ProjectionModeView: (props: { session: unknown; viewport: unknown; layers: unknown; bakeSizePx: number; inputLocked: boolean; confirmBake?: () => Promise<boolean>; onEdited: () => void; onExit: () => Promise<void>; onBake: (result: unknown) => Promise<void>; onError: (message: string) => void }) => (
     <div data-testid="mode-view">
       {`bake=${props.bakeSizePx} locked=${String(props.inputLocked)} session=${String(props.session === wiring.session)} viewport=${String(props.viewport === wiring.viewport)} layers=${String(props.layers === wiring.layerViews.layers)}`}
+      <span data-testid="mode-confirm">{String(props.confirmBake !== undefined)}</span>
       <button onClick={props.onEdited}>mode edited</button>
       <button onClick={() => void props.onExit()}>mode exit</button>
       <button onClick={() => void props.onBake({ baked: true })}>mode bake</button>
@@ -260,6 +261,20 @@ describe('ProjectView', () => {
     expect(screen.queryByTestId('saved-sets')).toBeNull();
   });
 
+  it('mask-mode R25 only a mask set that replaces the current masks asks "Replace the current material masks?" before a bake', () => {
+    const { rerender } = render(view());
+    const open = (set: Record<string, unknown>) => {
+      wiring.host = { ...OPEN_HOST, open: { set, session: wiring.session } };
+      rerender(view());
+      return screen.getByTestId('mode-confirm').textContent;
+    };
+    expect(open({ id: 'a', kind: 'albedo' })).toBe('false');
+    expect(open({ id: 'm', kind: 'mask', maskPlan: {} })).toBe('false'); // a mask set that merges bakes with no question
+    expect(open({ id: 'm', kind: 'mask', maskPlan: { replaceCurrent: false } })).toBe('false');
+    expect(open({ id: 'm', kind: 'mask', maskPlan: { replaceCurrent: true } })).toBe('true');
+    expect(open({ id: 'a', kind: 'albedo', maskPlan: { replaceCurrent: true } })).toBe('false'); // the question belongs to mask sets
+  });
+
   it('R8 the projection tools over the viewport get the session, viewport, layers and bake size, and are not drawn without a bake size', () => {
     wiring.host = { ...OPEN_HOST, bakeSizePx: null };
     const { rerender } = render(view());
@@ -279,7 +294,7 @@ describe('ProjectView', () => {
     fireEvent.click(button('mode exit'));
     expect(OPEN_HOST.leave).toHaveBeenCalledWith('exit');
     fireEvent.click(button('mode bake'));
-    expect(OPEN_HOST.leave).toHaveBeenCalledWith('bake', { baked: true });
+    expect(OPEN_HOST.leave).toHaveBeenCalledWith('bake', { baked: true }, undefined);
     fireEvent.click(button('mode error'));
     expect(OPEN_HOST.reportModeError).toHaveBeenCalledWith('mode failed');
   });

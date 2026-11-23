@@ -129,6 +129,6 @@ export const neutralTile = (layerIndex: number, tx: number, ty: number): BrushTi
 
 /** A mask set of three components: the albedo set's cameras and image, a plan in place of an enhanced prompt (mask-mode R21). */
 export function sampleNewMaskSet(id: string, overrides: Partial<NewSetInput> = {}): NewSetInput {
-  const components = [0, 1, 2].map((k) => ({ name: `part ${k}`, description: `what part ${k} is`, location: `where part ${k} is` }));
+  const components = [0, 1, 2].map((k) => ({ id: `${id}#${k}`, name: `part ${k}`, description: `what part ${k} is`, location: `where part ${k} is` }));
   return sampleNewSet(id, { kind: 'mask', maskPlan: { albedoPictureId: 'pic-1', describeModelId: 'gpt-image-2.5-sunburst', userPrompt: '', components, palette: paletteFor(3) }, ...overrides });
 }

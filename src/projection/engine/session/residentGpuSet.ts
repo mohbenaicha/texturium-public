@@ -16,6 +16,7 @@ import type { OverlapTable } from '../weights/overlapTable';
 import { stampBrush, type BrushStamp } from '../weights/stampBrush';
 import type { TileKey } from '../weights/undoStack';
 import type { PaletteColours } from '../reproject/paletteSnap';
+import { ExistingView } from './existingView';
 import { createUnderlayTexture, trackUnderlay } from './maskUnderlay';
 import type { SetPolicy } from './setPolicy';
 import { buildSessionGpu, createOrRefreshLiveMaterial, type SessionGpu } from './buildSessionResources';
@@ -53,6 +54,7 @@ export class ResidentGpuSet {
   private current: SessionGpu;
   private freed = false; // `current` was released and not yet replaced
   private readonly live: ShaderMaterial;
+  readonly existing: ExistingView; // R56, R57: the resident start image and the existing labels, with the display switch
   private readonly layerCoverage = new LayerCoverageMaterials();
   private debug: DebugProjection | undefined;
   private weightShare: ShaderMaterial | undefined; // R54: made on the first weight preview
@@ -65,6 +67,7 @@ export class ResidentGpuSet {
     this.inputs = inputs;
     this.current = gpu;
     this.live = createOrRefreshLiveMaterial(this.current, undefined, inputs.policy.blend);
+    this.existing = new ExistingView(this.live, inputs.ledger);
     this.auxCameras = inputs.cameras.slice(LAYER_COUNT);
   }
 
@@ -149,9 +152,15 @@ export class ResidentGpuSet {
 
   // R30: the blend of the six layers (with their brushes and the aux base) written into a texture of sizePx.
   // Asynchronous so the session stays in `baking` across at least one await, as the contract has it.
-  async bake(layerValues: number[], sizePx: number, hooks: ProgressHooks): Promise<Result<BakeResult>> {
+  // R56: the start is the resident start image when it is the bake's size (read in place), else none; a bake of another size starts from opaque black.
+  async bake(layerValues: number[], sizePx: number, hooks: ProgressHooks, options: { fill?: boolean; hiddenTexels?: Uint8Array | null } = {}): Promise<Result<BakeResult>> {
     const { renderer, geometry, ledger } = this.inputs;
-    return bakeTexture(renderer, geometry, this.current.core, this.current.aux.target.texture, layerValues, sizePx, ledger, hooks, this.current.brush, this.inputs.policy);
+    const start = this.existing.startAtSize(sizePx) ?? undefined;
+    return bakeTexture(renderer, geometry, this.current.core, this.current.aux.target.texture, layerValues, sizePx, ledger, hooks, this.current.brush, this.inputs.policy, {
+      ...(options.fill === undefined ? {} : { fill: options.fill }),
+      ...(options.hiddenTexels === undefined ? {} : { hiddenTexels: options.hiddenTexels }),
+      ...(start === undefined ? {} : { start }),
+    });
   }
 
   // R32: the debug view on or off; asking for what is already so changes nothing.
@@ -162,7 +171,9 @@ export class ResidentGpuSet {
       this.debug = undefined;
       return OK;
     }
-    return this.buildDebug();
+    const built = this.buildDebug();
+    if (built.ok) this.existing.setOn(false); // R57: the two views never show together
+    return built;
   }
 
   // R33: UV-space image of the texels any camera can see. Computed on the first request for a size and kept; every caller gets its own copy.
@@ -222,6 +233,7 @@ export class ResidentGpuSet {
     this.discard();
     this.inputs.ledger.clear();
     this.debug = undefined;
+    this.existing.dispose();
     this.live.dispose();
     this.underlay?.texture.dispose();
     this.underlay?.bitmap.close?.();

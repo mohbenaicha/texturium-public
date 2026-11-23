@@ -15,7 +15,9 @@ export interface MaskSetParts {
   quality: string | null;
   components: ReadonlyArray<Component>;
   matches: MaterialMatch[] | null; // only when they were ready when the set was saved; otherwise written later (R12)
-  albedoPictureId: string;
+  albedoPictureId: string | null;
+  componentIds?: readonly string[];
+  replaceCurrent?: boolean;
   atlas: AtlasRecord;
   cameras: CameraRecord[];
   selection: SelectionRecord;
@@ -28,18 +30,22 @@ interface MaskPlanParts {
   describeModelId: string;
   components: ReadonlyArray<Component>;
   matches: MaterialMatch[] | null;
-  albedoPictureId: string;
+  albedoPictureId: string | null; // null: the model's own albedo (textures R24)
+  componentIds?: readonly string[]; // one per component (mask-mode R27); minted here when absent
+  replaceCurrent?: boolean; // mask-mode R25
 }
 
 /** mask-generation R15: the plan of a mask set: the components, palette entry k for component k, the source albedo and the matches when known. */
 export function buildMaskPlan(parts: MaskPlanParts): NonNullable<NewSetInput['maskPlan']> {
   const userPrompt = parts.userPrompt.trim();
+  const ids = parts.componentIds ?? parts.components.map(() => crypto.randomUUID()); // mask-mode R27: minted here when the caller has none
   return {
     albedoPictureId: parts.albedoPictureId,
     describeModelId: parts.describeModelId,
     userPrompt,
-    components: parts.components.map((component) => ({ name: component.name, description: component.description, location: component.location })),
+    components: parts.components.map((component, k) => ({ id: ids[k]!, name: component.name, description: component.description, location: component.location })),
     palette: paletteFor(parts.components.length),
+    ...(parts.replaceCurrent === true ? { replaceCurrent: true } : {}),
     ...(parts.matches === null ? {} : { matches: parts.matches.map((match) => ({ ...match, top3: [...match.top3] })) }),
   };
 }

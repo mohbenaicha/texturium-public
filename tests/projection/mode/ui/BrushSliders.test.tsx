@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { describeTooltipOf } from '../../../support/tooltipDescription';
 import { BrushSliders } from '../../../../src/projection/mode/ui/BrushSliders';
 
 afterEach(cleanup);
@@ -48,17 +47,11 @@ describe('BrushSliders', () => {
 });
 
 describe('BrushSliders in a mask set (mask-mode R5, R7)', () => {
-  it('mask-mode R5 Strength and Softness are disabled, read 100 and 0%, and carry the tooltip "Not used for masks."; Size works', () => {
+  it('mask-mode R5 Strength and Softness are not shown (Fill gaps takes their place); Size works', () => {
     const onChange = vi.fn();
     render(<BrushSliders brush={{ sizePx: 60, strength: 20, softness: 0.8 }} kind="mask" onChange={onChange} />);
-    const strength = screen.getByRole('slider', { name: 'Strength' }) as HTMLInputElement;
-    const softness = screen.getByRole('slider', { name: 'Softness' }) as HTMLInputElement;
-    expect(strength.disabled).toBe(true);
-    expect(softness.disabled).toBe(true);
-    expect(strength.value).toBe('100');
-    expect(softness.value).toBe('0');
-    expect(describeTooltipOf(screen.getByText('Strength'))).toContain('Not used for masks.');
-    expect(describeTooltipOf(screen.getByText('Softness'))).toContain('Not used for masks.');
+    expect(screen.queryByRole('slider', { name: 'Strength' })).toBeNull();
+    expect(screen.queryByRole('slider', { name: 'Softness' })).toBeNull();
     expect((screen.getByRole('slider', { name: 'Size' }) as HTMLInputElement).disabled).toBe(false);
     fireEvent.change(screen.getByRole('slider', { name: 'Size' }), { target: { value: '90' } });
     expect(onChange).toHaveBeenCalledWith({ sizePx: 90 });

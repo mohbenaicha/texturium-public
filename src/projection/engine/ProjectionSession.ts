@@ -16,10 +16,15 @@ import { LAYER_COUNT, type LayerValues } from './weights/layerValues';
 import type { BrushStamp } from './weights/stampBrush';
 import { UndoStack, type TileKey } from './weights/undoStack';
 
+import type { ExistingLabels as ExistingLabelsInput } from './session/existingLabels';
+
 export type { LayerDrag } from './session/layerWeightState';
+export type { ExistingLabelsInput };
 
 interface BakeOptions {
   sizePx: number;
+  fill?: boolean; // R56: fill the visible texels no view reaches (R18); default false
+  hiddenTexels?: Uint8Array | null; // R56: sizePx squared, 1 under a hidden triangle; never written, filled or dilated
   signal?: AbortSignal;
 }
 
@@ -183,7 +188,7 @@ export class ProjectionSession {
     if (blocked) return blocked;
     const changed = this.gpuSet.debugOn !== on;
     const result = this.gpuSet.setDebug(on);
-    if (result.ok && changed) this.publish();
+    if (result.ok && changed) this.publish(); // R57: setDebug(true) has switched the existing view off
     return result;
   }
 
@@ -224,6 +229,36 @@ export class ProjectionSession {
     return this.gpuSet.coverageMask(sizePx);
   }
 
+  // R56: the one resident start image (RGBA8 in UV space, any square size, row 0 is v = 0), or null for none. Every bake and the existing view (R57) read it
+  // in place. A bake that is running keeps the start it began with only if the caller does not change the bytes.
+  setStart(image: { width: number; height: number; data: Uint8ClampedArray } | null): Result<void> {
+    const blocked = this.lifecycle.checkUsable();
+    if (blocked) return blocked;
+    if (image !== null && image.width !== image.height) return engineFailure('internal', 'The start image must be square.');
+    const set = this.gpuSet.existing.setStart(image?.data ?? null, image?.width ?? 0);
+    if (set.ok) this.publish();
+    return set;
+  }
+
+  // R57: a mask set's existing labels (one byte per texel, sizePx squared; 255 = none) and their palette (up to 32 entries); null clears them.
+  setExistingLabels(input: ExistingLabelsInput | null): Result<void> {
+    const blocked = this.lifecycle.checkUsable();
+    if (blocked) return blocked;
+    const set = this.gpuSet.existing.setLabels(input === null ? null : { labels: input.labels, palette: input.palette }, input === null ? 0 : Math.round(Math.sqrt(input.labels.length)));
+    if (set.ok) this.publish();
+    return set;
+  }
+
+  // R57: shows the start image (albedo set) or the existing labels (mask set) at texels no layer reaches. Display only; off after every entry.
+  setExistingView(on: boolean): Result<void> {
+    const blocked = this.lifecycle.checkUsable();
+    if (blocked) return blocked;
+    if (on === this.gpuSet.existing.isOn || (on && this.gpuSet.debugOn)) return OK; // the debug view replaces the blend this draws on
+    this.gpuSet.existing.setOn(on);
+    this.publish();
+    return OK;
+  }
+
   async bake(options: BakeOptions): Promise<Result<BakeResult>> {
     const blocked = this.lifecycle.beginBake();
     if (blocked) return blocked;
@@ -231,7 +266,7 @@ export class ProjectionSession {
     try {
       const signal = options.signal ? AbortSignal.any([options.signal, this.stopBake.signal]) : this.stopBake.signal;
       const hooks: ProgressHooks = { onProgress: (update) => this.events.emitProgress(update), signal };
-      const baked = await this.gpuSet.bake(this.weights.values.v, options.sizePx, hooks);
+      const baked = await this.gpuSet.bake(this.weights.values.v, options.sizePx, hooks, { ...(options.fill === undefined ? {} : { fill: options.fill }), ...(options.hiddenTexels === undefined ? {} : { hiddenTexels: options.hiddenTexels }) });
       return this.lifecycle.is('disposed') ? this.abortedError() : baked;
     } catch (error) {
       return this.lifecycle.is('disposed') ? this.abortedError() : engineFailure('internal', 'The bake failed.', error);
@@ -426,6 +461,8 @@ export class ProjectionSession {
       canUndo: this.undoStack.canUndo,
       canRedo: this.undoStack.canRedo,
       debugOn: this.gpuSet.debugOn,
+      existingOn: this.gpuSet.existing.isOn,
+      existingAvailable: this.gpuSet.existing.isAvailable,
       memoryMiB: this.gpuSet.memoryMiB,
       phase: this.lifecycle.phase,
     };

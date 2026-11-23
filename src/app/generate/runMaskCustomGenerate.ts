@@ -3,7 +3,8 @@ import { buildMaskDecomposition } from '../../generation/masks/maskPrompts';
 import { paletteFor, type Component } from '../../materialMasks';
 import { SHEET_LABELS } from '../../projection/engine';
 import type { captureLabelledSheet, FractionRect, ProjectionSession, SelectionResult } from '../../projection/engine';
-import type { PictureTarget, ProjectStore } from '../../projects/ProjectStore';
+import type { ProjectStore } from '../../projects/ProjectStore';
+import type { AlbedoReaders, SourceMaterial } from './readAlbedoInForce';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { logGenerateText } from '../logGenerateText';
 import { runErrorFromEngine, runErrorFromKey } from '../generateRunErrors';
@@ -29,7 +30,8 @@ export interface MaskCustomInputs {
   describe: EnhancerChoice;
   describeLevel: string | null;
   enhancerImageMaxPx: number;
-  materials: PictureTarget[];
+  materials: SourceMaterial[];
+  replaceCurrent?: boolean; // mask-mode R25: written into the set's plan
   resume?: MaskCustomCheckpoint;
 }
 
@@ -47,6 +49,7 @@ export type MaskCustomDeps = Pick<CustomGenerateDeps, 'renderer' | 'model' | 'mo
   engine: CustomGenerateDeps['engine'] & { captureLabelledSheet: typeof captureLabelledSheet };
   store: CustomGenerateDeps['store'] & Pick<ProjectStore, 'loadProject' | 'readBlob' | 'saveMaskMatches'>;
   ensureMasksPackage: () => Promise<void>; // mask-generation R5: asked before the first paid call; never rejects
+  readModelAlbedo?: AlbedoReaders['readModelAlbedo']; // the model's own albedo of a material, when no picture overrides it (textures R25)
   matching: MaskMatchingDeps;
   onLabelledSheet: (sheetPng: Blob) => void; // the labelled sheet, once captured (also after a Retry that reuses it)
   onComponents: (components: ReadonlyArray<Component & { hex: string }>) => void;
@@ -180,14 +183,14 @@ async function generateSheets(jobs: SheetJob[], components: ReadonlyArray<Compon
 }
 
 // R22: the set of the sheets, with the albedo as the underlay; matching is written when ready, also after the set is open (R12).
-async function keepSheets(inputs: MaskCustomInputs, source: { id: string; blob: Blob }, components: ReadonlyArray<Component>, matching: MaskMatching, jobs: SheetJob[], measurements: RunMeasurements, checkpoint: MaskCustomCheckpoint, deps: MaskCustomDeps) {
+async function keepSheets(inputs: MaskCustomInputs, source: { id: string | null; blob: Blob }, components: ReadonlyArray<Component>, matching: MaskMatching, jobs: SheetJob[], measurements: RunMeasurements, checkpoint: MaskCustomCheckpoint, deps: MaskCustomDeps) {
   let underlay: ImageBitmap;
   try {
     underlay = await deps.decodeImage(source.blob);
   } catch (problem) {
     return { ok: false as const, error: { category: 'engine' as const, retryable: true, message: 'The albedo picture could not be read.', details: problem instanceof Error ? problem.message : String(problem) } };
   }
-  const maskPlan = buildMaskPlan({ userPrompt: inputs.prompt, describeModelId: inputs.describe.modelId, components, matches: matching.ready(), albedoPictureId: source.id });
+  const maskPlan = buildMaskPlan({ userPrompt: inputs.prompt, describeModelId: inputs.describe.modelId, components, matches: matching.ready(), albedoPictureId: source.id, ...(inputs.replaceCurrent === true ? { replaceCurrent: true } : {}) });
   const kept = await keepCustomSet({ projectId: inputs.projectId, prompt: maskPlan.userPrompt, jobs, progress: checkpoint.sheets, measurements, mask: { plan: maskPlan, underlay } }, deps);
   if (!kept.ok) {
     underlay.close(); // the session did not take it

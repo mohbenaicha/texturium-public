@@ -11,11 +11,14 @@ const TABLE = parseBaseMaterials({ Steel: [0.3, 1, [100, 100, 100]], Wood: [0.7,
 const SIZE = 4;
 const PLAN: MaskPlan = {
   albedoPictureId: 'albedo-1', describeModelId: 'm', userPrompt: '',
-  components: [{ name: 'Body', description: 'steel body', location: 'centre' }, { name: 'Handle', description: 'wood', location: 'top' }],
+  components: [{ id: 'c-body', name: 'Body', description: 'steel body', location: 'centre' }, { id: 'c-handle', name: 'Handle', description: 'wood', location: 'top' }],
   palette: paletteFor(2),
   matches: [{ material: 'Steel', top3: [], kind: 'embedding' }, { material: 'Wood', top3: [], kind: 'embedding' }],
 };
 const grey = (value: number): PixelImage => ({ width: SIZE, height: SIZE, channels: 1, data: new Uint8Array(SIZE * SIZE).fill(value) });
+const START: BakedMaps = { rough: grey(255), metal: grey(0) };
+/** A bake input: the set touched every texel with label 0, nothing hidden. */
+const bakeInput = (plan: MaskPlan, setId: string) => ({ setLabels: new Uint8Array(SIZE * SIZE), hiddenTexels: null, startMaps: START, size: SIZE, plan, setId });
 
 function ports(overrides: Partial<MasksControllerPorts> = {}) {
   let ids = 0;
@@ -48,7 +51,7 @@ function ports(overrides: Partial<MasksControllerPorts> = {}) {
 async function withMasks(overrides: Partial<MasksControllerPorts> = {}) {
   const h = ports(overrides);
   const controller = createMasksController(h.ports);
-  const replaced = controller.replace({ labels: new Uint8Array(SIZE * SIZE), size: SIZE, plan: PLAN, setId: 'set-1' });
+  const replaced = controller.bake(bakeInput(PLAN, 'set-1'));
   await vi.advanceTimersByTimeAsync(0);
   h.bakes.shift()!.resolve(undefined as never);
   expect(await replaced).toEqual({ ok: true, value: undefined });
@@ -81,7 +84,7 @@ describe('MasksController.replace (mask-mode R12-R15)', () => {
     const controller = createMasksController(h.ports);
     const withoutMatches: MaskPlan = { ...PLAN };
     delete withoutMatches.matches;
-    const replaced = controller.replace({ labels: new Uint8Array(SIZE * SIZE), size: SIZE, plan: withoutMatches, setId: 'set-1' });
+    const replaced = controller.bake(bakeInput(withoutMatches, 'set-1'));
     await flushBakes(h);
     await replaced;
     expect(matchNow).toHaveBeenCalledTimes(1);
@@ -92,7 +95,7 @@ describe('MasksController.replace (mask-mode R12-R15)', () => {
     const { controller, store, bakes } = await withMasks();
     const before = controller.state()!.record;
     store.saveMasks.mockResolvedValueOnce({ ok: false, error: { code: 'quota-exceeded', message: 'full' } } as never);
-    const replaced = controller.replace({ labels: new Uint8Array(SIZE * SIZE), size: SIZE, plan: PLAN, setId: 'set-2' });
+    const replaced = controller.bake(bakeInput(PLAN, 'set-2'));
     await flushBakes({ bakes });
     const result = await replaced;
     expect(result.ok).toBe(false);
@@ -250,7 +253,7 @@ describe('MasksController state (mask-mode R19, R22)', () => {
   it('mask-mode R22 load reads the labels file of the project\'s record', async () => {
     const h = ports();
     const controller = createMasksController(h.ports);
-    const record: ProjectMasksRecord = { setId: 's', albedoPictureId: 'albedo-1', size: SIZE, labelsBlobKey: 'masks/x.png', roughPictureId: 'r', metalPictureId: 'm', createdAt: 1, core: { source: 'model', palette: paletteFor(2), feather: 1, rows: [] } };
+    const record: ProjectMasksRecord = { setId: 's', albedoPictureId: 'albedo-1', size: SIZE, labelsBlobKey: 'masks/x.png', roughPictureId: 'r', metalPictureId: 'm', createdAt: 1, componentIds: [], core: { source: 'model', palette: paletteFor(2), feather: 1, rows: [] } };
     await controller.load(record);
     expect(h.store.readBlob).toHaveBeenCalledWith('p', 'masks/x.png');
     expect(controller.state()?.record).toBe(record);
@@ -259,7 +262,7 @@ describe('MasksController state (mask-mode R19, R22)', () => {
   it('mask-mode R22 a labels file that cannot be read means no masks and the message "The material masks could not be read."', async () => {
     const h = ports({ decodeLabels: async () => null });
     const controller = createMasksController(h.ports);
-    await controller.load({ setId: 's', albedoPictureId: 'a', size: SIZE, labelsBlobKey: 'masks/x.png', roughPictureId: null, metalPictureId: null, createdAt: 1, core: { source: 'model', palette: paletteFor(2), feather: 1, rows: [] } });
+    await controller.load({ setId: 's', albedoPictureId: 'a', size: SIZE, labelsBlobKey: 'masks/x.png', roughPictureId: null, metalPictureId: null, createdAt: 1, componentIds: [], core: { source: 'model', palette: paletteFor(2), feather: 1, rows: [] } });
     expect(controller.state()).toBeNull();
     expect(controller.message()).toBe('The material masks could not be read.');
   });

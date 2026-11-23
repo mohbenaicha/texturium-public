@@ -1,7 +1,7 @@
 import type { StoreApi } from 'zustand';
 import { describeGenerateAvailability, findCatalogModel, listAtlasSizes, optionsForModel, pickEnhancerModel, type GenerateState, type RunLogActions } from '../../generation';
 import type { ProjectionSession } from '../../projection/engine';
-import type { PictureTarget } from '../../projects/ProjectStore';
+import type { SourceMaterial } from './readAlbedoInForce';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { describeRunError, IMAGE_PREVIEW_SIDE, SAVED_NOT_OPENED, waitForPreviews } from '../generateAction';
 import type { ImageSizeCaps } from '../buildGenerateInputs';
@@ -17,7 +17,7 @@ export interface MaskActionDeps {
   panel: StoreApi<GenerateState>;
   run: typeof runMaskGenerate;
   runDeps: Omit<MaskRunDeps, 'signal' | 'report' | 'onSheetCaptured' | 'onComponents' | 'onAtlasCaptured' | 'onImageReturned'>;
-  materials: PictureTarget[]; // every material of the shown model: the source albedo is the picture in force on all of them
+  materials: SourceMaterial[]; // every material of the shown model: the source albedo is the picture in force on all of them
   signal: AbortSignal;
   enterGenerated: (set: SavedSetRecord, session: ProjectionSession) => boolean; // false: the host refused and disposed the session
   isCurrentRun: () => boolean; // false once the project was left (a per-visit token): nothing more is written to the panel
@@ -31,7 +31,7 @@ export interface MaskActionDeps {
 const ATLAS_PREVIEW_SIDE = 2048;
 
 // mask-generation R2: the panel's fields as the inputs of one mask run; null when the model, its output size, the atlas size or the describe model cannot be found (the button would be disabled).
-function buildMaskInputs(projectId: string, state: GenerateState, sizes: ImageSizeCaps, materials: PictureTarget[], resume?: MaskRunCheckpoint): MaskRunInputs | null {
+function buildMaskInputs(projectId: string, state: GenerateState, sizes: ImageSizeCaps, materials: SourceMaterial[], resume?: MaskRunCheckpoint): MaskRunInputs | null {
   const { provider, modelId, resolutionKey } = state;
   const model = findCatalogModel(state.catalog, provider, modelId);
   const describe = pickEnhancerModel(state);
@@ -52,6 +52,7 @@ function buildMaskInputs(projectId: string, state: GenerateState, sizes: ImageSi
     describeLevel: findCatalogModel(state.catalog, describe.provider, describe.modelId)?.enhancerLevel ?? null,
     enhancerImageMaxPx: sizes.enhancerImageMaxPx,
     materials,
+    ...(state.replaceCurrentMasks ? { replaceCurrent: true } : {}),
     ...(resume === undefined ? {} : { resume }),
   };
 }

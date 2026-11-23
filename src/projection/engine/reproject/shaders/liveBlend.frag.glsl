@@ -15,6 +15,10 @@ uniform float uSharp;
 uniform vec2 uAuxFade; // PoC: the strongest core weight at which aux views stop counting in full (x) and stop counting at all (y)
 uniform vec3 uBg;
 uniform float uUnlit;
+uniform float uExistingMode; // engine R57, display only: 0 off; 1 shows the start image where no layer reaches; 2 shows the existing masks' labels
+uniform sampler2D uExisting; // the resident start image (RGBA8, sRGB, row 0 is v = 0)
+uniform sampler2D uExistingLabels; // one byte per texel: a palette label or 255
+uniform vec3 uExistingPalette[32];
 
 uniform float uExclusiveValue; // R52: the layer value at which a layer turns exclusive
 uniform float uExclusiveGain; // R52: the brush gain at which a layer turns exclusive
@@ -108,6 +112,10 @@ void main() {
   float hardShade = uUnlit > 0.5 ? 1.0 : 0.8 + 0.2 * dot(N, normalize(vec3(0.3, 0.8, 0.5)));
   vec3 hardColour = hardReached ? winnerColour : uBg;
 #ifndef BAKE_UV
+  if (!hardReached && uExistingMode > 1.5) {
+    int existingLabel = int(texture(uExistingLabels, vUv).r * 255.0 + 0.5); // 255 (no mask) and anything over 31 keep the background
+    if (existingLabel < 32) hardColour = uExistingPalette[existingLabel];
+  }
   if (uMaskOpacity < 0.999) hardColour = mix(texture(uUnderlay, vUv).rgb, hardColour, uMaskOpacity); // display only, never in the bake (mask-mode R9)
 #endif
 #ifdef BAKE_UV
@@ -143,6 +151,9 @@ void main() {
   vec3 colour = uBg;
   if (denominator > 1e-8) colour = (acc + rho * aux.rgb) / denominator;
   else if (aux.a > 1e-8) colour = aux.rgb / aux.a;
+#ifndef BAKE_UV
+  if (!reached && uExistingMode > 0.5 && uExistingMode < 1.5) colour = texture(uExisting, vUv).rgb;
+#endif
   float shade = uUnlit > 0.5 ? 1.0 : 0.8 + 0.2 * dot(N, normalize(vec3(0.3, 0.8, 0.5)));
 #ifdef BAKE_UV
   // Bake: alpha tells the CPU which texels got weight (255) and which are mesh texels no view reached (153), so the

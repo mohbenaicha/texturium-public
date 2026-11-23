@@ -14,6 +14,8 @@ const initial: SessionSnapshot = {
   canUndo: false,
   canRedo: false,
   debugOn: false,
+  existingOn: false,
+  existingAvailable: false,
   memoryMiB: 0,
   phase: 'loading',
 };
@@ -50,6 +52,17 @@ describe('session snapshot (A8)', () => {
     expect(events.getSnapshot()).toBe(first);
     expect(events.update({ activeLayers: [true, false, false, false, false, false] })).toBe(true);
     expect(events.getSnapshot().activeLayers[0]).toBe(true);
+  });
+
+  it('engine R57 a change of the existing view switch or of its availability alone is published, an equal one is not', () => {
+    const events = createSessionEvents(initial, createManualFrames().schedule);
+    expect(events.update({ existingOn: false, existingAvailable: false })).toBe(false);
+    expect(events.update({ existingAvailable: true })).toBe(true);
+    expect(events.getSnapshot().existingAvailable).toBe(true);
+    expect(events.update({ existingOn: true })).toBe(true);
+    expect(events.getSnapshot().existingOn).toBe(true);
+    expect(events.update({ existingOn: false })).toBe(true);
+    expect(events.getSnapshot().existingOn).toBe(false);
   });
 
   it('mask-mode R9 a new mask opacity or underlay is a change, an equal one is not', () => {

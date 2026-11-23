@@ -84,7 +84,7 @@ export async function bakeSavedImage(fileName: string, set: { atlases: AtlasReco
   try {
     const opened = await createSession(renderer, model, { id: 'saved-image', atlases: set.atlases, cameras: set.cameras, layerValues: createDefaultLayerValues() }, bitmap, [], {});
     if (!opened.ok) return { ok: false, errorCode: opened.error.code, errorMessage: opened.error.message };
-    const baked = await opened.value.bake({ sizePx: bakePx });
+    const baked = await opened.value.bake({ sizePx: bakePx, fill: true });
     opened.value.dispose();
     if (!baked.ok) return { ok: false, errorCode: baked.error.code, errorMessage: baked.error.message };
     return {

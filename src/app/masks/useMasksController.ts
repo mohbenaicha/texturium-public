@@ -62,6 +62,14 @@ export function useMasksController({ store, projectId, viewport, project, materi
     void controller.load(stored);
   }, [controller, shown, stored]);
 
+  // Mask-mode R26: the store removes the record when the UVs change (Generate UV, a replaced model); the controller must not keep merging into labels of the old layout.
+  const lastStored = useRef(stored);
+  useEffect(() => {
+    const before = lastStored.current;
+    lastStored.current = stored;
+    if (shown && before !== undefined && stored === undefined && loadedFor.current === controller) void controller.load(undefined);
+  }, [controller, shown, stored]);
+
   const albedoId = project === null ? null : (findSourceAlbedo(project, targets)?.id ?? null);
   const sourceAvailable = project === null || state === null ? true : project.pictures.some((picture) => picture.id === state.record.albedoPictureId);
   useEffect(() => controller.setAlbedo({ inForce: albedoId, sourceAvailable }), [controller, albedoId, sourceAvailable]);

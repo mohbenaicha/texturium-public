@@ -13,7 +13,7 @@ const TABLE = parseBaseMaterials({ Steel: [0.3, 1, [100, 100, 100]] });
 const SIZE = 4;
 const row = (label: number): MaskRow => ({ label, name: `part ${label}`, description: 'd', location: 'l', defaultMaterial: 'Steel', top3: [], matchKind: 'generic', material: 'Steel', rough: 0.3, metal: 1, height: 0 });
 const RECORD: ProjectMasksRecord = {
-  setId: 'set-1', albedoPictureId: 'albedo-1', size: SIZE, labelsBlobKey: 'masks/a.png', roughPictureId: null, metalPictureId: null, createdAt: 1,
+  setId: 'set-1', albedoPictureId: 'albedo-1', size: SIZE, labelsBlobKey: 'masks/a.png', roughPictureId: null, metalPictureId: null, createdAt: 1, componentIds: [],
   core: { source: 'model', palette: paletteFor(2), feather: 1, rows: [row(0), row(1)] },
 };
 const MATERIALS = [{ index: 0, name: 'M0' }];
@@ -61,6 +61,22 @@ describe('useMasksController (mask-mode R13, R17-R20)', () => {
     expect(store.readBlob).toHaveBeenCalledTimes(1);
     view.rerender({ project: projectOf('albedo-1') });
     expect(store.readBlob).toHaveBeenCalledTimes(1);
+  });
+
+  it('mask-mode R26 masks the store removed (new UVs or a replaced model) are dropped from the controller, so the next Bake masks starts fresh', async () => {
+    const { view } = setup(projectOf('albedo-1'));
+    await waitFor(() => expect(view.result.current.state).not.toBeNull());
+    view.rerender({ project: projectOf('albedo-1', null) }); // the store deleted the record: its labels were made for the old UVs
+    await waitFor(() => expect(view.result.current.state).toBeNull());
+  });
+
+  it('mask-mode R26 a project that never had masks keeps a controller with none, and a record the controller made itself is not dropped when the project is read again', async () => {
+    const { view } = setup(projectOf('albedo-1', null));
+    await waitFor(() => expect(view.result.current.state).toBeNull());
+    view.rerender({ project: projectOf('albedo-1', null) });
+    expect(view.result.current.state).toBeNull();
+    view.rerender({ project: projectOf('albedo-1') }); // masks appear in the stored project (a bake saved them)
+    await waitFor(() => expect(view.result.current.state).toBeNull()); // already loaded: no second load
   });
 
   it('mask-mode R19 the masks are stale when the albedo in force is not the one they were made from', async () => {

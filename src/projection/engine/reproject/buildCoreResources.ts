@@ -51,7 +51,7 @@ export async function buildCoreResources(
     ledger.untrack('core atlas');
     return depth;
   }
-  const reach = buildReachMaps(depth.value.layers, mapSizePx, ledger);
+  const reach = buildReachMaps(depth.value.layers, mapSizePx, ledger, undefined, unassigned);
   hooks.onProgress?.({ phase: 'Building reach maps', fraction: 1 });
 
   return {

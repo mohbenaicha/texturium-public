@@ -1,5 +1,5 @@
 import { Vector3, type DataArrayTexture, type IUniform } from 'three';
-import type { RigCameraRecord } from '../rig/rigTypes';
+import { FACING_CUTOFF_DEGREES, type RigCameraRecord } from '../rig/rigTypes';
 import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import type { CoreResources } from './buildCoreResources';
 import { DEPTH_SLOPE_FACTOR, DEPTH_TOLERANCE, computeTaperWidthPx } from './reprojectParams';
@@ -41,6 +41,13 @@ export function createCameraUniforms(
 // and the overlap table, R55).
 export function createUnlimitedLayerUniforms(resources: CoreResources): Record<string, IUniform> {
   return createCameraUniforms(resources.cameras, resources.depth, resources.reach, resources.mapSizePx);
+}
+
+// R17: the six core cameras for the aux skip check. A texel the cores see only beyond the close-up cutoff does not count as covered,
+// since the close-ups were chosen to fill exactly those. Fixed at the cutoff: neither the set's max angle (R55) nor R13's plain
+// facing test applies, because the aux base is built once.
+export function createSkipCoverageUniforms(resources: CoreResources): Record<string, IUniform> {
+  return { ...createUnlimitedLayerUniforms(resources), uCutCos: { value: Math.cos((FACING_CUTOFF_DEGREES * Math.PI) / 180) } };
 }
 
 // The six core cameras and their maps, held to the set's max angle (R55): every material made from the same resources shares the one

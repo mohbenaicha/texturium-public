@@ -123,7 +123,7 @@ describe('useGenerateSettingsSync (generate R22)', () => {
 
   it('normal-map R1 and R5 the project\'s channel and Detail fill the panel, and a change of either is saved', async () => {
     const h = harness({ generate: { ...SAVED, channel: 'normal', normalDetail: 4 } });
-    h.panel.getState().setSceneState({ hasModel: true, hasUvs: true, albedoPictureIds: ['a'], sourceIsSquare: true });
+    h.panel.getState().setSceneState({ hasModel: true, hasUvs: true, albedoInForce: { kind: 'picture', id: 'a' }, sourceIsSquare: true });
     const hook = await seeded(h);
     expect(h.panel.getState()).toMatchObject({ channel: 'normal', normalDetail: 4 });
     act(() => {

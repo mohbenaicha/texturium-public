@@ -8,7 +8,7 @@ import { blobBytes, bytes, createTestStore, sampleNewMaskSet } from '../store/st
 import { collectingSink, storeWithFullProject, streamOf } from './zipFixtures';
 
 const masksRecord = (setId: string, roughPictureId: string | null) => ({
-  setId, albedoPictureId: 'pic-1', size: 1024, labelsBlobKey: masksBlobKey('m1'), roughPictureId, metalPictureId: null, createdAt: 5,
+  setId, albedoPictureId: 'pic-1', size: 1024, labelsBlobKey: masksBlobKey('m1'), roughPictureId, metalPictureId: null, componentIds: [0, 1, 2].map((k) => `${setId}#${k}`), createdAt: 5,
   core: { source: 'model' as const, palette: paletteFor(3), feather: 1, rows: [0, 1, 2].map((label) => ({ label, name: `p${label}`, description: 'd', location: 'l', defaultMaterial: 'Steel', top3: [], matchKind: 'generic' as const, material: 'Steel', rough: 0.5, metal: 0, height: 0 })) },
 });
 

@@ -39,6 +39,8 @@ export interface SessionSnapshot {
   canUndo: boolean;
   canRedo: boolean;
   debugOn: boolean;
+  existingOn: boolean; // R57: the live view shows the start image or the existing labels at texels no layer reaches
+  existingAvailable: boolean; // R57: there is a start image (albedo set) or existing labels (mask set) to show
   memoryMiB: number;
   phase: SessionPhase;
 }

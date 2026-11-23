@@ -1,6 +1,7 @@
 import { ShaderMaterial } from 'three';
 import type { BakeResult, EngineError, Result, SessionEventMap, SessionSnapshot } from '../../../src/projection/engine';
 import type { ModeSession } from '../../../src/projection/mode/modeSession';
+import { createSessionEvents } from '../../../src/projection/engine/session/sessionEvents';
 import { LAYER_COUNT } from '../../../src/projection/mode/modeStore';
 
 export interface FakeCall {
@@ -44,6 +45,8 @@ export function createFakeSnapshot(patch: Partial<SessionSnapshot> = {}): Sessio
     canUndo: false,
     canRedo: false,
     debugOn: false,
+    existingOn: false, // engine R57: the existing view switch
+    existingAvailable: true, // engine R57: a start image or labels are resident
     memoryMiB: 0,
     phase: 'ready',
     ...patch,
@@ -84,10 +87,11 @@ export function createFakeProjectionSession(initial: Partial<SessionSnapshot> = 
   const emit = <K extends keyof SessionEventMap>(event: K, payload: SessionEventMap[K]): void => {
     for (const listener of [...listeners[event]]) listener(payload);
   };
+  // The real session's own change detection (a field it ignored once hid the Existing switch's changes from the toolbar), with the frame step skipped.
+  const detector = createSessionEvents(snapshot, (callback) => callback());
   const change = (patch: Partial<SessionSnapshot>): void => {
-    const next = { ...snapshot, ...patch };
-    if (JSON.stringify(next) === JSON.stringify(snapshot)) return;
-    snapshot = freezeSnapshot(next);
+    if (!detector.update(patch)) return;
+    snapshot = detector.getSnapshot();
     emit('state-changed', snapshot);
   };
   // What the real session checks before it acts: not disposed, not waiting for a rebuild, and the layer (when given) is 0 to 5.
@@ -193,7 +197,12 @@ export function createFakeProjectionSession(initial: Partial<SessionSnapshot> = 
     },
     setDebugProjection(on) {
       const result = record('setDebugProjection', [on]);
-      if (result.ok) change({ debugOn: on });
+      if (result.ok) change(on ? { debugOn: true, existingOn: false } : { debugOn: false }); // engine R57: the two views never show together
+      return result;
+    },
+    setExistingView(on) {
+      const result = record('setExistingView', [on]);
+      if (result.ok && !snapshot.debugOn) change({ existingOn: on });
       return result;
     },
     bake(options) {

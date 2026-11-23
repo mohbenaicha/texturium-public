@@ -1,8 +1,10 @@
 import type { RunError } from '../../generation';
-import type { createSession, EngineError, LoadedModel, ProjectionSession, SetImages } from '../../projection/engine';
+import { atlasSidePx, type createSession, type EngineError, type ExistingLabelsInput, type LoadedModel, type ProjectionSession, type SetImages } from '../../projection/engine';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { runErrorFromEngine, runErrorFromStore } from '../generateRunErrors';
+import type { StartImage } from './buildAlbedoStart';
+import { computeBakeSizePx } from './hostState';
 import { pickUnderlayPicture } from './pickUnderlayPicture';
 
 export interface EnterSetDeps {
@@ -12,6 +14,10 @@ export interface EnterSetDeps {
   renderer: Parameters<typeof createSession>[0];
   model: LoadedModel;
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
+  /** Engine R56: an albedo set's start (the albedo in force on every material, at the set's bake size); null when there is none. Optional: without it the start stays unset. */
+  readAlbedoStart?: (sizePx: number) => Promise<StartImage | null>;
+  /** Engine R57: a mask set's existing masks for the Existing masks view; null when there are none. */
+  readExistingLabels?: () => Promise<ExistingLabelsInput | null>;
   waitForPaint: () => Promise<void>; // viewport-layout R35: the projecting overlay is on screen before the engine blocks the page
 }
 
@@ -51,6 +57,30 @@ async function readUnderlay(projectId: string, deps: EnterSetDeps): Promise<Imag
   }
 }
 
+// Engine R56, R57: the resident start of an albedo set, or the existing labels of a mask set. A read that fails leaves it unset: the set still opens.
+export type StartHandoverDeps = Pick<EnterSetDeps, 'renderer' | 'readAlbedoStart' | 'readExistingLabels'>;
+
+// Every way a set opens goes through here (a set from the list, a set Generate just made), so no session can bake without its start.
+export async function handStartToSession(set: SavedSetRecord, session: ProjectionSession, deps: StartHandoverDeps): Promise<void> {
+  try {
+    if (set.kind === 'mask') {
+      const labels = (await deps.readExistingLabels?.()) ?? null;
+      if (labels !== null) session.setExistingLabels(labels);
+      return;
+    }
+    if (deps.readAlbedoStart === undefined) return;
+    let start: StartImage | null = null;
+    try {
+      start = await deps.readAlbedoStart(computeBakeSizePx(Math.max(...set.atlases.map(atlasSidePx)), deps.renderer.capabilities.maxTextureSize));
+    } catch {
+      start = null;
+    }
+    session.setStart(start);
+  } catch {
+    // the view and the bake simply start from nothing
+  }
+}
+
 // Mode R31: opens a stored set in the engine: its record, its stored brush tiles and its images (read by the engine as it needs them).
 export async function runEnterSet(projectId: string, setId: string, deps: EnterSetDeps): Promise<EnterOutcome> {
   const loaded = await deps.store.loadSet(setId);
@@ -71,6 +101,7 @@ export async function runEnterSet(projectId: string, setId: string, deps: EnterS
       underlay?.close();
       return failure(runErrorFromEngine(session.error));
     }
+    await handStartToSession(set, session.value, deps);
     return { ok: true, value: { set, session: session.value } }; // a session that was given the underlay owns it now
   } catch (error) {
     underlay?.close();

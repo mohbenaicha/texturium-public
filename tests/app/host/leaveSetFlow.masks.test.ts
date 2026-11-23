@@ -16,14 +16,14 @@ function bakeOf(size: number, labelAt: (x: number, y: number) => number): BakeRe
       pixels.set([parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), 255], (y * size + x) * 4);
     }
   }
-  return { pixels, sizePx: size, fillStats: {} as BakeResult['fillStats'] };
+  return { pixels, sizePx: size, touched: new Uint8Array(size * size).fill(1), fillStats: {} as BakeResult['fillStats'] };
 }
 
-function harness(patch: { replace?: () => Promise<unknown>; markSetBaked?: () => Promise<unknown>; noMasks?: boolean } = {}) {
+function harness(patch: { bake?: () => Promise<unknown>; markSetBaked?: () => Promise<unknown>; noMasks?: boolean } = {}) {
   const order: string[] = [];
   const session = { dispose: vi.fn(() => void order.push('dispose')), getSnapshot: vi.fn() };
   const autosave = { noteEdited: vi.fn(() => (order.push('note'), OK)), flush: vi.fn(async () => (order.push('flush'), OK)), dispose: vi.fn(() => void order.push('autosave-dispose')) };
-  const masks = { replace: vi.fn(patch.replace ?? (async () => (order.push('replace'), { ok: true as const, value: undefined }))) };
+  const masks = { bake: vi.fn(patch.bake ?? (async () => (order.push('replace'), { ok: true as const, value: undefined }))) };
   const deps = {
     store: {
       saveBake: vi.fn(async () => ({ ok: true as const, value: { id: 'pic-1' } })),
@@ -32,6 +32,7 @@ function harness(patch: { replace?: () => Promise<unknown>; markSetBaked?: () =>
     },
     encodePng: vi.fn(async () => new Blob(['png'])),
     materials: [{ index: 0, name: 'Body' }],
+    readStartMaps: vi.fn(async (size: number) => ({ rough: { width: size, height: size, channels: 1 as const, data: new Uint8Array(size * size) }, metal: { width: size, height: size, channels: 1 as const, data: new Uint8Array(size * size) } })),
     ...(patch.noMasks === true ? {} : { masks }),
   };
   const bake = bakeOf(8, (x) => (x < 4 ? 0 : 1));
@@ -43,10 +44,11 @@ describe('runLeaveSet Bake masks (mask-mode R11-R16)', () => {
   it('mask-mode R11 gives the masks controller the labels of the bake, the set\'s plan and the bake size, and makes no albedo picture', async () => {
     const h = harness();
     expect(await runLeaveSet('bake', h.context, h.deps as never)).toEqual({ ok: true });
-    expect(h.masks.replace).toHaveBeenCalledTimes(1);
-    const call = (h.masks.replace.mock.calls as unknown[][])[0]![0] as { labels: Uint8Array; size: number; plan: unknown; setId: string };
+    expect(h.masks.bake).toHaveBeenCalledTimes(1);
+    const call = (h.masks.bake.mock.calls as unknown[][])[0]![0] as { setLabels: Uint8Array; size: number; plan: unknown; setId: string };
     expect(call).toMatchObject({ size: 8, setId: 'set-1', plan: SET.maskPlan });
-    expect([...call.labels.slice(0, 8)]).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+    expect([...call.setLabels.slice(0, 8)]).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+    expect(h.deps.readStartMaps).toHaveBeenCalledWith(8);
     expect(h.deps.store.saveBake).not.toHaveBeenCalled();
     expect(h.deps.store.applyPicture).not.toHaveBeenCalled();
     expect(h.deps.encodePng).not.toHaveBeenCalled();
@@ -60,7 +62,7 @@ describe('runLeaveSet Bake masks (mask-mode R11-R16)', () => {
   });
 
   it('mask-mode R13 masks that cannot be stored fail the bake and leave the projection open to retry', async () => {
-    const h = harness({ replace: async () => ({ ok: false, error: 'The masks could not be saved.' }) });
+    const h = harness({ bake: async () => ({ ok: false, error: 'The masks could not be saved.' }) });
     expect(await runLeaveSet('bake', h.context, h.deps as never)).toMatchObject({ ok: false, error: { retryable: true, message: 'The masks could not be saved.' } });
     expect(h.session.dispose).not.toHaveBeenCalled();
     expect(h.deps.store.markSetBaked).not.toHaveBeenCalled();
@@ -74,14 +76,14 @@ describe('runLeaveSet Bake masks (mask-mode R11-R16)', () => {
   });
 
   it('mask-mode R14 a notice from the controller (the pictures were not applied) is passed on', async () => {
-    const h = harness({ replace: async () => ({ ok: true, value: undefined, notice: 'The masks were saved but could not be applied. Apply them from the Materials tab.' }) });
+    const h = harness({ bake: async () => ({ ok: true, value: undefined, notice: 'The masks were saved but could not be applied. Apply them from the Materials tab.' }) });
     expect(await runLeaveSet('bake', h.context, h.deps as never)).toEqual({ ok: true, notice: 'The masks were saved but could not be applied. Apply them from the Materials tab.' });
   });
 
   it('mask-mode R24 Exit without Bake leaves the masks record alone', async () => {
     const h = harness();
     expect(await runLeaveSet('exit', h.context, h.deps as never)).toEqual({ ok: true });
-    expect(h.masks.replace).not.toHaveBeenCalled();
+    expect(h.masks.bake).not.toHaveBeenCalled();
     expect(h.deps.store.markSetBaked).not.toHaveBeenCalled();
   });
 

@@ -1,6 +1,6 @@
 import type { StoreApi } from 'zustand';
 import { buildNormalPrompt, describeGenerateAvailability, findCatalogModel, optionsForModel, type GenerateState, type RunLogActions } from '../../generation';
-import type { PictureTarget } from '../../projects/ProjectStore';
+import type { SourceMaterial } from './readAlbedoInForce';
 import { describeRunError, IMAGE_PREVIEW_SIDE, waitForPreviews } from '../generateAction';
 import { NORMAL_SAVED_NOT_APPLIED, type NormalOutcome, type NormalRunDeps, type NormalRunInputs, type runNormalGenerate } from './runNormalGenerate';
 
@@ -13,7 +13,7 @@ export interface NormalActionDeps {
   panel: StoreApi<GenerateState>;
   run: typeof runNormalGenerate;
   runDeps: Omit<NormalRunDeps, 'signal' | 'report' | 'onSourceRead' | 'onImageReturned' | 'onNormalMade'>;
-  materials: PictureTarget[]; // every material of the shown model
+  materials: SourceMaterial[]; // every material of the shown model
   signal: AbortSignal;
   isCurrentRun: () => boolean; // false once the project was left (a per-visit token): nothing more is written to the panel
   log: Pick<RunLogActions, 'begin' | 'resume' | 'setAtlas' | 'setImage' | 'setNormalMade' | 'finish'>;
@@ -24,7 +24,7 @@ export interface NormalActionDeps {
 }
 
 // The panel's fields as the inputs of one run; null when the model or its output size cannot be found (the button would be disabled).
-function buildNormalInputs(projectId: string, state: GenerateState, materials: PictureTarget[]): NormalRunInputs | null {
+function buildNormalInputs(projectId: string, state: GenerateState, materials: SourceMaterial[]): NormalRunInputs | null {
   const { provider, modelId, resolutionKey } = state;
   const model = findCatalogModel(state.catalog, provider, modelId);
   if (provider === null || modelId === null || resolutionKey === null || model === null) return null;

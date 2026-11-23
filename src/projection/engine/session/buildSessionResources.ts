@@ -64,8 +64,7 @@ export async function buildSessionGpu(renderer: WebGLRenderer, inputs: SessionGp
       brush.value.dispose();
       core.value.dispose();
       return aux;
-    }
-    return {
+    }    return {
       ok: true,
       value: {
         core: core.value,
@@ -93,7 +92,7 @@ export function createOrRefreshLiveMaterial(gpu: SessionGpu, existing?: ShaderMa
   const fresh = createLiveBlendMaterial(gpu.core, gpu.aux.target.texture, { brush: gpu.brush, blend });
   if (!existing) return fresh;
   for (const [name, uniform] of Object.entries(fresh.uniforms)) {
-    if (name === 'uLayerValue' || name === 'uUnderlay' || name === 'uMaskOpacity') continue; // the layer values and the underlay live in the session, not the GPU set
+    if (name === 'uLayerValue' || name === 'uUnderlay' || name === 'uMaskOpacity' || name.startsWith('uExisting')) continue; // the layer values, the underlay and the existing view live in the session, not the GPU set
     if (existing.uniforms[name]) existing.uniforms[name]!.value = uniform.value;
     else existing.uniforms[name] = uniform;
   }

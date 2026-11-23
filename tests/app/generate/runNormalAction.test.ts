@@ -16,7 +16,7 @@ function setup(outcome: NormalOutcome | ((deps: NormalRunDeps, inputs: NormalRun
   panel.getState().setCatalog({ gemini: [], openai: [model], openrouter: [] });
   panel.getState().setHasKey('openai', true);
   panel.getState().selectModel('openai', 'gpt-image-2.5-sunburst');
-  panel.getState().setSceneState({ hasModel: true, hasUvs: true, albedoPictureIds: ['a', 'a'], sourceIsSquare: true });
+  panel.getState().setSceneState({ hasModel: true, hasUvs: true, albedoInForce: { kind: 'picture', id: 'a' }, sourceIsSquare: true });
   panel.getState().setChannel('normal');
   panel.getState().setNormalDetail(3);
   prepare(panel);

@@ -24,14 +24,15 @@ import {
 } from '../../projection/engine';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { ProjectRecord } from '../../projects/records/projectRecords';
-import type { ModelMaterialRecord, Viewport } from '../../viewport';
+import type { ModelMaterialRecord, ModelTextureRecord, Viewport } from '../../viewport';
 import type { ResolvedBackends } from '../../shell';
 import { runGenerateAction, type RetryState } from '../generateAction';
 import { createSheetModels } from '../generate/buildCustomGenerateInputs';
 import type { CustomGenerateDeps } from '../generate/customTypes';
 import { runCustomAction, type RetryCustomState } from '../generate/runCustomAction';
 import { runCustomGenerate } from '../generate/runCustomGenerate';
-import { describeAlbedoScene, toPictureTargets } from '../generate/findSourceAlbedo';
+import { albedoSceneKey, describeAlbedoInForce } from '../generate/describeAlbedoInForce';
+import { ownImagesOf, readModelAlbedoOf } from '../textures/modelImageReaders';
 import { runNormalAction, type RetryNormalState } from '../generate/runNormalAction';
 import { decodePixelPicture, encodePixelPicture } from '../generate/normalPictureCodec';
 import { runNormalGenerate, type NormalPixelDeps } from '../generate/runNormalGenerate';
@@ -111,6 +112,7 @@ export interface GenerateHostOptions {
   project: ProjectRecord | null;
   host: Pick<ProjectionHost, 'enterGenerated' | 'open' | 'busy'>;
   canWrite: boolean;
+  textures?: readonly ModelTextureRecord[] | null; // the model file's own pictures (textures R24): the albedo in force when no picture overrides it
   materials?: readonly ModelMaterialRecord[] | null; // the shown model's materials (normal-map R2): where the source albedo is read and the result applied; null until listed
   onPicturesChanged?: () => void; // a normal map was stored: the project's pictures are read again
   ensureMasksPackage?: () => Promise<void>; // mask-generation R5: asked before the first paid call of a mask run; absent = no question
@@ -166,18 +168,18 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
   const setOpen = host.open !== null;
   const setBusy = host.busy;
   // normal-map R2: the albedo picture in force on every material, known once the project and the material list are
-  const albedoScene = project !== null && materials != null ? describeAlbedoScene(project, toPictureTargets(materials)) : null;
-  const albedoKey = albedoScene === null ? '' : `${albedoScene.ids.map((id) => id ?? '-').join('|')}:${String(albedoScene.square)}`;
+  const albedoScene = project !== null && materials != null ? describeAlbedoInForce(project, materials, options.textures ?? []) : null;
+  const albedoKey = albedoScene === null ? '' : albedoSceneKey(albedoScene);
   useEffect(() => {
     const scene = latest.current;
-    const known = scene.project !== null && scene.materials != null ? describeAlbedoScene(scene.project, toPictureTargets(scene.materials)) : null;
+    const known = scene.project !== null && scene.materials != null ? describeAlbedoInForce(scene.project, scene.materials, scene.textures ?? []) : null;
     panel.getState().setSceneState({
       hasModel: hasProject && hasEngineModel,
       hasUvs: uvSource !== 'none',
       readOnly: !canWrite,
       setOpen,
       setBusy,
-      ...(known === null ? {} : { albedoPictureIds: known.ids, sourceIsSquare: known.square }),
+      ...(known === null ? {} : { albedoInForce: known.inForce, sourceIsSquare: known.square }),
     });
   }, [panel, hasProject, hasEngineModel, uvSource, canWrite, setOpen, setBusy, albedoKey]);
 
@@ -267,7 +269,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
 
   // normal-map R7, R11: one call on the albedo picture in force; no viewport, engine capture or projection set is involved. Retry repeats the call.
   const startNormalRun = useCallback(async (resume: RetryNormalState | null): Promise<void> => {
-    const { store, projectId: id, panel: generatePanel, backends, engineModel: model, materials: shown, runLog, onPicturesChanged, deps = defaultDeps } = latest.current;
+    const { store, projectId: id, panel: generatePanel, backends, engineModel: model, materials: shown, textures, runLog, onPicturesChanged, deps = defaultDeps } = latest.current;
     if (shown == null) return;
     const pixelDeps = deps.normalPixels ?? defaultDeps.normalPixels;
     const mine = new AbortController();
@@ -282,8 +284,9 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
         createImageGenerator: backends.createImageGenerator,
         engine: { validateReturned: deps.engine.validateReturned },
         pixels: { readMesh: () => (model === null ? null : pixelDeps.readUvMesh(model)), work: pixelDeps.work, decodePicture: pixelDeps.decodePicture, encodePicture: pixelDeps.encodePicture },
+        readModelAlbedo: readModelAlbedoOf(textures ?? []),
       },
-      materials: toPictureTargets(shown),
+      materials: ownImagesOf(textures ?? [], shown),
       signal: mine.signal,
       isCurrentRun: () => visit.current === token,
       log: runLog ?? runLogStore.getState(),
@@ -298,7 +301,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
 
   // mask-generation R3-R12: describe, then one image call on the albedo atlas, then a mask set that opens in projection mode. Retry passes the checkpoint back.
   const startMaskRun = useCallback(async (resume: RetryMaskState | null): Promise<void> => {
-    const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, materials: shown, runLog, ensureMasksPackage, deps = defaultDeps } = latest.current;
+    const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, materials: shown, textures, runLog, ensureMasksPackage, deps = defaultDeps } = latest.current;
     if (viewport === null || model === null || shown == null) return;
     const mine = new AbortController();
     controller.current = mine;
@@ -320,8 +323,9 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
         waitForPaint: deps.waitForPaint,
         newId: deps.newId,
         now: deps.now,
+        readModelAlbedo: readModelAlbedoOf(textures ?? []),
       },
-      materials: toPictureTargets(shown),
+      materials: ownImagesOf(textures ?? [], shown),
       loadImageSizes: async () => {
         const settings = await store.loadAppSettings();
         return { enhancerImageMaxPx: settings.enhancerImageMaxPx, referenceImageMaxPx: settings.referenceImageMaxPx };
@@ -340,7 +344,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
 
   // mask-generation R17-R22: the same run in custom mode: the plan's sheets are each drawn from the albedo and decomposed in one call. Retry passes the checkpoint back.
   const startMaskCustomRun = useCallback(async (resume: RetryMaskCustomState | null): Promise<void> => {
-    const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, materials: shown, runLog, ensureMasksPackage, deps = defaultDeps } = latest.current;
+    const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, materials: shown, textures, runLog, ensureMasksPackage, deps = defaultDeps } = latest.current;
     if (viewport === null || model === null || shown == null) return;
     const mine = new AbortController();
     controller.current = mine;
@@ -364,8 +368,9 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
         waitForPaint: deps.waitForPaint,
         newId: deps.newId,
         now: deps.now,
+        readModelAlbedo: readModelAlbedoOf(textures ?? []),
       },
-      materials: toPictureTargets(shown),
+      materials: ownImagesOf(textures ?? [], shown),
       loadImageSizes: async () => {
         const settings = await store.loadAppSettings();
         return { enhancerImageMaxPx: settings.enhancerImageMaxPx, referenceImageMaxPx: settings.referenceImageMaxPx };
@@ -409,7 +414,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
 
   // R38: the atlas a run with the panel's size and render would send; no run, no provider, no log row.
   const onPreviewAtlas = useCallback(async (): Promise<PreviewAtlasOutcome> => {
-    const { store, projectId: id, panel: generatePanel, viewport, engineModel: model, materials: shown, deps = defaultDeps } = latest.current;
+    const { store, projectId: id, panel: generatePanel, viewport, engineModel: model, materials: shown, textures, deps = defaultDeps } = latest.current;
     if (viewport === null || model === null) return { ok: false, error: 'The model is not ready yet.' };
     const state = generatePanel.getState();
     const atlas = listAtlasSizes(state.maxTextureSize).find((option) => option.key === state.atlasKey);
@@ -417,8 +422,8 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
     if (state.channel === 'metal-rough') { // mask-generation R23: a mask run's atlas, drawn from the albedo
       if (shown == null) return { ok: false, error: 'The model is not ready yet.' };
       return deps.previewMaskAtlas(
-        { projectId: id, materials: toPictureTargets(shown), atlasSizePx: atlas.sizePx },
-        { renderer: viewport.renderer, model, engine: deps.engine, store, decodeImage: deps.decodeImage, signal: new AbortController().signal },
+        { projectId: id, materials: ownImagesOf(textures ?? [], shown), atlasSizePx: atlas.sizePx },
+        { renderer: viewport.renderer, model, engine: deps.engine, store, decodeImage: deps.decodeImage, readModelAlbedo: readModelAlbedoOf(textures ?? []), signal: new AbortController().signal },
       );
     }
     return deps.previewAtlas(

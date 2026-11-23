@@ -31,6 +31,7 @@ export type { SetKind } from './session/setPolicy';
 export type { ImageSize, SetImages } from './reproject/imageSource';
 export type { LayerDrag } from './ProjectionSession';
 export type { BakeResult } from './reproject/bakeTexture';
+export type { ExistingLabelsInput } from './ProjectionSession';
 export type { BrushStamp } from './weights/stampBrush';
 export { createDefaultLayerValues } from './weights/layerValues';
 export { DEFAULT_MAX_ANGLE_DEG, MAX_ANGLE_RANGE_DEG, resolveMaxAngleDeg } from './reproject/maxAngle';

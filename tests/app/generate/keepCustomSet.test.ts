@@ -164,8 +164,8 @@ describe('keepCustomSet', () => {
 
 describe('keepCustomSet for a mask run (mask-generation R22)', () => {
   const components = [
-    { name: 'steel', description: 'grey metal', location: 'front: body' },
-    { name: 'leather', description: 'brown straps', location: 'front: belt' },
+    { id: 'c-steel', name: 'steel', description: 'grey metal', location: 'front: body' },
+    { id: 'c-leather', name: 'leather', description: 'brown straps', location: 'front: belt' },
   ];
   const maskPlan = { albedoPictureId: 'pic-1', describeModelId: 'gpt-6-luna', userPrompt: 'a chest', components, palette: paletteFor(2) };
 

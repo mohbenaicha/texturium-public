@@ -28,19 +28,15 @@ function freezeSnapshot(snapshot: SessionSnapshot): SessionSnapshot {
   });
 }
 
+// Every field the patch names is compared (a hand-kept list once left out the existing view switch, so its changes never reached the toolbar).
 function isChanged(current: SessionSnapshot, patch: Partial<SessionSnapshot>): boolean {
-  return (
-    (patch.activeLayers !== undefined && !sameArray(patch.activeLayers, current.activeLayers)) ||
-    (patch.layerValues !== undefined && !sameArray(patch.layerValues.v, current.layerValues.v)) ||
-    (patch.canUndo !== undefined && patch.canUndo !== current.canUndo) ||
-    (patch.canRedo !== undefined && patch.canRedo !== current.canRedo) ||
-    (patch.debugOn !== undefined && patch.debugOn !== current.debugOn) ||
-    (patch.maskOpacity !== undefined && patch.maskOpacity !== current.maskOpacity) ||
-    (patch.maxAngleDeg !== undefined && patch.maxAngleDeg !== current.maxAngleDeg) ||
-    (patch.underlay !== undefined && patch.underlay !== current.underlay) ||
-    (patch.memoryMiB !== undefined && patch.memoryMiB !== current.memoryMiB) ||
-    (patch.phase !== undefined && patch.phase !== current.phase)
-  );
+  return (Object.keys(patch) as (keyof SessionSnapshot)[]).some((key) => {
+    const next = patch[key];
+    if (next === undefined) return false;
+    if (key === 'layerValues') return !sameArray((next as SessionSnapshot['layerValues']).v, current.layerValues.v);
+    if (Array.isArray(next)) return !sameArray(next, current[key] as unknown as readonly unknown[]);
+    return next !== current[key];
+  });
 }
 
 // The session's cached snapshot and its listeners. `state-changed` goes out at most once per animation frame with the latest

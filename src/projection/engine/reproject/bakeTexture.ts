@@ -16,12 +16,34 @@ export interface BakeResult {
   pixels: Uint8ClampedArray;
   sizePx: number;
   fillStats: FillStats;
+  touched: Uint8Array; // sizePx squared: 1 where this bake wrote the texel (engine R56)
 }
 
-const COLOUR_NAME = 'bake target (transient)';
+// Engine R56: `fill` (off by default) fills visible texels no view reaches from their surface; `start` is the image a texel keeps when this bake does not write it
+// (RGBA, sizePx squared, read in place); `hiddenTexels` marks texels under hidden triangles only (never written, filled or dilated).
+export interface BakeOptions {
+  fill?: boolean;
+  start?: Uint8ClampedArray;
+  hiddenTexels?: Uint8Array | null;
+}
+
+const COLOUR_NAME ='bake target (transient)';
 const MESH_ALPHA = 127; // alpha above this marks a mesh texel
 const REACHED_ALPHA = 204; // the blend pass writes 255 where a view gave the texel weight and 153 on other mesh texels
 const OPAQUE = 255;
+
+// The fill statistics of a bake that did not fill: the texels under the mesh, the share a view reached, the rest left as they were.
+function statsWithoutFill(colour: Uint8ClampedArray, covered: Uint8Array): FillStats {
+  let meshTexels = 0;
+  let reached = 0;
+  for (let t = 0; t < covered.length; t += 1) {
+    if (colour[t * 4 + 3]! <= MESH_ALPHA) continue;
+    meshTexels += 1;
+    reached += covered[t]!;
+  }
+  const pct = (count: number): number => (meshTexels > 0 ? (100 * count) / meshTexels : 0);
+  return { meshTexels, coveredPct: pct(reached), filledPct: 0, unfilledPct: pct(meshTexels - reached), filledByVertexPct: 0, filledByImagePct: 0, weldedVertices: 0 };
+}
 
 function failedWith(message: string, error: unknown): Result<never> {
   return { ok: false, error: { code: 'internal', message, detail: error instanceof Error ? error.message : String(error) } satisfies EngineError };
@@ -42,7 +64,13 @@ export function bakeTexture(
   hooks: ProgressHooks = {},
   brush?: { texture: Texture },
   policy: Pick<SetPolicy, 'blend' | 'fill'> = SET_KIND_POLICY.albedo, // the set kind's blend and fill (mask-mode R3, R11)
+  options: BakeOptions = {},
 ): Result<BakeResult> {
+  const { fill = false, start, hiddenTexels } = options;
+  const texels = sizePx * sizePx;
+  if ((start !== undefined && start.length !== texels * 4) || (hiddenTexels != null && hiddenTexels.length !== texels)) {
+    return { ok: false, error: { code: 'internal', message: 'The start image or the hidden-texel mask does not match the bake size.' } };
+  }
   if (!Number.isInteger(sizePx) || sizePx < MIN_BAKE_SIZE_PX || sizePx > MAX_BAKE_SIZE_PX) {
     return {
       ok: false,
@@ -99,14 +127,31 @@ export function bakeTexture(
     ledger.untrack(COLOUR_NAME);
   }
 
-  const fillStats = fillUncoveredTexels(geometry, sizePx, colour, covered, policy.fill);
+  const touched = new Uint8Array(sizePx * sizePx);
+  const fillStats = fill ? fillUncoveredTexels(geometry, sizePx, colour, covered, policy.fill, touched) : statsWithoutFill(colour, covered);
   hooks.onProgress?.({ phase: 'Baking', fraction: 0.8 });
   if (hooks.signal?.aborted) return { ok: false, error: { code: 'aborted', message: 'The bake was cancelled.' } };
 
-  // Every mesh texel is now coloured; make them fully opaque so the dilation treats them as filled.
-  for (let t = 0; t < covered.length; t += 1) if (colour[t * 4 + 3]! > MESH_ALPHA) colour[t * 4 + 3] = OPAQUE;
+  // Texels the bake wrote keep their colour; every other texel under the mesh or under a hidden triangle takes the start pixel (opaque black with no start).
+  // They are all opaque now, so the dilation below writes only the gutter (texels under no triangle at all).
+  const startAt = (t: number): void => {
+    if (start === undefined) colour.set([0, 0, 0, OPAQUE], t * 4);
+    else colour.set([start[t * 4]!, start[t * 4 + 1]!, start[t * 4 + 2]!, OPAQUE], t * 4);
+  };
+  for (let t = 0; t < covered.length; t += 1) {
+    if (hiddenTexels?.[t] === 1) {
+      touched[t] = 0; // a hidden texel is never written, even where the GPU's edge rule let a visible triangle reach it
+      startAt(t);
+      continue;
+    }
+    if (covered[t] === 1) touched[t] = 1;
+    if (touched[t] === 1) colour[t * 4 + 3] = OPAQUE;
+    else if (colour[t * 4 + 3]! > MESH_ALPHA) startAt(t);
+  }
   const dilated = dilateIslandBorders(renderer, colour, sizePx, ledger, policy.fill);
   if (!dilated.ok) return dilated;
+  const pixels = dilated.value;
+  if (start !== undefined) for (let t = 0; t < covered.length; t += 1) if (pixels[t * 4 + 3] === 0) pixels.set([start[t * 4]!, start[t * 4 + 1]!, start[t * 4 + 2]!, start[t * 4 + 3]!], t * 4); // gutter the dilation did not reach
   hooks.onProgress?.({ phase: 'Baking', fraction: 1 });
-  return { ok: true, value: { pixels: dilated.value, sizePx, fillStats } };
+  return { ok: true, value: { pixels, sizePx, fillStats, touched } };
 }

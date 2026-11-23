@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import type { RunError } from '../../generation';
 import { atlasSidePx, createSession, type BakeResult, type EngineError, type LoadedModel, type ProjectionSession } from '../../projection/engine';
 import { flushOnTabHide } from '../../projects/autosave/flushOnTabHide';
@@ -8,13 +8,14 @@ import type { ModelMaterialRecord, Viewport } from '../../viewport';
 import type { MasksController } from '../masks/MasksController';
 import { runDeleteSet } from './deleteSetFlow';
 import { encodeBakePng } from './encodeBakePng';
-import { runEnterSet } from './enterSetFlow';
+import { handStartToSession, runEnterSet } from './enterSetFlow';
 import { computeBakeSizePx, describeEnterAvailability, initialHostState, reduceHostState, type LeaveFailure, type OpenSet } from './hostState';
 import { waitForPaint } from '../waitForPaint';
 import { useContextRebuild } from './useContextRebuild';
 import { runDiscardSet, runLeaveSet, runSwitchAway } from './leaveSetFlow';
 import { loadSavedSetRows, type SavedSetRow } from './loadSavedSetRows';
 import { createSetAutosave, type SetAutosave } from './setAutosave';
+import { createStartReaders } from './createStartReaders';
 
 interface ProjectionHostDeps {
   createSession: typeof createSession;
@@ -27,9 +28,9 @@ const defaultDeps: ProjectionHostDeps = { createSession, decodeImage: (blob) => 
 
 export interface ProjectionHostOptions {
   store: Pick<ProjectStore, 'loadProject' | 'loadSet' | 'deleteSet' | 'readBlob' | 'loadBrushTiles' | 'saveLayerValues' | 'saveMaxAngle' | 'saveBrushTiles' | 'saveBake' | 'applyPicture' | 'markSetBaked'>;
-  masks?: Pick<MasksController, 'replace' | 'flush'>; // a Bake masks hands its labels to the project's masks controller (mask-mode R13); a projection opens only after its pending save (R14)
+  masks?: Pick<MasksController, 'bake' | 'flush'>; // a Bake masks hands its labels to the project's masks controller (mask-mode R13); a projection opens only after its pending save (R14)
   projectId: string;
-  viewport: Pick<Viewport, 'renderer' | 'on'> | null;
+  viewport: (Pick<Viewport, 'renderer' | 'on'> & Partial<Pick<Viewport, 'modelAsset'>>) | null;
   engineModel: LoadedModel | null;
   canWrite: boolean; // false while another tab holds the project (R33)
   taskRunning: boolean; // Generate or Generate UV is running (R33)
@@ -54,7 +55,8 @@ export interface ProjectionHost {
   removeSet: (setId: string) => Promise<void>; // R35: after the person confirmed; a failure shows as enterError
   noteEdited: () => void; // ProjectionModeView.onEdited
   reportModeError: (error: EngineError) => void; // ProjectionModeView.onError
-  leave: (kind: 'exit' | 'bake', bake?: BakeResult) => Promise<boolean>; // true: left
+  hiddenTexelsFor: (sizePx: number) => Uint8Array | null; // the texels under hidden triangles, for the toolbar's bake (mesh edit R30)
+  leave: (kind: 'exit' | 'bake', bake?: BakeResult, hiddenTexels?: Uint8Array | null) => Promise<boolean>; // true: left; a Bake passes the hidden-texel mask the bake was made with
   retry: () => Promise<void>;
   discard: () => void; // "Leave without saving", after the person confirmed
   refreshRows: () => Promise<void>;
@@ -65,6 +67,7 @@ interface LiveSet {
   session: ProjectionSession;
   autosave: SetAutosave;
   stopTabHideFlush: () => void;
+  hiddenTexels?: Uint8Array | null; // from the last Bake, kept for a retry
 }
 
 /**
@@ -79,6 +82,10 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
   const alive = useRef(true);
   const latest = useRef({ reportFull });
   latest.current = { reportFull };
+
+  // The reads of what is already there (start image, start maps, hidden texels, existing masks) over the model the viewport shows.
+  const readers = useMemo(() => (viewport === null ? null : createStartReaders({ store, projectId, asset: () => viewport.modelAsset?.() })), [store, projectId, viewport]);
+  const hiddenTexelsFor = useCallback((sizePx: number): Uint8Array | null => readers?.hiddenTexelsFor(sizePx) ?? null, [readers]);
 
   const lastRead = useRef(0); // numbers the reads of the rows: only the latest one is shown, so an older read cannot bring a deleted row back
   const refreshRows = useCallback(async (): Promise<void> => {
@@ -123,7 +130,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       working.current = true;
       dispatch({ type: 'entering' });
       await masks?.flush(); // mask-mode R14: the owned pictures are current on disk before a projection opens
-      const outcome = await runEnterSet(projectId, setId, { store, engine: { createSession: deps.createSession }, renderer: viewport.renderer, model: engineModel, ...(materials ? { materials } : {}), decodeImage: deps.decodeImage, waitForPaint: deps.waitForPaint });
+      const outcome = await runEnterSet(projectId, setId, { store, engine: { createSession: deps.createSession }, renderer: viewport.renderer, model: engineModel, ...(materials ? { materials } : {}), decodeImage: deps.decodeImage, waitForPaint: deps.waitForPaint, ...(readers === null ? {} : { readAlbedoStart: readers.readAlbedoStart, readExistingLabels: readers.readExistingLabels }) });
       working.current = false;
       if (!alive.current) {
         if (outcome.ok) outcome.value.session.dispose(); // the project was left meanwhile
@@ -132,7 +139,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       if (outcome.ok) openSet(outcome.value.set, outcome.value.session);
       else dispatch({ type: 'enter-failed', error: outcome.error });
     },
-    [canWrite, taskRunning, viewport, engineModel, projectId, store, masks, deps, openSet, materials],
+    [canWrite, taskRunning, viewport, engineModel, projectId, store, masks, deps, openSet, materials, readers],
   );
 
   const enterGenerated = useCallback(
@@ -141,11 +148,25 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
         session.dispose();
         return false;
       }
-      openSet(set, session);
-      void refreshRows();
+      // Engine R56, R57: the set opens only once its session has the existing texture or masks, so no bake can run without them.
+      working.current = true;
+      dispatch({ type: 'entering' });
+      const handover = (async (): Promise<void> => {
+        await Promise.resolve(masks?.flush()).catch(() => undefined); // mask-mode R14: the owned pictures are current on disk before a projection opens
+        if (viewport !== null && readers !== null) await handStartToSession(set, session, { renderer: viewport.renderer, readAlbedoStart: readers.readAlbedoStart, readExistingLabels: readers.readExistingLabels });
+      })();
+      void handover.then(() => {
+        working.current = false;
+        if (!alive.current) {
+          session.dispose(); // the project was left meanwhile
+          return;
+        }
+        openSet(set, session);
+        void refreshRows();
+      });
       return true;
     },
-    [canWrite, openSet, refreshRows],
+    [canWrite, openSet, refreshRows, viewport, readers, masks],
   );
 
   const noteEdited = useCallback((): void => {
@@ -157,12 +178,13 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
   useContextRebuild({ viewport, session: state.open?.session ?? null, paused: state.busy, onError: (message) => dispatch({ type: 'mode-error', message }) });
 
   const leave = useCallback(
-    async (kind: 'exit' | 'bake', bake?: BakeResult): Promise<boolean> => {
+    async (kind: 'exit' | 'bake', bake?: BakeResult, hiddenTexels?: Uint8Array | null): Promise<boolean> => {
       const current = live.current;
       if (current === null || working.current) return false;
       working.current = true;
       dispatch({ type: 'leaving' });
-      const outcome = await runLeaveSet(kind, { ...current, ...(bake === undefined ? {} : { bake }) }, { store, encodePng: deps.encodePng, materials, masks });
+      if (hiddenTexels !== undefined) current.hiddenTexels = hiddenTexels; // kept for a retry of the same leave
+      const outcome = await runLeaveSet(kind, { ...current, ...(bake === undefined ? {} : { bake }) }, { store, encodePng: deps.encodePng, materials, masks, ...(readers === null ? {} : { readStartMaps: readers.readStartMaps }) });
       working.current = false;
       if (!outcome.ok) {
         if (alive.current) dispatch({ type: 'leave-failed', kind, ...(bake === undefined ? {} : { bake }), error: outcome.error });
@@ -182,7 +204,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       if (outcome.notice !== undefined) dispatch({ type: 'mode-error', message: outcome.notice });
       return true;
     },
-    [store, masks, deps, materials, refreshRows, onPicturesChanged],
+    [store, masks, deps, materials, readers, refreshRows, onPicturesChanged],
   );
 
   const removeSet = useCallback(
@@ -234,6 +256,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
     removeSet,
     noteEdited,
     reportModeError,
+    hiddenTexelsFor,
     leave,
     retry,
     discard,

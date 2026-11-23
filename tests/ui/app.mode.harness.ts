@@ -12,6 +12,7 @@ import { storeFailure } from '../../src/projects/storeError';
 import { createIndexedDbVaultStorage, KeyVault } from '../../src/keys';
 import { loadModelAsset } from '../../src/viewport/loadModelAsset';
 import { buildGlb } from '../support/buildGlb';
+import { seedMaskSet } from './seedMaskSet';
 
 export const HARNESS_PASSWORD = 'harness-password-1';
 const HARNESS_KEY = 'harness-api-key-12345';
@@ -228,6 +229,12 @@ async function start(): Promise<void> {
   if (!opened.ok) throw new Error(opened.error.message);
   await seedVault();
   await seedProject(opened.value, withUvs);
+  if (new URLSearchParams(window.location.search).get('seed') === 'mask') {
+    const projects = await opened.value.listProjects(); // `?seed=mask`: one stored albedo and one mask set made by the app's own mask run, for entering a mask set
+    const first = projects.ok ? projects.value[0] : undefined;
+    const loaded = first === undefined ? null : await opened.value.loadProject(first.id);
+    if (first !== undefined && loaded !== null && loaded.ok && loaded.value.setIds.length === 0) await seedMaskSet(opened.value, first.id);
+  }
   const appStore = instrumentStore(opened.value);
   await startApp(document.getElementById('root')!, { backends: backends(), openStore: async () => ({ ok: true, value: appStore }) });
   Object.assign(window, { appStarted: true, probe: createProbe(opened.value) });

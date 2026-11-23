@@ -9,7 +9,7 @@ const plan = (overrides: Partial<MaskPlan> = {}): MaskPlan => ({
   albedoPictureId: 'pic-1',
   describeModelId: 'm',
   userPrompt: '',
-  components: [{ name: 'Body', description: 'the steel body', location: 'centre' }, { name: 'Handle', description: 'wooden handle', location: 'top' }],
+  components: [{ id: 'c-body', name: 'Body', description: 'the steel body', location: 'centre' }, { id: 'c-handle', name: 'Handle', description: 'wooden handle', location: 'top' }],
   palette: paletteFor(2),
   ...overrides,
 });

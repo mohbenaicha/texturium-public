@@ -15,7 +15,7 @@ function twoQuadAsset(): ModelAsset {
   const root = new Group();
   root.add(mesh);
   root.updateMatrixWorld(true);
-  return { root, meshes: [{ mesh, ordinal: 0, full: geometry, hidden: undefined }], textures: [], materials: [], sourceMaterials: [], bounds: { center: new Vector3(), radius: 6 }, dispose: () => undefined };
+  return { root, meshes: [{ mesh, ordinal: 0, sourceMaterial: mesh.material, full: geometry, hidden: undefined }], textures: [], materials: [], sourceMaterials: [], bounds: { center: new Vector3(), radius: 6 }, dispose: () => undefined };
 }
 
 function open() {

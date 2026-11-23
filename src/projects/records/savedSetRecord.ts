@@ -212,7 +212,7 @@ function readSavedSetRecord(raw: RawRecord): SavedSetRecord {
   if (baked) record.baked = baked;
   const maxAngleDeg = readOptional(raw['maxAngleDeg'], (present) => Math.min(MAX_ANGLE_RANGE_DEG.max, Math.max(MAX_ANGLE_RANGE_DEG.min, readNumber(present, 'maxAngleDeg')))); // pulled into the range, like the layer values on load
   if (maxAngleDeg !== undefined) record.maxAngleDeg = maxAngleDeg;
-  const maskPlan = readOptional(raw['maskPlan'], (present) => readMaskPlan(present, 'maskPlan'));
+  const maskPlan = readOptional(raw['maskPlan'], (present) => readMaskPlan(present, 'maskPlan', readNonEmptyText(raw['id'], 'id')));
   if (maskPlan) record.maskPlan = maskPlan;
   checkKindAgrees(record);
   checkImagesAgree(record);

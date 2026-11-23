@@ -30,7 +30,7 @@ function threeElementAsset(): ModelAsset {
   root.updateMatrixWorld(true);
   return {
     root,
-    meshes: [first, second].map((mesh, ordinal) => ({ mesh, ordinal, full: mesh.geometry, hidden: undefined })),
+    meshes: [first, second].map((mesh, ordinal) => ({ mesh, ordinal, sourceMaterial: mesh.material, full: mesh.geometry, hidden: undefined })),
     textures: [],
     materials: [],
     sourceMaterials: [],

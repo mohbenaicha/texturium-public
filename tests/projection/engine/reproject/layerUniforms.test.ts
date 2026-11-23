@@ -1,7 +1,8 @@
 import { DataArrayTexture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { CoreResources } from '../../../../src/projection/engine/reproject/buildCoreResources';
-import { createCameraUniforms, createLayerUniforms } from '../../../../src/projection/engine/reproject/layerUniforms';
+import { createCameraUniforms, createLayerUniforms, createSkipCoverageUniforms } from '../../../../src/projection/engine/reproject/layerUniforms';
+import { FACING_CUTOFF_DEGREES } from '../../../../src/projection/engine/rig/rigTypes';
 import { DEPTH_SLOPE_FACTOR, DEPTH_TOLERANCE, computeTaperWidthPx } from '../../../../src/projection/engine/reproject/reprojectParams';
 import type { RigCameraRecord } from '../../../../src/projection/engine/rig/rigTypes';
 import { createCameraRecord } from '../../../support/fakeRenderer';
@@ -124,5 +125,19 @@ describe('createLayerUniforms', () => {
 
   it('engine R55 resources built without a limit keep the plain facing test (cut cosine 0)', () => {
     expect(createLayerUniforms(resourcesWith()).uCutCos!.value).toBe(0);
+  });
+
+  it('engine R17 the aux skip check counts a texel as covered only up to the 75 degree close-up cutoff, so close-ups that fill grazing texels are kept', () => {
+    const uniforms = createSkipCoverageUniforms(resourcesWith());
+    expect(uniforms.uCutCos!.value).toBeCloseTo(Math.cos((FACING_CUTOFF_DEGREES * Math.PI) / 180), 10);
+    expect(uniforms.uCutCos!.value).toBeGreaterThan(0);
+  });
+
+  it('engine R17 the skip check coverage ignores the set\'s max angle (R55) and shares no cut object with it', () => {
+    const shared = { value: 0.9 };
+    const uniforms = createSkipCoverageUniforms(resourcesWith(shared));
+    expect(uniforms.uCutCos).not.toBe(shared);
+    shared.value = 0.1;
+    expect(uniforms.uCutCos!.value).toBeCloseTo(Math.cos((FACING_CUTOFF_DEGREES * Math.PI) / 180), 10);
   });
 });

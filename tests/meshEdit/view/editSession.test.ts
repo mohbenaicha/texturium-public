@@ -38,7 +38,7 @@ function assetOf(meshes: Mesh[]): ModelAsset {
   root.updateMatrixWorld(true);
   return {
     root,
-    meshes: meshes.map((mesh, ordinal) => ({ mesh, ordinal, full: mesh.geometry, hidden: undefined })),
+    meshes: meshes.map((mesh, ordinal) => ({ mesh, ordinal, sourceMaterial: mesh.material, full: mesh.geometry, hidden: undefined })),
     textures: [],
     materials: [],
     sourceMaterials: [],

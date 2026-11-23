@@ -35,6 +35,22 @@ function parts(patch: Partial<MaskSetParts> = {}): MaskSetParts {
   };
 }
 
+describe('buildMaskSetRecord replaceCurrent (mask-mode R25)', () => {
+  it('mask-mode R25 the plan keeps replaceCurrent when asked, drops it when not, and it survives a save and a read', () => {
+    const on = buildMaskSetRecord(parts({ replaceCurrent: true }));
+    expect(on.maskPlan?.replaceCurrent).toBe(true);
+    const readBack = (set: ReturnType<typeof buildMaskSetRecord>) => {
+      const read = migrateSavedSetRecord(roundTripped({ ...set, schemaVersion: SET_SCHEMA_VERSION, projectId: 'p1' }));
+      if (!read.ok) throw new Error(read.error.message);
+      return read.value.maskPlan;
+    };
+    expect(readBack(on)?.replaceCurrent).toBe(true);
+    const off = buildMaskSetRecord(parts());
+    expect('replaceCurrent' in off.maskPlan!).toBe(false);
+    expect(readBack(buildMaskSetRecord(parts({ replaceCurrent: false })))?.replaceCurrent).toBeUndefined();
+  });
+});
+
 describe('buildMaskSetRecord (mask-generation R15)', () => {
   it('mask-generation R15 the set is of kind mask with its one image, every camera on image 0, no auxiliary view and no enhanced prompt', () => {
     const set = buildMaskSetRecord(parts());
@@ -50,7 +66,8 @@ describe('buildMaskSetRecord (mask-generation R15)', () => {
 
   it('mask-generation R8, R15 component k keeps palette entry k and the plan names the source albedo, the describe model and the trimmed prompt', () => {
     const plan = buildMaskSetRecord(parts()).maskPlan!;
-    expect(plan.components).toEqual(components);
+    expect(plan.components).toEqual(components.map((component) => ({ ...component, id: expect.any(String) })));
+    expect(new Set(plan.components.map((component) => component.id)).size).toBe(components.length); // mask-mode R27: minted, distinct
     expect(plan.palette.map((entry) => entry.label)).toEqual([0, 1, 2]);
     expect(plan.albedoPictureId).toBe('pic-1');
     expect(plan.describeModelId).toBe('gpt-describe');

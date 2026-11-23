@@ -353,7 +353,7 @@ export async function brushBakeFixture(fileName: string, sizePx: number): Promis
   const brush = createBrushMaps(renderer, core.mapSizePx, ledger);
   if (!brush.ok) return { ok: false, errorCode: brush.error.code };
   try {
-    const bake = (withBrush: boolean) => bakeTexture(renderer, geometry, core, aux.target.texture, NEUTRAL_VALUES, sizePx, ledger, {}, withBrush ? brush.value : undefined);
+    const bake = (withBrush: boolean) => bakeTexture(renderer, geometry, core, aux.target.texture, NEUTRAL_VALUES, sizePx, ledger, {}, withBrush ? brush.value : undefined, undefined, { fill: true });
     // Surface points the layer's camera sees: rays parallel to its view direction, from the image centre outwards.
     const mesh = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }));
     const hits = (layer: number): Point[] => {

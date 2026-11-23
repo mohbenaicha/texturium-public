@@ -6,7 +6,7 @@ import { sampleNewSet } from '../../projects/store/storeFixtures';
 
 const OK = { ok: true as const, value: undefined };
 const SET = { ...sampleNewSet('set-1'), schemaVersion: 1, projectId: 'p1' };
-const BAKE: BakeResult = { pixels: new Uint8ClampedArray(16), sizePx: 2, fillStats: {} as BakeResult['fillStats'] };
+const BAKE: BakeResult = { pixels: new Uint8ClampedArray(16), sizePx: 2, touched: new Uint8Array(4), fillStats: {} as BakeResult['fillStats'] };
 const PNG = new Blob(['png']);
 
 const MATERIALS = [{ index: 0, name: 'Body' }, { index: 1, name: 'Cloth' }];

@@ -25,4 +25,13 @@ describe('buildReachMaps', () => {
     expect(layerMax(2)).toBe(1);
     expect(layerMax(0)).toBe(255);
   });
+
+  it('R15 a layer marked as having no image (custom R22) has reach 0 everywhere, so it sees nothing; the others are as before', () => {
+    const t = 64;
+    const layers = Array.from({ length: 6 }, () => new Float32Array(t * t).fill(0.5));
+    const data = buildReachMaps(layers, t, new AllocationLedger(), 'reach maps', [false, true, false, true, false, false]).image.data as Uint8Array;
+    const layerMax = (layer: number) => Math.max(...Array.from(data.subarray(layer * t * t, (layer + 1) * t * t)));
+    expect([layerMax(1), layerMax(3)]).toEqual([0, 0]);
+    expect([layerMax(0), layerMax(2), layerMax(4), layerMax(5)]).toEqual([255, 255, 255, 255]);
+  });
 });

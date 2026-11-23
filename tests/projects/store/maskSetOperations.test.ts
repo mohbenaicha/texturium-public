@@ -7,7 +7,7 @@ const MATCHES = [0, 1, 2].map((k) => ({ material: `mat ${k}`, top3: ['a', 'b', '
 const NEW_VALUES = { v: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4] };
 
 const namedMasks = (labelsBlobKey: string) => ({
-  setId: 'set-1', albedoPictureId: 'pic-1', size: 1024, labelsBlobKey, roughPictureId: null, metalPictureId: null, createdAt: 1,
+  setId: 'set-1', albedoPictureId: 'pic-1', size: 1024, labelsBlobKey, roughPictureId: null, metalPictureId: null, createdAt: 1, componentIds: ['a', 'b'],
   core: { source: 'model' as const, palette: paletteFor(2), feather: 1, rows: [0, 1].map((label) => ({ label, name: 'n', description: 'd', location: 'l', defaultMaterial: 'Steel', top3: [], matchKind: 'generic' as const, material: 'Steel', rough: 0.5, metal: 0, height: 0 })) },
 });
 

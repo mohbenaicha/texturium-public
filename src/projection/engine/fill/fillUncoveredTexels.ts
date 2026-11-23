@@ -259,12 +259,14 @@ function pushIntoLeftoverTexels(sizePx: number, color: Uint8ClampedArray, covere
 
 // R18: texels no view reached are filled from surface neighbours, not UV neighbours. `color` is RGBA (top row first, alpha above
 // 127 marks a mesh texel) and is changed in place; `covered` marks the texels a view reached and is left alone.
-export function fillUncoveredTexels(geometry: BufferGeometry, sizePx: number, color: Uint8ClampedArray, covered: Uint8Array, mode: FillMode = 'average'): FillStats {
+// `filledOut`, when given, receives 1 for every texel this call wrote (engine R56: the bake reports them as touched).
+export function fillUncoveredTexels(geometry: BufferGeometry, sizePx: number, color: Uint8ClampedArray, covered: Uint8Array, mode: FillMode = 'average', filledOut?: Uint8Array): FillStats {
   const welded = weldVertices(geometry);
   const { colours, has } = colourVerticesFromCoveredTexels(geometry, welded, sizePx, color, covered, mode);
   propagateAlongEdges(geometry, welded, colours, has, mode);
   const filled = writeBackByBarycentric(geometry, welded, sizePx, color, covered, colours, has, mode);
   const leftovers = pushIntoLeftoverTexels(sizePx, color, covered, filled, mode);
+  filledOut?.set(filled);
 
   let meshTexels = 0;
   let coveredTexels = 0;

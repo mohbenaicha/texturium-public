@@ -59,19 +59,19 @@ describe('useGenerateHost: channel inputs (normal-map R2)', () => {
   it('normal-map R2 tells the panel the albedo picture of every material and whether it is square', () => {
     const h = harness();
     render(h);
-    expect(h.panel.getState()).toMatchObject({ albedoPictureIds: ['a', 'a'], sourceIsSquare: true });
+    expect(h.panel.getState()).toMatchObject({ albedoInForce: { kind: 'picture', id: 'a' }, sourceIsSquare: true });
   });
 
   it('normal-map R2 a source picture that is not square, an original on one material, or no material list is told as such', () => {
     const wide = harness({}, { pictures: [picture('a', 16, 8)], slots: [slot(0, 'a'), slot(1, 'a')] });
     render(wide);
-    expect(wide.panel.getState()).toMatchObject({ albedoPictureIds: ['a', 'a'], sourceIsSquare: false });
+    expect(wide.panel.getState()).toMatchObject({ albedoInForce: { kind: 'picture', id: 'a' }, sourceIsSquare: false });
     const partial = harness({}, { pictures: [picture('a')], slots: [slot(0, 'a')] });
     render(partial);
-    expect(partial.panel.getState()).toMatchObject({ albedoPictureIds: ['a', null], sourceIsSquare: null });
+    expect(partial.panel.getState()).toMatchObject({ albedoInForce: { kind: 'mixed' }, sourceIsSquare: null });
     const unknown = harness({ materials: null });
     render(unknown);
-    expect(unknown.panel.getState().albedoPictureIds).toBeNull();
+    expect(unknown.panel.getState().albedoInForce).toBeNull();
   });
 
   it('normal-map R3 the albedo being removed while Normal is chosen switches the panel to Albedo', () => {

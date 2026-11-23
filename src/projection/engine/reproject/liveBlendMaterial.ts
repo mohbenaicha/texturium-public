@@ -67,6 +67,10 @@ export function createLiveBlendMaterial(resources: CoreResources, auxBase: Textu
       uUnlit: { value: 0 },
       uUnderlay: { value: getNeutralUnderlayTexture() },
       uMaskOpacity: { value: 1 },
+      uExistingMode: { value: 0 },
+      uExisting: { value: getNeutralUnderlayTexture() },
+      uExistingLabels: { value: getNeutralUnderlayTexture() },
+      uExistingPalette: { value: Array.from({ length: 32 }, () => new Color(0x000000)) },
     },
   });
 }

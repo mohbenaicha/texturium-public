@@ -171,7 +171,11 @@ export async function runLiveMasksProject(args: { apiKey: string; albedoBase64: 
     await controller.load(undefined);
     const bake = await session.bake({ sizePx: SIZE });
     if (!bake.ok) return { ...out, errorMessage: bake.error.message, errorStep: 'bake' };
-    const flow = await bakeMasksFlow(set, bake.value, { store, masks: controller });
+    const flatMaps = async (size: number) => ({
+      rough: { width: size, height: size, channels: 1 as const, data: new Uint8Array(size * size) },
+      metal: { width: size, height: size, channels: 1 as const, data: new Uint8Array(size * size) },
+    });
+    const flow = await bakeMasksFlow(set, bake.value, { store, masks: controller, readStartMaps: flatMaps, hiddenTexels: null });
     await controller.flush();
     const state = controller.state();
     const reloaded = await store.loadProject(projectId);

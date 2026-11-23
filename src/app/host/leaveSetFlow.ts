@@ -12,13 +12,15 @@ export interface LeaveContext {
   session: Pick<ProjectionSession, 'exportState' | 'dispose'>;
   autosave: SetAutosave;
   bake?: BakeResult; // the toolbar's bake, for a Bake
+  hiddenTexels?: Uint8Array | null; // what the toolbar passed to the bake: 1 under a hidden triangle (mask-mode R11)
 }
 
 interface LeaveDeps {
   store: Pick<ProjectStore, 'saveBake' | 'applyPicture' | 'markSetBaked'>;
   encodePng: (result: BakeResult) => Promise<Blob>;
   materials: readonly ModelMaterialRecord[] | null; // the shown model's materials, for applying the bake; null: no model is shown
-  masks?: BakeMasksDeps['masks']; // the project's masks controller: a Bake masks hands it the labels (mask-mode R13)
+  masks?: BakeMasksDeps['masks']; // the project's masks controller: a Bake masks hands it the labels (mask-mode R11)
+  readStartMaps?: BakeMasksDeps['readStartMaps']; // the roughness and metal images in force at the bake size (mask-mode R14)
 }
 
 type LeaveOutcome = { ok: true; notice?: string } | { ok: false; error: RunError };
@@ -39,7 +41,7 @@ export async function runLeaveSet(kind: 'exit' | 'bake', context: LeaveContext, 
   let notice: string | undefined;
   if (kind === 'bake') {
     if (context.bake === undefined) return failure({ category: 'engine', retryable: false, message: 'There is no bake to store.' });
-    const baked = set.kind === 'mask' ? await bakeMasksFlow(set, context.bake, { store: deps.store, masks: deps.masks }) : await saveBakeFlow(set, context.bake, deps); // the one place Bake branches on the kind (mask-mode R11)
+    const baked = set.kind === 'mask' ? await bakeMasksFlow(set, context.bake, { store: deps.store, masks: deps.masks, readStartMaps: deps.readStartMaps, hiddenTexels: context.hiddenTexels ?? null }) : await saveBakeFlow(set, context.bake, deps); // the one place Bake branches on the kind (mask-mode R11)
     if (!baked.ok) return failure(baked.error);
     notice = baked.notice;
   }

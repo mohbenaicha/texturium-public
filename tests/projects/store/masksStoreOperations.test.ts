@@ -5,7 +5,7 @@ import { masksBlobKey } from '../../../src/projects/records/projectMasksRecord';
 import { blobBytes, bytes, createTestStore, sampleNewMaskSet, sampleNewProject } from './storeFixtures';
 
 const masksRecord = (labelsId: string, overrides: Partial<ProjectMasksRecord> = {}): ProjectMasksRecord => ({
-  setId: 'set-1', albedoPictureId: 'pic-1', size: 1024, labelsBlobKey: masksBlobKey(labelsId), roughPictureId: null, metalPictureId: null, createdAt: 1,
+  setId: 'set-1', albedoPictureId: 'pic-1', size: 1024, labelsBlobKey: masksBlobKey(labelsId), roughPictureId: null, metalPictureId: null, componentIds: ['set-1#0', 'set-1#1'], createdAt: 1,
   core: { source: 'model', palette: paletteFor(2), feather: 1, rows: [0, 1].map((label) => ({ label, name: 'n', description: 'd', location: 'l', defaultMaterial: 'Steel', top3: [], matchKind: 'generic' as const, material: 'Steel', rough: 0.5, metal: 0, height: 0 })) },
   ...overrides,
 });

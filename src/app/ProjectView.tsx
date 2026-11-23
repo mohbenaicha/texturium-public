@@ -28,7 +28,8 @@ import { useShellPanels } from './useShellPanels';
 import { useAppliedPictures } from './textures/useAppliedPictures';
 import { useOrphanSetFileSweep } from './generate/useOrphanSetFileSweep';
 import { useOrphanPictureSweep } from './textures/useOrphanPictureSweep';
-import { toPictureTargets } from './generate/findSourceAlbedo';
+import { ownImagesOf, readModelAlbedoOf } from './textures/modelImageReaders';
+import { describeUvNotice } from './describeUvNotice';
 import { loadMaskAlbedo, type MaskAlbedoOutcome } from './generate/loadMaskAlbedo';
 import { ViewportOverlay } from './ViewportOverlay';
 import './ProjectView.css';
@@ -69,7 +70,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   useOrphanPictureSweep({ store, projectId, enabled: modelShown && canWrite });
   useOrphanSetFileSweep({ store, projectId, enabled: modelShown && canWrite });
   const masksPackage = useMasksPackagePrompt(); // mask-generation R5: asked before the first paid call of a mask run; its dialog is drawn with the viewport
-  const generate = useGenerateWiring({ store, projectId, viewport, engineModel: engine.model, project: shownProject, materials, onPicturesChanged: () => void refreshProject(), host, canWrite, reloadModel, reportFull: storage.reportFull, ensureMasksPackage: masksPackage.ensure });
+  const generate = useGenerateWiring({ store, projectId, viewport, engineModel: engine.model, project: shownProject, materials, textures, onPicturesChanged: () => void refreshProject(), host, canWrite, reloadModel, reportFull: storage.reportFull, ensureMasksPackage: masksPackage.ensure });
   useEffect(() => {
     if (host.open !== null) setLeftTab('projections');
   }, [host.open, setLeftTab]);
@@ -87,10 +88,11 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const closeSetup = useCallback(() => setSetupOpen(false), []);
   const readMaskAlbedo = useCallback(async (): Promise<MaskAlbedoOutcome> => { // mask-generation R23: the setup snapshots of Metal-Roughness come from the albedo
     if (materials == null) return { ok: false, error: { category: 'engine', retryable: false, message: 'The model is not ready yet.' } };
-    return loadMaskAlbedo({ projectId, materials: toPictureTargets(materials) }, { store, decodeImage: (blob) => createImageBitmap(blob) });
-  }, [store, projectId, materials]);
+    return loadMaskAlbedo({ projectId, materials: ownImagesOf(textures ?? [], materials) }, { store, decodeImage: (blob) => createImageBitmap(blob), readModelAlbedo: readModelAlbedoOf(textures ?? []) });
+  }, [store, projectId, materials, textures]);
   const meshEdit = useMeshEditMode({ store, projectId, viewport, project: shownProject, modelLoading: loading, canWrite, busy: setOrTaskBlock !== null || setupOpen, reloadModel, adoptProject });
   const hasHiddenParts = !loading && (viewport?.modelAsset()?.meshes.some((mesh) => mesh.hidden !== undefined) ?? false);
+  const uvNotice = describeUvNotice({ hasHiddenParts, hasMasksRecord: project?.masks !== undefined || masks.state !== null });
 
   const taskBlock = taskRunning ? 'Wait for the current task to finish.' : null; // leaving would cancel the run; an unwrap replaces the model mid-export
   useRouteGuard(async () => {
@@ -161,7 +163,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
               masks={masks}
               hasMasksRecord={project?.masks !== undefined || masks.state !== null}
               canWrite={canWrite}
-              {...(host.open?.set.kind === 'mask' ? { confirmBake: confirmReplace.confirm } : {})}
+              {...(host.open?.set.kind === 'mask' && host.open.set.maskPlan?.replaceCurrent === true ? { confirmBake: confirmReplace.confirm } : {})}
             />
           )}
         />
@@ -169,7 +171,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
         {confirmReplace.dialog}
         </>
       }
-      right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} {...(hasHiddenParts ? { uvNotice: 'Hidden parts will be shown.' } : {})} setupLocked={setupOpen} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: () => setSetupOpen(true) })} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
+      right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} {...(uvNotice === null ? {} : { uvNotice })} setupLocked={setupOpen} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: () => setSetupOpen(true) })} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
     />
   );
 }

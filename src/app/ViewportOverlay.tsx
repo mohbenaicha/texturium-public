@@ -82,7 +82,8 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
           bakeSizePx={host.bakeSizePx}
           onEdited={host.noteEdited}
           onExit={async () => void (await host.leave('exit'))}
-          onBake={async (result) => void (await host.leave('bake', result))}
+          hiddenTexelsFor={host.hiddenTexelsFor}
+          onBake={async (result, hiddenTexels) => void (await host.leave('bake', result, hiddenTexels))}
           onError={host.reportModeError}
           {...(confirmBake === undefined ? {} : { confirmBake })}
           inputLocked={inputLocked}

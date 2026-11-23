@@ -143,7 +143,7 @@ export async function bakeFixture(fileName: string, auxCount: number, sizePx: nu
   if ('errorCode' in prepared) return { ok: false, errorCode: prepared.errorCode };
   const { renderer, geometry, core, aux, ledger } = prepared;
   try {
-    const bake = (values: number[]) => bakeTexture(renderer, geometry, core, aux.target.texture, values, sizePx, ledger);
+    const bake = (values: number[]) => bakeTexture(renderer, geometry, core, aux.target.texture, values, sizePx, ledger, {}, undefined, undefined, { fill: true });
     const ledgerBefore = snapshotLedger(ledger);
     ledger.resetWatch();
     const first = bake(NEUTRAL);
@@ -247,7 +247,7 @@ export async function compareBakeToPreview(fileName: string, auxCount: number, s
   if ('errorCode' in prepared) return { ok: false, errorCode: prepared.errorCode };
   const { renderer, geometry, core, aux, ledger, cameras } = prepared;
   try {
-    const baked = bakeTexture(renderer, geometry, core, aux.target.texture, NEUTRAL, sizePx, ledger);
+    const baked = bakeTexture(renderer, geometry, core, aux.target.texture, NEUTRAL, sizePx, ledger, {}, undefined, undefined, { fill: true });
     if (!baked.ok) return { ok: false, errorCode: baked.error.code };
     const debug = buildDebugProjection(renderer, geometry, core, cameras.slice(6), 2048, ledger);
     if (!debug.ok) return { ok: false, errorCode: debug.error.code };
@@ -426,7 +426,7 @@ export async function overlapFixture(fileName: string, auxCount: number, bakeSiz
     if (!table.ok) return { ok: false, errorCode: table.error.code };
     const { area, meanG } = table.value;
     const equalized = equalizeActiveLayers(createDefaultLayerValues(), [true, true, true, true, true, true], 1, table.value);
-    const bake = (values: number[]) => bakeTexture(renderer, geometry, core, aux.target.texture, values, bakeSizePx, ledger);
+    const bake = (values: number[]) => bakeTexture(renderer, geometry, core, aux.target.texture, values, bakeSizePx, ledger, {}, undefined, undefined, { fill: true });
     const defaultBake = bake(createDefaultLayerValues().v);
     const equalizedBake = bake(equalized.v);
     if (!defaultBake.ok || !equalizedBake.ok) return { ok: false, errorCode: 'internal' };

@@ -18,7 +18,7 @@ function setup(outcome: MaskOutcome | ((deps: MaskRunDeps, inputs: MaskRunInputs
   panel.getState().setCatalog({ gemini: [known('gemini', 'gemini-nano-banana-2.1'), known('gemini', 'gemini-3.8-flash')], openai: [], openrouter: [] });
   panel.getState().setHasKey('gemini', true);
   panel.getState().selectModel('gemini', 'gemini-nano-banana-2.1');
-  panel.getState().setSceneState({ hasModel: true, hasUvs: true, albedoPictureIds: ['a', 'a'], sourceIsSquare: true });
+  panel.getState().setSceneState({ hasModel: true, hasUvs: true, albedoInForce: { kind: 'picture', id: 'a' }, sourceIsSquare: true });
   panel.getState().setChannel('metal-rough');
   panel.getState().setPrompt('a worn chest');
   prepare(panel);
@@ -61,6 +61,15 @@ describe('runMaskAction (mask-generation R1, R2, R11, R13)', () => {
       materials: MATERIALS,
     });
     expect(h.seen[0]!.atlasSizePx).toBeGreaterThan(0);
+  });
+
+  it('mask-mode R25 the Replace current masks switch reaches the run as replaceCurrent, and off sends nothing', async () => {
+    const on = setup(success(), {}, (panel) => panel.getState().setReplaceCurrentMasks(true));
+    await runMaskAction('p1', on.deps);
+    expect(on.seen[0]!.replaceCurrent).toBe(true);
+    const off = setup(success());
+    await runMaskAction('p1', off.deps);
+    expect('replaceCurrent' in off.seen[0]!).toBe(false);
   });
 
   it('mask-generation R2 a saved tile border and the albedo atlas render play no part in the inputs', async () => {

@@ -18,6 +18,7 @@ const masks = (patch: Json = {}): Json => ({
   labelsBlobKey: masksBlobKey('m1'),
   roughPictureId: 'pic-r',
   metalPictureId: 'pic-m',
+  componentIds: ['set-2#0', 'set-2#1', 'set-2#2'],
   core: { source: 'model', palette: paletteFor(3), feather: 1, rows: [row(0), row(1), row(2)] },
   createdAt: 1_700_000_000_000,
   ...patch,
@@ -37,10 +38,10 @@ const failureOf = (raw: Json) => {
 };
 
 describe('the project masks record (mask-mode R22)', () => {
-  it('mask-mode R22 the project schema is 4 and a version 3 project (no masks) reads as before', () => {
-    expect(PROJECT_SCHEMA_VERSION).toBe(4);
+  it('mask-mode R22 the project schema is 5 and a version 3 project (no masks) reads as before', () => {
+    expect(PROJECT_SCHEMA_VERSION).toBe(5);
     const result = read({ ...(roundTripped(sampleProjectRecord()) as Json), schemaVersion: 3 });
-    expect(result.ok && result.value.schemaVersion).toBe(4);
+    expect(result.ok && result.value.schemaVersion).toBe(5);
     expect(result.ok && 'masks' in result.value).toBe(false);
   });
 

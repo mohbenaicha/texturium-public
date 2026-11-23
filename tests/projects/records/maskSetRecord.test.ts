@@ -6,7 +6,7 @@ import { sampleNewSet } from '../store/storeFixtures';
 
 type Json = Record<string, unknown>;
 
-const component = (n: number) => ({ name: `part ${n}`, description: `what part ${n} is`, location: `where part ${n} is` });
+const component = (n: number) => ({ id: `set-1#${n}`, name: `part ${n}`, description: `what part ${n} is`, location: `where part ${n} is` });
 const plan = (count = 3, patch: Json = {}): Json => ({
   albedoPictureId: 'pic-1',
   describeModelId: 'gpt-image-2.5-sunburst',

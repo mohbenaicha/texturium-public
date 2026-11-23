@@ -1,4 +1,4 @@
-import { albedoToGrey, createWorkerEmbedder, startMaskJob, type Component, type PixelImage } from '../../materialMasks';
+import { albedoToGrey, createWorkerEmbedder, startMaskJob, type BakedMaps, type Component, type PixelImage } from '../../materialMasks';
 import { loadBaseMaterials } from '../../materialMasks/table/loadBaseMaterials';
 import { loadMaterialVectors } from '../../materialMasks/table/loadMaterialVectors';
 import type { PictureTarget, ProjectStore } from '../../projects/ProjectStore';
@@ -36,6 +36,27 @@ async function loadAlbedoGrey(store: ProjectStore, projectId: string, pictureId:
   }
 }
 
+/** One owned picture as grey bytes at `size` x `size`; null when the picture or its file is gone or has another size. */
+async function loadOwnedGrey(store: ProjectStore, projectId: string, pictures: readonly { id: string; blobKey: string }[], id: string | null, size: number): Promise<PixelImage | null> {
+  const picture = id === null ? undefined : pictures.find((candidate) => candidate.id === id);
+  if (picture === undefined) return null;
+  const blob = await store.readBlob(projectId, picture.blobKey);
+  const grey = blob === null ? null : await readGreyBytes(blob, size);
+  return grey === null ? null : { width: size, height: size, channels: 1, data: grey.bytes };
+}
+
+/** The record's two owned pictures as stored (mask-mode R14); null unless both can be read, so a half-known start is never used. */
+async function loadOwnedMaps(store: ProjectStore, projectId: string, ids: { rough: string | null; metal: string | null }, size: number): Promise<BakedMaps | null> {
+  try {
+    const loaded = await store.loadProject(projectId);
+    if (!loaded.ok) return null;
+    const [rough, metal] = await Promise.all([loadOwnedGrey(store, projectId, loaded.value.pictures, ids.rough, size), loadOwnedGrey(store, projectId, loaded.value.pictures, ids.metal, size)]);
+    return rough === null || metal === null ? null : { rough, metal };
+  } catch {
+    return null;
+  }
+}
+
 /** The real ports of the masks controller: the bake runs in the mask worker, the matches use the shipped table, the PNGs go through a canvas. */
 export function createMasksPorts({ store, projectId, materials }: PortsOptions): MasksControllerPorts {
   const embedder = createWorkerEmbedder();
@@ -47,9 +68,10 @@ export function createMasksPorts({ store, projectId, materials }: PortsOptions):
     now: () => Date.now(),
     loadTable: loadBaseMaterials,
     matchNow: (components: readonly Component[]) => startMaskMatching(components, { loadTable: loadBaseMaterials, loadVectors: loadMaterialVectors, embedder }).done,
-    bake: ({ labels, record, grey, edges }) => startMaskJob('bake', { labels, record, ...(grey === undefined ? {} : { grey }), edges }),
+    bake: ({ labels, record, grey, edges, base, keep }) => startMaskJob('bake', { labels, record, ...(grey === undefined ? {} : { grey }), edges, ...(base === undefined ? {} : { base }), ...(keep === undefined ? {} : { keep }) }),
     encodeGrey: encodeGreyPng,
     decodeLabels: async (blob) => (await readGreyBytes(blob))?.bytes ?? null,
-    loadGrey: (pictureId, size) => loadAlbedoGrey(store, projectId, pictureId, size),
+    loadOwnedMaps: (ids, size) => loadOwnedMaps(store, projectId, ids, size),
+    loadGrey: (pictureId, size) => (pictureId === null ? Promise.resolve(null) : loadAlbedoGrey(store, projectId, pictureId, size)),
   };
 }
