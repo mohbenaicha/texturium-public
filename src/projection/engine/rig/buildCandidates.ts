@@ -11,7 +11,7 @@ const CORE_VIEWS: ReadonlyArray<readonly [number, number, string]> = [
   [0, -90, 'Bottom'],
 ];
 
-function createCandidate(
+export function createCandidate(
   center: Vector3,
   radius: number,
   azimuthDeg: number,

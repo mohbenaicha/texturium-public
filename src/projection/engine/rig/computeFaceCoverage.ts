@@ -40,6 +40,23 @@ export function computeFaceAreasAndNormals(geometry: BufferGeometry): FaceAreasA
   return { count, areas, normals, totalArea };
 }
 
+// R56: the mean of each triangle's corners, 3 per face, in the same face order.
+export function computeFaceCentres(geometry: BufferGeometry): Float32Array {
+  const position = geometry.getAttribute('position');
+  const index = geometry.index;
+  const count = (index ? index.count : position.count) / 3;
+  const centres = new Float32Array(count * 3);
+  for (let face = 0; face < count; face += 1) {
+    for (let k = 0; k < 3; k += 1) {
+      const corner = index ? index.getX(face * 3 + k) : face * 3 + k;
+      centres[face * 3] = centres[face * 3]! + position.getX(corner) / 3;
+      centres[face * 3 + 1] = centres[face * 3 + 1]! + position.getY(corner) / 3;
+      centres[face * 3 + 2] = centres[face * 3 + 2]! + position.getZ(corner) / 3;
+    }
+  }
+  return centres;
+}
+
 // Share of the total surface area (percent, 2 decimals) touched by any flag set in sets[from, to).
 export function computeUnionAreaPct(sets: Uint8Array[], faceAreas: Float32Array, from = 0, to = sets.length): number {
   const union = new Uint8Array(faceAreas.length);

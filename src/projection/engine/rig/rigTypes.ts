@@ -34,6 +34,7 @@ export interface SelectionOptions {
   extraCandidates: boolean;
   enabledCores?: number[]; // custom R10: the core views that have an image; their coverage is the baseline (all when absent)
   minAux?: number; // custom R10: at least this many aux views (10 for the aux sheet)
+  closeUps?: number; // R56: how many close-up aux views replace the whole-model aux views; 0 or absent keeps the whole-model selection
 }
 
 export const DEFAULT_SELECTION_OPTIONS: SelectionOptions = {
@@ -42,7 +43,13 @@ export const DEFAULT_SELECTION_OPTIONS: SelectionOptions = {
   minGainPct: 0.5,
   maxAux: 30,
   extraCandidates: false,
+  closeUps: 24,
 };
+
+// R56: the close-up window's half-width as a share of the whole-model half, how many view directions are tried, and how many window centres per direction.
+export const CLOSE_UP_HALF_RATIO = 0.25;
+export const CLOSE_UP_DIRECTIONS = 128;
+export const CLOSE_UP_CENTRES = 120;
 
 export type SelectionStopReason = 'goal' | 'count' | 'cap' | 'exhausted' | 'no-gain' | 'min-gain';
 
