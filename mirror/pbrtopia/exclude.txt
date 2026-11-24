@@ -37,13 +37,6 @@ tests/support/createNodeXAtlasApi.ts
 tests/support/fakeRenderer.ts
 tests/support/imageSourceFixture.ts
 tests/support/sphereModel.ts
-# Surface-edit test support and its lint test (they import src/surfaceEdit, which is texturium's own).
-tests/support/CpuPictureSurface.ts
-tests/support/buildTestMesh.ts
-tests/support/referenceClone.ts
-tests/support/referenceCommit.ts
-tests/support/sampledShapeDistance.ts
-tests/lint/surfaceEditOperations.test.ts
 # Tests that read texturium's own app files, or its package.json scripts.
 tests/shell/floatingLayout.test.ts
 tests/storage-desktop/importGraph.test.ts
