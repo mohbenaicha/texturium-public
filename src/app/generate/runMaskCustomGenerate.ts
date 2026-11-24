@@ -33,6 +33,7 @@ export interface MaskCustomInputs {
   materials: SourceMaterial[];
   replaceCurrent?: boolean; // mask-mode R25: written into the set's plan
   resume?: MaskCustomCheckpoint;
+  keepWithout?: boolean; // mask-generation R22: with `resume`, build the set from the sheets that came back and ask no model again
 }
 
 // What a failed run produced so far; Retry passes it back so no step is repeated (mask-generation R22).
@@ -42,6 +43,7 @@ export interface MaskCustomCheckpoint {
   trims?: FractionRect[];
   labelledSheet?: Blob;
   components?: Component[];
+  describedBy?: EnhancerChoice; // the model that described the materials: Keep without records it, so it needs no describe model of its own (R22)
   sheets: SheetProgress[];
 }
 
@@ -86,8 +88,11 @@ export async function runMaskCustomGenerate(given: MaskCustomInputs, deps: MaskC
   if (interrupted) return stop(interrupted);
   const source = await readSourceAlbedo(inputs, deps);
   if (!source.ok) return stop(source.error);
-  const unlocked = await deps.keys.ensureUnlocked();
-  if (!unlocked.ok) return stop(runErrorFromKey(unlocked.error));
+  if (inputs.keepWithout === true && checkpoint.components === undefined) return stop({ category: 'engine', retryable: false, message: 'The description of the failed run is missing, so nothing can be kept.' });
+  if (inputs.keepWithout !== true) {
+    const unlocked = await deps.keys.ensureUnlocked(); // R22: Keep without asks nothing from a provider, so it does not unlock the vault
+    if (!unlocked.ok) return stop(runErrorFromKey(unlocked.error));
+  }
   if (checkpoint.components === undefined) await deps.ensureMasksPackage();
 
   const captured = await captureViews(inputs, plan, source.value.blob, checkpoint, deps);
@@ -100,23 +105,29 @@ export async function runMaskCustomGenerate(given: MaskCustomInputs, deps: MaskC
     if (refused) return stop(refused);
     const failed = await describeMaterials(inputs, deps, checkpoint.labelledSheet!, checkpoint);
     if (failed) return stop(failed.error);
+    checkpoint.describedBy = inputs.describe;
   }
   const components = checkpoint.components!;
   deps.onComponents(components.map((component, index) => ({ ...component, hex: paletteFor(components.length)[index]!.hex })));
   matching = startMaskMatching(components, deps.matching); // R12: in the background, never awaited here
 
-  const refused = begin('generate');
-  if (refused) return stop(refused);
-  const failure = await generateSheets(jobs, components, checkpoint, deps);
-  if (failure !== null) {
-    step = failure.step;
-    return stop(failure.error, failure.sheets);
+  const hasImage = (job: SheetJob): boolean => checkpoint.sheets[job.index]?.image !== undefined && checkpoint.sheets[job.index]?.captured !== undefined; // what keepCustomSet writes
+  if (inputs.keepWithout === true) {
+    if (!jobs.some(hasImage)) return stop({ category: 'engine', retryable: false, message: 'No image came back, so nothing can be kept.' }); // R22: nothing to keep
+  } else {
+    const refused = begin('generate');
+    if (refused) return stop(refused);
+    const failure = await generateSheets(jobs, components, checkpoint, deps);
+    if (failure !== null) {
+      step = failure.step;
+      return stop(failure.error, failure.sheets);
+    }
   }
 
   const finishing = begin('validate');
   if (finishing) return stop(finishing);
-  const kept = await keepSheets(inputs, source.value, components, matching, jobs, measurements, checkpoint, deps);
-  return kept.ok ? kept : stop(kept.error);
+  const kept = await keepSheets({ ...inputs, describe: checkpoint.describedBy ?? inputs.describe }, source.value, components, matching, jobs, measurements, checkpoint, deps);
+  return kept.ok ? kept : stop(kept.error, inputs.keepWithout === true ? jobs.filter((job) => !hasImage(job)).map((job) => job.index) : []); // R22: Keep without stays offered
 }
 
 type CaptureOutcome = { ok: true; value: { jobs: SheetJob[]; measurements: RunMeasurements } } | { ok: false; error: RunError };

@@ -148,3 +148,102 @@ describe('runMaskCustomGenerate: the set, Retry and Cancel (mask-generation R22)
     expect(calls.log).not.toContain('record');
   });
 });
+
+describe('runMaskCustomGenerate: Keep without image N (mask-generation R22, amended 2026-11-24)', () => {
+  type SavedMaskSet = { kind: string; images: unknown[]; sheetRequests: unknown[]; cameras: { imageIndex: number | null }[]; maskPlan: { describeModelId: string } };
+
+  const failFirst = async (failing: string[], options: Parameters<typeof makeMaskCustomRun>[0] = {}) => {
+    const first = makeMaskCustomRun({ failGenerationOf: failing, ...options });
+    const failed = await runMaskCustomGenerate(first.inputs(plan()), first.deps);
+    if (failed.ok) throw new Error('expected a failure');
+    return failed;
+  };
+  const keepRun = async (failed: Awaited<ReturnType<typeof failFirst>>, options: Parameters<typeof makeMaskCustomRun>[0] & { saveFails?: boolean } = {}, over: Parameters<ReturnType<typeof makeMaskCustomRun>['inputs']>[1] = {}) => {
+    const { saveFails = false, ...runOptions } = options;
+    const keep = makeMaskCustomRun(runOptions);
+    const saved: SavedMaskSet[] = [];
+    const saveSet = async (_project: string, record: never) => {
+      if (saveFails) return { ok: false as const, error: { code: 'storage-unavailable' as const, message: 'The disk is not available.' } };
+      saved.push(record);
+      keep.calls.log.push('record');
+      return { ok: true as const, value: undefined };
+    };
+    const store = { ...keep.deps.store, saveSet } as typeof keep.deps.store;
+    const outcome = await runMaskCustomGenerate(keep.inputs(plan(), { resume: failed.checkpoint, keepWithout: true, ...over }), { ...keep.deps, store });
+    return { keep, saved, outcome };
+  };
+
+  it('mask-generation R22 Keep without builds the mask set from the sheets that came back, asks no model, and leaves the failed cameras unassigned', async () => {
+    const failed = await failFirst([SHEET_B]);
+    const { keep, saved, outcome } = await keepRun(failed);
+    if (!outcome.ok) throw new Error(outcome.error.message);
+    expect(keep.calls.requests).toEqual([]);
+    expect(keep.mask.describeCalls).toHaveLength(0);
+    expect(saved[0]!.kind).toBe('mask');
+    expect(saved[0]!.images).toHaveLength(2);
+    expect(saved[0]!.sheetRequests).toHaveLength(2);
+    expect(saved[0]!.cameras.map((camera) => camera.imageIndex)).toEqual([0, null, null, null, 1, 1]);
+  });
+
+  it('mask-generation R22 Keep without is allowed when the first image failed: no mask image depends on another', async () => {
+    const failed = await failFirst([SHEET_A]);
+    expect(failed.failedSheets).toEqual([0]);
+    const { saved, outcome } = await keepRun(failed);
+    if (!outcome.ok) throw new Error(outcome.error.message);
+    expect(saved[0]!.images).toHaveLength(2);
+    expect(saved[0]!.cameras.map((camera) => camera.imageIndex)).toEqual([null, 0, null, 0, 1, 1]);
+  });
+
+  it('mask-generation R22 Keep without needs no key, no unlocked vault and no describe model: nothing is asked of any provider', async () => {
+    const failed = await failFirst([SHEET_B]);
+    const { keep, outcome } = await keepRun(failed, { locked: true, missingKeys: ['openai', 'gemini'] });
+    if (!outcome.ok) throw new Error(outcome.error.message);
+    expect(keep.deps.keys.ensureUnlocked).not.toHaveBeenCalled();
+    expect(keep.calls.requests).toEqual([]);
+    expect(keep.mask.describeCalls).toEqual([]);
+  });
+
+  it('mask-generation R22 Keep without with no validated image is refused and saves nothing', async () => {
+    const failed = await failFirst([SHEET_A, SHEET_B, SHEET_C]);
+    const { keep, outcome } = await keepRun(failed);
+    expect(outcome).toMatchObject({ ok: false, failedSheets: [] });
+    expect(keep.calls.log).not.toContain('record');
+    expect(keep.calls.requests).toEqual([]);
+  });
+
+  it('mask-generation R22 Keep without with no components in the checkpoint is refused and nothing is requested', async () => {
+    const failed = await failFirst([SHEET_B]);
+    const withoutComponents = { ...failed, checkpoint: { ...failed.checkpoint } };
+    delete withoutComponents.checkpoint.components;
+    const { keep, outcome } = await keepRun(withoutComponents);
+    expect(outcome).toMatchObject({ ok: false });
+    expect(keep.calls.requests).toEqual([]);
+    expect(keep.mask.describeCalls).toEqual([]);
+    expect(keep.calls.log).not.toContain('record');
+  });
+
+  it('mask-generation R22 a Keep without that fails to save names the sheets without an image again, so it stays offered', async () => {
+    const failed = await failFirst([SHEET_B]);
+    const { keep, outcome } = await keepRun(failed, { saveFails: true });
+    expect(outcome).toMatchObject({ ok: false, failedSheets: [1] });
+    expect(keep.calls.requests).toEqual([]);
+  });
+
+  it('mask-generation R22 a failed Keep without leaves the checkpoint\'s used inputs and describing model as they were, so Retry is not locked to either', async () => {
+    const failed = await failFirst([SHEET_B]);
+    const used = failed.checkpoint.used;
+    const describedBy = failed.checkpoint.describedBy;
+    const { outcome } = await keepRun(failed, { saveFails: true }, { describe: { provider: 'openai', modelId: 'another-model' } });
+    if (outcome.ok) throw new Error('expected a failure');
+    expect(outcome.checkpoint.used).toEqual(used);
+    expect(outcome.checkpoint.describedBy).toEqual(describedBy);
+  });
+
+  it('mask-generation R22 the checkpoint records the model that described, and the kept set uses it, not the one the panel names later', async () => {
+    const failed = await failFirst([SHEET_B]);
+    expect(failed.checkpoint.describedBy).toEqual({ provider: 'openai', modelId: 'gpt-6-luna' });
+    const { saved, outcome } = await keepRun(failed, {}, { describe: { provider: 'openai', modelId: 'another-model' } });
+    if (!outcome.ok) throw new Error(outcome.error.message);
+    expect(saved[0]!.maskPlan.describeModelId).toBe('gpt-6-luna');
+  });
+});

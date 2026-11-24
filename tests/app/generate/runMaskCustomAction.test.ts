@@ -69,7 +69,56 @@ describe('runMaskCustomAction (mask-generation R17-R22)', () => {
     expect(noPlan.run).not.toHaveBeenCalled();
   });
 
-  it('mask-generation R22 a failed run shows the error with no Keep without, and returns the checkpoint and the row for Retry', async () => {
+  const imageOf = { image: {}, captured: {} } as never;
+  const failedWithImage = (): Extract<MaskCustomOutcome, { ok: false }> => ({
+    ok: false, error: { category: 'engine', retryable: true, message: 'boom' }, step: 'generate', failedSheets: [1],
+    checkpoint: { sheets: [imageOf, {}], components: [], describedBy: { provider: 'gemini', modelId: 'gemini-3.8-flash' }, used: { plan: PLAN, prompt: 'a worn chest', enhancerImageMaxPx: 768 } },
+  });
+
+  it('mask-generation R22 a failed run with at least one validated image puts the failed sheets in the panel, for Keep without', async () => {
+    const h = setup(failedWithImage());
+    const retry = await runMaskCustomAction('p1', h.deps);
+    expect(h.panel.getState()).toMatchObject({ status: 'failed', failedSheets: [1] });
+    expect(retry).toMatchObject({ checkpoint: { sheets: [imageOf, {}] } });
+  });
+
+  it('mask-generation R22 Keep without asks the run to keep the validated sheets, on the failed run\'s plan and describe model, though keys, describe model and plan are gone', async () => {
+    const first = failedWithImage();
+    const h = setup(success());
+    h.panel.getState().setHasKey('gemini', false);
+    h.panel.getState().confirmCustomPlan({ sheets: [], aux: null });
+    const resume = { checkpoint: first.checkpoint, logId: 'row-1' };
+    expect(await runMaskCustomAction('p1', { ...h.deps, resume, keepWithout: true })).toBeNull();
+    expect(h.run).toHaveBeenCalledTimes(1);
+    expect(h.seen[0]).toMatchObject({ keepWithout: true, plan: PLAN, describe: { provider: 'gemini', modelId: 'gemini-3.8-flash' }, resume: first.checkpoint });
+    expect(h.panel.getState().notice).toBeNull();
+    expect(h.enterGenerated).toHaveBeenCalledTimes(1);
+  });
+
+  it('mask-generation R22 Keep without needs Custom mode and the failed run\'s checkpoint: outside Custom, or with none, it does nothing and says why', async () => {
+    const resume = { checkpoint: failedWithImage().checkpoint, logId: 'row-1' };
+    const standard = setup(success());
+    standard.panel.getState().setMode('standard');
+    expect(await runMaskCustomAction('p1', { ...standard.deps, resume, keepWithout: true })).toBe(resume);
+    expect(standard.run).not.toHaveBeenCalled();
+    expect(standard.panel.getState().notice).not.toBeNull();
+
+    const bare = setup(success());
+    expect(await runMaskCustomAction('p1', { ...bare.deps, keepWithout: true })).toBeNull();
+    expect(bare.run).not.toHaveBeenCalled();
+  });
+
+  it('mask-generation R22 Keep without on a checkpoint that lost its describing model or plan runs nothing, says why and keeps the checkpoint for Retry', async () => {
+    const h = setup(success());
+    const checkpoint = { ...failedWithImage().checkpoint };
+    delete checkpoint.describedBy;
+    const resume = { checkpoint, logId: 'row-1' };
+    expect(await runMaskCustomAction('p1', { ...h.deps, resume, keepWithout: true })).toBe(resume);
+    expect(h.run).not.toHaveBeenCalled();
+    expect(h.panel.getState().notice).toBe('The failed run cannot be kept: its description is missing.');
+  });
+
+  it('mask-generation R22 a failed run with no validated image leaves failedSheets empty, and returns the checkpoint and the row for Retry', async () => {
     const h = setup(failed());
     const retry = await runMaskCustomAction('p1', h.deps);
     expect(h.panel.getState()).toMatchObject({ status: 'failed', failedSheets: [] });

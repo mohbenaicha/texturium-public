@@ -77,7 +77,7 @@ describe('useGenerateHost: the custom mask run (mask-generation R17, R21, R22)',
     expect(deps.engine.captureLabelledSheet).toBe(h.captureLabelledSheet);
   });
 
-  it('mask-generation R22 a failed custom mask run is retried by Retry with its checkpoint and shows no Keep without; Cancel aborts the open request', async () => {
+  it('mask-generation R22 a failed custom mask run is retried by Retry with its checkpoint and shows no Keep without when no image came back; Cancel aborts the open request', async () => {
     const h = harness();
     const hook = renderHook((props: GenerateHostOptions) => useGenerateHost(props), { initialProps: h.options });
     h.prepare();
@@ -90,5 +90,26 @@ describe('useGenerateHost: the custom mask run (mask-generation R17, R21, R22)',
     act(() => hook.result.current.onRetry());
     await waitFor(() => expect(h.runs).toHaveLength(2));
     expect(h.runs[1]!.inputs.resume?.components).toHaveLength(1);
+  });
+
+  it('mask-generation R22 Keep without starts a custom mask run with keepWithout and the failed run\'s checkpoint, and Retry still starts one without it', async () => {
+    const h = harness();
+    const hook = renderHook((props: GenerateHostOptions) => useGenerateHost(props), { initialProps: h.options });
+    h.prepare();
+    act(() => hook.result.current.onGenerate());
+    await waitFor(() => expect(h.runs).toHaveLength(1));
+    const checkpoint = { sheets: [{ image: {}, captured: {} }, {}], components: [], describedBy: { provider: 'gemini', modelId: 'gemini-3.8-flash' }, used: { plan: PLAN, prompt: '', enhancerImageMaxPx: 1024 } } as never;
+    const failed: MaskCustomOutcome = { ok: false, error: { category: 'engine', retryable: true, message: 'boom' }, step: 'generate', failedSheets: [1], checkpoint };
+    await act(async () => h.runs[0]!.finish(failed));
+    expect(h.panel.getState().failedSheets).toEqual([1]);
+
+    act(() => hook.result.current.onKeepWithout());
+    await waitFor(() => expect(h.runs).toHaveLength(2));
+    expect(h.runs[1]!.inputs).toMatchObject({ keepWithout: true, resume: checkpoint });
+    await act(async () => h.runs[1]!.finish(failed));
+
+    act(() => hook.result.current.onRetry());
+    await waitFor(() => expect(h.runs).toHaveLength(3));
+    expect(h.runs[2]!.inputs.keepWithout).toBeUndefined();
   });
 });

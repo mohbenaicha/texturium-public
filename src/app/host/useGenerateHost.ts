@@ -124,7 +124,7 @@ export interface GenerateHostOptions {
 export interface GenerateHost {
   onGenerate: () => void;
   onRetry: () => void;
-  onKeepWithout: () => void; // custom R29: build the set from the images that came back
+  onKeepWithout: () => void; // custom R29, mask-generation R22: build the set from the images that came back
   onCancel: () => void;
   onGenerateUv: (options: UvOptions) => void;
   onPreviewAtlas: () => Promise<PreviewAtlasOutcome>;
@@ -343,7 +343,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
   }, []);
 
   // mask-generation R17-R22: the same run in custom mode: the plan's sheets are each drawn from the albedo and decomposed in one call. Retry passes the checkpoint back.
-  const startMaskCustomRun = useCallback(async (resume: RetryMaskCustomState | null): Promise<void> => {
+  const startMaskCustomRun = useCallback(async (resume: RetryMaskCustomState | null, keepWithout: boolean): Promise<void> => {
     const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, materials: shown, textures, runLog, ensureMasksPackage, deps = defaultDeps } = latest.current;
     if (viewport === null || model === null || shown == null) return;
     const mine = new AbortController();
@@ -382,6 +382,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
       makePreview: deps.makePreview,
       now: () => deps.now().getTime(),
       ...(resume === null ? {} : { resume }),
+      ...(keepWithout ? { keepWithout } : {}),
     });
     if (visit.current === token) retryMaskCustom.current = kept;
     if (controller.current === mine) controller.current = null;
@@ -395,21 +396,22 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
     retryMaskCustom.current = null;
     const { channel, mode } = latest.current.panel.getState();
     if (channel === 'normal') void startNormalRun(null);
-    else if (channel === 'metal-rough' && mode === 'custom') void startMaskCustomRun(null);
+    else if (channel === 'metal-rough' && mode === 'custom') void startMaskCustomRun(null, false);
     else if (channel === 'metal-rough') void startMaskRun(null);
     else if (channel === 'albedo' && latest.current.panel.getState().mode === 'custom') void startCustomRun(null, false);
     else if (channel === 'albedo') void startRun(null);
   }, [startRun, startCustomRun, startNormalRun, startMaskRun, startMaskCustomRun]);
   const onRetry = useCallback(() => {
-    if (retryMaskCustom.current !== null) void startMaskCustomRun(retryMaskCustom.current);
+    if (retryMaskCustom.current !== null) void startMaskCustomRun(retryMaskCustom.current, false);
     else if (retryMask.current !== null) void startMaskRun(retryMask.current);
     else if (retryNormal.current !== null) void startNormalRun(retryNormal.current);
     else if (retryCustom.current !== null) void startCustomRun(retryCustom.current, false);
     else void startRun(retry.current);
   }, [startRun, startCustomRun, startNormalRun, startMaskRun, startMaskCustomRun]);
   const onKeepWithout = useCallback(() => {
-    if (retryCustom.current !== null) void startCustomRun(retryCustom.current, true);
-  }, [startCustomRun]);
+    if (retryMaskCustom.current !== null) void startMaskCustomRun(retryMaskCustom.current, true);
+    else if (retryCustom.current !== null) void startCustomRun(retryCustom.current, true);
+  }, [startCustomRun, startMaskCustomRun]);
   const onCancel = useCallback(() => controller.current?.abort(), []);
 
   // R38: the atlas a run with the panel's size and render would send; no run, no provider, no log row.
