@@ -1,5 +1,6 @@
 node_modules/
 builds/
+.mirror-check/
 test-results/
 playwright-report/
 coverage/

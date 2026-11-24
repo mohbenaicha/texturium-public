@@ -1,13 +1,20 @@
 #!/bin/sh
-# Runs the whole test suite before a push to main and reports the result; it never blocks the push
-# (the suite has known failures; specs/app/mirror R4). Enable once per clone: git config core.hooksPath .githooks
+# Before a push to main: stops the push when the mirror checks fail, then runs the whole suite and reports it without blocking
+# (the suite has known failures; specs/app/mirror R4, R4a). Enable once per clone: git config core.hooksPath .githooks
+# PRE_PUSH_MIRROR_CHECK and PRE_PUSH_SUITE replace the two commands (the hook tests use them).
 pushes_main=0
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$remote_ref" = "refs/heads/main" ] && pushes_main=1
 done
 [ "$pushes_main" = 1 ] || exit 0
 
+echo "pre-push: checking that the pbrtopia mirror builds, typechecks and passes the split check..."
+if ! sh -c "${PRE_PUSH_MIRROR_CHECK:-bash scripts/mirror/check-mirror.sh pbrtopia}"; then
+  echo "pre-push: the mirror checks failed, so the push is stopped (git push --no-verify skips this check)."
+  exit 1
+fi
+
 echo "pre-push: running npm test before the push to main (the mirror sync does not run tests)..."
-if npm test --silent -- --reporter=dot 2>&1 | tail -n 12; then :; fi
-echo "pre-push: the push goes on whatever the result; fix red tests before relying on the mirror."
+sh -c "${PRE_PUSH_SUITE:-npm test --silent -- --reporter=dot 2>&1 | tail -n 12}" || true
+echo "pre-push: the push goes on whatever the suite result; fix red tests before relying on the mirror."
 exit 0

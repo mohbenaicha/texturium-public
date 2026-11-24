@@ -11,6 +11,8 @@ src/generation
 src/keys
 src/storage-desktop
 src/tutorial
+src/materialMasks
+src/workerJob
 src/vite-env.d.ts
 # Their tests, fixtures and the split scripts.
 tests/materialgen
@@ -24,6 +26,8 @@ tests/generation
 tests/keys
 tests/storage-desktop
 tests/tutorial
+tests/materialMasks
+tests/workerJob
 tests/support
 tests/fixtures
 tests/storage-contract
