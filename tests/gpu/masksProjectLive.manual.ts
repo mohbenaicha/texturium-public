@@ -18,10 +18,16 @@ test.beforeEach(async ({ page }) => {
 
 test(`masks project live run (${QUALITY})`, async ({ page }) => {
   test.setTimeout(600_000);
-  const apiKey = process.env['OPEN_AI_KEY'] ?? process.env['OPENAI_API_KEY'];
+  const replaying = process.env['LIVE_REPLAY'] === '1'; // no spend: the saved describe replies and returned image of docs/live/masks-reuse-low-1 stand in for the providers
+  const apiKey = replaying ? 'replay' : (process.env['OPEN_AI_KEY'] ?? process.env['OPENAI_API_KEY']);
   if (!apiKey) throw new Error('no OpenAI key in the environment');
   const albedoBase64 = readFileSync(ALBEDO).toString('base64');
-  const result = await page.evaluate((args) => window.harness.runLiveMasksProject(args), { apiKey, albedoBase64, quality: QUALITY });
+  const saved = replaying ? JSON.parse(readFileSync('docs/live/masks-reuse-low-1/summary.json', 'utf8')) as { components: unknown[]; rerun: { describeCalls: { reply: string }[] } } : null;
+  const replay = saved === null ? undefined : {
+    describeReplies: [JSON.stringify(saved.components), saved.rerun.describeCalls[0]!.reply],
+    imageBase64: readFileSync('docs/live/masks-reuse-low-1/returned-image.png').toString('base64'),
+  };
+  const result = await page.evaluate((args) => window.harness.runLiveMasksProject(args), { apiKey, albedoBase64, quality: QUALITY, rerun: process.env['LIVE_RERUN'] === '1', ...(replay === undefined ? {} : { replay }) });
   mkdirSync(OUT, { recursive: true });
   const write = (name: string, text: string): void => {
     if (text !== '') writeFileSync(`${OUT}/${name}`, Buffer.from(text, 'base64'));
@@ -46,5 +52,5 @@ test(`masks project live run (${QUALITY})`, async ({ page }) => {
   expect(result.components.length).toBeGreaterThanOrEqual(2); // G12: components 2..10
   expect(result.components.length).toBeLessThanOrEqual(10);
   expect(result.bake).toBeDefined();
-  for (const label of result.bake!.usedLabels) expect(result.bake!.paletteLabels).toContain(label); // K14: labels contain only used palette entries
+  for (const label of result.bake!.usedLabels.filter((used) => used !== 255)) expect(result.bake!.paletteLabels).toContain(label); // K14: labels contain only used palette entries
 });

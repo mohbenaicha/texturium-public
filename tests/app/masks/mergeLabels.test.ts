@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NONE_LABEL } from '../../../src/materialMasks';
 import { mergeLabels } from '../../../src/app/masks/mergeLabels';
+import { pickComponentIds } from '../../../src/app/generate/pickComponentIds';
 
 const N = NONE_LABEL;
 const SIZE = 4;
@@ -109,5 +110,24 @@ describe('mergeLabels (mask-mode R11 steps 3-5, R13)', () => {
     const setLabels = new Uint8Array(SIZE * SIZE).fill(N);
     const result = mergeLabels({ record: record(ids(30, 'r')), recordLabels: new Uint8Array(SIZE * SIZE).fill(0), setLabels, plan: plan(['r0', 'r1', 'r2', 'x0']), hiddenTexels: null, replaceCurrent: false, size: SIZE });
     expect(result.ok && result.value.componentIds).toHaveLength(31);
+  });
+});
+
+describe('mergeLabels with the ids of pickComponentIds (mask-generation R24)', () => {
+  const rows = [{ id: 'wood-row', name: 'Wood' }, { id: 'steel-row', name: 'Steel' }];
+  const run = (names: string[]) => {
+    const ids = pickComponentIds(names.map((name) => ({ name })), rows, (() => { let n = 0; return () => `fresh-${(n += 1)}`; })());
+    const recordLabels = labelsOf([0, 0, 1, 1, ...new Array(12).fill(N)]);
+    const setLabels = new Uint8Array(SIZE * SIZE).fill(N);
+    setLabels[0] = 0;
+    return ok(mergeLabels({ record: record(['wood-row', 'steel-row']), recordLabels, setLabels, plan: plan(ids), hiddenTexels: null, replaceCurrent: false, size: SIZE }));
+  };
+
+  it('mask-generation R24 a second run that names an existing row adds no row', () => {
+    expect(run(['Wood']).componentIds).toEqual(['wood-row', 'steel-row']);
+  });
+
+  it('mask-generation R24 a second run that names a new material adds one row', () => {
+    expect(run(['Leather']).componentIds).toEqual(['wood-row', 'steel-row', 'fresh-1']);
   });
 });

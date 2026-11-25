@@ -1,6 +1,6 @@
 import type { WebGLRenderer } from 'three';
 import type { EnhancerChoice, GeneratedImage, ImageGenerator, PromptEnhancer, ResolutionKey, RunError } from '../../generation';
-import { buildMaskDecomposition, MASK_COMPONENT_LIMITS, MASK_DESCRIBE_INSTRUCTION } from '../../generation/masks/maskPrompts';
+import { buildMaskDecomposition, buildMaskDescribeText, MASK_COMPONENT_LIMITS, type ExistingMaterial } from '../../generation/masks/maskPrompts';
 import type { Provider, ProviderKeySource } from '../../keys';
 import { paletteFor, runDescribeStep, type Component, type StepOutcome } from '../../materialMasks';
 import type { captureAtlas, captureLabelledSheet, chooseCameras, createDefaultLayerValues, createSession, LoadedModel, ProjectionSession, validateReturned } from '../../projection/engine';
@@ -11,6 +11,7 @@ import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFrom
 import { captureMaskViews, type CaptureMaskViewsResult } from './captureMaskViews';
 import { readAlbedoInForce, type AlbedoReaders, type SourceMaterial } from './readAlbedoInForce';
 import { keepMaskSet } from './keepMaskSet';
+import { pickComponentIds } from './pickComponentIds';
 import { startMaskMatching, type MaskMatching, type MaskMatchingDeps } from './startMaskMatching';
 
 export type MaskRunStep = 'capture' | 'describe' | 'generate' | 'validate';
@@ -37,6 +38,7 @@ export interface MaskRunCheckpoint {
   used?: Pick<MaskRunInputs, 'prompt' | 'enhancerImageMaxPx'>; // Retry ignores later edits of the prompt and of the sheet size
   captured?: CaptureMaskViewsResult;
   components?: Component[];
+  componentIds?: string[]; // one per component: a row's id when the describe step reused its name, else a fresh one (mask-generation R24)
   image?: GeneratedImage;
 }
 
@@ -135,7 +137,7 @@ export async function runMaskGenerate(given: MaskRunInputs, deps: MaskRunDeps): 
   const finishing = begin('validate');
   if (finishing) return stop(finishing.error);
   const kept = await keepMaskSet(
-    { projectId: inputs.projectId, userPrompt: inputs.prompt, provider: inputs.provider, modelId: inputs.modelId, resolutionKey: inputs.resolutionKey, quality: inputs.quality, describe: inputs.describe, components, albedo: { pictureId: source.value.id, blob: source.value.blob }, captured, image, matching, ...(inputs.replaceCurrent === true ? { replaceCurrent: true } : {}) },
+    { projectId: inputs.projectId, userPrompt: inputs.prompt, provider: inputs.provider, modelId: inputs.modelId, resolutionKey: inputs.resolutionKey, quality: inputs.quality, describe: inputs.describe, components, ...(checkpoint.componentIds === undefined ? {} : { componentIds: checkpoint.componentIds }), albedo: { pictureId: source.value.id, blob: source.value.blob }, captured, image, matching, ...(inputs.replaceCurrent === true ? { replaceCurrent: true } : {}) },
     { ...deps, report: (fraction) => deps.report('validate', fraction) },
   );
   if (!kept.ok) {
@@ -174,7 +176,8 @@ async function capture(inputs: MaskRunInputs, deps: MaskRunDeps, albedoBlob: Blo
 }
 
 // mask-generation R7, R14, R16: the describe call through the describe model, read and repaired by the mask core (at most 2 calls).
-export async function describeMaterials(inputs: Pick<MaskRunInputs, 'describe' | 'describeLevel' | 'prompt'>, deps: Pick<MaskRunDeps, 'keys' | 'createPromptEnhancer' | 'signal'>, sheet: Blob, checkpoint: Pick<MaskRunCheckpoint, 'components'>): Promise<StepFailure | null> {
+export async function describeMaterials(inputs: Pick<MaskRunInputs, 'describe' | 'describeLevel' | 'prompt' | 'projectId' | 'replaceCurrent'>, deps: Pick<MaskRunDeps, 'keys' | 'createPromptEnhancer' | 'signal'> & { store: Pick<MaskRunDeps['store'], 'loadProject'> }, sheet: Blob, checkpoint: Pick<MaskRunCheckpoint, 'components' | 'componentIds'>): Promise<StepFailure | null> {
+  const existing = await readExistingMaterials(inputs, deps.store);
   const { provider, modelId } = inputs.describe;
   let askFailure: RunError | null = null;
   const ask = async (text: string): Promise<StepOutcome<string>> => {
@@ -190,11 +193,25 @@ export async function describeMaterials(inputs: Pick<MaskRunInputs, 'describe' |
     }
     return { ok: true, value: answer.value };
   };
-  const described = await runDescribeStep({ ask, userText: inputs.prompt, signal: deps.signal, limits: MASK_COMPONENT_LIMITS, instruction: MASK_DESCRIBE_INSTRUCTION });
+  const described = await runDescribeStep({ ask, userText: inputs.prompt, signal: deps.signal, limits: MASK_COMPONENT_LIMITS, instruction: buildMaskDescribeText('', existing) });
   if (deps.signal.aborted) return failure(CANCELLED);
   if (!described.ok) return failure(askFailure ?? { category: 'validation', retryable: true, message: described.message === NO_USABLE_LIST ? NO_USABLE_LIST : described.message });
   checkpoint.components = described.value.map((component) => ({ name: component.name, description: component.description, location: component.location }));
+  checkpoint.componentIds = pickComponentIds(checkpoint.components, existing, () => crypto.randomUUID()); // R24: kept with the components, so a Retry does not change them
   return null;
+}
+
+// mask-generation R24: the rows of the project's masks, when there are some and Replace current masks is off; a record that cannot be read gives none and never fails the run.
+async function readExistingMaterials(inputs: Pick<MaskRunInputs, 'projectId' | 'replaceCurrent'>, store: Pick<MaskRunDeps['store'], 'loadProject'>): Promise<ExistingMaterial[]> {
+  if (inputs.replaceCurrent === true) return [];
+  try {
+    const loaded = await store.loadProject(inputs.projectId);
+    const masks = loaded.ok ? loaded.value.masks : undefined;
+    if (masks === undefined) return [];
+    return masks.core.rows.map((row, label) => ({ id: masks.componentIds[label]!, name: row.name, description: row.description, material: row.defaultMaterial }));
+  } catch {
+    return [];
+  }
 }
 
 // mask-generation R9, R10: the one image call; never retried by the run.

@@ -45,6 +45,19 @@ export interface MasksProjectLiveResult {
     flow: string;
   };
   millis: number;
+  /** mask-generation R24: a second run on the same project, after the first was baked; what the enhancer was told and answered, and what the second bake did to the rows. */
+  rerun?: {
+    error?: string;
+    describeCalls: Array<{ prompt: string; reply: string }>;
+    componentNames: string[];
+    componentIds: string[]; // of the second set's plan
+    rowNamesBefore: string[];
+    rowIdsBefore: string[];
+    rowNamesAfter: string[];
+    rowIdsAfter: string[];
+    reusedIds: string[]; // ids of the second plan that were already row ids
+    millis: number;
+  };
 }
 
 const toBase64 = async (blob: Blob): Promise<string> => {
@@ -95,8 +108,15 @@ function shareOf(labels: Uint8Array): Record<string, number> {
 
 // Mask-generation G12 and mask-mode K14: one real mask run (describe model + one sunburst image call, low, 1K) on the fixture model, then the Bake masks flow over the
 // real project store and masks controller. The key is handed in by the test from the environment and held only by this page.
-export async function runLiveMasksProject(args: { apiKey: string; albedoBase64: string; quality: string }): Promise<MasksProjectLiveResult> {
+/** A zero-cost replay of the two runs: the describe replies in order and the returned image, instead of the providers (the fakes keep the real store, controller and merge). */
+export interface MasksLiveReplay {
+  describeReplies: string[];
+  imageBase64: string;
+}
+
+export async function runLiveMasksProject(args: { apiKey: string; albedoBase64: string; quality: string; rerun?: boolean; replay?: MasksLiveReplay }): Promise<MasksProjectLiveResult> {
   const started = performance.now();
+  const describeLog: Array<{ prompt: string; reply: string }> = [];
   const empty: MasksProjectLiveResult = { ok: false, steps: [], components: [], sheetBase64: '', atlasBase64: '', returnedBase64: '', returnedMime: '', returnedSize: { width: 0, height: 0 }, returnedLabelShare: {}, millis: 0 };
   const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
   try {
@@ -135,8 +155,22 @@ export async function runLiveMasksProject(args: { apiKey: string; albedoBase64: 
     const deps: MaskRunDeps = {
       renderer, model,
       engine: { chooseCameras, captureAtlas, captureLabelledSheet, validateReturned, createSession, createDefaultLayerValues },
-      createImageGenerator: backends.createImageGenerator,
-      createPromptEnhancer: backends.createPromptEnhancer,
+      createImageGenerator: args.replay === undefined
+        ? backends.createImageGenerator
+        : (() => ({ generate: async () => ({ ok: true, value: { blob: fromBase64(args.replay!.imageBase64), mimeType: 'image/png' } }) })) as unknown as MaskRunDeps['createImageGenerator'],
+      createPromptEnhancer: (provider) => {
+        const real = args.replay === undefined
+          ? backends.createPromptEnhancer(provider)
+          : ({ enhance: async () => ({ ok: true, value: args.replay!.describeReplies[Math.min(describeLog.length, args.replay!.describeReplies.length - 1)]! }) } as unknown as ReturnType<MaskRunDeps['createPromptEnhancer']>);
+        return {
+          ...real,
+          enhance: async (request, context) => {
+            const answer = await real.enhance(request, context);
+            describeLog.push({ prompt: request.prompt, reply: answer.ok ? answer.value : `ERROR: ${answer.error.message}` });
+            return answer;
+          },
+        } as ReturnType<MaskRunDeps['createPromptEnhancer']>;
+      },
       keys: { ensureUnlocked: async () => okVoid, resolveKey: async () => resolved(args.apiKey) } as unknown as MaskRunDeps['keys'],
       store,
       ensureMasksPackage: async () => undefined,
@@ -202,7 +236,39 @@ export async function runLiveMasksProject(args: { apiKey: string; albedoBase64: 
       pictures: reloaded.value.pictures.map((picture) => ({ id: picture.id, channel: picture.origin?.kind ?? 'unknown', sources: JSON.stringify(picture.origin) })),
       flow: flow.ok ? 'ok' : flow.error.message,
     };
-    session.dispose();
+    session.dispose(); // one projection session at a time: the second run opens its own
+    if (args.rerun === true) {
+      // mask-generation R24: the second run on this project, which now has masks; its describe call lists the first run's rows
+      const secondStarted = performance.now();
+      const rowNamesBefore = state.record.core.rows.map((row) => row.name);
+      const rowIdsBefore = [...state.record.componentIds];
+      const logAt = describeLog.length;
+      const second = await runMaskGenerate(
+        { projectId, prompt: '', provider: 'openai', modelId: IMAGE_MODEL, resolutionKey: '1K', sizePx: SIZE, atlasSizePx: SIZE, quality: args.quality, describe: DESCRIBE, describeLevel: null, enhancerImageMaxPx: 1024, materials },
+        deps,
+      );
+      const base = { describeCalls: describeLog.slice(logAt), rowNamesBefore, rowIdsBefore, componentNames: [] as string[], componentIds: [] as string[], rowNamesAfter: rowNamesBefore, rowIdsAfter: rowIdsBefore, reusedIds: [] as string[] };
+      if (!second.ok) {
+        out.rerun = { ...base, error: `${second.step}: ${second.error.message}`, millis: Math.round(performance.now() - secondStarted) };
+      } else {
+        const plan2 = second.value.set.maskPlan!;
+        const bake2 = await second.value.session.bake({ sizePx: SIZE });
+        const flow2 = bake2.ok ? await bakeMasksFlow(second.value.set, bake2.value, { store, masks: controller, readStartMaps: flatMaps, hiddenTexels: null }) : null;
+        await controller.flush();
+        const after = controller.state();
+        second.value.session.dispose();
+        out.rerun = {
+          ...base,
+          ...(!bake2.ok ? { error: `bake: ${bake2.error.message}` } : flow2 !== null && !flow2.ok ? { error: `bake: ${flow2.error.message}` } : {}),
+          componentNames: plan2.components.map((component) => component.name),
+          componentIds: plan2.components.map((component) => component.id),
+          rowNamesAfter: after?.record.core.rows.map((row) => row.name) ?? [],
+          rowIdsAfter: after === null ? [] : [...after.record.componentIds],
+          reusedIds: plan2.components.map((component) => component.id).filter((id) => rowIdsBefore.includes(id)),
+          millis: Math.round(performance.now() - secondStarted),
+        };
+      }
+    }
     controller.dispose();
     return out;
   } finally {

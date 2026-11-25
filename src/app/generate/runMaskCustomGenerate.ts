@@ -43,6 +43,7 @@ export interface MaskCustomCheckpoint {
   trims?: FractionRect[];
   labelledSheet?: Blob;
   components?: Component[];
+  componentIds?: string[]; // mask-generation R24: one per component, kept with them
   describedBy?: EnhancerChoice; // the model that described the materials: Keep without records it, so it needs no describe model of its own (R22)
   sheets: SheetProgress[];
 }
@@ -201,7 +202,7 @@ async function keepSheets(inputs: MaskCustomInputs, source: { id: string | null;
   } catch (problem) {
     return { ok: false as const, error: { category: 'engine' as const, retryable: true, message: 'The albedo picture could not be read.', details: problem instanceof Error ? problem.message : String(problem) } };
   }
-  const maskPlan = buildMaskPlan({ userPrompt: inputs.prompt, describeModelId: inputs.describe.modelId, components, matches: matching.ready(), albedoPictureId: source.id, ...(inputs.replaceCurrent === true ? { replaceCurrent: true } : {}) });
+  const maskPlan = buildMaskPlan({ userPrompt: inputs.prompt, describeModelId: inputs.describe.modelId, components, matches: matching.ready(), albedoPictureId: source.id, ...(checkpoint.componentIds === undefined ? {} : { componentIds: checkpoint.componentIds }), ...(inputs.replaceCurrent === true ? { replaceCurrent: true } : {}) });
   const kept = await keepCustomSet({ projectId: inputs.projectId, prompt: maskPlan.userPrompt, jobs, progress: checkpoint.sheets, measurements, mask: { plan: maskPlan, underlay } }, deps);
   if (!kept.ok) {
     underlay.close(); // the session did not take it

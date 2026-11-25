@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runMaskCustomGenerate } from '../../../src/app/generate/runMaskCustomGenerate';
-import { buildMaskDecomposition } from '../../../src/generation/masks/maskPrompts';
+import { buildMaskDecomposition, buildMaskDescribeText } from '../../../src/generation/masks/maskPrompts';
 import { MASK_ATLAS_BACKGROUND } from '../../../src/projection/engine';
 import { GEMINI, OPENAI, planOf } from './customRunFakes';
 import { makeMaskCustomRun } from './maskCustomFakes';
@@ -245,5 +245,25 @@ describe('runMaskCustomGenerate: Keep without image N (mask-generation R22, amen
     const { saved, outcome } = await keepRun(failed, {}, { describe: { provider: 'openai', modelId: 'another-model' } });
     if (!outcome.ok) throw new Error(outcome.error.message);
     expect(saved[0]!.maskPlan.describeModelId).toBe('gpt-6-luna');
+  });
+});
+
+describe('runMaskCustomGenerate: existing materials (mask-generation R24)', () => {
+  it('mask-generation R24 the custom describe call lists the record rows and a reused name keeps its row id in the saved plan', async () => {
+    const { deps, calls, inputs, mask } = makeMaskCustomRun();
+    const base = await deps.store.loadProject('p1');
+    if (!base.ok) throw new Error('fixture project');
+    const masks = { componentIds: ['row-wood'], core: { rows: [{ label: 0, name: 'Wood', description: 'oak planks', location: '', defaultMaterial: 'Oak Wood' }] } };
+    const saved: { maskPlan: { components: { id: string }[] } }[] = [];
+    const store = {
+      ...deps.store,
+      loadProject: async () => ({ ok: true as const, value: { ...base.value, masks } }),
+      saveSet: async (_project: string, record: never) => { saved.push(record); calls.log.push('record'); return { ok: true as const, value: undefined }; },
+    };
+    await runMaskCustomGenerate(inputs(plan()), { ...deps, store: store as never });
+    expect(mask.describeCalls).toHaveLength(1);
+    expect(mask.describeCalls[0]!.request.prompt).toBe(buildMaskDescribeText('a worn chest', [{ id: 'row-wood', name: 'Wood', description: 'oak planks', material: 'Oak Wood' }]));
+    expect(saved[0]!.maskPlan.components[0]!.id).toBe('row-wood');
+    expect(saved[0]!.maskPlan.components[1]!.id).not.toBe('row-wood');
   });
 });

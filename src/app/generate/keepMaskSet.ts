@@ -32,6 +32,7 @@ export interface KeepMaskSetRequest {
   quality: string | null;
   describe: EnhancerChoice;
   components: ReadonlyArray<Component>;
+  componentIds?: readonly string[]; // one per component (mask-generation R24); minted when absent
   albedo: { pictureId: string | null; blob: Blob }; // pictureId null: the model's own albedo (textures R24)
   replaceCurrent?: boolean; // mask-mode R25
   captured: CaptureMaskViewsResult;
@@ -88,6 +89,7 @@ export async function keepMaskSet(request: KeepMaskSetRequest, deps: KeepMaskSet
     resolutionKey: request.resolutionKey,
     quality: request.quality,
     components: request.components,
+    ...(request.componentIds === undefined ? {} : { componentIds: request.componentIds }),
     matches: ready,
     albedoPictureId: request.albedo.pictureId,
     ...(request.replaceCurrent === true ? { replaceCurrent: true } : {}),
