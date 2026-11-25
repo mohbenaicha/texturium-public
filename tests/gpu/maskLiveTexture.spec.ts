@@ -19,3 +19,17 @@ test('mask-bake-session R10 a picture replaced in place shows the new pixels, at
   expect(yellow!.pixel[1]).toBeGreaterThan(200);
   for (const step of result.steps) expect(step.glError).toBe(0);
 });
+
+test('mask-bake-session R10 patched rectangles show where they were written and nowhere else, the minified picture follows, and a patch that cannot be made answers false', async ({ page }) => {
+  const result = await page.evaluate(() => window.harness.liveTexturePatchFixture());
+  expect(result.errorMessage).toBeUndefined();
+  expect(result.before).toBe(false); // never drawn
+  expect(result.wrongSize).toBe(false);
+  expect(result.unknown).toBe(false);
+  expect(result.ok).toBe(true);
+  expect(result.corners.bottomLeft![0]).toBeGreaterThan(200);
+  expect(result.corners.bottomRight![0]).toBeLessThan(40);
+  expect(result.corners.topLeft![0]).toBeLessThan(40);
+  expect(result.corners.topRight![0]).toBeLessThan(40);
+  expect(result.glError).toBe(0);
+});

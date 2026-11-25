@@ -82,10 +82,10 @@ export function useMasksController({ store, projectId, viewport, project, materi
   useEffect(() => {
     if (viewport === null) return undefined;
     const presenter = createLiveMapPresenter({ viewport, makeBitmap: makeMapBitmap }); // mask-bake-session R10: one live texture per map, replaced in place
-    return controller.onMaps((maps: OwnedMaps, changed) => {
+    return controller.onMaps((maps: OwnedMaps, changed, rects) => {
       const current = controller.state();
       if (current === null) return;
-      presenter.show({ maps, changed, ids: { rough: current.record.roughPictureId, metal: current.record.metalPictureId }, slotsOf: () => projectRef.current?.slots ?? [] });
+      presenter.show({ maps, changed, rects, ids: { rough: current.record.roughPictureId, metal: current.record.metalPictureId }, slotsOf: () => projectRef.current?.slots ?? [] });
     });
   }, [controller, viewport]);
 

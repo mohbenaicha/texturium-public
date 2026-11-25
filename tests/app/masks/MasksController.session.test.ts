@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { paletteFor, parseBaseMaterials, type BakedMaps, type PixelImage } from '../../../src/materialMasks';
 import type { BakeSessionHandle, SessionEditInput, SessionStartInput } from '../../../src/app/masks/MaskBakeSessionClient';
+import type { MapResult } from '../../../src/materialMasks/bake/mapResult';
 import { createMasksController, type MasksControllerPorts } from '../../../src/app/masks/MasksController';
 import type { MaskPlan } from '../../../src/projects/records/maskPlanRecord';
 
@@ -33,7 +34,7 @@ function makeSessions() {
           entry.alive = false;
           throw new Error('session died');
         }
-        return Object.fromEntries(edit.maps.map((which) => [which, grey(which === 'rough' ? 77 : 88)])) as Partial<BakedMaps>;
+        return Object.fromEntries(edit.maps.map((which) => [which, { kind: 'whole', bytes: grey(which === 'rough' ? 77 : 88).data }])) as Partial<Record<'rough' | 'metal', MapResult>>;
       },
       alive: () => entry.alive,
       end: () => {
@@ -212,9 +213,26 @@ describe('MasksController bake session messages (mask-bake-session R6)', () => {
     expect(seen[0]!.metal).toBe(h.started[0]!.input.maps.metal); // the very object the page held
   });
 
+  it('mask-bake-session R6 a rectangles reply is laid over a copy of the earlier map, the earlier map is untouched, and the listener gets the rectangles', async () => {
+    const h = await withMasks();
+    let earlier: Uint8Array | null = null;
+    h.startBakeSession.mockImplementationOnce((input) => {
+      earlier = input.maps.rough.data;
+      const handle = makeSessions().startBakeSession(input);
+      return { ...handle, edit: async () => ({ rough: { kind: 'rects', rects: [{ x0: 1, y0: 1, x1: 3, y1: 2, bytes: Uint8Array.of(9, 9) }] } }) };
+    });
+    const seen: Array<{ maps: BakedMaps; rects: unknown }> = [];
+    h.controller.onMaps((maps, _changed, rects) => seen.push({ maps: maps as BakedMaps, rects }));
+    await settled(h.controller.editRows([0], { rough: 0.9 }));
+    const rough = seen[0]!.maps.rough.data;
+    expect(Array.from(rough.subarray(SIZE, 2 * SIZE))).toEqual([10, 9, 9, 10]);
+    expect((earlier as Uint8Array | null)![SIZE + 1]).toBe(10); // the earlier map was not changed
+    expect(seen[0]!.rects).toEqual({ rough: [{ x0: 1, y0: 1, x1: 3, y1: 2, bytes: Uint8Array.of(9, 9) }] });
+  });
+
   it('mask-bake-session R6 a reply that arrives after a load is dropped and shows nothing', async () => {
     const h = await withMasks();
-    let finish: (maps: Partial<BakedMaps>) => void = () => undefined;
+    let finish: (maps: Partial<Record<'rough' | 'metal', MapResult>>) => void = () => undefined;
     h.startBakeSession.mockImplementationOnce((input) => {
       const handle = makeSessions().startBakeSession(input);
       return { ...handle, edit: () => new Promise((resolve) => (finish = resolve)) };
@@ -224,7 +242,7 @@ describe('MasksController bake session messages (mask-bake-session R6)', () => {
     const answer = h.controller.editRows([0], { rough: 0.9 });
     await vi.advanceTimersByTimeAsync(0);
     await h.controller.load(undefined);
-    finish({ rough: grey(1) });
+    finish({ rough: { kind: 'whole', bytes: grey(1).data } });
     expect(await answer).toBe(false);
     expect(shown).not.toHaveBeenCalled();
   });

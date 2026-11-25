@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { startMaskBakeSession, type SessionWorkerLike } from '../../../src/app/masks/MaskBakeSessionClient';
 import { bakeNamedMasks } from '../../../src/materialMasks/bake/bakeMasks';
 import { dilateGutterPlanes } from '../../../src/materialMasks/bake/dilateGutter';
+import { applyMapResult } from '../../../src/materialMasks/bake/mapResult';
 import { rowsToBake } from '../../../src/materialMasks';
 import { createSessionHost, type SessionReply, type SessionRequest } from '../../../src/materialMasks/worker/bakeSessionHost';
 import { rasterizeIslandCoverage } from '../../../src/uvCoverage/rasterizeIslandCoverage';
@@ -80,8 +81,8 @@ describe('MaskBakeSessionClient (mask-bake-session R5, R6, R12)', () => {
     expect(Object.keys(got)).toEqual(['metal']);
     const baked = bakeNamedMasks({ labels: { width: SIDE, height: SIDE, channels: 1, data: labels }, rows: rowsToBake(record.rows), feather: 1, edges: 'clamp', base: maps }, ['metal']).metal!;
     const want = dilateGutterPlanes([baked], coverage)[0]!;
-    expect(got.metal!.width).toBe(SIDE);
-    expect(Array.from(got.metal!.data)).toEqual(Array.from(want.data));
+    expect(got.metal!.kind).toBe('whole'); // a first edit of a map bakes every texel
+    expect(Array.from(applyMapResult(maps.metal.data, SIDE, got.metal!))).toEqual(Array.from(want.data));
   });
 
   it('mask-bake-session R5 setGrey sends the grey (moved copy) and a null drops it', async () => {

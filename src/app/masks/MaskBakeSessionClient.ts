@@ -1,4 +1,5 @@
 import type { BakeRow, BakedMaps, MapName, PixelImage } from '../../materialMasks';
+import type { MapResult } from '../../materialMasks/bake/mapResult';
 import type { SessionReply, SessionRequest } from '../../materialMasks/worker/bakeSessionHost';
 
 /** The part of a Worker the client uses; tests give a fake. */
@@ -27,8 +28,8 @@ export interface SessionEditInput {
 export interface BakeSessionHandle {
   /** The grey was added, removed or replaced (null drops it). */
   setGrey(grey: PixelImage | null): void;
-  /** Bakes the named maps; rejects when the session failed (the caller then bakes with the one-shot job). */
-  edit(input: SessionEditInput): Promise<Partial<BakedMaps>>;
+  /** Bakes the named maps and answers each as the whole map or as the rectangles a region bake touched (R6); rejects when the session failed (the caller then bakes with the one-shot job). */
+  edit(input: SessionEditInput): Promise<Partial<Record<MapName, MapResult>>>;
   alive(): boolean;
   end(): void;
 }
@@ -42,7 +43,7 @@ export function startMaskBakeSession(start: SessionStartInput, createWorker: () 
   const worker = createWorker();
   let alive = true;
   let nextEdit = 0;
-  const waiting = new Map<number, { resolve(maps: Partial<BakedMaps>): void; reject(error: Error): void }>();
+  const waiting = new Map<number, { resolve(maps: Partial<Record<MapName, MapResult>>): void; reject(error: Error): void }>();
 
   const send = (message: SessionRequest, copies: Uint8Array[] = []): void => worker.postMessage(message, copies.map((bytes) => bytes.buffer as ArrayBuffer));
   const die = (reason: string): void => {
@@ -64,12 +65,7 @@ export function startMaskBakeSession(start: SessionStartInput, createWorker: () 
     const entry = waiting.get(reply.editId);
     if (entry === undefined) return;
     waiting.delete(reply.editId);
-    const maps: Partial<BakedMaps> = {};
-    for (const which of ['rough', 'metal'] as const) {
-      const data = reply.maps[which];
-      if (data !== undefined) maps[which] = { width: start.size, height: start.size, channels: 1, data };
-    }
-    entry.resolve(maps);
+    entry.resolve(reply.maps);
   };
   worker.onerror = () => die('The bake session worker failed.');
 
@@ -96,7 +92,7 @@ export function startMaskBakeSession(start: SessionStartInput, createWorker: () 
       if (!alive) return Promise.reject(new Error('The bake session has ended.'));
       nextEdit += 1;
       const editId = nextEdit;
-      return new Promise<Partial<BakedMaps>>((resolve, reject) => {
+      return new Promise<Partial<Record<MapName, MapResult>>>((resolve, reject) => {
         waiting.set(editId, { resolve, reject });
         send({ kind: 'edit', editId, rows: input.rows, feather: input.feather, maps: input.maps, changedLabels: input.changedLabels });
       });

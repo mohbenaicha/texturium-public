@@ -13,20 +13,21 @@ const SLOTS = [
 
 interface FakeBitmap { value: number; close: ReturnType<typeof vi.fn> }
 
-function harness(options: { replaceAnswers?: boolean[]; slots?: typeof SLOTS | readonly never[] } = {}) {
+function harness(options: { replaceAnswers?: boolean[]; patchAnswers?: boolean; slots?: typeof SLOTS | readonly never[] } = {}) {
   const answers = [...(options.replaceAnswers ?? [])];
   const pending: Array<{ value: number; resolve(bitmap: FakeBitmap): void }> = [];
   const made: FakeBitmap[] = [];
   const viewport = {
     replacePictureBitmap: vi.fn<(id: string, bitmap: unknown) => boolean>(() => answers.shift() ?? false),
     setMaterialPicture: vi.fn(),
+    patchPictureRects: vi.fn<(id: string, size: number, rects: unknown) => boolean>(() => options.patchAnswers ?? true),
   };
   const makeBitmap = vi.fn((map: PixelImage) => new Promise<ImageBitmap>((resolve) => {
     pending.push({ value: map.data[0]!, resolve: (bitmap) => resolve(bitmap as unknown as ImageBitmap) });
   }));
   const presenter = createLiveMapPresenter({ viewport: viewport as never, makeBitmap });
   const slots = options.slots ?? SLOTS;
-  const show = (maps = MAPS, changed: readonly ('rough' | 'metal')[] = ['rough', 'metal']) => presenter.show({ maps, changed, ids: IDS, slotsOf: () => slots });
+  const show = (maps = MAPS, changed: readonly ('rough' | 'metal')[] = ['rough', 'metal'], rects: Parameters<typeof presenter.show>[0]['rects'] = {}) => presenter.show({ maps, changed, rects, ids: IDS, slotsOf: () => slots });
   /** Completes the oldest waiting bitmap (or the one made for `value`). */
   const finish = async (value?: number): Promise<FakeBitmap> => {
     const at = value === undefined ? 0 : pending.findIndex((entry) => entry.value === value);
@@ -122,6 +123,57 @@ describe('live map presenter (mask-bake-session R10)', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(viewport.setMaterialPicture).not.toHaveBeenCalled();
     expect(bitmap.close).toHaveBeenCalledTimes(1);
+  });
+
+  const SPARSE = { rough: [{ x0: 0, y0: 1, x1: 2, y1: 2, bytes: Uint8Array.of(5, 5) }] };
+
+  it('mask-bake-session R10 a result that is only rectangles, after the map was shown, is patched in and makes no bitmap', async () => {
+    const h = harness();
+    h.show(MAPS, ['rough']);
+    await h.finish();
+    h.show({ ...MAPS, rough: image(7) }, ['rough'], SPARSE);
+    expect(h.viewport.patchPictureRects).toHaveBeenCalledWith('pic-r:live', 2, SPARSE.rough);
+    expect(h.makeBitmap).toHaveBeenCalledTimes(1);
+  });
+
+  it('mask-bake-session R10 rectangles that follow a whole result not yet shown are not patched: the whole map is shown', async () => {
+    const h = harness();
+    h.show(MAPS, ['rough']); // its bitmap is still being made
+    h.show({ ...MAPS, rough: image(7) }, ['rough'], SPARSE);
+    expect(h.viewport.patchPictureRects).not.toHaveBeenCalled();
+    expect(h.makeBitmap).toHaveBeenCalledTimes(2);
+  });
+
+  it('mask-bake-session R10 a patch the viewport cannot make falls back to the whole map', async () => {
+    const h = harness({ patchAnswers: false });
+    h.show(MAPS, ['rough']);
+    await h.finish();
+    h.show({ ...MAPS, rough: image(7) }, ['rough'], SPARSE);
+    expect(h.viewport.patchPictureRects).toHaveBeenCalledTimes(1);
+    expect(h.makeBitmap).toHaveBeenCalledTimes(2);
+  });
+
+  it('mask-bake-session R10 a patched result counts as shown, so a later whole result of that map is not dropped and an older one is', async () => {
+    const h = harness();
+    h.show(MAPS, ['rough']);
+    await h.finish();
+    h.show({ ...MAPS, rough: image(7) }, ['rough'], SPARSE); // patched: shown
+    h.show({ ...MAPS, rough: image(8) }, ['rough']); // whole
+    const bitmap = await h.finish(8);
+    expect(h.viewport.replacePictureBitmap).toHaveBeenLastCalledWith('pic-r:live', bitmap);
+    expect(bitmap.close).not.toHaveBeenCalled();
+  });
+
+  it('mask-bake-session R10 when the slots that show the picture changed since the last result, the whole map is shown so the new slot takes the live texture', async () => {
+    const h = harness();
+    let slots: typeof SLOTS | readonly (typeof SLOTS)[number][] = SLOTS.slice(0, 1);
+    const presenter = createLiveMapPresenter({ viewport: h.viewport as never, makeBitmap: h.makeBitmap });
+    presenter.show({ maps: MAPS, changed: ['rough'], ids: IDS, slotsOf: () => slots });
+    await h.finish();
+    slots = SLOTS; // the picture was applied to a second material
+    presenter.show({ maps: { ...MAPS, rough: image(7) }, changed: ['rough'], rects: SPARSE, ids: IDS, slotsOf: () => slots });
+    expect(h.viewport.patchPictureRects).not.toHaveBeenCalled();
+    expect(h.makeBitmap).toHaveBeenCalledTimes(2);
   });
 
   it('mask-bake-session R10 a map whose record has no picture id yet is not shown', () => {

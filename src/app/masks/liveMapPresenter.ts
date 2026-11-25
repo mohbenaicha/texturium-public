@@ -1,9 +1,10 @@
 import type { MapName, PixelImage } from '../../materialMasks';
 import type { Viewport } from '../../viewport';
+import type { ChangedRects } from './MasksController';
 import type { OwnedMaps } from './ownedPictureWriter';
 
 interface PresenterDeps {
-  viewport: Pick<Viewport, 'setMaterialPicture' | 'replacePictureBitmap'>;
+  viewport: Pick<Viewport, 'setMaterialPicture' | 'replacePictureBitmap' | 'patchPictureRects'>;
   makeBitmap(map: PixelImage): Promise<ImageBitmap>;
 }
 
@@ -16,6 +17,7 @@ interface SlotRef {
 export interface LiveShow {
   maps: OwnedMaps;
   changed: readonly MapName[]; // only these are turned into bitmaps and shown
+  rects?: ChangedRects; // a changed map with an entry differs from the map before only inside these rectangles (R10)
   ids: { rough: string | null; metal: string | null }; // the record's picture ids
   slotsOf(): readonly SlotRef[]; // the project's slots now
 }
@@ -51,13 +53,24 @@ export function createLiveMapPresenter({ viewport, makeBitmap }: PresenterDeps):
     for (const slot of holders) viewport.setMaterialPicture(slot.materialIndex, channel, { id: liveId, bitmap });
   };
 
+  const holderKey: Record<MapName, string> = { rough: '', metal: '' }; // the slots the live texture was last shown or patched for
+
   return {
-    show({ maps, changed, ids, slotsOf }) {
+    show({ maps, changed, rects = {}, ids, slotsOf }) {
       for (const channel of changed) {
         const id = ids[channel];
         if (id === null || !slotsOf().some((slot) => slot.channel === channel && slot.pictureId === id)) continue;
         requested[channel] += 1;
-        present(channel, id, requested[channel], maps[channel], slotsOf).catch(() => undefined); // the model keeps what it shows
+        const mine = requested[channel];
+        const key = slotsOf().filter((slot) => slot.channel === channel && slot.pictureId === id).map((slot) => slot.materialIndex).join(',');
+        const sparse = rects[channel];
+        // R10: when the previous result of this map is the one on the model, its new pixels are only the rectangles; else (or when the patch cannot be made) the whole map is shown
+        if (sparse !== undefined && shown[channel] === mine - 1 && holderKey[channel] === `${id}|${key}` && viewport.patchPictureRects(`${id}:live`, maps[channel].width, sparse)) {
+          shown[channel] = mine;
+          continue;
+        }
+        holderKey[channel] = `${id}|${key}`;
+        present(channel, id, mine, maps[channel], slotsOf).catch(() => undefined); // the model keeps what it shows
       }
     },
   };

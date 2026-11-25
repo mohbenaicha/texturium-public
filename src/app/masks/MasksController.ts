@@ -19,6 +19,7 @@ import {
   type PixelImage,
   type RowMix,
 } from '../../materialMasks';
+import { applyMapResult, type MapRect, type MapResult } from '../../materialMasks/bake/mapResult';
 import type { PictureTarget, ProjectStore } from '../../projects/ProjectStore';
 import type { MaskPlan } from '../../projects/records/maskPlanRecord';
 import { masksBlobKey, type ProjectMasksRecord } from '../../projects/records/projectMasksRecord';
@@ -87,12 +88,15 @@ export interface MasksControllerPorts {
   dispose?(): void;
 }
 
+/** Mask-bake-session R6: for a changed map, the only rectangles that differ from the map before; a changed map with no entry changed anywhere (or is not known to be sparse). */
+export type ChangedRects = Partial<Record<MapName, readonly MapRect[]>>;
+
 export interface MasksController {
   state(): MasksControllerState | null;
   message(): string | null; // why there are no masks (unreadable), when that is so
   subscribe(callback: () => void): () => void;
   /** The in-memory maps the viewport shows; called after every finished bake, with the maps that bake changed (both after a Bake); an unchanged map is the same object as before. */
-  onMaps(callback: (maps: OwnedMaps, changed: readonly MapName[]) => void): () => void;
+  onMaps(callback: (maps: OwnedMaps, changed: readonly MapName[], rects: ChangedRects) => void): () => void;
   load(record: ProjectMasksRecord | undefined): Promise<void>;
   /** Mask-mode R11: merges the set's labels into the record (or replaces it, plan.replaceCurrent), bakes on the start maps, writes the pictures, the labels and the record. */
   bake(input: BakeMasksInput): Promise<ReplaceResult>;
@@ -134,7 +138,7 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
   let snapshot: MasksControllerState | null = null;
   let greyCache: { key: string; image: PixelImage } | null = null;
   const listeners = new Set<() => void>();
-  const mapListeners = new Set<(next: OwnedMaps, changed: readonly MapName[]) => void>();
+  const mapListeners = new Set<(next: OwnedMaps, changed: readonly MapName[], rects: ChangedRects) => void>();
 
   const publish = (): void => {
     snapshot = record === null || labels === null ? null : { record, labels, baking, stale: albedo.inForce !== record.albedoPictureId, albedoAvailable: albedo.sourceAvailable, message };
@@ -216,14 +220,23 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
   };
 
   /** Mask-bake-session R4: bakes the named maps over `start`; the maps not named stay the very objects they were. */
-  const bakeChanged = async (input: Parameters<MasksControllerPorts['bake']>[0], start: BakedMaps, changed: ChangedBake): Promise<BakedMaps> => {
+  const bakeChanged = async (input: Parameters<MasksControllerPorts['bake']>[0], start: BakedMaps, changed: ChangedBake): Promise<{ baked: BakedMaps; rects: ChangedRects }> => {
     const named = changed.maps;
     const part = await bakeNamed(input, start, changed);
-    return { rough: named.includes('rough') ? (part.rough ?? start.rough) : start.rough, metal: named.includes('metal') ? (part.metal ?? start.metal) : start.metal };
+    const rects: Partial<Record<MapName, readonly MapRect[]>> = {};
+    const next = (which: MapName): PixelImage => {
+      const was = start[which];
+      const got = part[which];
+      if (!named.includes(which) || got === undefined) return was;
+      if (!('kind' in got)) return got; // the one-shot job answers whole pictures
+      if (got.kind === 'rects') rects[which] = got.rects; // R6: the previous map is copied, the rectangles laid over it
+      return { ...was, data: applyMapResult(was.data, was.width, got) };
+    };
+    return { baked: { rough: next('rough'), metal: next('metal') }, rects };
   };
 
   /** The session when there is one (R5, R6), else, or when it fails, the one-shot job (R12): both give the same bytes. */
-  const bakeNamed = async (input: Parameters<MasksControllerPorts['bake']>[0], start: BakedMaps, changed: ChangedBake): Promise<Partial<BakedMaps>> => {
+  const bakeNamed = async (input: Parameters<MasksControllerPorts['bake']>[0], start: BakedMaps, changed: ChangedBake): Promise<Partial<Record<MapName, PixelImage | MapResult>>> => {
     const mine = generation;
     if (session !== null && (session.coverage !== input.coverage || !session.handle.alive())) endSession(); // another model or a dead worker: start anew
     if (session === null && ports.startBakeSession !== undefined) {
@@ -282,7 +295,10 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
           if (disposed || mine !== generation) return false; // a load, a Bake or a close during the reads: no session for a record that has ended (R5)
           const input = { labels: labelsImage(pixels, current.size), record: next, ...(grey === undefined ? {} : { grey }), edges: 'clamp' as const, ...(coverage === undefined ? {} : { coverage }) };
           const changedNames: readonly MapName[] = start === null || start === undefined ? ['rough', 'metal'] : changed.maps;
-          const baked = start === null || start === undefined ? await ports.bake(input) : await bakeChanged(input, start, changed);
+          let rects: ChangedRects = {};
+          let baked: BakedMaps;
+          if (start === null || start === undefined) baked = await ports.bake(input);
+          else ({ baked, rects } = await bakeChanged(input, start, changed));
           if (disposed || mine !== generation) return false;
           record = { ...(record as ProjectMasksRecord), core: next };
           maps = baked;
@@ -292,7 +308,7 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
           baking = false;
           message = null;
           publish();
-          for (const listener of [...mapListeners]) listener(baked, changedNames);
+          for (const listener of [...mapListeners]) listener(baked, changedNames, rects);
           saver.schedule();
           return true;
         } catch {
@@ -418,7 +434,7 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
       adopt(next, merged.value.labels, baked);
       bakedWith = { grey, coverage: ports.islandCoverage?.(target) ?? undefined };
       if (grey !== undefined) greyCache = { key: `${next.albedoPictureId}:${next.size}`, image: grey }; // the next edit reads this same grey
-      for (const listener of [...mapListeners]) listener(baked, ['rough', 'metal']);
+      for (const listener of [...mapListeners]) listener(baked, ['rough', 'metal'], {});
       return 'notApplied' in written ? { ok: true, value: undefined, notice: NOT_APPLIED } : { ok: true, value: undefined };
     },
     editRows(wanted, patch) {
