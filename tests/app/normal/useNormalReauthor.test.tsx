@@ -25,7 +25,7 @@ class AnsweringWorker {
 }
 
 const picture: PictureRecord = { id: 'n1', channel: 'normal', blobKey: 'pictures/n1.png', width: 2, height: 2, createdAt: '2026-11-24T10:00:00.000Z', origin: { kind: 'generate', channel: 'normal', sourcePictureId: null, detail: 2, modelId: 'm' } };
-const recipe: NormalRecipeRecord = { pictureId: 'n1', baseBlobKey: 'normals/b1.png', params: { slopeDeg: 45, seamRadius: 4, seamFlatten: 100 }, createdAt: '2026-11-24T10:00:01.000Z' };
+const recipe: NormalRecipeRecord = { pictureId: 'n1', baseBlobKey: 'normals/b1.png', baseKind: 'normal', params: { slopeDeg: 45, seamRadius: 4, seamFlatten: 100, sharpness: 0 }, createdAt: '2026-11-24T10:00:01.000Z' };
 const model = {} as LoadedModel;
 
 interface Props {

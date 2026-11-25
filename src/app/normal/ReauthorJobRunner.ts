@@ -1,4 +1,4 @@
-import type { ReauthorJobRequest, ReauthorJobResponse } from '../../generation/normal/reauthor/handleReauthorJob';
+import type { LegacyReauthorRequest, ReauthorJobRequest, ReauthorJobResponse } from '../../generation/normal/reauthor/handleReauthorJob';
 import type { PixelPicture } from '../../generation/normal/uprightTypes';
 
 export interface ReauthorWorkerLike {
@@ -13,7 +13,7 @@ export type ReauthorJobOutcome = { kind: 'done'; jobId: number; pixels: PixelPic
 
 export interface ReauthorJobRunner {
   /** Starts one job on a fresh worker; a job still running is ended first (at most one job). */
-  post(request: ReauthorJobRequest): void;
+  post(request: LegacyReauthorRequest): void;
   /** Ends the worker; nothing is reported for the job that was running. */
   abort(): void;
 }

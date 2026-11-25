@@ -5,7 +5,7 @@ import { PICTURE_ID, SAVED_PARAMS, createSessionFixture, type SessionFixture } f
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-const P = (slopeDeg: number, seamRadius = 4, seamFlatten = 100): ReauthorParams => ({ slopeDeg, seamRadius, seamFlatten });
+const P = (slopeDeg: number, seamRadius = 4, seamFlatten = 100): ReauthorParams => ({ slopeDeg, seamRadius, seamFlatten, sharpness: 0 });
 const tag = (params: ReauthorParams): [number, number, number] => [params.slopeDeg, params.seamRadius, params.seamFlatten];
 
 async function opened(options: Parameters<typeof createSessionFixture>[0] = {}): Promise<SessionFixture> {

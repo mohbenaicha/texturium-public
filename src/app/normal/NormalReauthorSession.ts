@@ -1,3 +1,4 @@
+import { isGreyHeight } from '../../generation/normal/height/isGreyHeight';
 import type { PixelPicture, UvMesh } from '../../generation/normal/uprightTypes';
 import { ADOPTED_PARAMS, type ReauthorParams } from '../../normalRecipe/reauthorParams';
 import type { NormalRecipeRecord } from '../../projects/records/normalRecipeRecord';
@@ -5,7 +6,8 @@ import type { PictureRecord } from '../../projects/records/pictureRecords';
 import { decideRowEnter, type EnterContext } from './decideRowEnter';
 import { reauthorReducer } from './reauthorReducer';
 import { initialReauthorState, type ReauthorEffect, type ReauthorEvent, type ReauthorState } from './reauthorTypes';
-import { createReauthorJobRunner, type ReauthorWorkerLike } from './ReauthorJobRunner';
+import { createHeightWorkerRunner } from './HeightWorkerRunner';
+import { createReauthorJobRunner, type ReauthorJobOutcome, type ReauthorWorkerLike } from './ReauthorJobRunner';
 import { createSaveScheduler } from './ReauthorSaveScheduler';
 import { writeNormalEdit, type NormalEditWrite } from './writeNormalEdit';
 
@@ -38,7 +40,9 @@ export interface NormalReauthorSession {
 /** What one open panel holds; dropped when it closes (R21). */
 interface LoadedPicture {
   pictureId: string;
-  base: PixelPicture;
+  kind: 'height' | 'normal'; // a height picture lives in the worker (normal-height-edit R15); a normal one is posted with every job
+  loadId: number; // the worker's cache key for a height picture
+  base: PixelPicture | null; // null for a height picture: the worker holds it
   baseFile: Blob | null; // the picture's own file, kept only until the first write of a picture with no recipe (R16)
   mesh: UvMesh;
   hasRecipe: boolean;
@@ -60,7 +64,7 @@ export function createNormalReauthorSession(ports: ReauthorSessionPorts): Normal
   const listeners = new Set<() => void>();
   let waiters: (() => void)[] = [];
 
-  const runner = createReauthorJobRunner(ports.createWorker, (outcome) => {
+  const onOutcome = (outcome: ReauthorJobOutcome): void => {
     if (outcome.kind === 'done') {
       latestResult = { jobId: outcome.jobId, pixels: outcome.pixels };
       dispatch({ kind: 'JobDone', jobId: outcome.jobId });
@@ -68,7 +72,9 @@ export function createNormalReauthorSession(ports: ReauthorSessionPorts): Normal
     } else {
       dispatch({ kind: 'JobFailed', jobId: outcome.jobId });
     }
-  });
+  };
+  const runner = createReauthorJobRunner(ports.createWorker, onOutcome); // a picture with a base normal: a fresh worker per job
+  const heightRunner = createHeightWorkerRunner(ports.createWorker, onOutcome); // a picture with a height: one worker for the panel's life
   const scheduler = createSaveScheduler(() => dispatch({ kind: 'SaveTimer' }));
 
   function resolveWaiters(): void {
@@ -106,8 +112,11 @@ export function createNormalReauthorSession(ports: ReauthorSessionPorts): Normal
       const file = await ports.store.readBlob(found.recipe === undefined ? found.picture.blobKey : found.recipe.baseBlobKey);
       if (file === null) return settle({ kind: 'Loaded', ok: false });
       const base = await ports.codec.decodePng(file);
+      const isHeight = found.recipe?.baseKind === 'height';
+      if (isHeight && !isGreyHeight(base, found.picture.width)) return settle({ kind: 'Loaded', ok: false }); // R14: not a height this app wrote
+      if (isHeight && !(await heightRunner.load(forEpoch, base, mesh))) return settle({ kind: 'Loaded', ok: false });
       const preview = found.recipe === undefined ? base : await decodeStoredPicture(found.picture.blobKey);
-      loaded = { pictureId: id, base, baseFile: found.recipe === undefined ? file : null, mesh, hasRecipe: found.recipe !== undefined, shown: null, preview };
+      loaded = { pictureId: id, kind: isHeight ? 'height' : 'normal', loadId: forEpoch, base: isHeight ? null : base, baseFile: found.recipe === undefined ? file : null, mesh, hasRecipe: found.recipe !== undefined, shown: null, preview };
       settle({ kind: 'Loaded', ok: true, params: found.recipe === undefined ? ADOPTED_PARAMS : found.recipe.params });
     } catch {
       settle({ kind: 'Loaded', ok: false });
@@ -144,7 +153,9 @@ export function createNormalReauthorSession(ports: ReauthorSessionPorts): Normal
         opening = load(epoch, pictureId!);
         break;
       case 'post':
-        if (loaded !== null) runner.post({ kind: 'reauthor', jobId: effect.jobId, base: loaded.base, mesh: loaded.mesh, params: effect.params });
+        if (loaded === null) break;
+        if (loaded.kind === 'height') heightRunner.post(effect.jobId, loaded.loadId, effect.params);
+        else runner.post({ kind: 'reauthor', jobId: effect.jobId, base: loaded.base!, mesh: loaded.mesh, params: effect.params });
         break;
       case 'showPixels':
         if (loaded !== null && latestResult !== null) {
@@ -164,6 +175,7 @@ export function createNormalReauthorSession(ports: ReauthorSessionPorts): Normal
         break;
       case 'abortWorker':
         runner.abort();
+        heightRunner.abort();
         break;
       case 'resync':
         if (pictureId !== null) ports.viewport.resyncNormalPicture(pictureId);
@@ -171,6 +183,7 @@ export function createNormalReauthorSession(ports: ReauthorSessionPorts): Normal
       case 'release':
         epoch += 1; // answers of work still in flight are ignored from here on
         runner.abort();
+        heightRunner.abort(); // frees the height picture's cache with its worker (normal-height-edit R15, R16)
         scheduler.cancel();
         loaded = null;
         latestResult = null;

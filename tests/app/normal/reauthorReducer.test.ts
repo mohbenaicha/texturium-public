@@ -4,10 +4,10 @@ import { reauthorReducer } from '../../../src/app/normal/reauthorReducer';
 import { initialReauthorState, type ReauthorEvent, type ReauthorState } from '../../../src/app/normal/reauthorTypes';
 import { findIllegalReauthorState } from './illegalReauthorStates';
 
-const A: ReauthorParams = { slopeDeg: 45, seamRadius: 4, seamFlatten: 100 };
-const B: ReauthorParams = { slopeDeg: 60, seamRadius: 8, seamFlatten: 50 };
-const C: ReauthorParams = { slopeDeg: 30, seamRadius: 2, seamFlatten: 0 };
-const D: ReauthorParams = { slopeDeg: 80, seamRadius: 16, seamFlatten: 10 };
+const A: ReauthorParams = { slopeDeg: 45, seamRadius: 4, seamFlatten: 100, sharpness: 0 };
+const B: ReauthorParams = { slopeDeg: 60, seamRadius: 8, seamFlatten: 50, sharpness: 0 };
+const C: ReauthorParams = { slopeDeg: 30, seamRadius: 2, seamFlatten: 0, sharpness: 0 };
+const D: ReauthorParams = { slopeDeg: 80, seamRadius: 16, seamFlatten: 10, sharpness: 0 };
 
 const MISSING = 'The normal map file is missing.';
 const DELETED = 'The normal map was deleted.';
@@ -70,7 +70,7 @@ describe('reauthorReducer: opening and loading', () => {
 describe('reauthorReducer: sliders', () => {
   it('normal-reauthor T8 Drag sets the draft clamped and computes nothing; a field not given keeps its draft value', () => {
     const { state, effects } = step(open(), { kind: 'Drag', values: { slopeDeg: 99, seamRadius: 7.3 } });
-    expect(state.draft).toEqual({ slopeDeg: 80, seamRadius: 7.5, seamFlatten: 100 });
+    expect(state.draft).toEqual({ slopeDeg: 80, seamRadius: 7.5, seamFlatten: 100, sharpness: 0 });
     expect(effects).toEqual([]);
   });
 

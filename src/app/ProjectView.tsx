@@ -97,7 +97,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   }, [store, projectId, materials, textures]);
   const meshEdit = useMeshEditMode({ store, projectId, viewport, project: shownProject, modelLoading: loading, canWrite, busy: setOrTaskBlock !== null || setupOpen, reloadModel, adoptProject });
   const hasHiddenParts = !loading && (viewport?.modelAsset()?.meshes.some((mesh) => mesh.hidden !== undefined) ?? false);
-  const uvNotice = describeUvNotice({ hasHiddenParts, hasMasksRecord: project?.masks !== undefined || masks.state !== null, hasNormalRecipes: (project?.normalRecipes?.length ?? 0) > 0 });
+  const uvNotice = describeUvNotice({ hasHiddenParts, hasMasksRecord: project?.masks !== undefined || masks.state !== null, hasNormalRecipes: (project?.normalRecipes?.length ?? 0) > 0, hasHeightRecipes: project?.normalRecipes?.some((recipe) => recipe.baseKind === 'height') ?? false });
 
   const taskBlock = taskRunning ? 'Wait for the current task to finish.' : null; // leaving would cancel the run; an unwrap replaces the model mid-export
   useRouteGuard(async () => {

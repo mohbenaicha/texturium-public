@@ -3,7 +3,7 @@ import type { GeneratedPictureInput } from '../../../src/projects/ProjectStore';
 import { storeFailure } from '../../../src/projects/storeError';
 import { blobBytes, bytes, createTestStore, sampleNewProject } from './storeFixtures';
 
-const DEFAULTS = { slopeDeg: 45, seamRadius: 4, seamFlatten: 100 };
+const DEFAULTS = { slopeDeg: 45, seamRadius: 4, seamFlatten: 100, sharpness: 0 };
 const normalInput: GeneratedPictureInput = { channel: 'normal', width: 1024, height: 1024, origin: { kind: 'generate', channel: 'normal', sourcePictureId: null, detail: 2, modelId: 'gemini-3-pro-image' } };
 
 async function storeWithNormalPicture() {
@@ -23,7 +23,7 @@ async function projectOf(test: Fixture) {
   if (!loaded.ok) throw new Error('load failed');
   return loaded.value;
 }
-const attach = (test: Fixture, base = bytes(1, 2, 3), params = DEFAULTS) => test.store.attachNormalRecipe('id-1', { pictureId: test.pictureId, base, params });
+const attach = (test: Fixture, base = bytes(1, 2, 3), params = DEFAULTS) => test.store.attachNormalRecipe('id-1', { pictureId: test.pictureId, baseKind: 'normal', base, params });
 
 describe('attachNormalRecipe (normal-reauthor R17, R19)', () => {
   it('normal-reauthor R17 stores the base blob under normals/ and a recipe with the given params; the picture is unchanged', async () => {
@@ -41,8 +41,8 @@ describe('attachNormalRecipe (normal-reauthor R17, R19)', () => {
 
   it('normal-reauthor R19 params are clamped on the way in', async () => {
     const test = await storeWithNormalPicture();
-    const result = await attach(test, bytes(1), { slopeDeg: 500, seamRadius: -3, seamFlatten: 55.4 });
-    expect(result.ok && result.value.params).toEqual({ slopeDeg: 80, seamRadius: 0, seamFlatten: 55 });
+    const result = await attach(test, bytes(1), { slopeDeg: 500, seamRadius: -3, seamFlatten: 55.4, sharpness: 0 });
+    expect(result.ok && result.value.params).toEqual({ slopeDeg: 80, seamRadius: 0, seamFlatten: 55, sharpness: 0 });
   });
 
   it('normal-reauthor R17 a base file that cannot be written stores no recipe and no file', async () => {
@@ -56,7 +56,7 @@ describe('attachNormalRecipe (normal-reauthor R17, R19)', () => {
 
   it('normal-reauthor R19 a picture that does not exist is not-found and leaves no file', async () => {
     const test = await storeWithNormalPicture();
-    const result = await test.store.attachNormalRecipe('id-1', { pictureId: 'ghost', base: bytes(1), params: DEFAULTS });
+    const result = await test.store.attachNormalRecipe('id-1', { pictureId: 'ghost', baseKind: 'normal', base: bytes(1), params: DEFAULTS });
     expect(!result.ok && result.error.code).toBe('not-found');
     expect(await test.blobs.list('id-1', 'normals/')).toEqual([]);
   });
@@ -74,7 +74,7 @@ describe('attachNormalRecipe (normal-reauthor R17, R19)', () => {
     const test = await storeWithNormalPicture();
     const albedo = await test.store.saveGeneratedPicture('id-1', bytes(4), { channel: 'rough', width: 8, height: 8, origin: { kind: 'masks', setId: 'set-1' } });
     if (!albedo.ok) throw new Error('save failed');
-    const result = await test.store.attachNormalRecipe('id-1', { pictureId: albedo.value.id, base: bytes(1), params: DEFAULTS });
+    const result = await test.store.attachNormalRecipe('id-1', { pictureId: albedo.value.id, baseKind: 'normal', base: bytes(1), params: DEFAULTS });
     expect(!result.ok && result.error.code).toBe('corrupt');
     expect(await test.blobs.list('id-1', 'normals/')).toEqual([]);
   });
@@ -85,7 +85,7 @@ describe('saveNormalEdit (normal-reauthor R13, R16)', () => {
     const test = await storeWithNormalPicture();
     const attached = await attach(test);
     if (!attached.ok) throw new Error('attach failed');
-    const params = { slopeDeg: 60, seamRadius: 8, seamFlatten: 30 };
+    const params = { slopeDeg: 60, seamRadius: 8, seamFlatten: 30, sharpness: 0 };
     const result = await test.store.saveNormalEdit('id-1', { pictureId: test.pictureId, png: bytes(5, 5), params });
     expect(result).toEqual({ ok: true, value: 'saved' });
     const project = await projectOf(test);
@@ -103,7 +103,7 @@ describe('saveNormalEdit (normal-reauthor R13, R16)', () => {
 
   it('normal-reauthor R16 without a recipe, the base is stored with the recipe and the picture in one write', async () => {
     const test = await storeWithNormalPicture();
-    const params = { slopeDeg: 45, seamRadius: 4, seamFlatten: 0 };
+    const params = { slopeDeg: 45, seamRadius: 4, seamFlatten: 0, sharpness: 0 };
     const result = await test.store.saveNormalEdit('id-1', { pictureId: test.pictureId, png: bytes(5), params, base: bytes(9) }); // the base is the picture as stored
     expect(result).toEqual({ ok: true, value: 'saved' });
     const project = await projectOf(test);
@@ -140,7 +140,7 @@ describe('saveNormalEdit (normal-reauthor R13, R16)', () => {
     const test = await storeWithNormalPicture();
     await attach(test);
     test.blobs.failNextWrite('quota-exceeded');
-    const result = await test.store.saveNormalEdit('id-1', { pictureId: test.pictureId, png: bytes(5), params: { slopeDeg: 70, seamRadius: 1, seamFlatten: 1 } });
+    const result = await test.store.saveNormalEdit('id-1', { pictureId: test.pictureId, png: bytes(5), params: { slopeDeg: 70, seamRadius: 1, seamFlatten: 1, sharpness: 0 } });
     expect(!result.ok && result.error.code).toBe('quota-exceeded');
     const project = await projectOf(test);
     expect(project.pictures[0]!.blobKey).toBe(test.pictureKey);
@@ -174,8 +174,8 @@ describe('saveNormalEdit (normal-reauthor R13, R16)', () => {
   it('normal-reauthor R19 params are clamped on the way in', async () => {
     const test = await storeWithNormalPicture();
     await attach(test);
-    await test.store.saveNormalEdit('id-1', { pictureId: test.pictureId, png: bytes(5), params: { slopeDeg: 1, seamRadius: 99, seamFlatten: 101 } });
-    expect((await projectOf(test)).normalRecipes![0]!.params).toEqual({ slopeDeg: 5, seamRadius: 16, seamFlatten: 100 });
+    await test.store.saveNormalEdit('id-1', { pictureId: test.pictureId, png: bytes(5), params: { slopeDeg: 1, seamRadius: 99, seamFlatten: 101, sharpness: 0 } });
+    expect((await projectOf(test)).normalRecipes![0]!.params).toEqual({ slopeDeg: 5, seamRadius: 16, seamFlatten: 100, sharpness: 0 });
   });
 });
 
@@ -338,7 +338,42 @@ describe('saveProject keeps the store-owned recipes (normal-reauthor R19)', () =
     const attached = await attach(test);
     if (!attached.ok) throw new Error(attached.error.message);
     const current = await projectOf(test);
-    await test.store.saveProject({ ...current, normalRecipes: [{ ...attached.value, params: { slopeDeg: 10, seamRadius: 0, seamFlatten: 0 } }] });
+    await test.store.saveProject({ ...current, normalRecipes: [{ ...attached.value, params: { slopeDeg: 10, seamRadius: 0, seamFlatten: 0, sharpness: 0 } }] });
     expect((await projectOf(test)).normalRecipes).toEqual([attached.value]);
+  });
+});
+
+describe('height recipes in the store (normal-height-edit R13, R14)', () => {
+  const SHARP = { slopeDeg: 45, seamRadius: 4, seamFlatten: 100, sharpness: 1.25 };
+  const attachKind = (test: Fixture, baseKind: 'height' | 'normal') => test.store.attachNormalRecipe('id-1', { pictureId: test.pictureId, base: bytes(1, 2, 3), baseKind, params: SHARP });
+
+  it('normal-height-edit R14 a height recipe keeps its sharpness, and a normal recipe stores 0 whatever it was given', async () => {
+    const height = await storeWithNormalPicture();
+    const attached = await attachKind(height, 'height');
+    expect(attached.ok && attached.value).toMatchObject({ baseKind: 'height', params: SHARP });
+    const normal = await storeWithNormalPicture();
+    const other = await attachKind(normal, 'normal');
+    expect(other.ok && other.value).toMatchObject({ baseKind: 'normal', params: { ...SHARP, sharpness: 0 } });
+    expect((await projectOf(height)).normalRecipes?.[0]).toMatchObject({ baseKind: 'height', params: { sharpness: 1.25 } });
+  });
+
+  it('normal-height-edit R13 saving an edit keeps the sharpness of a height recipe and forces 0 for a picture without a height', async () => {
+    const height = await storeWithNormalPicture();
+    await attachKind(height, 'height');
+    await height.store.saveNormalEdit('id-1', { pictureId: height.pictureId, png: bytes(5), params: { ...SHARP, sharpness: 0.5 } });
+    expect((await projectOf(height)).normalRecipes?.[0]).toMatchObject({ baseKind: 'height', params: { sharpness: 0.5 } });
+    const adopted = await storeWithNormalPicture();
+    await adopted.store.saveNormalEdit('id-1', { pictureId: adopted.pictureId, png: bytes(5), params: SHARP, base: bytes(9) });
+    expect((await projectOf(adopted)).normalRecipes?.[0]).toMatchObject({ baseKind: 'normal', params: { sharpness: 0 } });
+  });
+
+  it('normal-height-edit R13 Generate UV deletes the base height of a height recipe for good; the picture stays', async () => {
+    const test = await storeWithNormalPicture();
+    await attachKind(test, 'height');
+    await test.blobs.put('id-1', 'model-new.glb', bytes(9));
+    await test.store.replaceProjectModel('id-1', { modelBlobKey: 'model-new.glb', mesh: { id: 'mesh-2', name: 'plate', vertexCount: 10, triangleCount: 4, uvSource: 'generated' as const } });
+    expect((await projectOf(test)).normalRecipes).toBeUndefined();
+    expect(await test.blobs.list('id-1', 'normals/')).toEqual([]);
+    expect((await projectOf(test)).pictures.map((picture) => picture.id)).toEqual([test.pictureId]);
   });
 });

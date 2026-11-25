@@ -14,7 +14,7 @@ const open = (over: Partial<ReauthorState> = {}): ReauthorState => ({ ...initial
 const picture = (side = 2): PixelPicture => ({ side, rgba: new Uint8ClampedArray(side * side * 4) });
 const encodePng = vi.fn<(picture: PixelPicture) => Promise<Blob>>(() => Promise.resolve(new Blob([new Uint8Array([1])], { type: 'image/png' })));
 const renderPanel = (state: ReauthorState, preview: PixelPicture | null = null) => render(<NormalPanel state={state} preview={preview} encodePng={encodePng} />);
-const P = (slopeDeg: number) => ({ slopeDeg, seamRadius: 4, seamFlatten: 100 });
+const P = (slopeDeg: number) => ({ slopeDeg, seamRadius: 4, seamFlatten: 100, sharpness: 0 });
 
 interface FakeContext {
   drawImage: ReturnType<typeof vi.fn>;

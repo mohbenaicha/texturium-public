@@ -13,7 +13,7 @@ const picture = (id: string, side = 1024): PictureRecord => ({
   createdAt: '2026-11-24T10:00:00.000Z',
   origin: { kind: 'generate', channel: 'normal', sourcePictureId: null, detail: 2, modelId: 'm' },
 });
-const recipe = (pictureId: string): NormalRecipeRecord => ({ pictureId, baseBlobKey: `normals/${pictureId}.png`, params: { slopeDeg: 45, seamRadius: 4, seamFlatten: 100 }, createdAt: '2026-11-24T10:00:00.000Z' });
+const recipe = (pictureId: string): NormalRecipeRecord => ({ pictureId, baseBlobKey: `normals/${pictureId}.png`, baseKind: 'normal', params: { slopeDeg: 45, seamRadius: 4, seamFlatten: 100, sharpness: 0 }, createdAt: '2026-11-24T10:00:00.000Z' });
 
 const scene = (over: Partial<EnterScene> = {}): EnterScene => ({
   modelLoaded: true,

@@ -1,6 +1,6 @@
 import { unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { normalBaseBlobKey } from '../../../src/projects/records/normalRecipeRecord';
+import { normalBaseBlobKey, type NormalRecipeRecord } from '../../../src/projects/records/normalRecipeRecord';
 import type { PictureRecord } from '../../../src/projects/records/pictureRecords';
 import { exportProjectZip } from '../../../src/projects/zip/exportProjectZip';
 import { importProjectZip } from '../../../src/projects/zip/importProjectZip';
@@ -11,7 +11,7 @@ const normalPicture: PictureRecord = {
   id: 'pic-n1', channel: 'normal', blobKey: 'pictures/pic-n1.png', width: 1024, height: 1024, createdAt: '2026-11-24T10:00:00.000Z',
   origin: { kind: 'generate', channel: 'normal', sourcePictureId: null, detail: 2, modelId: 'gemini-3-pro-image' },
 };
-const recipe = { pictureId: 'pic-n1', baseBlobKey: normalBaseBlobKey('b1'), params: { slopeDeg: 60, seamRadius: 8, seamFlatten: 70 }, createdAt: '2026-11-24T10:00:01.000Z' };
+const recipe: NormalRecipeRecord = { pictureId: 'pic-n1', baseKind: 'normal', baseBlobKey: normalBaseBlobKey('b1'), params: { slopeDeg: 60, seamRadius: 8, seamFlatten: 70, sharpness: 0 }, createdAt: '2026-11-24T10:00:01.000Z' };
 
 async function exportedProject(withBase: boolean) {
   const source = await storeWithFullProject();

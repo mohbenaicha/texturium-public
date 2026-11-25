@@ -12,7 +12,7 @@ const normalPicture = (id: string): Json => ({
   origin: { kind: 'generate', channel: 'normal', sourcePictureId: null, detail: 2, modelId: 'gemini-3-pro-image' },
 });
 const recipe = (pictureId: string, patch: Json = {}): Json => ({
-  pictureId, baseBlobKey: normalBaseBlobKey(`base-${pictureId}`), params: { slopeDeg: 45, seamRadius: 4, seamFlatten: 100 }, createdAt: '2026-11-24T10:00:01.000Z', ...patch,
+  pictureId, baseBlobKey: normalBaseBlobKey(`base-${pictureId}`), baseKind: 'height', params: { slopeDeg: 45, seamRadius: 4, seamFlatten: 100, sharpness: 0 }, createdAt: '2026-11-24T10:00:01.000Z', ...patch,
 });
 const withRecipes = (recipes: unknown, pictures: Json[] = [normalPicture('pic-n1'), normalPicture('pic-n2')]): Json => {
   const raw = roundTripped(sampleProjectRecord()) as Json;
@@ -28,21 +28,37 @@ const failureOf = (raw: Json) => {
 };
 
 describe('the normal recipes of a project record (normal-reauthor R19)', () => {
-  it('normal-reauthor R19 the project schema is 6 and a version 5 project reads with no recipes', () => {
-    expect(PROJECT_SCHEMA_VERSION).toBe(6);
+  it('normal-height-edit R14 the project schema is 7 and a version 5 project reads with no recipes', () => {
+    expect(PROJECT_SCHEMA_VERSION).toBe(7);
     const result = read({ ...(roundTripped(sampleProjectRecord()) as Json), schemaVersion: 5 });
-    expect(result.ok && result.value.schemaVersion).toBe(6);
+    expect(result.ok && result.value.schemaVersion).toBe(7);
     expect(result.ok && (result.value.normalRecipes ?? [])).toEqual([]);
   });
 
-  it('normal-reauthor R19 recipes read back equal', () => {
-    const result = read(withRecipes([recipe('pic-n1'), recipe('pic-n2', { params: { slopeDeg: 60, seamRadius: 8.5, seamFlatten: 0 } })]));
-    expect(result.ok && result.value.normalRecipes).toEqual([recipe('pic-n1'), recipe('pic-n2', { params: { slopeDeg: 60, seamRadius: 8.5, seamFlatten: 0 } })]);
+  it('normal-height-edit R14 a version 6 recipe becomes a normal recipe with sharpness 0', () => {
+    const old = recipe('pic-n1', { baseKind: undefined, params: { slopeDeg: 60, seamRadius: 8.5, seamFlatten: 20 } });
+    const result = read({ ...withRecipes([old]), schemaVersion: 6 });
+    expect(result.ok && result.value.normalRecipes).toEqual([recipe('pic-n1', { baseKind: 'normal', params: { slopeDeg: 60, seamRadius: 8.5, seamFlatten: 20, sharpness: 0 } })]);
+  });
+
+  it('normal-height-edit R14 recipes read back equal, of either kind', () => {
+    const second = recipe('pic-n2', { baseKind: 'normal', params: { slopeDeg: 60, seamRadius: 8.5, seamFlatten: 0, sharpness: 0 } });
+    const result = read(withRecipes([recipe('pic-n1', { params: { slopeDeg: 45, seamRadius: 4, seamFlatten: 100, sharpness: 1.25 } }), second]));
+    expect(result.ok && result.value.normalRecipes).toEqual([recipe('pic-n1', { params: { slopeDeg: 45, seamRadius: 4, seamFlatten: 100, sharpness: 1.25 } }), second]);
+  });
+
+  it('normal-height-edit R14 a missing baseKind reads as normal, and a normal recipe\'s sharpness is forced to 0', () => {
+    const result = read(withRecipes([recipe('pic-n1', { baseKind: undefined, params: { slopeDeg: 45, seamRadius: 4, seamFlatten: 0, sharpness: 1.5 } })]));
+    expect(result.ok && result.value.normalRecipes?.[0]).toMatchObject({ baseKind: 'normal', params: { sharpness: 0 } });
+  });
+
+  it('normal-height-edit R14 an unknown baseKind is refused as corrupt', () => {
+    expect(failureOf(withRecipes([recipe('pic-n1', { baseKind: 'bump' })])).code).toBe('corrupt');
   });
 
   it('normal-reauthor R19 params are clamped to their ranges and steps on read, and a bad value takes the default', () => {
-    const result = read(withRecipes([recipe('pic-n1', { params: { slopeDeg: 200, seamRadius: 'wide', seamFlatten: 50.4 } })]));
-    expect(result.ok && result.value.normalRecipes?.[0]?.params).toEqual({ slopeDeg: 80, seamRadius: 4, seamFlatten: 50 });
+    const result = read(withRecipes([recipe('pic-n1', { params: { slopeDeg: 200, seamRadius: 'wide', seamFlatten: 50.4, sharpness: 2.71 } })]));
+    expect(result.ok && result.value.normalRecipes?.[0]?.params).toEqual({ slopeDeg: 80, seamRadius: 4, seamFlatten: 50, sharpness: 2 });
   });
 
   it('normal-reauthor R19 a recipe for a picture that does not exist is refused as corrupt', () => {

@@ -31,7 +31,8 @@ export function createNormalRecipeOperations(context: StoreContext): NormalRecip
         const baseBlobKey = normalBaseBlobKey(context.newId());
         const written = await blobs.put(projectId, baseBlobKey, input.base);
         if (!written.ok) return written;
-        const recipe: NormalRecipeRecord = { pictureId: picture.id, baseBlobKey, params: clampReauthorParams(input.params), createdAt: timestampOf(context) };
+        const params = clampReauthorParams(input.params);
+        const recipe: NormalRecipeRecord = { pictureId: picture.id, baseBlobKey, baseKind: input.baseKind, params: input.baseKind === 'normal' ? { ...params, sharpness: 0 } : params, createdAt: timestampOf(context) };
         const committed = await database.run(['projects'], 'readwrite', async (tx) => {
           await readProjectOrAbort(tx, projectId);
           await touchProject(tx, context, projectId, (project) => ({ ...project, normalRecipes: [...(project.normalRecipes ?? []), recipe] }));
@@ -51,9 +52,11 @@ export function createNormalRecipeOperations(context: StoreContext): NormalRecip
         const picture = loaded.value.pictures.find((candidate) => candidate.id === input.pictureId);
         if (picture === undefined) return { ok: true, value: 'gone' };
         if (!isGeneratedNormal(picture)) return storeFailure('corrupt', 'That picture cannot take a normal map recipe.');
-        const hasRecipe = recipeOf(loaded.value, picture.id) !== undefined;
+        const stored = recipeOf(loaded.value, picture.id);
+        const hasRecipe = stored !== undefined;
         if (!hasRecipe && input.base === undefined) return storeFailure('corrupt', 'The first save of a normal map needs its base file.');
         const params = clampReauthorParams(input.params);
+        const savedParams = stored?.baseKind === 'height' ? params : { ...params, sharpness: 0 }; // R13: a picture without a height has no Sharpness
         const newBaseKey = !hasRecipe ? normalBaseBlobKey(context.newId()) : undefined;
         if (newBaseKey !== undefined && input.base !== undefined) {
           const baseWritten = await blobs.put(projectId, newBaseKey, input.base);
@@ -73,7 +76,7 @@ export function createNormalRecipeOperations(context: StoreContext): NormalRecip
           const existing = recipeOf(project, picture.id);
           if (existing === undefined && newBaseKey === undefined) return abortWith(storeFailure('corrupt', 'The first save of a normal map needs its base file.'));
           oldPictureKey = current.blobKey;
-          const recipe: NormalRecipeRecord = existing !== undefined ? { ...existing, params } : { pictureId: picture.id, baseBlobKey: newBaseKey!, params, createdAt: timestampOf(context) };
+          const recipe: NormalRecipeRecord = existing !== undefined ? { ...existing, params: savedParams } : { pictureId: picture.id, baseBlobKey: newBaseKey!, baseKind: 'normal', params: savedParams, createdAt: timestampOf(context) };
           await touchProject(tx, context, projectId, (next) => ({
             ...next,
             pictures: next.pictures.map((candidate) => (candidate.id === picture.id ? { ...candidate, blobKey: newPictureKey } : candidate)),

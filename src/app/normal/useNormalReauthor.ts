@@ -35,6 +35,7 @@ export interface NormalReauthorView {
   preview: PixelPicture | null; // R3: what the panel's preview shows
   panelOpen: boolean;
   openPictureId: string | null;
+  sharpenable: boolean; // the open picture has a stored height, so Sharpness works (normal-height-edit R13)
   message: string | null; // the last refusal or failure the panel reported (R15)
   enter: (pictureId: string) => void;
   session: NormalReauthorSession;
@@ -138,5 +139,7 @@ export function useNormalReauthor(options: Options): NormalReauthorView {
     return { ...row, disabledReason: decision.enabled ? null : decision.reason };
   });
 
-  return { rows, state, preview: session.getPreview(), panelOpen, openPictureId, message, enter, session };
+  const sharpenable = project?.normalRecipes?.find((recipe) => recipe.pictureId === openPictureId)?.baseKind === 'height'; // normal-height-edit R13
+
+  return { rows, state, preview: session.getPreview(), panelOpen, openPictureId, sharpenable, message, enter, session };
 }

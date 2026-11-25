@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { SEAM_FLATTEN_MAX, SEAM_RADIUS_MAX, SEAM_RADIUS_STEP, SLOPE_DEG_MAX, SLOPE_DEG_MIN, isSameParams } from '../../normalRecipe/reauthorParams';
+import { SEAM_FLATTEN_MAX, SEAM_RADIUS_MAX, SEAM_RADIUS_STEP, SHARPNESS_MAX, SHARPNESS_STEP, SLOPE_DEG_MAX, SLOPE_DEG_MIN, isSameParams } from '../../normalRecipe/reauthorParams';
 import { Button, CommitSlider, useDismiss } from '../../ui-kit';
 import type { NormalReauthorSession } from './NormalReauthorSession';
 import type { ReauthorState } from './reauthorTypes';
@@ -9,13 +9,17 @@ interface NormalToolbarProps {
   state: ReauthorState;
   message: string | null;
   session: Pick<NormalReauthorSession, 'release' | 'reset' | 'close'>;
+  sharpenable: boolean; // normal-height-edit R13: false for a picture made before heights were kept
 }
 
+const SHARPNESS_HINT = 'How narrow and steep every slope is: more makes the edges of the relief crisper, 0 leaves them as they are.';
+const SHARPNESS_UNAVAILABLE = 'This normal map was made before heights were kept.';
+
 /**
- * normal-reauthor R3, R4, R11, R15: the floating toolbar of an open normal map, where the projection tools are: the three sliders, the failure message, Reset to the saved values and Close.
+ * normal-reauthor R3, R4, R11, R15 and normal-height-edit R9, R13: the floating toolbar of an open normal map, where the projection tools are: the four sliders, the failure message, Reset to the saved values and Close.
  * A slider's value goes to the session when the person lets go of it. Escape closes the panel unless a viewer opened above it (it takes the Escape first, as the topmost layer).
  */
-export function NormalToolbar({ state, message, session }: NormalToolbarProps): React.JSX.Element {
+export function NormalToolbar({ state, message, session, sharpenable }: NormalToolbarProps): React.JSX.Element {
   const region = useRef<HTMLDivElement>(null);
   useDismiss(true, region, () => void session.close(), false);
 
@@ -31,6 +35,15 @@ export function NormalToolbar({ state, message, session }: NormalToolbarProps): 
           range={{ min: SLOPE_DEG_MIN, max: SLOPE_DEG_MAX, step: 1, format: (value) => `${value}°` }}
           disabled={!ready}
           onCommit={(slopeDeg) => session.release({ slopeDeg })}
+        />
+        <CommitSlider
+          layout="row"
+          label="Sharpness"
+          hint={sharpenable ? SHARPNESS_HINT : SHARPNESS_UNAVAILABLE}
+          value={sharpenable ? state.draft.sharpness : 0}
+          range={{ min: 0, max: SHARPNESS_MAX, step: SHARPNESS_STEP, format: (value) => value.toFixed(2) }}
+          disabled={!ready || !sharpenable}
+          onCommit={(sharpness) => session.release({ sharpness })}
         />
         <CommitSlider
           layout="row"

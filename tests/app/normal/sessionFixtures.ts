@@ -3,12 +3,13 @@ import type { EnterContext } from '../../../src/app/normal/decideRowEnter';
 import { createNormalReauthorSession, type ReauthorSessionPorts } from '../../../src/app/normal/NormalReauthorSession';
 import type { ReauthorWorkerLike } from '../../../src/app/normal/ReauthorJobRunner';
 import type { PixelPicture, UvMesh } from '../../../src/generation/normal/uprightTypes';
-import type { ReauthorJobRequest } from '../../../src/generation/normal/reauthor/handleReauthorJob';
+import type { LegacyReauthorRequest, ReauthorJobRequest } from '../../../src/generation/normal/reauthor/handleReauthorJob';
 import type { ReauthorParams } from '../../../src/normalRecipe/reauthorParams';
 import type { NormalRecipeRecord } from '../../../src/projects/records/normalRecipeRecord';
 import type { PictureRecord } from '../../../src/projects/records/pictureRecords';
 
-export const SAVED_PARAMS: ReauthorParams = { slopeDeg: 50, seamRadius: 6, seamFlatten: 80 };
+export const SAVED_PARAMS: ReauthorParams = { slopeDeg: 50, seamRadius: 6, seamFlatten: 80, sharpness: 0 };
+export const HEIGHT_PARAMS: ReauthorParams = { slopeDeg: 50, seamRadius: 6, seamFlatten: 80, sharpness: 1 };
 export const PICTURE_ID = 'pic-n1';
 export const MESH: UvMesh = { positions: new Float32Array(9), uvs: new Float32Array(6), indices: new Uint32Array([0, 1, 2]) };
 
@@ -20,11 +21,11 @@ export class FakeWorker implements ReauthorWorkerLike {
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror: ((event: { message: string }) => void) | null = null;
   onmessageerror: ((event: unknown) => void) | null = null;
-  requests: ReauthorJobRequest[] = [];
+  requests: LegacyReauthorRequest[] = [];
   terminated = false;
   postMessage(message: ReauthorJobRequest): void {
     if (this.terminated) throw new Error('posted to a terminated worker');
-    this.requests.push(message);
+    this.requests.push(message as LegacyReauthorRequest); // these tests only use the legacy (base normal) picture
   }
   terminate(): void {
     this.terminated = true;
@@ -33,6 +34,11 @@ export class FakeWorker implements ReauthorWorkerLike {
   answer(): void {
     const request = this.requests[this.requests.length - 1]!;
     this.onmessage?.({ data: { kind: 'reauthor', jobId: request.jobId, pixels: pixelsFor(request.params) } });
+  }
+  /** Answers the worker's `load` request (a height picture) as loaded. */
+  answerLoaded(): void {
+    const request = this.requests.find((candidate) => (candidate as { kind: string }).kind === 'load') as unknown as { loadId: number };
+    this.onmessage?.({ data: { kind: 'loaded', jobId: 0, loadId: request.loadId } });
   }
   answerFailed(): void {
     this.onmessage?.({ data: { kind: 'failed', jobId: this.requests[this.requests.length - 1]!.jobId, message: 'boom' } });
@@ -67,7 +73,8 @@ export interface SessionFixture {
 }
 
 interface FixtureOptions {
-  recipe?: boolean; // a picture with a recipe (params SAVED_PARAMS); default: an adopted picture
+  heightBase?: 'grey' | 'coloured' | 'wrong-side'; // what a height recipe's base file decodes to (default grey)
+  recipe?: boolean | 'height'; // a picture with a recipe (params SAVED_PARAMS); 'height' makes it a height recipe (sharpness 1); default: an adopted picture
   mesh?: UvMesh | null;
   context?: Partial<EnterContext>;
 }
@@ -75,7 +82,9 @@ interface FixtureOptions {
 /** The session over fakes for every port. Fake timers must be on (vi.useFakeTimers) before this is called. */
 export function createSessionFixture(options: FixtureOptions = {}): SessionFixture {
   const picture: PictureRecord = { id: PICTURE_ID, channel: 'normal', blobKey: 'pictures/pic-n1.png', width: 2, height: 2, createdAt: '2026-11-24T10:00:00.000Z', origin: { kind: 'generate', channel: 'normal', sourcePictureId: null, detail: 2, modelId: 'm' } };
-  const recipe: NormalRecipeRecord | undefined = options.recipe === true ? { pictureId: PICTURE_ID, baseBlobKey: 'normals/base-1.png', params: SAVED_PARAMS, createdAt: '2026-11-24T10:00:01.000Z' } : undefined;
+  const recipe: NormalRecipeRecord | undefined = options.recipe === undefined || options.recipe === false
+    ? undefined
+    : { pictureId: PICTURE_ID, baseBlobKey: 'normals/base-1.png', baseKind: options.recipe === 'height' ? 'height' : 'normal', params: options.recipe === 'height' ? HEIGHT_PARAMS : SAVED_PARAMS, createdAt: '2026-11-24T10:00:01.000Z' };
   const blobs = new Map<string, Blob>([[picture.blobKey, new Blob([new Uint8Array([7])])]]);
   if (recipe !== undefined) blobs.set(recipe.baseBlobKey, new Blob([new Uint8Array([8])]));
   const held: ((outcome: SaveOutcome) => void)[] = [];
@@ -112,7 +121,15 @@ export function createSessionFixture(options: FixtureOptions = {}): SessionFixtu
     codec: {
       decodePng: async () => {
         fixture.decodes += 1;
-        return pixelsFor({ slopeDeg: 45, seamRadius: 0, seamFlatten: 0 });
+        if (options.recipe === 'height') {
+          const kind = options.heightBase ?? 'grey';
+          const side = kind === 'wrong-side' ? 4 : 2;
+          const rgba = new Uint8ClampedArray(side * side * 4).fill(90);
+          for (let i = 0; i < side * side; i += 1) rgba[i * 4 + 3] = 255;
+          if (kind === 'coloured') rgba[1] = 3;
+          return { side, rgba };
+        }
+        return pixelsFor({ slopeDeg: 45, seamRadius: 0, seamFlatten: 0, sharpness: 0 });
       },
       encodePng: async (pixels) => new Blob([new Uint8Array([pixels.rgba[0]!])]),
     },
