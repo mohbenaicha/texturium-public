@@ -17,7 +17,7 @@ const PLAN: MaskPlan = {
 const grey = (value: number): PixelImage => ({ width: SIZE, height: SIZE, channels: 1, data: new Uint8Array(SIZE * SIZE).fill(value) });
 const START: BakedMaps = { rough: grey(255), metal: grey(0) };
 
-function harness(islandCoverage?: MasksControllerPorts['islandCoverage']) {
+function harness(islandCoverage?: MasksControllerPorts['islandCoverage'], dispose?: () => void) {
   let ids = 0;
   const store = {
     saveMasks: vi.fn(async () => ({ ok: true as const, value: undefined })),
@@ -41,6 +41,7 @@ function harness(islandCoverage?: MasksControllerPorts['islandCoverage']) {
     decodeLabels: async () => new Uint8Array(SIZE * SIZE),
     loadGrey: async () => grey(100),
     ...(islandCoverage === undefined ? {} : { islandCoverage }),
+    ...(dispose === undefined ? {} : { dispose }),
   };
   return { bake, controller: createMasksController(ports) };
 }
@@ -75,6 +76,13 @@ describe('MasksController gutter dilation (mask-mode R28)', () => {
     const { bake, controller } = harness(() => null);
     expect(await controller.bake(bakeInput)).toEqual({ ok: true, value: undefined });
     expect((bake.mock.calls[0] as unknown as [{ coverage?: Uint8Array }])[0].coverage).toBeUndefined();
+  });
+
+  it('mask-bake-session R3 disposing the controller calls the dispose port once so the coverage cache is dropped', () => {
+    const dispose = vi.fn();
+    const { controller } = harness(undefined, dispose);
+    controller.dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 
   it('mask-mode R28 a coverage that cannot be made fails the bake like any other bake failure and writes nothing', async () => {

@@ -167,7 +167,7 @@ export async function runLiveMasksProject(args: { apiKey: string; albedoBase64: 
     out.returnedLabelShare = await labelShare(returnedBlob, plan.palette);
 
     // K14: Bake masks over the real store and a real masks controller.
-    const controller = createMasksController(createMasksPorts({ store, projectId, materials: () => materials, readMesh: () => readUvMesh(model) }));
+    const controller = createMasksController(createMasksPorts({ store, projectId, materials: () => materials, shownModel: () => model, readMesh: () => readUvMesh(model) }));
     await controller.load(undefined);
     const bake = await session.bake({ sizePx: SIZE });
     if (!bake.ok) return { ...out, errorMessage: bake.error.message, errorStep: 'bake' };

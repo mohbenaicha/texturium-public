@@ -115,6 +115,21 @@ describe('useMasksController (mask-mode R13, R17-R20)', () => {
     expect(store.saveAppSettings).toHaveBeenCalledWith({ maskOverlayOpacity: 0.35 });
   });
 
+  it('mask-mode R20 an opacity change hands the overlay the same palette and labels, so the viewport updates uniforms and does not rebuild', async () => {
+    const { view, viewport } = setup(projectOf('albedo-1'));
+    await waitFor(() => expect(view.result.current.state).not.toBeNull());
+    const last = () => viewport.setMaskOverlay.mock.calls.at(-1)?.[0] as { palette: { hex: string }[]; labels: Uint8Array; opacity: number };
+    const before = last();
+    act(() => view.result.current.setOpacity(0.2));
+    act(() => view.result.current.setOpacity(0.25));
+    act(() => view.result.current.setHighlight(1));
+    act(() => view.result.current.setOverlayOn(true));
+    const after = last();
+    expect(after.opacity).toBe(0.25);
+    expect(after.palette).toBe(before.palette);
+    expect(after.labels).toBe(before.labels);
+  });
+
   it('mask-mode R20 a project with no masks sets no overlay', async () => {
     const { view, viewport } = setup(projectOf('albedo-1', null));
     await waitFor(() => expect(viewport.setMaskOverlay).toHaveBeenCalled());

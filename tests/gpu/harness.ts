@@ -48,6 +48,7 @@ import { runLiveGeneration } from './generationLiveHarness';
 import { sessionCacheFixture, sessionContextLossFixture, sessionEditFixture, sessionExportFixture, sessionLifecycleFixture, sessionMemoryFixture, sessionPresetFixture, sessionResetUndoFixture, sessionRobustnessFixture, sessionStrokeRollbackFixture, sessionVramFixture } from './sessionHarness';
 import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, overlapFixture } from './bakeHarness';
 import { bakeStartFixture } from './bakeStartHarness';
+import { liveTextureReplaceFixture } from './maskLiveTextureHarness';
 import { compareDepthStorage } from './depthStorageHarness';
 import { exportAtlasFixture } from './atlasExportHarness';
 import { bakeMaterialBalls } from './materialBallBakeHarness';
@@ -642,6 +643,7 @@ declare global {
       compareDepthStorage: typeof compareDepthStorage;
       bakeFixture: typeof bakeFixture;
       bakeStartFixture: typeof bakeStartFixture;
+      liveTextureReplaceFixture: typeof liveTextureReplaceFixture;
       compareBakeToPreview: typeof compareBakeToPreview;
       coverageFixture: typeof coverageFixture;
       dilateFixture: typeof dilateFixture;
@@ -717,6 +719,7 @@ window.harness = {
   compareDepthStorage,
   bakeFixture,
   bakeStartFixture,
+  liveTextureReplaceFixture,
   compareBakeToPreview,
   coverageFixture,
   dilateFixture,

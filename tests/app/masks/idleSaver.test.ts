@@ -4,6 +4,41 @@ import { createIdleSaver } from '../../../src/app/masks/idleSaver';
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
+describe('createIdleSaver flushAll (mask-bake-session R11)', () => {
+  it('mask-bake-session R11 flushAll saves with nothing pending and says it is a flush point; an idle save is told it is not', async () => {
+    vi.useFakeTimers();
+    const modes: boolean[] = [];
+    const saver = createIdleSaver(async (atFlush) => (modes.push(atFlush), true), 100);
+    expect(await saver.flushAll()).toBe(true);
+    saver.schedule();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(modes).toEqual([true, false]);
+    vi.useRealTimers();
+  });
+
+  it('mask-bake-session R11 a flush point and an idle save never overlap: an edit during the flush is saved after it, not beside it', async () => {
+    vi.useFakeTimers();
+    let active = 0;
+    let overlapped = false;
+    const finish: Array<() => void> = [];
+    const saver = createIdleSaver(() => new Promise<boolean>((resolve) => {
+      active += 1;
+      overlapped = overlapped || active > 1;
+      finish.push(() => { active -= 1; resolve(true); });
+    }), 50);
+    const flushed = saver.flushAll();
+    saver.schedule();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(finish).toHaveLength(1); // the idle timer started nothing beside the flush
+    finish.shift()!();
+    await vi.advanceTimersByTimeAsync(0);
+    finish.shift()?.();
+    await flushed;
+    expect(overlapped).toBe(false);
+    vi.useRealTimers();
+  });
+});
+
 describe('createIdleSaver (mask-mode R14)', () => {
   it('mask-mode R14 saves once, 2 seconds after the last edit, however many edits came', async () => {
     const save = vi.fn(async () => true);

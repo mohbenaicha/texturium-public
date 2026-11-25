@@ -1,14 +1,18 @@
 import {
   chooseMaterial,
   createBakeQueue,
+  findChangedMaps,
   hasMix,
   resetAllRows,
+  rowsToBake,
   setRowMix,
   setRowValue,
   type BakeQueue,
   type BakedMaps,
   type BaseMaterialTable,
+  type ChangedBake,
   type Component,
+  type MapName,
   type MaskRow,
   type MasksRecord,
   type MaterialMatch,
@@ -21,6 +25,7 @@ import { masksBlobKey, type ProjectMasksRecord } from '../../projects/records/pr
 import { resolvePlanMatches } from './buildRowsFromPlan';
 import { buildMergedCore } from './buildMergedCore';
 import { createIdleSaver, type IdleSaver } from './idleSaver';
+import type { BakeSessionHandle, SessionStartInput } from './MaskBakeSessionClient';
 import { mergeLabels } from './mergeLabels';
 import { resampleBytes } from './resampleBytes';
 import { writeOwnedPictures, type OwnedMaps, type OwnedWriterDeps } from './ownedPictureWriter';
@@ -67,6 +72,10 @@ export interface MasksControllerPorts {
   loadTable(): Promise<BaseMaterialTable>;
   matchNow(components: readonly Component[]): Promise<MaterialMatch[] | null>;
   bake(input: { labels: PixelImage; record: MasksRecord; grey?: PixelImage; edges: 'clamp'; base?: BakedMaps; keep?: Uint8Array; coverage?: Uint8Array }): Promise<BakedMaps>;
+  /** Mask-bake-session R4: the bake of the named maps only (an edit's changed maps), each equal to that map of `bake`. Absent: an edit uses `bake` and takes the named maps from it. */
+  bakeMaps?(input: { labels: PixelImage; record: MasksRecord; maps: MapName[]; grey?: PixelImage; edges: 'clamp'; base: BakedMaps; coverage?: Uint8Array }): Promise<Partial<BakedMaps>>;
+  /** Mask-bake-session R5: opens a bake session on copies of the labels, the maps, the coverage and the grey. Absent, or throwing (no worker): an edit uses the one-shot job. */
+  startBakeSession?(input: SessionStartInput): BakeSessionHandle;
   /** Mask-mode R28: the model's island coverage at `size` x `size` (one byte per texel, 1 = under an island triangle); null when the model has no UV layout. Absent: no gutter dilation. */
   islandCoverage?(size: number): Uint8Array | null;
   encodeGrey(image: PixelImage): Promise<Blob>;
@@ -74,20 +83,23 @@ export interface MasksControllerPorts {
   loadGrey(albedoPictureId: string | null, size: number): Promise<PixelImage | null>; // the source albedo's grey at the labels' size
   loadOwnedMaps?(ids: { rough: string | null; metal: string | null }, size: number): Promise<BakedMaps | null>; // the two owned pictures as stored, for an edit that follows a reload (mask-mode R14); absent or null: no start
   idleMs?: number;
+  /** Mask-bake-session R3: called once when the controller is disposed, so the ports drop what they cache (the island coverage). */
+  dispose?(): void;
 }
 
 export interface MasksController {
   state(): MasksControllerState | null;
   message(): string | null; // why there are no masks (unreadable), when that is so
   subscribe(callback: () => void): () => void;
-  /** The in-memory maps the viewport shows; called after every finished bake. */
-  onMaps(callback: (maps: OwnedMaps) => void): () => void;
+  /** The in-memory maps the viewport shows; called after every finished bake, with the maps that bake changed (both after a Bake); an unchanged map is the same object as before. */
+  onMaps(callback: (maps: OwnedMaps, changed: readonly MapName[]) => void): () => void;
   load(record: ProjectMasksRecord | undefined): Promise<void>;
   /** Mask-mode R11: merges the set's labels into the record (or replaces it, plan.replaceCurrent), bakes on the start maps, writes the pictures, the labels and the record. */
   bake(input: BakeMasksInput): Promise<ReplaceResult>;
-  editRows(labels: readonly number[], patch: RowPatch): void;
-  setFeather(pixels: number): void;
-  resetAll(): void;
+  /** The edits answer once their bake has finished: true when it did, false when it was refused, failed or overtaken (a slider holds its new value until then). */
+  editRows(labels: readonly number[], patch: RowPatch): Promise<boolean>;
+  setFeather(pixels: number): Promise<boolean>;
+  resetAll(): Promise<boolean>;
   setAlbedo(albedo: { inForce: string | null; sourceAvailable: boolean }): void;
   flush(): Promise<boolean>;
   dispose(): void;
@@ -122,7 +134,7 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
   let snapshot: MasksControllerState | null = null;
   let greyCache: { key: string; image: PixelImage } | null = null;
   const listeners = new Set<() => void>();
-  const mapListeners = new Set<(next: OwnedMaps) => void>();
+  const mapListeners = new Set<(next: OwnedMaps, changed: readonly MapName[]) => void>();
 
   const publish = (): void => {
     snapshot = record === null || labels === null ? null : { record, labels, baking, stale: albedo.inForce !== record.albedoPictureId, albedoAvailable: albedo.sourceAvailable, message };
@@ -131,25 +143,51 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
 
   const ownedDeps = (): OwnedWriterDeps => ({ store: ports.store, projectId: ports.projectId, materials: ports.materials(), encode: ports.encodeGrey });
 
-  const saver: IdleSaver = createIdleSaver(async () => {
+  // Mask-bake-session R11: what the next save owes. A save takes a snapshot and clears these before it writes (an edit made during the write flags them again); a failed save puts the snapshot back.
+  const changedMaps = new Set<MapName>();
+  let recordChanged = false;
+
+  const clearOwed = (): void => {
+    changedMaps.clear();
+    recordChanged = false;
+  };
+
+  /** Writes the flagged pictures (and, at a flush point, any picture gone from the project) and then the record; true when nothing is left unsaved. */
+  const saveOwed = async (atFlush: boolean): Promise<boolean> => {
     const current = record;
     const baked = maps;
     if (disposed || current === null || baked === null) return true;
     const mine = generation;
-    const written = await writeOwnedPictures(ownedDeps(), { setId: current.setId, ids: { rough: current.roughPictureId, metal: current.metalPictureId }, maps: baked, applyTo: 'empty' });
-    if (!written.ok) return fail(mine);
+    const owed = { maps: [...changedMaps], record: recordChanged };
+    clearOwed();
+    const putBack = (): void => {
+      for (const which of owed.maps) changedMaps.add(which);
+      recordChanged = recordChanged || owed.record;
+    };
+    const written = await writeOwnedPictures(ownedDeps(), { setId: current.setId, ids: { rough: current.roughPictureId, metal: current.metalPictureId }, maps: baked, applyTo: 'empty', only: owed.maps, recreateMissing: atFlush });
+    if (!written.ok) {
+      if (mine === generation) putBack();
+      return fail(mine);
+    }
     const latest = record;
     if (disposed || mine !== generation || latest === null) return true;
+    const idsMoved = written.value.rough !== current.roughPictureId || written.value.metal !== current.metalPictureId;
+    if (owed.maps.length === 0 && !owed.record && !idsMoved) return true; // R11: a flush that found both pictures current writes nothing
     const next: ProjectMasksRecord = { ...latest, roughPictureId: written.value.rough, metalPictureId: written.value.metal };
     const saved = await ports.store.saveMasks(ports.projectId, next);
-    if (!saved.ok) return fail(mine);
+    if (!saved.ok) {
+      if (mine === generation) putBack();
+      return fail(mine);
+    }
     if (mine === generation && !disposed) {
       record = { ...(record ?? next), roughPictureId: next.roughPictureId, metalPictureId: next.metalPictureId };
       message = null;
       publish();
     }
     return true;
-  }, ports.idleMs);
+  };
+
+  const saver: IdleSaver = createIdleSaver((atFlush) => saveOwed(atFlush), ports.idleMs);
 
   function fail(mine: number): false {
     if (mine === generation && !disposed) {
@@ -168,6 +206,59 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
     return image;
   };
 
+  // Mask-bake-session R5: the open session, if any, with what it was started from (the page keeps the same objects to tell when a start is stale).
+  let bakedWith: { grey: PixelImage | undefined; coverage: Uint8Array | undefined } | null = null; // what the maps were last baked with; null when not known (after a load)
+  let session: { handle: BakeSessionHandle; coverage: Uint8Array | undefined; grey: PixelImage | undefined } | null = null;
+
+  const endSession = (): void => {
+    session?.handle.end();
+    session = null;
+  };
+
+  /** Mask-bake-session R4: bakes the named maps over `start`; the maps not named stay the very objects they were. */
+  const bakeChanged = async (input: Parameters<MasksControllerPorts['bake']>[0], start: BakedMaps, changed: ChangedBake): Promise<BakedMaps> => {
+    const named = changed.maps;
+    const part = await bakeNamed(input, start, changed);
+    return { rough: named.includes('rough') ? (part.rough ?? start.rough) : start.rough, metal: named.includes('metal') ? (part.metal ?? start.metal) : start.metal };
+  };
+
+  /** The session when there is one (R5, R6), else, or when it fails, the one-shot job (R12): both give the same bytes. */
+  const bakeNamed = async (input: Parameters<MasksControllerPorts['bake']>[0], start: BakedMaps, changed: ChangedBake): Promise<Partial<BakedMaps>> => {
+    const mine = generation;
+    if (session !== null && (session.coverage !== input.coverage || !session.handle.alive())) endSession(); // another model or a dead worker: start anew
+    if (session === null && ports.startBakeSession !== undefined) {
+      try {
+        session = { handle: ports.startBakeSession({ size: input.labels.width, labels: input.labels.data, maps: start, ...(input.coverage === undefined ? {} : { coverage: input.coverage }), ...(input.grey === undefined ? {} : { grey: input.grey }) }), coverage: input.coverage, grey: input.grey };
+      } catch {
+        session = null; // no worker here: the one-shot job does it
+      }
+    }
+    if (session !== null) {
+      try {
+        if (session.grey !== input.grey) {
+          session.handle.setGrey(input.grey ?? null);
+          session.grey = input.grey;
+        }
+        return await session.handle.edit({ rows: rowsToBake(input.record.rows), feather: input.record.feather, maps: changed.maps, changedLabels: changed.labels });
+      } catch {
+        endSession();
+        if (disposed || mine !== generation) throw new Error('The masks were closed.');
+      }
+    }
+    const base = { ...input, base: start };
+    return ports.bakeMaps === undefined ? ports.bake(base) : ports.bakeMaps({ ...base, maps: changed.maps });
+  };
+
+  /** A change no bake reads (a material name, say): the record takes it and is saved; the maps, the viewport and the pictures are not touched. Equal records change nothing at all. */
+  const keepWithoutBake = (current: ProjectMasksRecord, next: MasksRecord): boolean => {
+    if (JSON.stringify(current.core) === JSON.stringify(next)) return true;
+    record = { ...current, core: next };
+    recordChanged = true;
+    publish();
+    saver.schedule();
+    return true;
+  };
+
   const makeQueue = (): BakeQueue<MasksRecord> =>
     createBakeQueue<MasksRecord>({
       read: () => (record as ProjectMasksRecord).core,
@@ -176,20 +267,32 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
         const current = record;
         const pixels = labels;
         if (disposed || current === null || pixels === null) return false;
-        baking = true;
-        publish();
+        const rowsChanged = findChangedMaps({ rows: rowsToBake(current.core.rows), feather: current.core.feather }, { rows: rowsToBake(next.rows), feather: next.feather });
+        if (rowsChanged === null && bakedWith === null) return keepWithoutBake(current, next); // R4: nothing the bake reads differs
         try {
           const grey = hasMix(next.rows) && albedo.sourceAvailable ? await readGrey(current) : undefined;
-          const start = maps !== null ? { rough: maps.rough, metal: maps.metal } : await ports.loadOwnedMaps?.({ rough: current.roughPictureId, metal: current.metalPictureId }, current.size); // texels with no mask keep what the pictures hold now (R14)
           const coverage = ports.islandCoverage?.(current.size) ?? undefined; // R28: the gutter is recomputed from this bake
-          const baked = await ports.bake({ labels: labelsImage(pixels, current.size), record: next, ...(grey === undefined ? {} : { grey }), edges: 'clamp', ...(start === null || start === undefined ? {} : { base: start }), ...(coverage === undefined ? {} : { coverage }) });
+          // R4: the grey and the coverage are read by the bake of both maps; one that is not what the maps were baked with changes both maps at every label
+          const inputsMoved = bakedWith !== null && (bakedWith.grey !== grey || bakedWith.coverage !== coverage);
+          const changed: ChangedBake | null = inputsMoved ? { maps: ['rough', 'metal'], labels: 'all' } : rowsChanged;
+          if (changed === null) return keepWithoutBake(current, next);
+          baking = true;
+          publish();
+          const start = maps !== null ? { rough: maps.rough, metal: maps.metal } : await ports.loadOwnedMaps?.({ rough: current.roughPictureId, metal: current.metalPictureId }, current.size); // texels with no mask keep what the pictures hold now (R14)
+          if (disposed || mine !== generation) return false; // a load, a Bake or a close during the reads: no session for a record that has ended (R5)
+          const input = { labels: labelsImage(pixels, current.size), record: next, ...(grey === undefined ? {} : { grey }), edges: 'clamp' as const, ...(coverage === undefined ? {} : { coverage }) };
+          const changedNames: readonly MapName[] = start === null || start === undefined ? ['rough', 'metal'] : changed.maps;
+          const baked = start === null || start === undefined ? await ports.bake(input) : await bakeChanged(input, start, changed);
           if (disposed || mine !== generation) return false;
           record = { ...(record as ProjectMasksRecord), core: next };
           maps = baked;
+          bakedWith = { grey, coverage };
+          for (const which of changedNames) changedMaps.add(which);
+          recordChanged = true;
           baking = false;
           message = null;
           publish();
-          for (const listener of [...mapListeners]) listener(baked);
+          for (const listener of [...mapListeners]) listener(baked, changedNames);
           saver.schedule();
           return true;
         } catch {
@@ -213,15 +316,19 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
     return table;
   };
 
-  const change = (update: (core: MasksRecord, loaded: BaseMaterialTable) => MasksRecord): void => {
-    if (disposed || record === null) return;
-    const submit = (loaded: BaseMaterialTable): void => void queue?.submit((core) => update(core, loaded));
-    if (table !== null) submit(table);
-    else void ensureTable().then((loaded) => loaded !== null && submit(loaded));
+  /** Sends a change to the bake queue; the answer is whether the bake that carried it finished (false: refused, failed or overtaken by a load or close). */
+  const change = (update: (core: MasksRecord, loaded: BaseMaterialTable) => MasksRecord): Promise<boolean> => {
+    if (disposed || record === null) return Promise.resolve(false);
+    const submit = (loaded: BaseMaterialTable): Promise<boolean> => queue?.submit((core) => update(core, loaded)) ?? Promise.resolve(false);
+    if (table !== null) return submit(table);
+    return ensureTable().then((loaded) => (loaded === null ? false : submit(loaded)));
   };
 
   const adopt = (next: ProjectMasksRecord, pixels: Uint8Array, baked: OwnedMaps | null): void => {
     generation += 1;
+    clearOwed(); // a Bake or a load starts with both pictures as written (R11)
+    endSession(); // the maps and the labels are new (R5)
+    bakedWith = null;
     record = next;
     labels = pixels;
     maps = baked;
@@ -245,6 +352,8 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
 
     async load(stored) {
       generation += 1;
+      clearOwed(); // what the old record owed is not the new one's (R11)
+      endSession(); // R5: closing or replacing the record ends its session
       record = null;
       labels = null;
       maps = null;
@@ -307,13 +416,15 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
       if (!saved.ok) return { ok: false, error: MASKS_NOT_SAVED };
       if (disposed) return { ok: true, value: undefined };
       adopt(next, merged.value.labels, baked);
-      for (const listener of [...mapListeners]) listener(baked);
+      bakedWith = { grey, coverage: ports.islandCoverage?.(target) ?? undefined };
+      if (grey !== undefined) greyCache = { key: `${next.albedoPictureId}:${next.size}`, image: grey }; // the next edit reads this same grey
+      for (const listener of [...mapListeners]) listener(baked, ['rough', 'metal']);
       return 'notApplied' in written ? { ok: true, value: undefined, notice: NOT_APPLIED } : { ok: true, value: undefined };
     },
     editRows(wanted, patch) {
-      if (patch.mix?.on === true && !albedo.sourceAvailable) return; // the colour mixin needs the source albedo
+      if (patch.mix?.on === true && !albedo.sourceAvailable) return Promise.resolve(false); // the colour mixin needs the source albedo
       const set = new Set(wanted);
-      change((core, loaded) => ({ ...core, rows: core.rows.map((row) => (set.has(row.label) ? applyPatch(row, patch, loaded) : row)) }));
+      return change((core, loaded) => ({ ...core, rows: core.rows.map((row) => (set.has(row.label) ? applyPatch(row, patch, loaded) : row)) }));
     },
     setFeather: (pixels) => change((core) => ({ ...core, feather: pixels })),
     resetAll: () => change((core, loaded) => ({ ...core, rows: resetAllRows(core.rows, loaded) })),
@@ -323,14 +434,16 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
       publish();
     },
 
-    flush: () => saver.flush(),
+    flush: () => saver.flushAll(), // R11: both pictures are current on disk after a flush, a deleted one is recreated; in the saver's loop, so no idle save overlaps it
 
     dispose() {
       disposed = true;
       generation += 1;
       saver.dispose();
+      endSession();
       listeners.clear();
       mapListeners.clear();
+      ports.dispose?.();
     },
   };
 }

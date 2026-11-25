@@ -121,6 +121,39 @@ describe('MasksController edits (mask-mode R14, R18)', () => {
     expect(h.store.saveMasks).toHaveBeenCalledTimes(1);
   });
 
+  it('mask-mode R14 an edit answers true once its bake has finished, and not before, so a slider keeps its new value until then', async () => {
+    const h = await withMasks();
+    let answer: boolean | undefined;
+    void h.controller.editRows([0], { rough: 0.9 }).then((stored) => (answer = stored));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answer).toBeUndefined();
+    expect(h.controller.state()!.record.core.rows[0]!.rough).toBe(0.3); // still the old value while the bake runs
+    await flushBakes(h);
+    expect(answer).toBe(true);
+    expect(h.controller.state()!.record.core.rows[0]!.rough).toBe(0.9);
+  });
+
+  it('mask-mode R14 an edit whose bake fails answers false, so the slider can go back to the stored value', async () => {
+    const h = await withMasks();
+    h.bake.mockRejectedValueOnce(new Error('worker failed'));
+    const answer = h.controller.editRows([0], { rough: 0.9 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await answer).toBe(false);
+    expect(h.controller.state()!.record.core.rows[0]!.rough).toBe(0.3);
+  });
+
+  it('mask-mode R14 the feather and Reset all answer after their bake too', async () => {
+    const h = await withMasks();
+    let feather: boolean | undefined;
+    void h.controller.setFeather(3).then((stored) => (feather = stored));
+    await flushBakes(h);
+    expect(feather).toBe(true);
+    let reset: boolean | undefined;
+    void h.controller.resetAll().then((stored) => (reset = stored));
+    await flushBakes(h);
+    expect(reset).toBe(true);
+  });
+
   it('mask-mode R14 several edits in a row make one write after the last one', async () => {
     const h = await withMasks();
     h.store.saveMasks.mockClear();
