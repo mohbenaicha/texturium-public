@@ -2,6 +2,7 @@ import { buildNormalPrompt, listCanvases } from '../../generation';
 import type { Canvas, CanvasRule, GeneratedImage, ImageGenerator, NormalDetail, PixelPicture, ResolutionKey, Result, RunError, RunStep, UvMesh } from '../../generation';
 import type { NormalWork } from '../../generation/normal/runNormalWork';
 import type { Provider, ProviderKeySource } from '../../keys';
+import { DEFAULT_PARAMS } from '../../normalRecipe/reauthorParams';
 import type { validateReturned } from '../../projection/engine';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import { logGenerateText } from '../logGenerateText';
@@ -15,6 +16,7 @@ const NOT_SQUARE = 'Normal maps need a square albedo picture.';
 const NO_SQUARE_CANVAS = 'This image model offers no square image size. Choose another.';
 const NO_UV_LAYOUT = 'The model has no UV layout to read the islands from.';
 const NOT_BUILT = 'The normal map could not be built.';
+export const NORMAL_NOT_SAVED = 'The normal map could not be saved.'; // normal-reauthor R17
 
 export interface NormalRunInputs {
   projectId: string;
@@ -37,7 +39,7 @@ export interface NormalPixelDeps {
 }
 
 export interface NormalRunDeps {
-  store: Pick<ProjectStore, 'loadProject' | 'readBlob' | 'saveGeneratedPicture' | 'applyPicture'>;
+  store: Pick<ProjectStore, 'loadProject' | 'readBlob' | 'saveGeneratedPicture' | 'attachNormalRecipe' | 'deletePictures' | 'applyPicture'>;
   keys: Pick<ProviderKeySource, 'ensureUnlocked' | 'resolveKey'>;
   createImageGenerator: (provider: Provider) => ImageGenerator;
   engine: { validateReturned: typeof validateReturned };
@@ -123,13 +125,18 @@ export async function runNormalGenerate(inputs: NormalRunInputs, deps: NormalRun
 
   // R18-R19: the height map to normals on the sheet, then back to the albedo's layout.
   deps.report('derive', 0);
+  // normal-reauthor R17: the normals are the base, kept as they are; the picture stored is the base re-authored at the default params (seams already flat).
+  let basePng: Blob;
   let normalPng: Blob;
   try {
     const height = await deps.pixels.decodePicture(answer.value.blob, sheet.picture.side);
     if (deps.signal.aborted) return cancelled();
     const normals = await deps.pixels.work.finish(height, sheet, deps.signal);
     if (deps.signal.aborted) return cancelled();
-    normalPng = await deps.pixels.encodePicture(normals);
+    basePng = await deps.pixels.encodePicture(normals);
+    const reauthored = await deps.pixels.work.reauthor(normals, mesh, DEFAULT_PARAMS, deps.signal);
+    if (deps.signal.aborted) return cancelled();
+    normalPng = await deps.pixels.encodePicture(reauthored);
   } catch {
     return deps.signal.aborted ? cancelled() : fail('engine', NOT_BUILT);
   }
@@ -143,6 +150,11 @@ export async function runNormalGenerate(inputs: NormalRunInputs, deps: NormalRun
     origin: { kind: 'generate', channel: 'normal', sourcePictureId: source.id, detail: inputs.detail, modelId: inputs.modelId },
   });
   if (!saved.ok) return { ok: false, error: runErrorFromStore(saved.error) };
+  const recipe = await deps.store.attachNormalRecipe(inputs.projectId, { pictureId: saved.value.id, base: basePng, params: DEFAULT_PARAMS });
+  if (!recipe.ok) {
+    await deps.store.deletePictures(inputs.projectId, [saved.value.id]); // the run fails as a whole and stores no picture; a picture left behind would only be adopted later (R16)
+    return fail('storage-failed', NORMAL_NOT_SAVED);
+  }
   const applied = await deps.store.applyPicture(inputs.projectId, saved.value.id, inputs.materials);
   return { ok: true, value: { pictureId: saved.value.id, applied: applied.ok } };
 }

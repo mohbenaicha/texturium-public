@@ -16,7 +16,7 @@ interface ProjectModelState {
 interface ProjectModel extends ProjectModelState {
   loading: boolean; // the model is being read or shown, from the start and again during a reload
   reload: () => Promise<string | null>; // reads the project and its model again (after a model swap); settles when the model is shown (null) or could not be (the message)
-  refreshProject: () => Promise<void>; // re-reads the record and replaces only the store-owned fields (pictures, slots, set ids); the model stays shown
+  refreshProject: () => Promise<void>; // re-reads the record and replaces only the store-owned fields (pictures, slots, set ids, normal recipes); the model stays shown
   adoptProject: (project: ProjectRecord) => void; // the shown model was changed in place (mesh edit Apply): takes the new record, reads and shows nothing
 }
 
@@ -56,8 +56,14 @@ export function useProjectModel(store: Pick<ProjectStore, 'loadProject' | 'readB
   const refreshProject = useCallback(async (): Promise<void> => {
     const loaded = await store.loadProject(projectId);
     if (!loaded.ok || !alive.current) return;
-    const { pictures, slots, setIds } = loaded.value;
-    setState((current) => (current.project === null ? current : { ...current, project: { ...current.project, pictures, slots, setIds } }));
+    const { pictures, slots, setIds, normalRecipes } = loaded.value; // normal-reauthor R19: the recipes are store-owned too (a generation and a first save add one)
+    setState((current) => {
+      if (current.project === null) return current;
+      const next: ProjectRecord = { ...current.project, pictures, slots, setIds };
+      if (normalRecipes === undefined) delete next.normalRecipes;
+      else next.normalRecipes = normalRecipes;
+      return { ...current, project: next };
+    });
   }, [store, projectId]);
 
   const adoptProject = useCallback((project: ProjectRecord): void => {

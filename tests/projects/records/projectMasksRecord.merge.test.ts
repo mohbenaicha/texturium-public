@@ -27,9 +27,9 @@ const masks = (count: number, patch: Json = {}): Json => ({
 const withMasks = (maskValue: Json, schemaVersion: number = PROJECT_SCHEMA_VERSION): Json => ({ ...(roundTripped(sampleProjectRecord()) as Json), schemaVersion, masks: maskValue });
 const read = (raw: Json) => migrateProjectRecord(raw);
 
-describe('the project masks record at schema 5 (mask-mode R13, R22)', () => {
-  it('mask-mode R22 the project schema is 5', () => {
-    expect(PROJECT_SCHEMA_VERSION).toBe(5);
+describe('the project masks record at schema 5 and later (mask-mode R13, R22)', () => {
+  it('mask-mode R22 the project schema is 6 (5 added componentIds, 6 added normal recipes)', () => {
+    expect(PROJECT_SCHEMA_VERSION).toBe(6);
   });
 
   it('mask-mode R22 a record of 32 rows with component ids reads back equal', () => {
@@ -53,7 +53,7 @@ describe('the project masks record at schema 5 (mask-mode R13, R22)', () => {
     const old = masks(10);
     delete old['componentIds'];
     const result = read(withMasks(old, 4));
-    expect(result.ok && result.value.schemaVersion).toBe(5);
+    expect(result.ok && result.value.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(result.ok && result.value.masks?.componentIds).toEqual(ids(10));
   });
 

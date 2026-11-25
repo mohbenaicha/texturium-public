@@ -1,7 +1,9 @@
 import { albedoToGrey, createWorkerEmbedder, startMaskJob, type BakedMaps, type Component, type PixelImage } from '../../materialMasks';
 import { loadBaseMaterials } from '../../materialMasks/table/loadBaseMaterials';
 import { loadMaterialVectors } from '../../materialMasks/table/loadMaterialVectors';
+import type { UvMesh } from '../../generation/normal/uprightTypes';
 import type { PictureTarget, ProjectStore } from '../../projects/ProjectStore';
+import { rasterizeIslandCoverage } from '../../uvCoverage/rasterizeIslandCoverage';
 import { startMaskMatching } from '../generate/startMaskMatching';
 import { encodeGreyPng, readGreyBytes } from './greyPng';
 import type { MasksControllerPorts } from './MasksController';
@@ -10,6 +12,7 @@ interface PortsOptions {
   store: ProjectStore;
   projectId: string;
   materials(): readonly PictureTarget[];
+  readMesh(): UvMesh | null; // the shown model's positions, uvs and triangles; null when it has no UV layout
 }
 
 /** The albedo picture as grey bytes at `size` x `size` (the labels' size), for the Colour mixin; null when it cannot be read. */
@@ -58,7 +61,7 @@ async function loadOwnedMaps(store: ProjectStore, projectId: string, ids: { roug
 }
 
 /** The real ports of the masks controller: the bake runs in the mask worker, the matches use the shipped table, the PNGs go through a canvas. */
-export function createMasksPorts({ store, projectId, materials }: PortsOptions): MasksControllerPorts {
+export function createMasksPorts({ store, projectId, materials, readMesh }: PortsOptions): MasksControllerPorts {
   const embedder = createWorkerEmbedder();
   return {
     store,
@@ -68,7 +71,11 @@ export function createMasksPorts({ store, projectId, materials }: PortsOptions):
     now: () => Date.now(),
     loadTable: loadBaseMaterials,
     matchNow: (components: readonly Component[]) => startMaskMatching(components, { loadTable: loadBaseMaterials, loadVectors: loadMaterialVectors, embedder }).done,
-    bake: ({ labels, record, grey, edges, base, keep }) => startMaskJob('bake', { labels, record, ...(grey === undefined ? {} : { grey }), edges, ...(base === undefined ? {} : { base }), ...(keep === undefined ? {} : { keep }) }),
+    bake: ({ labels, record, grey, edges, base, keep, coverage }) => startMaskJob('bake', { labels, record, ...(grey === undefined ? {} : { grey }), edges, ...(base === undefined ? {} : { base }), ...(keep === undefined ? {} : { keep }), ...(coverage === undefined ? {} : { coverage }) }),
+    islandCoverage: (size) => {
+      const mesh = readMesh();
+      return mesh === null ? null : rasterizeIslandCoverage(mesh, size);
+    },
     encodeGrey: encodeGreyPng,
     decodeLabels: async (blob) => (await readGreyBytes(blob))?.bytes ?? null,
     loadOwnedMaps: (ids, size) => loadOwnedMaps(store, projectId, ids, size),

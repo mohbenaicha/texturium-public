@@ -16,6 +16,8 @@ import { HostMessage } from './host/HostMessage';
 import type { ProjectionHost } from './host/useProjectionHost';
 import { SaveEditsMessage } from './meshEdit/SaveEditsMessage';
 import { ProjectMasksControl } from './masks/ProjectMasksControl';
+import { NormalToolbar } from './normal/NormalToolbar';
+import type { NormalReauthorView } from './normal/useNormalReauthor';
 import type { MasksUi } from './masks/useMasksController';
 import type { MeshEditMode } from './meshEdit/useMeshEditMode';
 import { useViewportSettings } from '../shell';
@@ -39,10 +41,11 @@ interface ViewportOverlayProps {
   hasMasksRecord: boolean; // the project has a masks record, so the Material Masks button is shown
   canWrite: boolean; // false while another tab holds the project: the masks can be seen, not changed
   confirmBake?: () => Promise<boolean>; // asked before a mask set's Bake replaces edited masks (mask-mode R13)
+  normal: Pick<NormalReauthorView, 'panelOpen' | 'state' | 'message' | 'session'>; // the normal map tools (normal-reauthor R3)
 }
 
 // What is drawn over the viewport: the corner with the gear popover and the model's counts, the projection tools of the open set, the leave-failure message and, while something is loading (the model, UVs or a projection set being built), the loading overlay.
-export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount, engineModel, setupOpen, onSetupClose, loadMaskAlbedo, meshEdit, masks, hasMasksRecord, canWrite, confirmBake }: ViewportOverlayProps): React.JSX.Element {
+export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount, engineModel, setupOpen, onSetupClose, loadMaskAlbedo, meshEdit, masks, hasMasksRecord, canWrite, confirmBake, normal }: ViewportOverlayProps): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { settings, change } = useViewportSettings(store, viewport);
   const unwrap = useStore(generateStore, (state) => state.unwrap);
@@ -89,6 +92,7 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
           inputLocked={inputLocked}
         />
       )}
+      {normal.panelOpen && <NormalToolbar state={normal.state} message={normal.message} session={normal.session} />}
       {meshEdit.running !== null && (
         <MeshEditView
           edit={meshEdit.running}

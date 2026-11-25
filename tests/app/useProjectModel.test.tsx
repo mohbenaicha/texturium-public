@@ -162,6 +162,21 @@ describe('useProjectModel', () => {
       expect(result.current.loading).toBe(false);
     });
 
+    it('normal-reauthor R19 re-reads the recipes too: a recipe stored since (a new generation, a first save) is known, and one removed is gone', async () => {
+      const recipe = { pictureId: 'n1', baseBlobKey: 'normals/b1.png', params: { slopeDeg: 45, seamRadius: 4, seamFlatten: 100 }, createdAt: '2026-11-24T10:00:00.000Z' };
+      const first = { ...sampleProjectRecord(), pictures: [], slots: [], setIds: [] };
+      const withRecipe = { ...first, normalRecipes: [recipe] };
+      const loadProject = vi.fn().mockResolvedValueOnce({ ok: true as const, value: first }).mockResolvedValueOnce({ ok: true as const, value: withRecipe }).mockResolvedValue({ ok: true as const, value: first });
+      const { store } = fakeStore({ loadProject });
+      const { viewport } = fakeViewport();
+      const { result } = renderHook(() => useProjectModel(store, first.id, viewport));
+      await waitFor(() => expect(result.current.project).not.toBeNull());
+      await act(async () => void (await result.current.refreshProject()));
+      expect(result.current.project?.normalRecipes).toEqual([recipe]);
+      await act(async () => void (await result.current.refreshProject()));
+      expect(result.current.project?.normalRecipes).toBeUndefined();
+    });
+
     it('textures R12 a record that cannot be read leaves the project as it was', async () => {
       const record = sampleProjectRecord();
       const loadProject = vi.fn().mockResolvedValueOnce({ ok: true as const, value: record }).mockResolvedValue(storeFailure('corrupt', 'Gone.'));

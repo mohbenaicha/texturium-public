@@ -1,5 +1,7 @@
 import type { BrushTileRecord, LayerValues, MeshRecord } from '../projection/engine';
+import type { ReauthorParams } from '../normalRecipe/reauthorParams';
 import type { MaskMatch } from './records/maskPlanRecord';
+import type { NormalRecipeRecord } from './records/normalRecipeRecord';
 import type { PictureChannel, PictureOrigin, PictureRecord } from './records/pictureRecords';
 import type { ProjectMasksRecord } from './records/projectMasksRecord';
 import type { GenerateSettingsRecord, ProjectRecord } from './records/projectRecords';
@@ -90,6 +92,15 @@ export interface ProjectStore extends SharedProjectStore {
    * without, the record alone changes and its file must already be stored. `null` removes the record and its file.
    */
   saveMasks(projectId: string, record: ProjectMasksRecord | null, labels?: Blob): Promise<StoreResult<void>>;
+  /**
+   * Normal-reauthor R17: gives a generated normal picture that has no recipe one: the base file is written first, then the record (params clamped). A missing picture is `not-found`, a picture that cannot take one or already has one `corrupt`.
+   */
+  attachNormalRecipe(projectId: string, input: { pictureId: string; base: Blob; params: ReauthorParams }): Promise<StoreResult<NormalRecipeRecord>>;
+  /**
+   * Normal-reauthor R13, R16: new file(s) under new keys (the base only when the picture has no recipe, and then `base` is required), one record commit (recipe, params, the picture's key), then the old picture file.
+   * The picture's id, slots and time stay. A picture that no longer exists answers `'gone'` and nothing is written (I12).
+   */
+  saveNormalEdit(projectId: string, input: { pictureId: string; png: Blob; params: ReauthorParams; base?: Blob }): Promise<StoreResult<'saved' | 'gone'>>;
   /** Sets the picture's channel on every target in one step, replacing what those slots held. */
   applyPicture(projectId: string, pictureId: string, targets: PictureTarget[]): Promise<StoreResult<void>>;
   /** Removes override records only (by picture, by slot, or all); pictures and files stay. */

@@ -38,10 +38,9 @@ const failureOf = (raw: Json) => {
 };
 
 describe('the project masks record (mask-mode R22)', () => {
-  it('mask-mode R22 the project schema is 5 and a version 3 project (no masks) reads as before', () => {
-    expect(PROJECT_SCHEMA_VERSION).toBe(5);
+  it('mask-mode R22 a version 3 project (no masks) reads as before, at the current schema', () => {
     const result = read({ ...(roundTripped(sampleProjectRecord()) as Json), schemaVersion: 3 });
-    expect(result.ok && result.value.schemaVersion).toBe(5);
+    expect(result.ok && result.value.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(result.ok && 'masks' in result.value).toBe(false);
   });
 

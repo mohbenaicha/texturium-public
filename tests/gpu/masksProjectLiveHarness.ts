@@ -10,7 +10,7 @@ import { waitForPaint } from '../../src/app/waitForPaint';
 import { loadBaseMaterials } from '../../src/materialMasks/table/loadBaseMaterials';
 import { loadMaterialVectors } from '../../src/materialMasks/table/loadMaterialVectors';
 import { classifyPixelsToPalette, NONE_LABEL } from '../../src/materialMasks';
-import { captureAtlas, captureLabelledSheet, chooseCameras, createDefaultLayerValues, createSession, ensureUvs, loadModel, validateReturned } from '../../src/projection/engine';
+import { captureAtlas, captureLabelledSheet, chooseCameras, createDefaultLayerValues, createSession, ensureUvs, loadModel, readUvMesh, validateReturned } from '../../src/projection/engine';
 import { openBrowserProjectStore } from '../../src/projects/createBrowserProjectStore';
 import type { NewSetInput } from '../../src/projects/ProjectStore';
 import { resolved } from '../keys/fakeResolveKey';
@@ -167,7 +167,7 @@ export async function runLiveMasksProject(args: { apiKey: string; albedoBase64: 
     out.returnedLabelShare = await labelShare(returnedBlob, plan.palette);
 
     // K14: Bake masks over the real store and a real masks controller.
-    const controller = createMasksController(createMasksPorts({ store, projectId, materials: () => materials }));
+    const controller = createMasksController(createMasksPorts({ store, projectId, materials: () => materials, readMesh: () => readUvMesh(model) }));
     await controller.load(undefined);
     const bake = await session.bake({ sizePx: SIZE });
     if (!bake.ok) return { ...out, errorMessage: bake.error.message, errorStep: 'bake' };

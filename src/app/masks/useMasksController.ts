@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { readUvMesh, type LoadedModel } from '../../projection/engine';
 import type { ProjectStore, PictureTarget } from '../../projects/ProjectStore';
 import type { ProjectRecord } from '../../projects/records/projectRecords';
 import type { Viewport } from '../../viewport';
@@ -15,6 +16,7 @@ interface Options {
   viewport: Viewport | null;
   project: ProjectRecord | null; // the shown project; null while none is shown
   materials: readonly { index: number; name: string }[] | null;
+  engineModel?: LoadedModel | null; // the shown model, for the island coverage of the gutter dilation (mask-mode R28)
 }
 
 export interface MasksUi {
@@ -42,14 +44,16 @@ function paletteByLabel(state: MasksControllerState): { hex: string }[] {
  * Mask-mode R13, R14, R18-R20: the project's masks controller for the open project: loads the record once, tells it which albedo is in force, shows its finished maps on
  * the model, and keeps the viewport's overlay in step with the overlay switch, the opacity (an app preference) and the swatch under the pointer.
  */
-export function useMasksController({ store, projectId, viewport, project, materials }: Options): MasksUi {
+export function useMasksController({ store, projectId, viewport, project, materials, engineModel = null }: Options): MasksUi {
+  const modelRef = useRef(engineModel);
+  modelRef.current = engineModel;
   const targets = useMemo(() => (materials === null ? NO_MATERIALS : toPictureTargets(materials)), [materials]);
   const targetsRef = useRef(targets);
   targetsRef.current = targets;
   const projectRef = useRef(project);
   projectRef.current = project;
 
-  const controller = useMemo(() => createMasksController(createMasksPorts({ store, projectId, materials: () => targetsRef.current })), [store, projectId]);
+  const controller = useMemo(() => createMasksController(createMasksPorts({ store, projectId, materials: () => targetsRef.current, readMesh: () => (modelRef.current === null ? null : readUvMesh(modelRef.current)) })), [store, projectId]);
   useEffect(() => () => controller.dispose(), [controller]);
   const state = useSyncExternalStore(controller.subscribe, controller.state);
 

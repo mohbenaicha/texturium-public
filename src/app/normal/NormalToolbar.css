@@ -1,0 +1,52 @@
+/* normal-reauthor R3: the same place and look as the projection toolbar (projection/mode R6): a compact panel at the bottom right of the free part of the viewport. */
+.normal-toolbar {
+  --toolbar-width: 272px;
+  --toolbar-control-height: 28px; /* every ui-kit control inside reads --control-height, so this one line makes them compact like the projection tools */
+  --control-height: var(--toolbar-control-height);
+  position: absolute;
+  right: calc(var(--stage-right, 0px) + var(--space-4));
+  bottom: calc(var(--stage-bottom, 0px) + var(--space-4));
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: var(--toolbar-width);
+  max-width: calc(100% - var(--stage-left, 0px) - var(--stage-right, 0px) - var(--space-4) * 2);
+  max-height: calc(100% - var(--stage-top, 0px) - var(--stage-bottom, 0px) - var(--space-4) * 2);
+  overflow-y: auto;
+  padding: var(--space-3);
+  border-radius: var(--shell-radius, 8px);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text);
+  font-size: var(--font-size-small);
+}
+
+/* Label | slider | value, one row each, at the toolbar's width. */
+.normal-toolbar__sliders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.normal-toolbar__sliders .ui-slider[data-layout='row'] {
+  grid-template-columns: 6.5rem minmax(0, 1fr) 3rem;
+  gap: var(--space-2);
+}
+
+.normal-toolbar__message {
+  margin: 0;
+  color: var(--error);
+}
+
+.normal-toolbar__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.normal-toolbar__actions .ui-button {
+  width: 100%;
+  padding: 0 var(--space-2);
+}

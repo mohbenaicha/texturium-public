@@ -52,6 +52,8 @@ const wiring = vi.hoisted(() => {
     exportStart: vi.fn(async () => undefined),
     exportProjectArg: undefined as unknown,
     leave: { showProjectList: vi.fn(async () => undefined), showSettings: vi.fn(async () => undefined), leavingForList: false },
+    normal: { panelOpen: false, flush: vi.fn(async () => undefined) },
+    normalArgs: undefined as Record<string, unknown> | undefined,
     engineArgs: undefined as Record<string, unknown> | undefined,
     hostArgs: undefined as Record<string, unknown> | undefined,
     generateArgs: undefined as Record<string, unknown> | undefined,
@@ -152,6 +154,14 @@ vi.mock('../../src/app/uv/useUvLayout', () => ({ useUvLayout: () => ({}) }));
 vi.mock('../../src/app/masks/useMasksController', () => ({
   useMasksController: () => ({ controller: { flush: async () => true, state: () => null, message: () => null, subscribe: () => () => undefined, replace: vi.fn() }, state: null, overlayOn: false, setOverlayOn: vi.fn(), opacity: 0.5, setOpacity: vi.fn(), setHighlight: vi.fn() }),
 }));
+vi.mock('../../src/app/normal/useNormalReauthor', () => ({
+  useNormalReauthor: (args: Record<string, unknown>) => {
+    wiring.normalArgs = args;
+    return { rows: [], state: {}, preview: null, panelOpen: wiring.normal.panelOpen, openPictureId: null, message: null, enter: vi.fn(), session: { flush: wiring.normal.flush } };
+  },
+}));
+vi.mock('../../src/app/normal/NormalPanel', () => ({ NormalPanel: () => <div data-testid="normal-panel" /> }));
+vi.mock('../../src/app/normal/NormalToolbar', () => ({ NormalToolbar: () => <div data-testid="normal-toolbar" /> }));
 vi.mock('../../src/app/useLeaveProject', () => ({ useLeaveProject: (args: Record<string, unknown>) => { wiring.leaveArgs = args; return wiring.leave; } }));
 vi.mock('../../src/shell/usePanelWidths', () => ({
   usePanelWidths: () => ({ widths: { left: 296, right: 288 }, loaded: true, resize: vi.fn(), commit: vi.fn(), reset: vi.fn(), limits: () => ({ min: 220, max: 560 }) }),
@@ -191,7 +201,10 @@ beforeEach(() => {
   wiring.downloadArgs = undefined;
   wiring.leave.leavingForList = false;
   wiring.generateStore.replace({ status: 'idle', unwrap: { status: 'idle' } });
-  wiring.engineArgs = wiring.hostArgs = wiring.generateArgs = wiring.leaveArgs = undefined;
+  wiring.engineArgs = wiring.hostArgs = wiring.generateArgs = wiring.leaveArgs = wiring.normalArgs = undefined;
+  wiring.normal.panelOpen = false;
+  wiring.normal.flush.mockReset();
+  wiring.normal.flush.mockImplementation(async () => undefined);
   wiring.exportProjectArg = undefined;
   wiring.thumbnailCalls = [];
   for (const fn of [wiring.reloadModel, wiring.storage.check, wiring.storage.reportFull, wiring.exportStart, wiring.rememberOpenProject, wiring.viewport.setShadingMode, wiring.viewport.resetView, wiring.leave.showProjectList, wiring.leave.showSettings, IDLE_HOST.enter, IDLE_HOST.leave, IDLE_HOST.retry, IDLE_HOST.discard, IDLE_HOST.noteEdited, IDLE_HOST.reportModeError]) fn.mockClear();
@@ -249,6 +262,61 @@ describe('ProjectView', () => {
     expect(screen.getByTestId('saved-sets').textContent).toContain(`rows=2 disabled=${TASK_REASON} error=Could not open it.`);
     fireEvent.click(button('enter set-7'));
     expect(IDLE_HOST.enter).toHaveBeenCalledWith('set-7');
+  });
+
+  it('normal-reauthor R3 an open normal panel shows in the Projections tab and a set\'s Enter is off with the panel reason', () => {
+    wiring.normal.panelOpen = true;
+    render(view());
+    fireEvent.click(screen.getByRole('tab', { name: 'Projections' }));
+    expect(screen.getByTestId('normal-panel')).toBeTruthy();
+    expect(screen.getByTestId('normal-toolbar')).toBeTruthy(); // the controls are over the viewport
+    expect(screen.getByTestId('saved-sets').textContent).toContain('disabled=Close the normal panel first.');
+  });
+
+  it('normal-reauthor R3 with the panel closed there is no panel and the set keeps the host\'s reason', () => {
+    wiring.host = { ...IDLE_HOST, disabledReason: TASK_REASON };
+    render(view());
+    fireEvent.click(screen.getByRole('tab', { name: 'Projections' }));
+    expect(screen.queryByTestId('normal-panel')).toBeNull();
+    expect(screen.queryByTestId('normal-toolbar')).toBeNull();
+    expect(screen.getByTestId('saved-sets').textContent).toContain(`disabled=${TASK_REASON}`);
+  });
+
+  it('normal-reauthor R3 the Generate wiring is told whether the normal panel is open, so Generate and Generate UV go off', () => {
+    wiring.normal.panelOpen = true;
+    render(view());
+    expect(wiring.generateArgs).toMatchObject({ normalPanelOpen: true });
+  });
+
+  it('normal-reauthor R2 the normal rows read the shown project, the engine model, the write lock, an open set and a running task', () => {
+    wiring.host = { ...OPEN_HOST };
+    runGenerateTask('running');
+    render(view());
+    expect(wiring.normalArgs).toMatchObject({ store: STORE, projectId: 'p1', project: PROJECT, engineModel: wiring.engineModel, canWrite: true, projectionOpen: true, taskRunning: true });
+  });
+
+  it('normal-reauthor R2 a set that is being entered or left (host busy) counts as a running task for the normal rows, as it does for the sets\' own Enter', () => {
+    wiring.host = { ...IDLE_HOST, busy: true };
+    render(view());
+    expect(wiring.normalArgs).toMatchObject({ taskRunning: true, projectionOpen: false });
+  });
+
+  it('normal-reauthor R13 Export project, Download model, Settings and Projects each save the open normal map first, and wait for it', async () => {
+    let finish: () => void = () => undefined;
+    wiring.normal.flush.mockImplementation(() => new Promise<undefined>((resolve) => void (finish = () => resolve(undefined))));
+    render(view());
+    fireEvent.click(button('Download model'));
+    await waitFor(() => expect(wiring.normal.flush).toHaveBeenCalledTimes(1));
+    expect(wiring.modelDownload.start).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(wiring.modelDownload.start).toHaveBeenCalledTimes(1));
+    for (const name of ['Export project', 'Settings', 'Projects']) {
+      wiring.normal.flush.mockClear();
+      fireEvent.click(button(name));
+      await waitFor(() => expect(wiring.normal.flush).toHaveBeenCalledTimes(1));
+      finish();
+    }
+    await waitFor(() => expect(wiring.leave.showProjectList).toHaveBeenCalledTimes(1));
   });
 
   it('R8 opening a set switches the left panel from Textures to Projections, with the set\'s session and layers', () => {

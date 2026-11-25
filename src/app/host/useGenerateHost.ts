@@ -103,7 +103,7 @@ const defaultDeps: GenerateHostDeps = {
 };
 
 export interface GenerateHostOptions {
-  store: Pick<ProjectStore, 'saveSet' | 'writeBlob' | 'deleteSet' | 'sweepOrphanSetFiles' | 'loadProject' | 'readBlob' | 'replaceProjectModel' | 'loadAppSettings' | 'saveGeneratedPicture' | 'applyPicture' | 'saveMaskMatches'>;
+  store: Pick<ProjectStore, 'saveSet' | 'writeBlob' | 'deleteSet' | 'sweepOrphanSetFiles' | 'loadProject' | 'readBlob' | 'replaceProjectModel' | 'loadAppSettings' | 'saveGeneratedPicture' | 'attachNormalRecipe' | 'deletePictures' | 'applyPicture' | 'saveMaskMatches'>;
   projectId: string;
   panel: StoreApi<GenerateState>;
   backends: Pick<ResolvedBackends, 'createImageGenerator' | 'createPromptEnhancer' | 'keys'>;
@@ -112,6 +112,7 @@ export interface GenerateHostOptions {
   project: ProjectRecord | null;
   host: Pick<ProjectionHost, 'enterGenerated' | 'open' | 'busy'>;
   canWrite: boolean;
+  normalPanelOpen?: boolean; // normal-reauthor R3: the normal map's panel is open, so Generate and Generate UV are off
   textures?: readonly ModelTextureRecord[] | null; // the model file's own pictures (textures R24): the albedo in force when no picture overrides it
   materials?: readonly ModelMaterialRecord[] | null; // the shown model's materials (normal-map R2): where the source albedo is read and the result applied; null until listed
   onPicturesChanged?: () => void; // a normal map was stored: the project's pictures are read again
@@ -167,6 +168,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
   const hasEngineModel = engineModel !== null;
   const setOpen = host.open !== null;
   const setBusy = host.busy;
+  const normalPanelOpen = options.normalPanelOpen ?? false;
   // normal-map R2: the albedo picture in force on every material, known once the project and the material list are
   const albedoScene = project !== null && materials != null ? describeAlbedoInForce(project, materials, options.textures ?? []) : null;
   const albedoKey = albedoScene === null ? '' : albedoSceneKey(albedoScene);
@@ -179,9 +181,10 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
       readOnly: !canWrite,
       setOpen,
       setBusy,
+      normalPanelOpen,
       ...(known === null ? {} : { albedoInForce: known.inForce, sourceIsSquare: known.square }),
     });
-  }, [panel, hasProject, hasEngineModel, uvSource, canWrite, setOpen, setBusy, albedoKey]);
+  }, [panel, hasProject, hasEngineModel, uvSource, canWrite, setOpen, setBusy, normalPanelOpen, albedoKey]);
 
   const startRun = useCallback(async (resume: RetryState | null): Promise<void> => {
     const { store, projectId: id, panel: generatePanel, backends, viewport, engineModel: model, runLog, deps = defaultDeps } = latest.current;

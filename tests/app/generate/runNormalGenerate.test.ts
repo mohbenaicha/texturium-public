@@ -32,7 +32,7 @@ describe('runNormalGenerate (normal-map R7 to R12)', () => {
   it('normal-map R7 takes no snapshot, calls no engine capture or enhancer and creates no set (the deps offer none)', async () => {
     const run = setupNormalRun();
     expect(Object.keys(run.deps.engine)).toEqual(['validateReturned']);
-    expect(Object.keys(run.deps.store).sort()).toEqual(['applyPicture', 'loadProject', 'readBlob', 'saveGeneratedPicture']);
+    expect(Object.keys(run.deps.store).sort()).toEqual(['applyPicture', 'attachNormalRecipe', 'deletePictures', 'loadProject', 'readBlob', 'saveGeneratedPicture']);
     await runNormalGenerate(makeInputs(), run.deps);
     expect(run.generate).toHaveBeenCalledTimes(1);
   });
@@ -131,7 +131,7 @@ describe('runNormalGenerate (normal-map R7 to R12)', () => {
     const run = setupNormalRun();
     await runNormalGenerate(makeInputs(), run.deps);
     const saved = run.saveGeneratedPicture.mock.calls[0]![1];
-    expect(await saved.text()).toBe('encoded-2'); // the second picture encoded: the sheet was the first and the height map is only read
+    expect(await saved.text()).toBe('encoded-3'); // the third picture encoded: the sheet was the first, the base normals the second (normal-reauthor R17) and the height map is only read
     expect(run.saveGeneratedPicture.mock.invocationCallOrder[0]).toBeLessThan(run.applyPicture.mock.invocationCallOrder[0]!);
   });
 
@@ -159,7 +159,7 @@ describe('runNormalGenerate (normal-map R7 to R12)', () => {
     await runNormalGenerate(makeInputs(), run.deps);
     expect(await Promise.all(run.sent.map((b) => b.text()))).toEqual(['encoded-1']);
     expect(await Promise.all(run.returned.map((b) => b.text()))).toEqual(['returned-height']);
-    expect(await Promise.all(run.made.map((b) => b.text()))).toEqual(['encoded-2']);
+    expect(await Promise.all(run.made.map((b) => b.text()))).toEqual(['encoded-3']); // the picture that is stored: the base is the second encoding (normal-reauthor R17)
   });
 
   it('normal-map R11 Cancel during the provider call drops the late result: nothing is stored or applied', async () => {

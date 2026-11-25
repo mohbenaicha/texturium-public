@@ -14,6 +14,7 @@ import { createLayerPictureDeps, useLayerPictures } from './host/useLayerPicture
 import { useGenerateWiring } from './host/useGenerateWiring';
 import { useMeshEditMode } from './meshEdit/useMeshEditMode';
 import { useConfirmMasksReplace } from './masks/useConfirmMasksReplace';
+import { useNormalReauthor } from './normal/useNormalReauthor';
 import { useMasksController } from './masks/useMasksController';
 import { useProjectionHost } from './host/useProjectionHost';
 import { ProjectLeftPanel } from './ProjectLeftPanel';
@@ -57,10 +58,14 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const storage = useStorageWarning(store);
   const engine = useEngineModel({ store, project: shownProject, loadModel });
   const taskRunning = useStore(generateStore, (state) => state.status === 'running' || state.unwrap.status === 'running');
-  const masks = useMasksController({ store, projectId, viewport, project: shownProject, materials });
+  const masks = useMasksController({ store, projectId, viewport, project: shownProject, materials, engineModel: engine.model });
   const host = useProjectionHost({ store, projectId, viewport, engineModel: engine.model, canWrite, taskRunning, reportFull: storage.reportFull, materials, masks: masks.controller, onPicturesChanged: () => void refreshProject() });
   const confirmReplace = useConfirmMasksReplace({ controller: masks.controller });
-  const flushMasks = masks.controller.flush; // mask-mode R14: the masks are saved before the project closes, is exported or downloaded as a model
+  const normal = useNormalReauthor({ store, projectId, viewport, project: shownProject, engineModel: engine.model, canWrite, projectionOpen: host.open !== null, taskRunning: taskRunning || host.busy, onSaved: () => void refreshProject() }); // a set being entered or left is a running task for the rows, as for the sets' own Enter (R2 row 5)
+  const flushMasks = useCallback(async (): Promise<void> => {
+    // mask-mode R14, normal-reauthor R13: the masks and the open normal map are saved before the project closes, is exported or downloaded as a model
+    await Promise.all([masks.controller.flush(), normal.session.flush()]);
+  }, [masks.controller, normal.session]);
   const afterFlush = (action: () => void | Promise<void>) => (): void => void flushMasks().then(action);
   const { unreadable } = useAppliedPictures({ store, projectId, project: shownProject, materials, modelKey, viewport });
   const storingEdits = useStore(meshEditSaveStore, (state) => state.phase !== 'idle'); // mesh edit R33: the applied edits are being stored, or storing failed
@@ -70,7 +75,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   useOrphanPictureSweep({ store, projectId, enabled: modelShown && canWrite });
   useOrphanSetFileSweep({ store, projectId, enabled: modelShown && canWrite });
   const masksPackage = useMasksPackagePrompt(); // mask-generation R5: asked before the first paid call of a mask run; its dialog is drawn with the viewport
-  const generate = useGenerateWiring({ store, projectId, viewport, engineModel: engine.model, project: shownProject, materials, textures, onPicturesChanged: () => void refreshProject(), host, canWrite, reloadModel, reportFull: storage.reportFull, ensureMasksPackage: masksPackage.ensure });
+  const generate = useGenerateWiring({ store, projectId, viewport, engineModel: engine.model, project: shownProject, materials, textures, onPicturesChanged: () => void refreshProject(), host, canWrite, reloadModel, reportFull: storage.reportFull, ensureMasksPackage: masksPackage.ensure, normalPanelOpen: normal.panelOpen });
   useEffect(() => {
     if (host.open !== null) setLeftTab('projections');
   }, [host.open, setLeftTab]);
@@ -92,7 +97,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   }, [store, projectId, materials, textures]);
   const meshEdit = useMeshEditMode({ store, projectId, viewport, project: shownProject, modelLoading: loading, canWrite, busy: setOrTaskBlock !== null || setupOpen, reloadModel, adoptProject });
   const hasHiddenParts = !loading && (viewport?.modelAsset()?.meshes.some((mesh) => mesh.hidden !== undefined) ?? false);
-  const uvNotice = describeUvNotice({ hasHiddenParts, hasMasksRecord: project?.masks !== undefined || masks.state !== null });
+  const uvNotice = describeUvNotice({ hasHiddenParts, hasMasksRecord: project?.masks !== undefined || masks.state !== null, hasNormalRecipes: (project?.normalRecipes?.length ?? 0) > 0 });
 
   const taskBlock = taskRunning ? 'Wait for the current task to finish.' : null; // leaving would cancel the run; an unwrap replaces the model mid-export
   useRouteGuard(async () => {
@@ -139,7 +144,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
           downloadModelDisabledReason={modelDownload.disabledReason}
         />
       }
-      left={<ProjectLeftPanel store={store} projectId={projectId} shell={shell} projectName={project?.name ?? ''} pictureProject={shownProject} textures={textures} materials={materials} unreadable={unreadable} pictureLockReason={pictureLockReason} refreshPictures={refreshProject} uvProject={shownProject} host={host} layerViews={layerViews} />}
+      left={<ProjectLeftPanel store={store} projectId={projectId} shell={shell} projectName={project?.name ?? ''} pictureProject={shownProject} textures={textures} materials={materials} unreadable={unreadable} pictureLockReason={pictureLockReason} refreshPictures={refreshProject} uvProject={shownProject} host={host} layerViews={layerViews} normal={normal} />}
       viewport={
         <>
         <ViewportCanvas
@@ -163,6 +168,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
               masks={masks}
               hasMasksRecord={project?.masks !== undefined || masks.state !== null}
               canWrite={canWrite}
+              normal={normal}
               {...(host.open?.set.kind === 'mask' && host.open.set.maskPlan?.replaceCurrent === true ? { confirmBake: confirmReplace.confirm } : {})}
             />
           )}

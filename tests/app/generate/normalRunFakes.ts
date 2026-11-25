@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import type { NormalRunDeps, NormalRunInputs } from '../../../src/app/generate/runNormalGenerate';
 import type { GenerateRequest, PixelPicture, UvMesh } from '../../../src/generation';
 import { handleNormalWork } from '../../../src/generation/normal/handleNormalWork';
+import type { ReauthorParams } from '../../../src/normalRecipe/reauthorParams';
 import type { PictureRecord, SlotRecord } from '../../../src/projects/records/pictureRecords';
 import { resolved } from '../../keys/fakeResolveKey';
 import { quadMesh, solidPicture } from '../../generation/normal/meshFixtures';
@@ -65,6 +66,9 @@ interface SetupOptions {
   saveFails?: boolean;
   prepare?: 'ok' | 'wait';
   finish?: 'ok' | 'wait' | 'crash';
+  reauthor?: 'ok' | 'wait' | 'crash';
+  attachFails?: boolean; // the recipe cannot be stored (normal-reauthor R17)
+  deleteFails?: boolean; // and the clean-up of the picture fails too
   signal?: AbortSignal;
 }
 
@@ -76,7 +80,7 @@ const abortWhen = (signal: AbortSignal): Promise<never> =>
 // A fake provider, project store, key source, image check and island work, with every call recorded. The pixel codec is faked by name: the albedo blob decodes to a lit
 // (or black) picture, the returned blob to a flat grey height map, and each encoded picture is a blob named "encoded-<n>" in the order they were encoded (sheet, then normals).
 export function setupNormalRun(options: SetupOptions = {}) {
-  const { source = SOURCE, sourceBlob = png('source-albedo'), baked = true, mesh = ONE_QUAD, answer = 'ok', returnedSize = { width: 1024, height: 1024 }, keyed = true, unlock = 'ok', applyFails = false, saveFails = false, prepare = 'ok', finish = 'ok' } = options;
+  const { source = SOURCE, sourceBlob = png('source-albedo'), baked = true, mesh = ONE_QUAD, answer = 'ok', returnedSize = { width: 1024, height: 1024 }, keyed = true, unlock = 'ok', applyFails = false, saveFails = false, prepare = 'ok', finish = 'ok', reauthor = 'ok', attachFails = false, deleteFails = false } = options;
   const requests: GenerateRequest[] = [];
   let release: (() => void) | null = null;
   const generate = vi.fn(async (request: GenerateRequest) => {
@@ -92,6 +96,12 @@ export function setupNormalRun(options: SetupOptions = {}) {
       : { ok: true as const, value: { id: 'normal-1', channel: 'normal' as const, blobKey: 'pictures/normal-1.png', width: input.width, height: input.height, createdAt: '2026-11-20T11:00:00.000Z', origin: { kind: 'generate' as const, channel: 'normal' as const, sourcePictureId: 'x', detail: 2 as const, modelId: 'm' } } },
   );
   const applyPicture = vi.fn(async () => (applyFails ? { ok: false as const, error: { code: 'storage-unavailable' as const, message: 'The disk is not available.' } } : { ok: true as const, value: undefined }));
+  const attachNormalRecipe = vi.fn(async (_projectId: string, input: { pictureId: string; base: Blob; params: unknown }) =>
+    attachFails ? { ok: false as const, error: { code: 'quota-exceeded' as const, message: 'The disk is full.' } } : { ok: true as const, value: { pictureId: input.pictureId, baseBlobKey: 'normals/base.png', params: input.params, createdAt: '2026-11-20T11:00:01.000Z' } },
+  );
+  const deletePictures = vi.fn(async (_projectId: string, ids: string[]) =>
+    deleteFails ? { ok: false as const, error: { code: 'storage-unavailable' as const, message: 'The disk is not available.' }, deleted: 0 } : { ok: true as const, value: { deleted: ids.length } },
+  );
   const validateReturned = vi.fn(async () => {
     if (returnedSize === 'unreadable') return { ok: false as const, error: { code: 'internal' as const, message: 'The returned file is not a readable image.' } };
     const { width, height } = returnedSize;
@@ -126,6 +136,13 @@ export function setupNormalRun(options: SetupOptions = {}) {
       if (response.kind !== 'finish') throw new Error('unexpected');
       return response.normals;
     }),
+    reauthor: vi.fn(async (base: PixelPicture, meshIn: UvMesh, params: ReauthorParams, workSignal: AbortSignal) => {
+      if (reauthor === 'wait') await abortWhen(workSignal);
+      if (reauthor === 'crash') throw new Error('out of memory');
+      const response = handleNormalWork({ kind: 'reauthor', base, mesh: meshIn, params });
+      if (response.kind !== 'reauthor') throw new Error('unexpected');
+      return response.pixels;
+    }),
   };
 
   const reports: [string, number][] = [];
@@ -138,6 +155,8 @@ export function setupNormalRun(options: SetupOptions = {}) {
       readBlob: vi.fn(async () => sourceBlob),
       saveGeneratedPicture: saveGeneratedPicture as never,
       applyPicture: applyPicture as never,
+      attachNormalRecipe: attachNormalRecipe as never,
+      deletePictures: deletePictures as never,
     },
     keys: {
       ensureUnlocked: vi.fn(async () => (unlock === 'ok' ? ({ ok: true as const, value: undefined }) : ({ ok: false as const, error: { code: 'password-cancelled' as const, message: 'The password prompt was cancelled.' } }))),
@@ -152,5 +171,5 @@ export function setupNormalRun(options: SetupOptions = {}) {
     onImageReturned: (image) => returned.push(image.blob),
     onNormalMade: (blob) => made.push(blob),
   };
-  return { deps, requests, generate, saveGeneratedPicture, applyPicture, validateReturned, reports, returned, sent, made, decodes, decodePicture, encodePicture, work, prepared, release: () => release?.() };
+  return { deps, requests, generate, saveGeneratedPicture, applyPicture, attachNormalRecipe, deletePictures, validateReturned, reports, returned, sent, made, decodes, decodePicture, encodePicture, work, prepared, release: () => release?.() };
 }

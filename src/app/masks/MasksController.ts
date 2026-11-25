@@ -66,7 +66,9 @@ export interface MasksControllerPorts {
   now(): number;
   loadTable(): Promise<BaseMaterialTable>;
   matchNow(components: readonly Component[]): Promise<MaterialMatch[] | null>;
-  bake(input: { labels: PixelImage; record: MasksRecord; grey?: PixelImage; edges: 'clamp'; base?: BakedMaps; keep?: Uint8Array }): Promise<BakedMaps>;
+  bake(input: { labels: PixelImage; record: MasksRecord; grey?: PixelImage; edges: 'clamp'; base?: BakedMaps; keep?: Uint8Array; coverage?: Uint8Array }): Promise<BakedMaps>;
+  /** Mask-mode R28: the model's island coverage at `size` x `size` (one byte per texel, 1 = under an island triangle); null when the model has no UV layout. Absent: no gutter dilation. */
+  islandCoverage?(size: number): Uint8Array | null;
   encodeGrey(image: PixelImage): Promise<Blob>;
   decodeLabels(blob: Blob): Promise<Uint8Array | null>;
   loadGrey(albedoPictureId: string | null, size: number): Promise<PixelImage | null>; // the source albedo's grey at the labels' size
@@ -179,7 +181,8 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
         try {
           const grey = hasMix(next.rows) && albedo.sourceAvailable ? await readGrey(current) : undefined;
           const start = maps !== null ? { rough: maps.rough, metal: maps.metal } : await ports.loadOwnedMaps?.({ rough: current.roughPictureId, metal: current.metalPictureId }, current.size); // texels with no mask keep what the pictures hold now (R14)
-          const baked = await ports.bake({ labels: labelsImage(pixels, current.size), record: next, ...(grey === undefined ? {} : { grey }), edges: 'clamp', ...(start === null || start === undefined ? {} : { base: start }) });
+          const coverage = ports.islandCoverage?.(current.size) ?? undefined; // R28: the gutter is recomputed from this bake
+          const baked = await ports.bake({ labels: labelsImage(pixels, current.size), record: next, ...(grey === undefined ? {} : { grey }), edges: 'clamp', ...(start === null || start === undefined ? {} : { base: start }), ...(coverage === undefined ? {} : { coverage }) });
           if (disposed || mine !== generation) return false;
           record = { ...(record as ProjectMasksRecord), core: next };
           maps = baked;
@@ -286,7 +289,10 @@ export function createMasksController(ports: MasksControllerPorts): MasksControl
       const grey = hasMix(core.rows) ? ((await ports.loadGrey(plan.albedoPictureId, target)) ?? undefined) : undefined;
       let baked: BakedMaps;
       try {
-        baked = await ports.bake({ labels: labelsImage(merged.value.labels, target), record: core, edges: 'clamp', base, ...(hiddenTexels === null ? {} : { keep: bytesAt(hiddenTexels) }), ...(grey === undefined ? {} : { grey }) });
+        const mergedLabels = labelsImage(merged.value.labels, target);
+        const keepTexels = hiddenTexels === null ? undefined : bytesAt(hiddenTexels);
+        const coverage = ports.islandCoverage?.(target) ?? undefined; // R28: the gutter is recomputed from this bake
+        baked = await ports.bake({ labels: mergedLabels, record: core, edges: 'clamp', base, ...(keepTexels === undefined ? {} : { keep: keepTexels }), ...(grey === undefined ? {} : { grey }), ...(coverage === undefined ? {} : { coverage }) });
       } catch {
         return { ok: false, error: BAKE_FAILED };
       }
