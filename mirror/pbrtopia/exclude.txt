@@ -23,6 +23,9 @@ tests/projects/storage
 tests/projects/store
 tests/projects/ui/ProjectListView.lazy.test.tsx
 tests/projects/zip
+tests/projects/referenceOriginals.test.ts
+tests/viewMarks/markedSheet.ts
+tests/viewMarks/paintViewMarks.test.ts
 tests/keys/KeyVault.storedKeyScan.test.ts
 tests/shell/openProjectMemory.test.ts
 tests/shell/settings/ModelsSection.test.tsx

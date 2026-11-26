@@ -15,6 +15,8 @@ src/materialMasks
 src/workerJob
 src/normalRecipe
 src/uvCoverage
+src/viewMarks
+src/referenceEditor
 src/vite-env.d.ts
 # Their tests, fixtures and the split scripts.
 tests/materialgen
@@ -32,6 +34,8 @@ tests/materialMasks
 tests/workerJob
 tests/normalRecipe
 tests/uvCoverage
+tests/viewMarks
+tests/referenceEditor
 tests/support
 tests/fixtures
 tests/storage-contract
