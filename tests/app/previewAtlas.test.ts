@@ -30,22 +30,22 @@ describe('previewAtlas', () => {
   it('R38 the grey render is captured with no option, the wireframe render with the wireframe and the viewport render with the viewport look', async () => {
     const grey = setup();
     await previewAtlas({ atlasSizePx: 1024, atlasRender: 'grey', tileBorder: false }, grey.deps);
-    expect((grey.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({});
+    expect((grey.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ viewMarks: true });
     const wireframe = setup();
     await previewAtlas({ atlasSizePx: 1024, atlasRender: 'wireframe', tileBorder: false }, wireframe.deps);
-    expect((wireframe.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ wireframe: true });
+    expect((wireframe.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ wireframe: true, viewMarks: true });
     const viewport = setup();
     await previewAtlas({ atlasSizePx: 1024, atlasRender: 'viewport', tileBorder: false }, viewport.deps);
-    expect((viewport.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ look });
+    expect((viewport.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ look, viewMarks: true });
   });
 
   it('R37 the depth render asks the engine for depth, the depth + wireframe render for depth and wireframe, and neither takes a look', async () => {
     const depth = setup();
     await previewAtlas({ atlasSizePx: 1024, atlasRender: 'depth', tileBorder: false }, depth.deps);
-    expect((depth.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ depth: true });
+    expect((depth.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ depth: true, viewMarks: true });
     const both = setup();
     await previewAtlas({ atlasSizePx: 1024, atlasRender: 'depth-wireframe', tileBorder: false }, both.deps);
-    expect((both.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ depth: true, wireframe: true });
+    expect((both.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ depth: true, wireframe: true, viewMarks: true });
     expect(both.deps.snapshotLook).not.toHaveBeenCalled();
   });
 
@@ -53,10 +53,10 @@ describe('previewAtlas', () => {
     for (const [atlasRender, expected] of [['grey', {}], ['wireframe', { wireframe: true }], ['viewport', { look }]] as const) {
       const on = setup();
       await previewAtlas({ atlasSizePx: 1024, atlasRender, tileBorder: true }, on.deps);
-      expect((on.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ ...expected, tileBorder: true });
+      expect((on.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ ...expected, tileBorder: true, viewMarks: true });
       const off = setup();
       await previewAtlas({ atlasSizePx: 1024, atlasRender, tileBorder: false }, off.deps);
-      expect((off.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual(expected);
+      expect((off.engine.captureAtlas as Mock).mock.calls[0]?.[5]).toEqual({ ...expected, viewMarks: true });
     }
   });
 

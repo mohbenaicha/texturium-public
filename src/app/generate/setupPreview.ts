@@ -1,6 +1,6 @@
 import type { WebGLRenderer } from 'three';
 import { CORE_CAMERA_COUNT, type AtlasRender, type CustomPlanRecord, type RunError, type SheetPreview } from '../../generation';
-import { DEFAULT_SELECTION_OPTIONS } from '../../projection/engine';
+import { addTileMargin, DEFAULT_SELECTION_OPTIONS } from '../../projection/engine';
 import type { captureSnapshots, chooseCameras, LoadedModel, measureTrimRects, SnapshotLook } from '../../projection/engine';
 import { buildSnapshotOptions } from '../captureViews';
 import { runErrorFromEngine } from '../generateRunErrors';
@@ -32,9 +32,11 @@ export async function captureSetupPreview(deps: SetupPreviewDeps, request: { atl
   const cores = selection.value.cameras.slice(0, CORE_CAMERA_COUNT);
   const trims = deps.engine.measureTrimRects(deps.renderer, deps.model.geometry, cores, hooks);
   if (!trims.ok) return { ok: false, error: runErrorFromEngine(trims.error) };
-  const taken = await deps.engine.captureSnapshots(deps.renderer, deps.model, cores, SNAPSHOT_SIDE_PX, hooks, request.albedo === undefined ? buildSnapshotOptions(request.atlasRender, request.tileBorder, deps.snapshotLook) : maskSnapshotOptions(request.albedo));
+  // Snapshot-orientation R6: the overlay's thumbnails carry no view marks.
+  const options = request.albedo === undefined ? { ...buildSnapshotOptions(request.atlasRender, request.tileBorder, deps.snapshotLook), viewMarks: false } : maskSnapshotOptions(request.albedo);
+  const taken = await deps.engine.captureSnapshots(deps.renderer, deps.model, cores, SNAPSHOT_SIDE_PX, hooks, options);
   if (!taken.ok) return { ok: false, error: runErrorFromEngine(taken.error) };
-  return { ok: true, value: { snapshots: taken.value.map((snapshot) => snapshot.png), measured: { selection: selection.value, trims: trims.value } } };
+  return { ok: true, value: { snapshots: taken.value.map((snapshot) => snapshot.png), measured: { selection: selection.value, trims: trims.value.map(addTileMargin) } } };
 }
 
 // Custom R5: what each sheet of the plan will look like, the aux sheet last: its canvas aspect and where each tile goes, taken from the engine's fit

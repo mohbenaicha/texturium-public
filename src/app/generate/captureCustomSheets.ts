@@ -1,5 +1,5 @@
 import { CORE_CAMERA_COUNT, type CustomPlanRecord, type RunError } from '../../generation';
-import { DEFAULT_SELECTION_OPTIONS } from '../../projection/engine';
+import { addTileMargin, DEFAULT_SELECTION_OPTIONS } from '../../projection/engine';
 import type { CapturedSheet, SelectionOptions, SnapshotOptions } from '../../projection/engine';
 import { runErrorFromEngine } from '../generateRunErrors';
 import type { CustomGenerateDeps, RunMeasurements, SheetJob } from './customTypes';
@@ -25,7 +25,7 @@ export function gatherMeasurements(plan: CustomPlanRecord, deps: EngineDeps<'cho
   if (!selection.ok) return { ok: false, error: runErrorFromEngine(selection.error) };
   const trims = deps.engine.measureTrimRects(deps.renderer, deps.model.geometry, selection.value.cameras.slice(0, CORE_CAMERA_COUNT), hooks);
   if (!trims.ok) return { ok: false, error: runErrorFromEngine(trims.error) };
-  return { ok: true, value: { selection: selection.value, trims: trims.value } };
+  return { ok: true, value: { selection: selection.value, trims: trims.value.map(addTileMargin) } }; // snapshot-orientation R5
 }
 
 function listJobCameras(job: SheetJob, measured: RunMeasurements) {

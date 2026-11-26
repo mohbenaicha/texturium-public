@@ -627,33 +627,33 @@ describe('runGenerate: keys (R14)', () => {
 });
 
 describe('runGenerate: the atlas render (R37, R39)', () => {
-  it('R37 the grey render captures with no option', async () => {
+  it('R37 the grey render captures with no option but the view marks', async () => {
     const h = harness();
     await runGenerate(inputs({ atlasRender: 'grey' }), h.deps);
-    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({});
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ viewMarks: true });
     expect(h.raw.snapshotLook).not.toHaveBeenCalled();
   });
 
   it('R37 the wireframe render asks the engine for the wireframe and takes no look', async () => {
     const h = harness();
     await runGenerate(inputs({ atlasRender: 'wireframe' }), h.deps);
-    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true });
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true, viewMarks: true });
     expect(h.raw.snapshotLook).not.toHaveBeenCalled();
   });
 
   it('R40 a run asks the engine for the tile border when it is on, with the chosen render, and not when it is off', async () => {
     const on = harness();
     await runGenerate(inputs({ atlasRender: 'wireframe', tileBorder: true }), on.deps);
-    expect(callsOf(on.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true, tileBorder: true });
+    expect(callsOf(on.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true, tileBorder: true, viewMarks: true });
     const off = harness();
     await runGenerate(inputs({ atlasRender: 'wireframe', tileBorder: false }), off.deps);
-    expect(callsOf(off.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true });
+    expect(callsOf(off.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true, viewMarks: true });
   });
 
   it('R37 the viewport render captures with the viewport look', async () => {
     const h = harness();
     await runGenerate(inputs({ atlasRender: 'viewport' }), h.deps);
-    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ look: viewportLook });
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ look: viewportLook, viewMarks: true });
   });
 
   it('R39 the enhancer request carries the focus of the run\'s render', async () => {

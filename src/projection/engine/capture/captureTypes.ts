@@ -47,7 +47,9 @@ export const MASK_ATLAS_BACKGROUND = 0x808080;
 // R10: what a caller may change in the snapshots. `wireframe` draws the model's triangle edges over the grey render and is ignored with a `look`;
 // `depth` makes every tile a depth map (white near, black far, scaled to the model's range in that view) and is ignored with a `look`;
 // `tileBorder` draws a white border around every tile, whatever the render.
+// `viewMarks` (off by default) paints the orientation marks of snapshot-orientation on the core views; a `look` must then leave the background empty.
 export interface SnapshotOptions {
+  viewMarks?: boolean;
   albedo?: ImageBitmap; // mask-generation R4: every tile is the model drawn unlit with this picture through its UVs (flat colour, no light); ignored with a `look`
   background?: number; // the colour the tiles are drawn on (0xRRGGBB); SNAPSHOT_BACKGROUND when omitted
   look?: SnapshotLook;

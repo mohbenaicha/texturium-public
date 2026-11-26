@@ -49,7 +49,7 @@ describe('captureSetupPreview (custom R3)', () => {
   it('custom R3 draws them with the render and the tile border the run would use', async () => {
     const engine = fakeEngine();
     await captureSetupPreview(deps(engine), { atlasRender: 'wireframe', tileBorder: true }, hooks);
-    expect(engine.captureSnapshots.mock.calls[0]![5]).toEqual({ wireframe: true, tileBorder: true });
+    expect(engine.captureSnapshots.mock.calls[0]![5]).toEqual({ wireframe: true, tileBorder: true, viewMarks: false }); // snapshot-orientation R6: no marks on thumbnails
   });
 
   it('custom R3 returns the measurements the sheet canvases are worked out from', async () => {

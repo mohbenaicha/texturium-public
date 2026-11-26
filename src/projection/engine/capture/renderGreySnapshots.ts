@@ -1,5 +1,7 @@
 import {
   AmbientLight,
+  Box3,
+  BufferAttribute,
   BufferGeometry,
   Color,
   DirectionalLight,
@@ -18,12 +20,14 @@ import {
   WireframeGeometry,
   type WebGLRenderer,
 } from 'three';
+import { chooseGridStep, paintViewMarks } from '../../../viewMarks';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../rig/rigTypes';
 import { SNAPSHOT_BACKGROUND, type SnapshotOptions } from './captureTypes';
 import { computeDepthRange } from './computeDepthRange';
+import { describeMarkedViews } from './describeMarkedViews';
 import { toCanvasSize } from './canvasSize';
 import type { CanvasSize, TilePlacement } from './layout/layoutTypes';
 
@@ -72,6 +76,7 @@ export function renderGreySnapshots(
     return { ok: false, error: { code: 'context-lost', message: 'The graphics context was lost.' } };
   }
   const { look } = options;
+  const background = options.background ?? SNAPSHOT_BACKGROUND;
   const drawWireframe = look === undefined && options.wireframe === true;
   const drawDepth = look === undefined && options.depth === true;
   // With the wireframe the surface is pushed back a little, so the lines on it are not eaten by it.
@@ -104,7 +109,9 @@ export function renderGreySnapshots(
     renderer.setRenderTarget(target);
     target.scissorTest = false;
     target.viewport.set(0, 0, width, canvasHeight);
-    renderer.setClearColor(options.background ?? SNAPSHOT_BACKGROUND, 1);
+    // With view marks the background stays transparent, so the painter can tell it from the model.
+    if (options.viewMarks) renderer.setClearColor(0x000000, 0);
+    else renderer.setClearColor(background, 1);
     renderer.clear();
     target.scissorTest = true;
     for (let position = 0; position < placements.length; position += 1) {
@@ -144,7 +151,18 @@ export function renderGreySnapshots(
     }
   }
   if (aborted) return { ok: false, error: { code: 'aborted', message: 'Capture was cancelled.' } };
-  return { ok: true, value: flipRows(bottomUp, width, canvasHeight) };
+  const pixels = flipRows(bottomUp, width, canvasHeight);
+  if (options.viewMarks) {
+    paintViewMarks(pixels, { width, height: canvasHeight }, describeMarkedViews(cameras, placements), { background, gridStep: chooseGridStep(measureLongestSide(geometry)) });
+  }
+  return { ok: true, value: pixels };
+}
+
+function measureLongestSide(geometry: BufferGeometry): number {
+  const positions = geometry.getAttribute('position') as BufferAttribute | undefined;
+  if (!positions) return 0;
+  const size = new Box3().setFromBufferAttribute(positions).getSize(new Vector3());
+  return Math.max(size.x, size.y, size.z);
 }
 
 // WebGL reads rows from the bottom; images are stored from the top.
