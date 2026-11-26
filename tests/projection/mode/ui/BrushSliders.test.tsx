@@ -5,7 +5,7 @@ import { BrushSliders } from '../../../../src/projection/mode/ui/BrushSliders';
 
 afterEach(cleanup);
 
-const brush = { sizePx: 60, strength: 60, softness: 0.5 };
+const brush = { sizePx: 60, strength: 60, softness: 0.5, maxAngleDeg: 90 };
 
 describe('BrushSliders', () => {
   it('R8 it shows Size, Strength and Softness with their values', () => {
@@ -16,7 +16,7 @@ describe('BrushSliders', () => {
   });
 
   it('R8 the numbers beside the sliders are whole numbers even when a drag left fractions in the values', () => {
-    render(<BrushSliders brush={{ sizePx: 127.69232177734375, strength: 60.5, softness: 0.4949 }} onChange={vi.fn()} />);
+    render(<BrushSliders brush={{ sizePx: 127.69232177734375, strength: 60.5, softness: 0.4949, maxAngleDeg: 90 }} onChange={vi.fn()} />);
     expect(screen.getByText('128 px')).toBeTruthy();
     expect(screen.getByText('61')).toBeTruthy();
     expect(screen.getByText('49%')).toBeTruthy();
@@ -49,7 +49,7 @@ describe('BrushSliders', () => {
 describe('BrushSliders in a mask set (mask-mode R5, R7)', () => {
   it('mask-mode R5 Strength and Softness are not shown (Fill gaps takes their place); Size works', () => {
     const onChange = vi.fn();
-    render(<BrushSliders brush={{ sizePx: 60, strength: 20, softness: 0.8 }} kind="mask" onChange={onChange} />);
+    render(<BrushSliders brush={{ sizePx: 60, strength: 20, softness: 0.8, maxAngleDeg: 90 }} kind="mask" onChange={onChange} />);
     expect(screen.queryByRole('slider', { name: 'Strength' })).toBeNull();
     expect(screen.queryByRole('slider', { name: 'Softness' })).toBeNull();
     expect((screen.getByRole('slider', { name: 'Size' }) as HTMLInputElement).disabled).toBe(false);

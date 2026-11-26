@@ -15,7 +15,7 @@ function setup(initial: Parameters<typeof createFakeProjectionSession>[0] = {}) 
   const onError = vi.fn();
   const stroke = createBrushStroke({ store, session, handle, onEdited, onError });
   const stamps = () =>
-    session.callsTo('stamp').map((call) => call.args[0] as { point: [number, number, number]; radiusWorld: number; hardness: number; strength: number; exposure: number; op: string });
+    session.callsTo('stamp').map((call) => call.args[0] as { point: [number, number, number]; radiusWorld: number; hardness: number; strength: number; maxAngleDeg: number; exposure: number; op: string });
   return { store, session, handle, onEdited, onError, stroke, stamps };
 }
 
@@ -39,7 +39,17 @@ describe('createBrushStroke: the stroke and its stamps', () => {
     store.getState().setBrush({ sizePx: 60, strength: 80, softness: 0.25 });
     stroke.start(100, 100);
     expect(stamps()).toHaveLength(1);
-    expect(stamps()[0]).toEqual({ point: [1, 1, 0], radiusWorld: 0.6, hardness: 0.75, strength: 0.8, exposure: 0.25, op: 'add' });
+    expect(stamps()[0]).toEqual({ point: [1, 1, 0], radiusWorld: 0.6, hardness: 0.75, strength: 0.8, maxAngleDeg: 90, exposure: 0.25, op: 'add' });
+  });
+
+  it('R38 every stamp of a stroke carries the brush max angle as it was at the press', () => {
+    const { store, stroke, stamps } = setup();
+    store.getState().setBrush({ maxAngleDeg: 40 });
+    stroke.start(100, 100);
+    store.getState().setBrush({ maxAngleDeg: 70 });
+    stroke.move(200, 100);
+    expect(stamps().length).toBeGreaterThan(1);
+    expect(new Set(stamps().map((stamp) => stamp.maxAngleDeg))).toEqual(new Set([40]));
   });
 
   it('R10 every path stamp carries exposure 0.25, the travel it stands for in radii, however far the move', () => {
@@ -102,7 +112,7 @@ describe('createBrushStroke: the stroke and its stamps', () => {
     store.getState().selectOperation('restore');
     store.getState().setBrush({ sizePx: 200, strength: 10, softness: 1 });
     stroke.move(120, 100);
-    expect(stamps()).toEqual([{ point: [1.2, 1, 0], radiusWorld: 0.6, hardness: 0.75, strength: 0.8, exposure: 0.25, op: 'add' }]);
+    expect(stamps()).toEqual([{ point: [1.2, 1, 0], radiusWorld: 0.6, hardness: 0.75, strength: 0.8, maxAngleDeg: 90, exposure: 0.25, op: 'add' }]);
   });
 
   it('R10 the engine holds the store\'s active flags while the stroke runs, pushed by the toggle', () => {

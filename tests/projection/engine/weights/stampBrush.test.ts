@@ -47,12 +47,12 @@ function setup() {
     cameras: Array.from({ length: 6 }, (_, i) => createCameraRecord(`core-${i}`)),
     dispose: () => undefined,
   } as CoreResources;
-  const stamp = (op: BrushStamp['op'], strength = 0.5, exposure?: number, active = [true, true, false, false, false, false], enabled?: boolean[]): TileKey[] =>
+  const stamp = (op: BrushStamp['op'], strength = 0.5, exposure?: number, active = [true, true, false, false, false, false], enabled?: boolean[], maxAngleDeg?: number): TileKey[] =>
     stampBrush(
       renderer,
       brush,
       core,
-      { point: [0, 0, 0], radiusWorld: 0.3, hardness: 0.5, strength, op, ...(exposure === undefined ? {} : { exposure }) },
+      { point: [0, 0, 0], radiusWorld: 0.3, hardness: 0.5, strength, op, ...(exposure === undefined ? {} : { exposure }), ...(maxAngleDeg === undefined ? {} : { maxAngleDeg }) },
       active,
       [0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
       undefined,
@@ -95,6 +95,17 @@ describe('stampBrush', () => {
     expect(material.uniforms.uExposure!.value).toBe(0);
     stamp('add', 0.5, Number.NaN);
     expect(material.uniforms.uExposure!.value).toBe(0);
+  });
+
+  it('R59 each stamp hands the shader the cosine of its own max angle; none, 90 and a non-number add no limit, 5 counts as 10', () => {
+    const { drawn, stamp } = setup();
+    const cut = (maxAngleDeg?: number): number => {
+      stamp('add', 0.5, undefined, undefined, undefined, maxAngleDeg);
+      return (drawn[0] as ShaderMaterial).uniforms.uBrushCutCos!.value as number;
+    };
+    expect(cut(60)).toBeCloseTo(0.5, 10);
+    expect([cut(), cut(90), cut(Number.NaN)]).toEqual([0, 0, 0]);
+    expect(cut(5)).toBeCloseTo(Math.cos((10 * Math.PI) / 180), 10);
   });
 
   it('mask-mode R5 a claim writes every enabled layer (not only the active one) and names the active layer to the shader', () => {

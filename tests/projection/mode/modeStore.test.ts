@@ -13,7 +13,7 @@ describe('modeStore: defaults and entering a set', () => {
     const state = createModeStore().getState();
     expect(state.mode).toBe('brush');
     expect(state.operation).toBe('add');
-    expect(state.brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5 });
+    expect(state.brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5, maxAngleDeg: 90 });
     expect(state.debugOn).toBe(false);
     expect(state.flashRequest).toBeNull();
     expect(state.activeLayers).toEqual([false, false, false, false, false, false]);
@@ -31,7 +31,7 @@ describe('modeStore: defaults and entering a set', () => {
     expect(after.activeLayers).toEqual(closest(4));
     expect(after.mode).toBe('brush');
     expect(after.operation).toBe('add');
-    expect(after.brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5 });
+    expect(after.brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5, maxAngleDeg: 90 });
     expect(after.debugOn).toBe(false);
   });
 
@@ -160,21 +160,30 @@ describe('modeStore: active layers, brush, debug and flash (R8, R17, R19, R27)',
   it('R8 setBrush changes only the fields given', () => {
     const store = entered();
     store.getState().setBrush({ strength: 80 });
-    expect(store.getState().brush).toEqual({ sizePx: 60, strength: 80, softness: 0.5 });
+    expect(store.getState().brush).toEqual({ sizePx: 60, strength: 80, softness: 0.5, maxAngleDeg: 90 });
+  });
+
+  it('R38 the brush max angle is held between 10 and 90 degrees, and a value that is no number is ignored', () => {
+    const store = createModeStore();
+    const read = (value: number): number => {
+      store.getState().setBrush({ maxAngleDeg: value });
+      return store.getState().brush.maxAngleDeg;
+    };
+    expect([read(45), read(3), read(120), read(Number.NaN)]).toEqual([45, 10, 90, 90]);
   });
 
   it('R8 strength stays within 1-100, softness within 0-1 and size at least 1 px', () => {
     const store = entered();
     store.getState().setBrush({ sizePx: -5, strength: 500, softness: 3 });
-    expect(store.getState().brush).toEqual({ sizePx: 1, strength: 100, softness: 1 });
+    expect(store.getState().brush).toEqual({ sizePx: 1, strength: 100, softness: 1, maxAngleDeg: 90 });
     store.getState().setBrush({ strength: 0, softness: -1 });
-    expect(store.getState().brush).toEqual({ sizePx: 1, strength: 1, softness: 0 });
+    expect(store.getState().brush).toEqual({ sizePx: 1, strength: 1, softness: 0, maxAngleDeg: 90 });
   });
 
   it('R8 a value that is not a finite number is ignored', () => {
     const store = entered();
     store.getState().setBrush({ sizePx: Number.NaN, strength: Number.POSITIVE_INFINITY, softness: Number.NaN });
-    expect(store.getState().brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5 });
+    expect(store.getState().brush).toEqual({ sizePx: 60, strength: 50, softness: 0.5, maxAngleDeg: 90 });
   });
 
   it('R26 setDebugOn holds what it is given', () => {

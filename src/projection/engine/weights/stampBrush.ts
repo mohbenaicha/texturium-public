@@ -3,6 +3,7 @@ import type { RigCameraRecord } from '../rig/rigTypes';
 import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import type { CoreResources } from '../reproject/buildCoreResources';
 import { createLayerUniforms } from '../reproject/layerUniforms';
+import { computeCutCos, resolveMaxAngleDeg } from '../reproject/maxAngle';
 import { BACKGROUND_DEPTH, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from '../reproject/reprojectParams';
 import edgeMultiplierGlsl from '../reproject/shaders/edgeMultiplier.glsl?raw';
 import gainWeightGlsl from '../reproject/shaders/gainWeight.glsl?raw';
@@ -33,6 +34,7 @@ export interface BrushStamp {
   hardness: number;
   strength: number;
   exposure?: number; // omitted: a full stamp (FULL_EXPOSURE)
+  maxAngleDeg?: number; // R59: this stamp's own angle limit, 10 to 90; omitted: none beyond the set's
   op: BrushOp;
 }
 
@@ -99,6 +101,7 @@ export function stampBrush(
       uPoint: { value: new Vector3() },
       uRadius: { value: 0 },
       uHardness: { value: 1 },
+      uBrushCutCos: { value: 0 },
       uStrength: { value: 0 },
       uExposure: { value: 0 },
       uOp: { value: 0 },
@@ -116,6 +119,7 @@ export function stampBrush(
   (uniforms.uPoint!.value as Vector3).set(...stamp.point);
   uniforms.uRadius!.value = radius;
   uniforms.uHardness!.value = Math.min(1, Math.max(0, finiteOr(stamp.hardness, 1)));
+  uniforms.uBrushCutCos!.value = computeCutCos(resolveMaxAngleDeg(stamp.maxAngleDeg));
   uniforms.uStrength!.value = Math.min(1, Math.max(0, finiteOr(stamp.strength, 0)));
   uniforms.uExposure!.value = Math.max(0, finiteOr(stamp.exposure ?? FULL_EXPOSURE, 0));
   uniforms.uOp!.value = OPS[stamp.op];

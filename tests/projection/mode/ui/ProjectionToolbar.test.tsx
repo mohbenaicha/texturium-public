@@ -326,15 +326,36 @@ describe('ProjectionToolbar: rebuilding after a lost context', () => {
 
 describe('ProjectionToolbar max angle slider (mode R38, engine R55)', () => {
   const slider = (): HTMLInputElement => screen.getByRole('slider', { name: 'Max angle' }) as HTMLInputElement;
+  // The set's angle is what Layer mode's slider holds; the store starts in Brush mode.
+  const setupLayerMode = (initial: Parameters<typeof setup>[0] = {}) => {
+    const context = setup(initial);
+    act(() => context.store.getState().toggleMode());
+    return context;
+  };
+
+  it('mode R38 in Brush mode the slider holds the brush max angle: the set is not touched and nothing is saved', () => {
+    const { store, session, props } = setup({ maxAngleDeg: 65 });
+    expect(slider().value).toBe('90');
+    fireEvent.pointerDown(slider());
+    fireEvent.change(slider(), { target: { value: '40' } });
+    fireEvent.pointerUp(window);
+    expect(store.getState().brush.maxAngleDeg).toBe(40);
+    expect(session.callsTo('setMaxAngle')).toHaveLength(0);
+    expect(props.onEdited).not.toHaveBeenCalled();
+    act(() => store.getState().toggleMode());
+    expect(slider().value).toBe('65');
+    act(() => store.getState().toggleMode());
+    expect(slider().value).toBe('40');
+  });
 
   it('mode R38 the slider runs 10 to 90 degrees in steps of 1 and shows the set\'s angle in degrees', () => {
-    setup({ maxAngleDeg: 65 });
+    setupLayerMode({ maxAngleDeg: 65 });
     expect([slider().min, slider().max, slider().step, slider().value]).toEqual(['10', '90', '1', '65']);
     expect(screen.getByText('65°')).toBeTruthy();
   });
 
   it('mode R38 the readout follows the drag but the session is told once, on release, and the app is told to autosave', () => {
-    const { session, props } = setup();
+    const { session, props } = setupLayerMode();
     fireEvent.pointerDown(slider());
     fireEvent.change(slider(), { target: { value: '70' } });
     fireEvent.change(slider(), { target: { value: '55' } });
@@ -346,7 +367,7 @@ describe('ProjectionToolbar max angle slider (mode R38, engine R55)', () => {
   });
 
   it('mode R38 the reset arrow puts 90 back and is disabled at 90', () => {
-    const { session } = setup({ maxAngleDeg: 40 });
+    const { session } = setupLayerMode({ maxAngleDeg: 40 });
     fireEvent.click(screen.getByRole('button', { name: 'Reset Max angle' }));
     expect(session.callsTo('setMaxAngle').at(-1)?.args).toEqual([90]);
     expect((screen.getByRole('button', { name: 'Reset Max angle' }) as HTMLButtonElement).disabled).toBe(true);
@@ -372,7 +393,7 @@ describe('ProjectionToolbar max angle slider (mode R38, engine R55)', () => {
   });
 
   it('mode R38 a refused change goes to onError and does not trigger an autosave', () => {
-    const { session, props } = setup();
+    const { session, props } = setupLayerMode();
     session.failNext('setMaxAngle', { code: 'internal', message: 'nope' });
     fireEvent.pointerDown(slider());
     fireEvent.change(slider(), { target: { value: '30' } });

@@ -37,6 +37,7 @@ interface PressSettings {
   sizePx: number;
   hardness: number;
   strength: number;
+  maxAngleDeg: number;
   op: BrushStamp['op'];
 }
 
@@ -60,7 +61,7 @@ export function createBrushStroke({ store, session, handle, onEdited, onError }:
   const isReady = (): boolean => session.getSnapshot().phase === 'ready';
 
   const stamp = (stroke: OpenStroke, point: Point3, exposure: number): void => {
-    const result: Result<void> = session.stamp({ point, radiusWorld: stroke.radiusWorld, hardness: stroke.hardness, strength: stroke.strength, exposure, op: stroke.op });
+    const result: Result<void> = session.stamp({ point, radiusWorld: stroke.radiusWorld, hardness: stroke.hardness, strength: stroke.strength, maxAngleDeg: stroke.maxAngleDeg, exposure, op: stroke.op });
     if (result.ok) return;
     stroke.failed = true;
     onError(result.error);
@@ -127,7 +128,7 @@ export function createBrushStroke({ store, session, handle, onEdited, onError }:
       const { brush, operation, kind } = store.getState();
       const controls = MODE_AVAILABILITY[kind].brushControls;
       // mask-mode R5: a control that is off is fixed at its end: strength 100%, softness 0 (hardness 1).
-      press = { sizePx: brush.sizePx, hardness: controls.softness ? 1 - brush.softness : 1, strength: controls.strength ? brush.strength / 100 : 1, op: operation };
+      press = { sizePx: brush.sizePx, hardness: controls.softness ? 1 - brush.softness : 1, strength: controls.strength ? brush.strength / 100 : 1, maxAngleDeg: brush.maxAngleDeg, op: operation };
       sample(clientX, clientY);
     },
     move: sample,

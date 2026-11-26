@@ -153,7 +153,12 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
           <BrushSliders brush={brush} kind={snapshot.kind} onChange={(patch) => state.setBrush(patch)} disabled={!editable || mode !== 'brush'} />
         </div>
         {isMask && <MaskOpacitySlider opacity={snapshot.maskOpacity} hasUnderlay={snapshot.underlay} onChange={changeMaskOpacity} disabled={!editable} />}
-        <MaxAngleSlider degrees={snapshot.maxAngleDeg} onChange={changeMaxAngle} disabled={!editable} />
+        {/* R38: the same place, a different value per mode; keyed so a drag in one never carries into the other. */}
+        {mode === 'brush' ? (
+          <MaxAngleSlider key="brush" appliesTo="brush" degrees={brush.maxAngleDeg} onChange={(maxAngleDeg) => state.setBrush({ maxAngleDeg })} disabled={!editable} />
+        ) : (
+          <MaxAngleSlider key="set" appliesTo="set" degrees={snapshot.maxAngleDeg} onChange={changeMaxAngle} disabled={!editable} />
+        )}
         <Toggle label="Debug view" hint="Colours each projection layer so you can see which one covers where." checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} dense />
         <Toggle
           label={isMask ? 'Existing masks' : 'Existing texture'}

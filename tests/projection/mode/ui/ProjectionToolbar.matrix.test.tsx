@@ -80,7 +80,8 @@ interface Model {
   existingOn: boolean;
   available: boolean;
   fill: boolean;
-  angle: number;
+  angle: number; // the set's max angle
+  layerMode: boolean; // mode R38: only Layer mode's slider shows it; Brush mode's holds the brush angle, 90 until moved
 }
 
 type ActionName = 'click Debug' | 'click Existing' | 'click Fill gaps' | 'switch Blend mode' | 'drop existing image' | 'give existing image' | 'rebuild and click all' | 'change Max angle';
@@ -106,6 +107,7 @@ function applyAction(action: ActionName, kind: Kind, harness: ReturnType<typeof 
       return;
     }
     case 'switch Blend mode':
+      model.layerMode = !model.layerMode;
       act(() => harness.store.getState().toggleMode());
       return;
     case 'drop existing image':
@@ -142,7 +144,7 @@ function expectToolbarMatches(kind: Kind, model: Model, history: string): void {
   expect(exist.disabled, `${existing} disabled ${where}`).toBe(expectedExistingDisabled(true, model.available, model.debugOn, model.existingOn));
   expect(debug.disabled, `Debug view disabled ${where}`).toBe(false); // always editable here, and a switch that is on can always be turned off
   expect(switchOf('Fill gaps').disabled, `Fill gaps disabled ${where}`).toBe(false);
-  expect((screen.getByRole('slider', { name: /Max angle/ }) as HTMLInputElement).value, `Max angle ${where}`).toBe(String(model.angle));
+  expect((screen.getByRole('slider', { name: /Max angle/ }) as HTMLInputElement).value, `Max angle ${where}`).toBe(String(model.layerMode ? model.angle : 90));
 }
 
 describe('toolbar state matrix: every action after every other (three in a row, from every start)', () => {
@@ -154,7 +156,7 @@ describe('toolbar state matrix: every action after every other (three in a row, 
           for (const second of ACTIONS) {
             for (const third of ACTIONS) {
               const harness = mountToolbar({ kind, ...(kind === 'mask' ? { maxActiveLayers: 1 } : {}), existingAvailable: startAvailable });
-              const model: Model = { debugOn: false, existingOn: false, available: startAvailable, fill: false, angle: 90 };
+              const model: Model = { debugOn: false, existingOn: false, available: startAvailable, fill: false, angle: 90, layerMode: false };
               const done: string[] = [];
               for (const action of [first, second, third]) {
                 applyAction(action, kind, harness, model);

@@ -16,6 +16,7 @@ uniform float uBackground; // normalised depth at or above this is background
 uniform vec3 uPoint;
 uniform float uRadius;
 uniform float uHardness;
+uniform float uBrushCutCos; // R59: the stamp's own max angle as a cosine, 0 for no limit; tested per pixel only, on top of uCutCos
 uniform float uStrength;
 uniform float uExposure; // R53: radii of travel (or hold time as travel) this stamp stands for
 uniform int uOp; // 0 add, 1 remove, 2 restore, 3 equalize, 4 claim, 5 restore all (the last two are the mask set operations, mask-mode R5)
@@ -92,7 +93,7 @@ float maskOpResult(float old, int op, vec3 world, vec3 n) {
   float cosine;
   float reach;
   float visible;
-  if (!layerSees(uClaimLayer, world, n, uv, cosine, reach, visible)) return old;
+  if (!layerSees(uClaimLayer, world, n, uv, cosine, reach, visible) || cosine <= uBrushCutCos) return old; // R59: a claim obeys the brush angle
   return uLayer == uClaimLayer ? uMaxGain : uMinGain;
 }
 
@@ -117,7 +118,7 @@ void main() {
     vec3 world = worldAt(uLayer, px, depth);
     float dist = distance(world, uPoint);
     vec3 n = normalAt(uLayer, px, world);
-    if (dist <= uRadius && dot(n, -uFwd[uLayer]) > uCutCos) {
+    if (dist <= uRadius && dot(n, -uFwd[uLayer]) > max(uCutCos, uBrushCutCos)) {
       float edge = uHardness * uRadius;
       float falloff = dist <= edge ? 1.0 : 1.0 - smoothstep(edge, uRadius, dist);
       nextCoverage = raiseCoverage(coverage, falloff, uExposure);

@@ -1,5 +1,5 @@
 import { createStore } from 'zustand';
-import type { SetKind } from '../engine';
+import { DEFAULT_MAX_ANGLE_DEG, MAX_ANGLE_RANGE_DEG, type SetKind } from '../engine';
 import { MODE_AVAILABILITY } from './modeAvailability';
 
 export type Mode = 'brush' | 'layer';
@@ -11,6 +11,7 @@ export interface BrushSettings {
   sizePx: number;
   strength: number; // 1-100
   softness: number; // 0-1; the engine gets hardness = 1 - softness
+  maxAngleDeg: number; // R38 (engine R59): new strokes only, 10 to 90; 90 adds no limit
 }
 
 export interface FlashRequest {
@@ -36,7 +37,7 @@ export interface ModeState {
   requestFlash: (layer: number) => void;
 }
 
-const DEFAULT_BRUSH: BrushSettings = { sizePx: 60, strength: 50, softness: 0.5 };
+const DEFAULT_BRUSH: BrushSettings = { sizePx: 60, strength: 50, softness: 0.5, maxAngleDeg: DEFAULT_MAX_ANGLE_DEG };
 const NO_LAYERS = (): boolean[] => new Array<boolean>(LAYER_COUNT).fill(false);
 
 const isLayerIndex = (layer: number): boolean => Number.isInteger(layer) && layer >= 0 && layer < LAYER_COUNT;
@@ -64,6 +65,7 @@ function readBrushPatch(current: BrushSettings, patch: Partial<BrushSettings>): 
   if (patch.sizePx !== undefined && Number.isFinite(patch.sizePx)) next.sizePx = Math.max(1, patch.sizePx);
   if (patch.strength !== undefined && Number.isFinite(patch.strength)) next.strength = clamp(patch.strength, 1, 100);
   if (patch.softness !== undefined && Number.isFinite(patch.softness)) next.softness = clamp(patch.softness, 0, 1);
+  if (patch.maxAngleDeg !== undefined && Number.isFinite(patch.maxAngleDeg)) next.maxAngleDeg = clamp(patch.maxAngleDeg, MAX_ANGLE_RANGE_DEG.min, MAX_ANGLE_RANGE_DEG.max);
   return next;
 }
 
