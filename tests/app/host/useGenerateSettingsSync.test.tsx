@@ -40,6 +40,7 @@ function harness(patch: { generate?: GenerateSettingsRecord; canWrite?: boolean;
     saveProject: vi.fn<(record: unknown) => Promise<StoreResult<void>>>(async () => ok),
     readBlob: vi.fn(async (_projectId: string, key: string) => (key === referenceBlobKey('r1') ? new Blob(['r1']) : null)),
     writeBlob: vi.fn<(...args: unknown[]) => Promise<StoreResult<void>>>(async () => ok),
+    deleteBlob: vi.fn<(...args: unknown[]) => Promise<StoreResult<void>>>(async () => ok),
   };
   const panel = createGenerateStore();
   panel.getState().setMaxTextureSize(8192);

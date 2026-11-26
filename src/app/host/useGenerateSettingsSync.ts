@@ -3,12 +3,12 @@ import type { StoreApi } from 'zustand';
 import type { GenerateState, SavedPanelSettings } from '../../generation';
 import { createDebouncedSaver, type DebouncedSaver } from '../../projects/autosave/debouncedSaver';
 import { flushOnTabHide } from '../../projects/autosave/flushOnTabHide';
-import { referenceBlobKey } from '../../projects/records/blobKeys';
+import { REFERENCE_ORIGINALS_PREFIX, referenceBlobKey, referenceOriginalBlobKey } from '../../projects/records/blobKeys';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import { panelSettingsFromRecord, recordFromPanelSettings, runAfterEarlierWrites } from './generateSettingsSync';
 
 export interface GenerateSettingsSyncOptions {
-  store: Pick<ProjectStore, 'loadProject' | 'saveProject' | 'readBlob' | 'writeBlob'>;
+  store: Pick<ProjectStore, 'loadProject' | 'saveProject' | 'readBlob' | 'writeBlob' | 'deleteBlob'>;
   projectId: string;
   panel: StoreApi<GenerateState>;
   ready: boolean; // the model list has been set (useGeneratePanelFeed), so a saved model can be settled against it
@@ -62,18 +62,18 @@ export function useGenerateSettingsSync({ store, projectId, panel, ready, canWri
         setFailure(loaded.error.message); // the stored settings are unknown: the panel stays away, so nothing of the last project is sent or saved here
         return;
       }
-      const written = new Set<string>(); // reference files already in the project
+      const written = new Map<string, Blob>(); // reference files already in the project, by key; a replaced picture is a different Blob object (reference-editor D15)
       const files = new Map<string, Blob>();
       await Promise.all(
-        loaded.value.generate.referenceImages.map(async ({ blobKey }) => {
-          const blob = await store.readBlob(projectId, blobKey);
-          if (blob !== null) files.set(blobKey, blob);
+        loaded.value.generate.referenceImages.flatMap(({ blobKey, originalBlobKey }) => (originalBlobKey === undefined ? [blobKey] : [blobKey, originalBlobKey])).map(async (key) => {
+          const blob = await store.readBlob(projectId, key);
+          if (blob !== null) files.set(key, blob);
         }),
       );
       if (!live) return;
       const { settings, missing } = panelSettingsFromRecord(loaded.value.generate, (key) => files.get(key) ?? null);
       const unreadable = loaded.value.generate.referenceImages.filter((record) => missing.includes(record.id)); // kept in every save, so a failed read does not erase them
-      for (const key of files.keys()) written.add(key);
+      for (const [key, blob] of files) written.set(key, blob);
       const state = panel.getState();
       state.clearRun();
       state.clearUnwrap();
@@ -91,16 +91,28 @@ export function useGenerateSettingsSync({ store, projectId, panel, ready, canWri
           if (latest === undefined) return Promise.resolve({ ok: true, value: undefined });
           return runAfterEarlierWrites(projectId, async () => {
             if (!canWriteNow.current) return { ok: true, value: undefined };
-            for (const { id, blob } of latest.references) {
-              const key = referenceBlobKey(id);
-              if (written.has(key)) continue;
-              const put = await store.writeBlob(projectId, key, blob);
-              if (!put.ok) return put;
-              written.add(key);
+            const wanted = new Set<string>();
+            for (const { id, blob, original } of latest.references) {
+              // reference-editor R17 write order: the original first, then the picture, then the record, so a crash never loses the unedited bytes
+              const files: [string, Blob][] = original === undefined ? [] : [[referenceOriginalBlobKey(id), original.blob]];
+              files.push([referenceBlobKey(id), blob]);
+              for (const [key, file] of files) {
+                wanted.add(key);
+                if (written.get(key) === file) continue;
+                const put = await store.writeBlob(projectId, key, file);
+                if (!put.ok) return put;
+                written.set(key, file);
+              }
             }
             const stored = await store.loadProject(projectId);
             if (!stored.ok) return stored;
-            return store.saveProject({ ...stored.value, generate: recordFromPanelSettings(latest, stored.value.generate, unreadable) });
+            const saved = await store.saveProject({ ...stored.value, generate: recordFromPanelSettings(latest, stored.value.generate, unreadable) });
+            if (!saved.ok) return saved;
+            for (const key of [...written.keys()]) { // an original that is no longer wanted (restored or removed) goes after the record stops pointing at it
+              if (!key.startsWith(REFERENCE_ORIGINALS_PREFIX) || wanted.has(key)) continue;
+              if ((await store.deleteBlob(projectId, key)).ok) written.delete(key);
+            }
+            return saved;
           });
         },
       });

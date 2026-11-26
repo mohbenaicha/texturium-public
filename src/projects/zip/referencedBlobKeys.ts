@@ -8,7 +8,10 @@ export function referencedBlobKeys(project: ProjectRecord, sets: readonly SavedS
   for (const picture of project.pictures) keys.add(picture.blobKey);
   if (project.masks !== undefined) keys.add(project.masks.labelsBlobKey);
   for (const recipe of project.normalRecipes ?? []) keys.add(recipe.baseBlobKey);
-  for (const reference of project.generate.referenceImages) keys.add(reference.blobKey);
+  for (const reference of project.generate.referenceImages) {
+    keys.add(reference.blobKey);
+    if (reference.originalBlobKey !== undefined) keys.add(reference.originalBlobKey);
+  }
   for (const set of sets) for (const image of set.images) keys.add(image.blobKey);
   return [...keys];
 }

@@ -1,5 +1,5 @@
 import type { ReferenceImage, SavedPanelSettings } from '../../generation';
-import { referenceBlobKey } from '../../projects/records/blobKeys';
+import { referenceBlobKey, referenceOriginalBlobKey } from '../../projects/records/blobKeys';
 import type { GenerateSettingsRecord, ReferenceImageRecord } from '../../projects/records/projectRecords';
 
 const earlierWrites = new Map<string, Promise<unknown>>();
@@ -23,7 +23,14 @@ export function runAfterEarlierWrites<T>(projectId: string, work: () => Promise<
  * `unreadable` are stored references whose file could not be read when the project opened: they stay in the record, so a failed read does not erase them.
  */
 export function recordFromPanelSettings(panel: SavedPanelSettings, stored: GenerateSettingsRecord, unreadable: readonly ReferenceImageRecord[] = []): GenerateSettingsRecord {
-  const shown = panel.references.map(({ id, name, width, height }) => ({ id, blobKey: referenceBlobKey(id), name, width, height }));
+  const shown = panel.references.map(({ id, name, width, height, original }): ReferenceImageRecord => ({
+    id,
+    blobKey: referenceBlobKey(id),
+    name,
+    width,
+    height,
+    ...(original === undefined ? {} : { originalBlobKey: referenceOriginalBlobKey(id), originalWidth: original.width, originalHeight: original.height }), // reference-editor R17
+  }));
   return {
     prompt: panel.prompt,
     referenceImages: [...shown, ...unreadable.filter((record) => !shown.some((reference) => reference.id === record.id))],
@@ -46,10 +53,12 @@ export function recordFromPanelSettings(panel: SavedPanelSettings, stored: Gener
 export function panelSettingsFromRecord(record: GenerateSettingsRecord, readFile: (blobKey: string) => Blob | null): { settings: SavedPanelSettings; missing: string[] } {
   const references: ReferenceImage[] = [];
   const missing: string[] = [];
-  for (const { id, blobKey, name, width, height } of record.referenceImages) {
+  for (const { id, blobKey, name, width, height, originalBlobKey, originalWidth, originalHeight } of record.referenceImages) {
     const blob = readFile(blobKey);
-    if (blob === null) missing.push(id);
-    else references.push({ id, name, width, height, blob });
+    if (blob === null) { missing.push(id); continue; }
+    const originalBlob = originalBlobKey === undefined ? null : readFile(originalBlobKey);
+    const original = originalBlob === null || originalWidth === undefined || originalHeight === undefined ? undefined : { blob: originalBlob, mime: originalBlob.type, width: originalWidth, height: originalHeight };
+    references.push({ id, name, width, height, blob, ...(original === undefined ? {} : { original }) }); // an unreadable original reads as a pristine picture
   }
   const settings: SavedPanelSettings = {
     prompt: record.prompt,

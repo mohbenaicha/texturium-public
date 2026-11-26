@@ -31,7 +31,7 @@ export function reidentifyImport(parts: ImportedParts, ids: ImportIdentities): {
     ...parts.project,
     id: ids.projectId,
     modelBlobKey: mapKey(parts.project.modelBlobKey),
-    generate: { ...parts.project.generate, referenceImages: parts.project.generate.referenceImages.map((reference) => ({ ...reference, blobKey: mapKey(reference.blobKey) })) },
+    generate: { ...parts.project.generate, referenceImages: parts.project.generate.referenceImages.map((reference) => ({ ...reference, blobKey: mapKey(reference.blobKey), ...(reference.originalBlobKey === undefined ? {} : { originalBlobKey: mapKey(reference.originalBlobKey) }) })) },
     setIds: parts.project.setIds.map(newSetId),
     pictures: parts.project.pictures.map((picture) => ({ ...picture, blobKey: mapKey(picture.blobKey), origin: picture.origin.kind === 'generate' ? picture.origin : { ...picture.origin, setId: newSetId(picture.origin.setId) } })),
   };
