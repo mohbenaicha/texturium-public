@@ -197,3 +197,75 @@ describe('runEnterSet for a mask set (mask-mode R1, R9, R10)', () => {
     expect(sessionArgs(h)[2]).toBe(SET);
   });
 });
+
+describe('runEnterSet engine call and step order, by set kind (mode R31, mask-mode R9, R10)', () => {
+  const PALETTE = [{ label: 0, hex: '#e6194b', name: 'red' }];
+  const MASK_SET = { ...SET, kind: 'mask', maskPlan: { components: [], palette: PALETTE } } as unknown as SavedSetRecord;
+  const PROJECT = { pictures: [{ id: 'a', channel: 'albedo', blobKey: 'pictures/a.png' }], slots: [{ materialIndex: 0, materialName: 'm', channel: 'albedo', pictureId: 'a' }] };
+  const maskHarness = (set: SavedSetRecord = MASK_SET, project: unknown = PROJECT) => {
+    const h = harness({ store: { loadSet: vi.fn(async () => ({ ok: true as const, value: set })), loadProject: vi.fn(async () => ({ ok: true as const, value: project })) } as never });
+    Object.assign(h.deps, { materials: [{ index: 0, name: 'm' }] });
+    return h;
+  };
+  const sessionArgs = (h: ReturnType<typeof harness>): unknown[] => h.raw.engine.createSession.mock.calls[0] as unknown[];
+
+  it('mask-mode R9 a mask set is opened with seven arguments: empty progress hooks, then the underlay option, or undefined without one', async () => {
+    const shown = maskHarness();
+    await runEnterSet('p1', 'set-1', shown.deps);
+    expect(sessionArgs(shown)).toHaveLength(7);
+    expect(sessionArgs(shown)[5]).toEqual({});
+    expect(sessionArgs(shown)[6]).toEqual({ underlay: shown.bitmap });
+    const bare = maskHarness(MASK_SET, { pictures: [], slots: [] });
+    await runEnterSet('p1', 'set-1', bare.deps);
+    expect(sessionArgs(bare)).toHaveLength(7);
+    expect(sessionArgs(bare)[5]).toEqual({});
+    expect(sessionArgs(bare)[6]).toBeUndefined();
+  });
+
+  it('mask-mode R10 the engine gets the whole record with the plan palette, or an empty palette when there is no plan', async () => {
+    const planned = maskHarness();
+    await runEnterSet('p1', 'set-1', planned.deps);
+    expect(sessionArgs(planned)[2]).toEqual({ ...MASK_SET, palette: PALETTE });
+    const unplanned = { ...SET, kind: 'mask' } as SavedSetRecord;
+    const h = maskHarness(unplanned);
+    await runEnterSet('p1', 'set-1', h.deps);
+    expect(sessionArgs(h)[2]).toEqual({ ...unplanned, palette: [] });
+  });
+
+  it('mode R31 mask-mode R9 an entry runs in order: set, tiles, underlay, painted frame, engine, then the existing labels', async () => {
+    const order: string[] = [];
+    const h = harness({
+      store: {
+        loadSet: vi.fn(async () => (order.push('loadSet'), { ok: true as const, value: MASK_SET })),
+        loadBrushTiles: vi.fn(async () => (order.push('loadBrushTiles'), { ok: true as const, value: TILES })),
+        loadProject: vi.fn(async () => (order.push('loadProject'), { ok: true as const, value: PROJECT })),
+        readBlob: vi.fn(async () => (order.push('readUnderlay'), new Blob(['png']))),
+      } as never,
+      createSession: async () => (order.push('createSession'), { ok: true as const, value: { setExistingLabels: () => void order.push('setExistingLabels') } }),
+    });
+    h.raw.waitForPaint.mockImplementation(async () => void order.push('waitForPaint'));
+    const readExistingLabels = async () => (order.push('readExistingLabels'), { labels: new Uint8Array(1), palette: [] });
+    Object.assign(h.deps, { materials: [{ index: 0, name: 'm' }], readExistingLabels });
+    expect((await runEnterSet('p1', 'set-1', h.deps)).ok).toBe(true);
+    expect(order).toEqual(['loadSet', 'loadBrushTiles', 'loadProject', 'readUnderlay', 'waitForPaint', 'createSession', 'readExistingLabels', 'setExistingLabels']);
+  });
+
+  it('mode R31 a set of another project is refused before its brush tiles are read', async () => {
+    const h = harness({ store: { loadSet: vi.fn(async () => ({ ok: true as const, value: { ...SET, projectId: 'other' } })) } });
+    await runEnterSet('p1', 'set-1', h.deps);
+    expect(h.raw.store.loadBrushTiles).not.toHaveBeenCalled();
+    expect(h.raw.waitForPaint).not.toHaveBeenCalled();
+  });
+
+  it('mode R31 mask-mode R9 a store read that throws before the engine step rejects the entry: the set, the tiles, or the project for the underlay', async () => {
+    const boom = async (): Promise<never> => { throw new Error('store gone'); };
+    const noSet = harness({ store: { loadSet: vi.fn(boom) } });
+    await expect(runEnterSet('p1', 'set-1', noSet.deps)).rejects.toThrow('store gone');
+    const noTiles = harness({ store: { loadBrushTiles: vi.fn(boom) } });
+    await expect(runEnterSet('p1', 'set-1', noTiles.deps)).rejects.toThrow('store gone');
+    const noProject = maskHarness();
+    Object.assign(noProject.raw.store, { loadProject: vi.fn(boom) });
+    await expect(runEnterSet('p1', 'set-1', noProject.deps)).rejects.toThrow('store gone');
+    expect(noProject.raw.engine.createSession).not.toHaveBeenCalled();
+  });
+});
