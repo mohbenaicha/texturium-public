@@ -10,7 +10,7 @@ import { startMaskBakeSession, type SessionStartInput, type SessionWorkerLike } 
 import type { MasksControllerPorts } from './MasksController';
 
 interface PortsOptions {
-  store: ProjectStore;
+  store: MasksControllerPorts['store'];
   projectId: string;
   materials(): readonly PictureTarget[];
   shownModel(): object | null; // the shown model object; a new object (model load, Generate UV) drops the cached island coverage (mask-bake-session R3)
@@ -18,7 +18,7 @@ interface PortsOptions {
 }
 
 /** The albedo picture as grey bytes at `size` x `size` (the labels' size), for the Colour mixin; null when it cannot be read. */
-async function loadAlbedoGrey(store: ProjectStore, projectId: string, pictureId: string, size: number): Promise<PixelImage | null> {
+async function loadAlbedoGrey(store: Pick<ProjectStore, 'loadProject' | 'readBlob'>,projectId: string, pictureId: string, size: number): Promise<PixelImage | null> {
   try {
     const loaded = await store.loadProject(projectId);
     if (!loaded.ok) return null;
@@ -42,7 +42,7 @@ async function loadAlbedoGrey(store: ProjectStore, projectId: string, pictureId:
 }
 
 /** One owned picture as grey bytes at `size` x `size`; null when the picture or its file is gone or has another size. */
-async function loadOwnedGrey(store: ProjectStore, projectId: string, pictures: readonly { id: string; blobKey: string }[], id: string | null, size: number): Promise<PixelImage | null> {
+async function loadOwnedGrey(store: Pick<ProjectStore, 'readBlob'>,projectId: string, pictures: readonly { id: string; blobKey: string }[], id: string | null, size: number): Promise<PixelImage | null> {
   const picture = id === null ? undefined : pictures.find((candidate) => candidate.id === id);
   if (picture === undefined) return null;
   const blob = await store.readBlob(projectId, picture.blobKey);
@@ -51,7 +51,7 @@ async function loadOwnedGrey(store: ProjectStore, projectId: string, pictures: r
 }
 
 /** The record's two owned pictures as stored (mask-mode R14); null unless both can be read, so a half-known start is never used. */
-async function loadOwnedMaps(store: ProjectStore, projectId: string, ids: { rough: string | null; metal: string | null }, size: number): Promise<BakedMaps | null> {
+async function loadOwnedMaps(store: Pick<ProjectStore, 'loadProject' | 'readBlob'>,projectId: string, ids: { rough: string | null; metal: string | null }, size: number): Promise<BakedMaps | null> {
   try {
     const loaded = await store.loadProject(projectId);
     if (!loaded.ok) return null;

@@ -19,6 +19,11 @@ function clampField(raw: unknown, min: number, max: number, step: number, fallba
 
 const roundToDecimals = (value: number): number => Math.round(value * 100) / 100;
 
+/** Normal-reauthor R13: only a height base has a Sharpness; with a base normal (or a kind not yet recorded) it is 0. */
+export function paramsForBaseKind(params: ReauthorParams, kind: 'height' | 'normal' | undefined): ReauthorParams {
+  return kind === 'height' ? params : { ...params, sharpness: 0 };
+}
+
 export function clampReauthorParams(raw: Partial<Record<keyof ReauthorParams, unknown>>): ReauthorParams {
   return {
     slopeDeg: clampField(raw.slopeDeg, SLOPE_DEG_MIN, SLOPE_DEG_MAX, 1, DEFAULT_PARAMS.slopeDeg),

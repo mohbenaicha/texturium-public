@@ -5,6 +5,7 @@ import type { ProjectRecord } from '../records/projectRecords';
 import { StoreAbort, storeFailure, type StoreResult } from '../storeError';
 import { pictureFileQueueOf } from './pictureFileQueue';
 import { readProjectOrAbort, timestampOf, touchProject, type StoreContext } from './storeContext';
+import { writeFilesThenCommit } from './writeFilesThenCommit';
 
 type PictureMethods = Pick<ProjectStore, 'saveGeneratedPicture' | 'applyPicture' | 'clearSlots' | 'deletePictures' | 'sweepOrphanPictures'>;
 
@@ -38,18 +39,12 @@ export function createPictureOperations(context: StoreContext): PictureMethods {
       pictureFileQueueOf(blobs).run(async (): Promise<StoreResult<PictureRecord>> => {
         const id = context.newId();
         const blobKey = pictureBlobKey(id);
-        const written = await blobs.put(projectId, blobKey, png);
-        if (!written.ok) return written;
-        const picture: PictureRecord = { id, channel: input.channel, blobKey, width: input.width, height: input.height, createdAt: timestampOf(context), origin: input.origin };
-        const committed = await database.run(['projects'], 'readwrite', async (tx) => {
+        return writeFilesThenCommit(context, projectId, [{ key: blobKey, content: png }], ['projects'], async (tx) => {
+          const picture: PictureRecord = { id, channel: input.channel, blobKey, width: input.width, height: input.height, createdAt: timestampOf(context), origin: input.origin };
           await readProjectOrAbort(tx, projectId);
           await touchProject(tx, context, projectId, (project) => ({ ...project, pictures: [...project.pictures, picture] }));
+          return { value: picture, obsoleteKeys: [] };
         });
-        if (!committed.ok) {
-          await blobs.delete(projectId, blobKey); // nothing points at the new file
-          return committed;
-        }
-        return { ok: true, value: picture };
       }),
 
     // The picture's own channel is the slot's channel; a target replaces what its slot held, in one step for all targets.

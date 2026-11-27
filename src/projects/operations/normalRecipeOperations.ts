@@ -1,4 +1,4 @@
-import { clampReauthorParams } from '../../normalRecipe/clampReauthorParams';
+import { clampReauthorParams, paramsForBaseKind } from '../../normalRecipe/clampReauthorParams';
 import type { ProjectStore } from '../ProjectStore';
 import { normalBaseBlobKey, type NormalRecipeRecord } from '../records/normalRecipeRecord';
 import type { PictureRecord } from '../records/pictureRecords';
@@ -6,6 +6,7 @@ import type { ProjectRecord } from '../records/projectRecords';
 import { StoreAbort, storeFailure, type StoreResult } from '../storeError';
 import { pictureFileQueueOf } from './pictureFileQueue';
 import { readProjectOrAbort, timestampOf, touchProject, type StoreContext } from './storeContext';
+import { writeFilesThenCommit, type CommitDecision } from './writeFilesThenCommit';
 
 type NormalRecipeMethods = Pick<ProjectStore, 'attachNormalRecipe' | 'saveNormalEdit'>;
 
@@ -29,19 +30,13 @@ export function createNormalRecipeOperations(context: StoreContext): NormalRecip
         if (picture === undefined) return storeFailure('not-found', 'That picture no longer exists.');
         if (!isGeneratedNormal(picture) || recipeOf(loaded.value, picture.id) !== undefined) return storeFailure('corrupt', 'That picture cannot take a normal map recipe.');
         const baseBlobKey = normalBaseBlobKey(context.newId());
-        const written = await blobs.put(projectId, baseBlobKey, input.base);
-        if (!written.ok) return written;
-        const params = clampReauthorParams(input.params);
-        const recipe: NormalRecipeRecord = { pictureId: picture.id, baseBlobKey, baseKind: input.baseKind, params: input.baseKind === 'normal' ? { ...params, sharpness: 0 } : params, createdAt: timestampOf(context) };
-        const committed = await database.run(['projects'], 'readwrite', async (tx) => {
+        return writeFilesThenCommit(context, projectId, [{ key: baseBlobKey, content: input.base }], ['projects'], async (tx) => {
+          const params = paramsForBaseKind(clampReauthorParams(input.params), input.baseKind);
+          const recipe: NormalRecipeRecord = { pictureId: picture.id, baseBlobKey, baseKind: input.baseKind, params, createdAt: timestampOf(context) };
           await readProjectOrAbort(tx, projectId);
           await touchProject(tx, context, projectId, (project) => ({ ...project, normalRecipes: [...(project.normalRecipes ?? []), recipe] }));
+          return { value: recipe, obsoleteKeys: [] };
         });
-        if (!committed.ok) {
-          await blobs.delete(projectId, baseBlobKey); // nothing points at the new file
-          return committed;
-        }
-        return { ok: true, value: recipe };
       }),
 
     // R13: new files under new keys (the base only when there is no recipe yet), ONE record commit, then the old picture file; a picture deleted meanwhile answers 'gone' and nothing is written (I12).
@@ -55,42 +50,24 @@ export function createNormalRecipeOperations(context: StoreContext): NormalRecip
         const stored = recipeOf(loaded.value, picture.id);
         const hasRecipe = stored !== undefined;
         if (!hasRecipe && input.base === undefined) return storeFailure('corrupt', 'The first save of a normal map needs its base file.');
-        const params = clampReauthorParams(input.params);
-        const savedParams = stored?.baseKind === 'height' ? params : { ...params, sharpness: 0 }; // R13: a picture without a height has no Sharpness
+        const savedParams = paramsForBaseKind(clampReauthorParams(input.params), stored?.baseKind); // R13: a picture without a height has no Sharpness
         const newBaseKey = !hasRecipe ? normalBaseBlobKey(context.newId()) : undefined;
-        if (newBaseKey !== undefined && input.base !== undefined) {
-          const baseWritten = await blobs.put(projectId, newBaseKey, input.base);
-          if (!baseWritten.ok) return baseWritten;
-        }
         const newPictureKey = `pictures/${picture.id}-${context.newId()}.png`;
-        const written = await blobs.put(projectId, newPictureKey, input.png);
-        if (!written.ok) {
-          if (newBaseKey !== undefined) await blobs.delete(projectId, newBaseKey);
-          return written;
-        }
-        let oldPictureKey: string | undefined;
-        const committed = await database.run(['projects'], 'readwrite', async (tx): Promise<'saved' | 'gone'> => {
+        const baseFiles = newBaseKey !== undefined && input.base !== undefined ? [{ key: newBaseKey, content: input.base }] : [];
+        return writeFilesThenCommit(context, projectId, [...baseFiles, { key: newPictureKey, content: input.png }], ['projects'], async (tx): Promise<CommitDecision<'saved' | 'gone'>> => {
           const project = await readProjectOrAbort(tx, projectId);
           const current = project.pictures.find((candidate) => candidate.id === picture.id);
-          if (current === undefined) return 'gone';
+          if (current === undefined) return { value: 'gone', obsoleteKeys: [], discardNewFiles: true };
           const existing = recipeOf(project, picture.id);
           if (existing === undefined && newBaseKey === undefined) return abortWith(storeFailure('corrupt', 'The first save of a normal map needs its base file.'));
-          oldPictureKey = current.blobKey;
           const recipe: NormalRecipeRecord = existing !== undefined ? { ...existing, params: savedParams } : { pictureId: picture.id, baseBlobKey: newBaseKey!, baseKind: 'normal', params: savedParams, createdAt: timestampOf(context) };
           await touchProject(tx, context, projectId, (next) => ({
             ...next,
             pictures: next.pictures.map((candidate) => (candidate.id === picture.id ? { ...candidate, blobKey: newPictureKey } : candidate)),
             normalRecipes: [...(next.normalRecipes ?? []).filter((candidate) => candidate.pictureId !== picture.id), recipe],
           }));
-          return 'saved';
+          return { value: 'saved', obsoleteKeys: [current.blobKey] };
         });
-        if (!committed.ok || committed.value === 'gone') {
-          await blobs.delete(projectId, newPictureKey);
-          if (newBaseKey !== undefined) await blobs.delete(projectId, newBaseKey);
-          return committed;
-        }
-        if (oldPictureKey !== undefined) await blobs.delete(projectId, oldPictureKey); // a file that will not go is swept as a stray on the next open
-        return committed;
       }),
   };
 }
