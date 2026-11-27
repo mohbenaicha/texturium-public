@@ -3,11 +3,8 @@ import {
   DataTexture,
   HalfFloatType,
   LinearFilter,
-  Mesh,
   NearestFilter,
-  OrthographicCamera,
   RGBAFormat,
-  Scene,
   type ShaderMaterial,
   SRGBColorSpace,
   UnsignedByteType,
@@ -24,6 +21,7 @@ import { decideAuxSkip, markUsableAsCovered } from './auxSkipRule';
 import { buildDepthMaps } from './buildDepthMaps';
 import type { CoreResources } from './buildCoreResources';
 import { buildReachMaps } from './buildReachMaps';
+import { createUvStage } from './createUvStage';
 import { computeTileDestination } from './computeTileDestination';
 import { createCameraUniforms, createSkipCoverageUniforms } from './layerUniforms';
 import { readTileSquarePx } from './cameraTile';
@@ -107,11 +105,7 @@ export async function accumulateAuxBase(
   ledger.track('aux base', { width: sizePx, height: sizePx, format: 'RGBA16F' });
   ledger.track(FLAGS_LEDGER_NAME, { width: sizePx, height: sizePx, format: 'RGBA8' });
 
-  const scene = new Scene();
-  const mesh = new Mesh(geometry, undefined);
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const stage = createUvStage(geometry);
   const previousTarget = renderer.getRenderTarget();
   const previousClearColor = renderer.getClearColor(new Color());
   const previousClearAlpha = renderer.getClearAlpha();
@@ -119,10 +113,9 @@ export async function accumulateAuxBase(
   const flagBytes = new Uint8Array(sizePx * sizePx * 4);
 
   const draw = (material: ShaderMaterial, target: WebGLRenderTarget, clear: boolean): void => {
-    mesh.material = material;
     renderer.setRenderTarget(target);
     if (clear) renderer.clear();
-    renderer.render(scene, camera);
+    stage.draw(renderer, material);
   };
   const readFlags = (): Uint8Array => {
     renderer.readRenderTargetPixels(flags, 0, 0, sizePx, sizePx, flagBytes);
