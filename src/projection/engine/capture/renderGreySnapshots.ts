@@ -3,7 +3,6 @@ import {
   Box3,
   BufferAttribute,
   BufferGeometry,
-  Color,
   DirectionalLight,
   LineBasicMaterial,
   LinearFilter,
@@ -23,6 +22,7 @@ import {
 import { chooseGridStep, paintViewMarks } from '../../../viewMarks';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
+import { keepRendererState } from '../reproject/keepRendererState';
 import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../rig/rigTypes';
 import { SNAPSHOT_BACKGROUND, type SnapshotOptions } from './captureTypes';
@@ -97,51 +97,49 @@ export function renderGreySnapshots(
   const scene = look?.scene ?? greyScene;
   const target = new WebGLRenderTarget(width, canvasHeight, { depthBuffer: true, generateMipmaps: false, colorSpace: SRGBColorSpace });
 
-  const previousTarget = renderer.getRenderTarget();
-  const previousAutoClear = renderer.autoClear;
-  const previousClearColor = renderer.getClearColor(new Color());
-  const previousClearAlpha = renderer.getClearAlpha();
   const bottomUp = new Uint8Array(width * canvasHeight * 4);
   let aborted = false;
-  const leaveLook = look?.enter();
+  const leaveLook = look?.enter(); // changes the look's scene only, never the renderer
   try {
-    renderer.autoClear = false;
-    renderer.setRenderTarget(target);
-    target.scissorTest = false;
-    target.viewport.set(0, 0, width, canvasHeight);
-    // With view marks the background stays transparent, so the painter can tell it from the model.
-    if (options.viewMarks) renderer.setClearColor(0x000000, 0);
-    else renderer.setClearColor(background, 1);
-    renderer.clear();
-    target.scissorTest = true;
-    for (let position = 0; position < placements.length; position += 1) {
-      if (hooks.signal?.aborted) {
-        aborted = true;
-        break;
+    keepRendererState(renderer, () => {
+      try {
+        renderer.autoClear = false;
+        renderer.setRenderTarget(target);
+        target.scissorTest = false;
+        target.viewport.set(0, 0, width, canvasHeight);
+        // With view marks the background stays transparent, so the painter can tell it from the model.
+        if (options.viewMarks) renderer.setClearColor(0x000000, 0);
+        else renderer.setClearColor(background, 1);
+        renderer.clear();
+        target.scissorTest = true;
+        for (let position = 0; position < placements.length; position += 1) {
+          if (hooks.signal?.aborted) {
+            aborted = true;
+            break;
+          }
+          const placement = placements[position]!;
+          const record = cameras[placement.cameraIndex]!;
+          const { x, y, w, h } = placement.content;
+          target.viewport.set(x, canvasHeight - y - h, w, h);
+          target.scissor.copy(target.viewport);
+          renderer.setRenderTarget(target); // three reads the target's viewport and scissor only when the target is set
+          if (material instanceof ShaderMaterial) {
+            const { near, far } = computeDepthRange(geometry, record);
+            material.uniforms['uNear']!.value = near;
+            material.uniforms['uFar']!.value = far;
+          } else if (look === undefined) {
+            light.position.fromArray(record.position);
+            light.target.position.copy(new Vector3().fromArray(record.target));
+          }
+          renderer.render(scene, orthographicCameraFromRecord(record, placement.window));
+          hooks.onProgress?.({ phase: 'Rendering snapshots', fraction: (position + 1) / placements.length });
+        }
+        if (!aborted) renderer.readRenderTargetPixels(target, 0, 0, width, canvasHeight, bottomUp);
+      } finally {
+        leaveLook?.(); // before the renderer state is put back
       }
-      const placement = placements[position]!;
-      const record = cameras[placement.cameraIndex]!;
-      const { x, y, w, h } = placement.content;
-      target.viewport.set(x, canvasHeight - y - h, w, h);
-      target.scissor.copy(target.viewport);
-      renderer.setRenderTarget(target); // three reads the target's viewport and scissor only when the target is set
-      if (material instanceof ShaderMaterial) {
-        const { near, far } = computeDepthRange(geometry, record);
-        material.uniforms['uNear']!.value = near;
-        material.uniforms['uFar']!.value = far;
-      } else if (look === undefined) {
-        light.position.fromArray(record.position);
-        light.target.position.copy(new Vector3().fromArray(record.target));
-      }
-      renderer.render(scene, orthographicCameraFromRecord(record, placement.window));
-      hooks.onProgress?.({ phase: 'Rendering snapshots', fraction: (position + 1) / placements.length });
-    }
-    if (!aborted) renderer.readRenderTargetPixels(target, 0, 0, width, canvasHeight, bottomUp);
+    });
   } finally {
-    leaveLook?.();
-    renderer.setRenderTarget(previousTarget);
-    renderer.autoClear = previousAutoClear;
-    renderer.setClearColor(previousClearColor, previousClearAlpha);
     target.dispose();
     material.dispose();
     albedoMap?.dispose();
