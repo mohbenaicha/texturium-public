@@ -4,11 +4,11 @@ import { listAtlasSizes, runLogStore, type GenerateState, type UvOptions } from 
 import type { LoadedModel } from '../../projection/engine';
 import type { ProjectRecord } from '../../projects/records/projectRecords';
 import type { ModelMaterialRecord, ModelTextureRecord } from '../../viewport';
-import { albedoSceneKey, describeAlbedoInForce } from '../generate/describeAlbedoInForce';
 import { defaultDeps, type GenerateHostDeps } from '../generate/generateHostPorts';
 import type { FailedRun, RunBackends, RunEnvironment, RunLog, RunStore, RunViewport } from '../generate/runKind';
 import { RUN_KINDS, type RunKindId } from '../generate/runKinds';
 import type { PreviewAtlasOutcome } from '../previewAtlas';
+import { useGenerateSceneSync } from './useGenerateSceneSync';
 import type { ProjectionHost } from './useProjectionHost';
 
 export interface GenerateHostOptions {
@@ -87,7 +87,7 @@ function runKindIdOf({ channel, mode }: Pick<GenerateState, 'channel' | 'mode'>)
  * every project change and on unmount), so a run from an earlier visit can never write to the panel.
  */
 export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
-  const { projectId, panel, project, engineModel, host, canWrite, materials } = options;
+  const { projectId, panel } = options;
   const latest = useRef(options);
   latest.current = options;
   const visit = useRef(0);
@@ -97,36 +97,13 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
   useEffect(() => {
     visit.current += 1;
     failed.current = null;
-    panel.getState().setEnhancerSnapshot(null); // R41: a snapshot belongs to the project it was made in
     return () => {
       visit.current += 1;
       controller.current?.abort();
       controller.current = null;
     };
   }, [projectId, panel]);
-
-  const uvSource = project?.mesh.uvSource ?? 'none';
-  const hasProject = project !== null;
-  const hasEngineModel = engineModel !== null;
-  const setOpen = host.open !== null;
-  const setBusy = host.busy;
-  const normalPanelOpen = options.normalPanelOpen ?? false;
-  // normal-map R2: the albedo picture in force on every material, known once the project and the material list are
-  const albedoScene = project !== null && materials != null ? describeAlbedoInForce(project, materials, options.textures ?? []) : null;
-  const albedoKey = albedoScene === null ? '' : albedoSceneKey(albedoScene);
-  useEffect(() => {
-    const scene = latest.current;
-    const known = scene.project !== null && scene.materials != null ? describeAlbedoInForce(scene.project, scene.materials, scene.textures ?? []) : null;
-    panel.getState().setSceneState({
-      hasModel: hasProject && hasEngineModel,
-      hasUvs: uvSource !== 'none',
-      readOnly: !canWrite,
-      setOpen,
-      setBusy,
-      normalPanelOpen,
-      ...(known === null ? {} : { albedoInForce: known.inForce, sourceIsSquare: known.square }),
-    });
-  }, [panel, hasProject, hasEngineModel, uvSource, canWrite, setOpen, setBusy, normalPanelOpen, albedoKey]);
+  useGenerateSceneSync(options); // after the visit effect: the new visit has begun when the panel is told of the scene
 
   // Starts what `begin` picks. A run that is not ready starts nothing and leaves Cancel and Retry as they are.
   const dispatch = useCallback((begin: (env: RunEnvironment) => Promise<FailedRun | null> | null): void => {
