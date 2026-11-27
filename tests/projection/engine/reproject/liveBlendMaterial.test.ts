@@ -1,7 +1,11 @@
-import { DataArrayTexture, DataTexture } from 'three';
+import { Color, DataArrayTexture, DataTexture, Vector2 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { CoreResources } from '../../../../src/projection/engine/reproject/buildCoreResources';
+import { createLayerUniforms } from '../../../../src/projection/engine/reproject/layerUniforms';
 import { createLiveBlendMaterial } from '../../../../src/projection/engine/reproject/liveBlendMaterial';
+import { AUX_FADE_END, AUX_FADE_START, NEUTRAL_LAYER_VALUE, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from '../../../../src/projection/engine/reproject/reprojectParams';
+import { MAX_GAIN } from '../../../../src/projection/engine/weights/brushMaps';
+import { EXCLUSIVE_GAIN_START, EXCLUSIVE_VALUE_START } from '../../../../src/projection/engine/weights/layerExclusivity';
 import { createCameraRecord } from '../../../support/fakeRenderer';
 
 function resources(colorSizePx: number, mapSizePx: number): CoreResources {
@@ -21,6 +25,54 @@ describe('createLiveBlendMaterial', () => {
     const material = createLiveBlendMaterial(resources(1105, 819), new DataTexture());
     expect(material.uniforms.uColorSize!.value).toBe(1105);
     expect(material.uniforms.uMapSize!.value).toBe(819);
+    material.dispose();
+  });
+
+  it('engine R38 mask-mode R9 a new material declares exactly these uniforms with these starting values', () => {
+    const core = resources(1105, 819);
+    const auxBase = new DataTexture();
+    const brush = { texture: new DataTexture() };
+
+    const material = createLiveBlendMaterial(core, auxBase, { brush });
+
+    const values = Object.fromEntries(Object.entries(material.uniforms).map(([name, uniform]) => [name, uniform.value as unknown]));
+    const neutral = values['uUnderlay'] as DataTexture;
+    expect(Array.from(neutral.image.data as Uint8Array)).toEqual([255, 255, 255, 255]);
+    expect(values['uExisting']).toBe(neutral);
+    expect(values['uExistingLabels']).toBe(neutral);
+    expect(values['uCoreAtlas']).toBe(core.coreAtlas);
+    expect(values['uAuxBase']).toBe(auxBase);
+    expect(values['uBrush']).toBe(brush.texture);
+    expect(values).toEqual({
+      ...Object.fromEntries(Object.entries(createLayerUniforms(core)).map(([name, uniform]) => [name, uniform.value as unknown])),
+      uCoreAtlas: core.coreAtlas,
+      uColorSize: 1105,
+      uAuxBase: auxBase,
+      uBrush: brush.texture,
+      uLayerValue: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE),
+      uRmax: REACH_CAP_FRACTION * 819,
+      uSharp: SHARPNESS_EXPONENT,
+      uAuxFade: new Vector2(AUX_FADE_START, AUX_FADE_END),
+      uExclusiveValue: EXCLUSIVE_VALUE_START,
+      uExclusiveGain: EXCLUSIVE_GAIN_START,
+      uMaxGain: MAX_GAIN,
+      uBg: new Color(0x000000),
+      uUnlit: 0,
+      uUnderlay: neutral,
+      uMaskOpacity: 1,
+      uExistingMode: 0,
+      uExisting: neutral,
+      uExistingLabels: neutral,
+      uExistingPalette: Array.from({ length: 32 }, () => new Color(0x000000)),
+    });
+    material.dispose();
+  });
+
+  it('engine R38 without brush maps a 1 x 1 x 6 texture of gain 1 is bound', () => {
+    const material = createLiveBlendMaterial(resources(64, 64), new DataTexture());
+    const bound = material.uniforms.uBrush!.value as DataArrayTexture;
+    expect([bound.image.width, bound.image.height, bound.image.depth]).toEqual([1, 1, 6]);
+    expect(Array.from(bound.image.data as ArrayLike<number>)).toEqual(Array.from({ length: 6 }, () => 0x3c00));
     material.dispose();
   });
 

@@ -125,4 +125,33 @@ describe('createOrRefreshLiveMaterial on a rebuild', () => {
     expect((valueOf(material.uniforms, 'uExistingPalette') as Color[])[1]!.getHexString()).toBe('ff0000');
     material.dispose();
   });
+
+  // Every uniform whose value comes from the GPU set. uCutCos is not scrambled: it is the one object shared with the session (R55).
+  const GPU_SET_NAMES = ['uDepth', 'uReach', 'uPos', 'uRight', 'uUp', 'uFwd', 'uHalf', 'uNear', 'uFar', 'uTol', 'uSlope', 'uMapSize', 'uUseReach', 'uTaper', 'uCoreAtlas', 'uColorSize', 'uAuxBase', 'uBrush', 'uRmax'];
+
+  it('engine R38 writes every GPU-set uniform again, whatever it held before', () => {
+    const material = createOrRefreshLiveMaterial(fakeGpu(512, 1024, 3));
+    for (const name of GPU_SET_NAMES) material.uniforms[name]!.value = 'stale';
+    const next = fakeGpu(256, 512, 4);
+
+    createOrRefreshLiveMaterial(next, material);
+
+    const expected = createOrRefreshLiveMaterial(next);
+    for (const name of GPU_SET_NAMES) expect(valueOf(material.uniforms, name), name).toEqual(valueOf(expected.uniforms, name));
+    expected.dispose();
+    material.dispose();
+  });
+
+  it('engine R38 adds a GPU-set uniform that the existing material lacks', () => {
+    const material = createOrRefreshLiveMaterial(fakeGpu(512, 1024, 3));
+    delete material.uniforms['uBrush'];
+    delete material.uniforms['uDepth'];
+    const next = fakeGpu(256, 512, 4);
+
+    createOrRefreshLiveMaterial(next, material);
+
+    expect(valueOf(material.uniforms, 'uBrush')).toBe(next.brush.texture);
+    expect(valueOf(material.uniforms, 'uDepth')).toBe(next.core.depth);
+    material.dispose();
+  });
 });
