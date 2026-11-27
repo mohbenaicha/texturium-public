@@ -3,13 +3,11 @@ import type { AllocationLedger } from '../budget/allocationLedger';
 import type { EngineError, Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import type { RigCameraRecord } from '../rig/rigTypes';
-import { buildDepthMaps } from './buildDepthMaps';
 import type { CoreResources } from './buildCoreResources';
-import { buildReachMaps } from './buildReachMaps';
+import { createAuxViewInputs } from './createAuxViewInputs';
 import { createUvStage } from './createUvStage';
 import { keepRendererState } from './keepRendererState';
-import { createCameraUniforms, createLayerUniforms } from './layerUniforms';
-import { SHARPNESS_EXPONENT } from './reprojectParams';
+import { createLayerUniforms } from './layerUniforms';
 import auxViewFragment from './shaders/auxView.frag.glsl?raw';
 import coreCoverageFragment from './shaders/coreCoverage.frag.glsl?raw';
 import { createUvMaterial } from './uvPassMaterial';
@@ -26,7 +24,8 @@ interface ViewCoverageOptions {
   format: 'R8' | 'RGBA8'; // R8 when the target is only sampled, RGBA8 when it is read back
 }
 
-const VIEW_LEDGER_NAMES = ['coverage view depth (transient)', 'coverage view reach (transient)'];
+const MAP_LEDGER_NAMES = { depth: 'coverage view depth (transient)', reach: 'coverage view reach (transient)' };
+const VIEW_LEDGER_NAMES = [MAP_LEDGER_NAMES.depth, MAP_LEDGER_NAMES.reach];
 
 const aborted: Result<never> = { ok: false, error: { code: 'aborted', message: 'The coverage pass was cancelled.' } };
 
@@ -88,20 +87,17 @@ export function renderViewCoverage(
         const record = auxCameras[k]!;
         const owned: { dispose(): void }[] = [];
         try {
-          const depth = buildDepthMaps(renderer, geometry, [record], core.mapSizePx, ledger, {}, VIEW_LEDGER_NAMES[0]);
-          if (!depth.ok) {
-            failure = depth;
+          const inputs = createAuxViewInputs(renderer, geometry, record, core.mapSizePx, ledger, MAP_LEDGER_NAMES);
+          if (!inputs.ok) {
+            failure = inputs;
             break;
           }
-          owned.push(depth.value.texture);
-          const reach = buildReachMaps(depth.value.layers, core.mapSizePx, ledger, VIEW_LEDGER_NAMES[1]);
-          owned.push(reach);
+          owned.push(inputs.value);
           const uniforms: Record<string, IUniform> = {
-            ...createCameraUniforms([record], depth.value.texture, reach, core.mapSizePx),
+            ...inputs.value.uniforms,
             uAuxTile: { value: null },
             uTileSize: { value: 1 },
             uAuxWeight: { value: 0 },
-            uSharp: { value: SHARPNESS_EXPONENT },
             uFlagOnly: { value: 1 },
           };
           const material = createUvMaterial(auxViewFragment, uniforms, false);
