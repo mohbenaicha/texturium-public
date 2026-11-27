@@ -3,7 +3,7 @@ import type { StoreApi } from 'zustand';
 import type { GenerateState, RunError, RunLogActions, RunStep } from '../../generation';
 import type { RunPreviews } from './collectRunPreviews';
 
-export const describeRunError = (error: RunError): { message: string; details?: string } => ({ message: error.message, ...(error.details === undefined ? {} : { details: error.details }) });
+const describeRunError =(error: RunError): { message: string; details?: string } => ({ message: error.message, ...(error.details === undefined ? {} : { details: error.details }) });
 
 interface FailedOutcome {
   ok: false;

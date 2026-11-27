@@ -6,7 +6,7 @@ export const IMAGE_PREVIEW_SIDE = 1024;
 // R25: how long the end of a run waits for its previews; one that is slower is dropped.
 const PREVIEW_WAIT_MS = 5000;
 
-export async function waitForPreviews(previews: Promise<void>[]): Promise<void> {
+async function waitForPreviews(previews: Promise<void>[]): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, PREVIEW_WAIT_MS);
