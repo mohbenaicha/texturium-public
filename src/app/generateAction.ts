@@ -3,10 +3,10 @@ import { describeGenerateAvailability, findCatalogModel, type GenerateState, typ
 import type { ProjectionSession } from '../projection/engine';
 import type { SavedSetRecord } from '../projects/records/savedSetRecord';
 import { buildGenerateInputs, type ImageSizeCaps } from './buildGenerateInputs';
-import { IMAGE_PREVIEW_SIDE, waitForPreviews } from './generate/collectRunPreviews';
-import { SAVED_NOT_OPENED } from './generate/openGeneratedSet';
-import { describeRunError } from './generate/trackGenerationRun';
-import type { GenerateCheckpoint, GenerateDeps, GenerateOutcome, runGenerate } from './generateFlow';
+import { collectRunPreviews, IMAGE_PREVIEW_SIDE } from './generate/collectRunPreviews';
+import { openGeneratedSet } from './generate/openGeneratedSet';
+import { trackGenerationRun } from './generate/trackGenerationRun';
+import type { GenerateCheckpoint, GenerateDeps, runGenerate } from './generateFlow';
 
 // What Retry needs: the failed run's checkpoint and the run log row that run wrote (generate R25).
 export interface RetryState {
@@ -58,60 +58,30 @@ export async function runGenerateAction(projectId: string, deps: GenerateActionD
   if (inputs === null || panel.getState().status === 'running') return resume ?? null; // R19: a second click while the sizes were being read starts nothing
 
   const logId = openLogRow(projectId, state, deps, runDeps.now().getTime());
-  const previews: Promise<void>[] = [];
-  let rowEnded = false; // a preview that finishes after the row ended is dropped
-  const keepPreview = (image: Blob, maxSide: number, keep: (preview: Blob) => void): void => {
-    previews.push(makePreview(image, maxSide).then((preview) => {
-      if (!rowEnded) keep(preview);
-    }));
-  };
-  state.beginRun();
-  let outcome: GenerateOutcome;
-  try {
-    outcome = await run(inputs, {
+  const previews = collectRunPreviews(makePreview, {}); // R25: this run's row keeps what arrives after Cancel too
+  const failure = await trackGenerationRun({
+    panel,
+    log,
+    logId,
+    isCurrentRun,
+    previews,
+    execute: (report) => run(inputs, {
       ...runDeps,
       signal,
-      report: (step, fraction) => {
-        if (isCurrentRun()) panel.getState().setStep(step, fraction);
-      },
+      report,
       onEnhancedPrompt: (text) => log.setEnhancedPrompt(logId, text),
       onEnhancerSnapshot: (snapshot) => {
         if (isCurrentRun()) panel.getState().setEnhancerSnapshot(snapshot); // R41: kept also when the run fails afterwards
       },
-      onAtlasCaptured: (atlasPng) => keepPreview(atlasPng, ATLAS_PREVIEW_SIDE, (preview) => log.setAtlas(logId, preview)),
-      onImageReturned: (image) => keepPreview(image.blob, IMAGE_PREVIEW_SIDE, (preview) => log.setImage(logId, preview)),
-    });
-  } catch (error) {
-    // R25: an unexpected throw ends the row and shows the panel's failure; it does not reject, so the host's run state is always cleaned up
-    await waitForPreviews(previews);
-    rowEnded = true;
-    const message = error instanceof Error ? error.message : 'The run failed unexpectedly.';
-    log.finish(logId, 'failed', { message });
-    if (isCurrentRun()) panel.getState().failRun({ category: 'engine', retryable: false, message });
-    return null;
-  }
-  await waitForPreviews(previews);
-  rowEnded = true; // so an old preview cannot land after the row has ended
-  if (outcome.ok) log.finish(logId, 'done');
-  else log.finish(logId, outcome.error.category === 'aborted' ? 'cancelled' : 'failed', outcome.error.category === 'aborted' ? undefined : describeRunError(outcome.error));
-
-  if (!isCurrentRun()) {
-    if (outcome.ok) outcome.value.session.dispose(); // the set stays saved; nobody is left to show it
-    return null;
-  }
-  const after = panel.getState();
-  if (outcome.ok) {
-    after.clearRun();
-    const sentences = [describeDroppedViews(outcome.value.droppedAuxIds)];
-    if (!enterGenerated(outcome.value.set, outcome.value.session)) sentences.push(SAVED_NOT_OPENED);
-    const notice = sentences.filter((sentence) => sentence !== null).join(' ');
-    if (notice !== '') after.setNotice(notice);
-    return null;
-  }
-  if (outcome.error.category === 'aborted') {
-    after.clearRun();
-    return null;
-  }
-  after.failRun(outcome.error);
-  return { checkpoint: outcome.checkpoint, logId };
+      onAtlasCaptured: (atlasPng) => previews.keep(atlasPng, ATLAS_PREVIEW_SIDE, (preview) => log.setAtlas(logId, preview)),
+      onImageReturned: (image) => previews.keep(image.blob, IMAGE_PREVIEW_SIDE, (preview) => log.setImage(logId, preview)),
+    }),
+    onSuccess: (value, isCurrent) => {
+      const dropped = describeDroppedViews(value.droppedAuxIds);
+      const refused = openGeneratedSet(value, isCurrent, enterGenerated);
+      const sentences = [dropped, refused].filter((sentence) => sentence !== null);
+      return sentences.length === 0 ? null : sentences.join(' ');
+    },
+  });
+  return failure === null ? null : { checkpoint: failure.checkpoint, logId };
 }
