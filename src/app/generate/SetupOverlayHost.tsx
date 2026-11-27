@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
-import { generateStore, SetupOverlay, type CustomPlanRecord, type SheetPreview } from '../../generation';
+import { CHANNEL_PROFILES, generateStore, SetupOverlay, type CustomPlanRecord, type SheetPreview } from '../../generation';
 import { captureSheet, captureSnapshots, chooseCameras, fitAuxGrid, fitSheet, measureTrimRects, type LoadedModel } from '../../projection/engine';
 import type { Viewport } from '../../viewport';
 import { waitForPaint as waitForNextPaint } from '../waitForPaint';
@@ -107,7 +107,7 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
       maxTextureSize={maxTextureSize}
       today={today()}
       savedSetups={customSetups}
-      auxiliary={channel !== 'metal-rough'} // mask-generation R17, R20: a mask run has no auxiliary sheet
+      auxiliary={CHANNEL_PROFILES[channel].hasAuxiliarySheet} // mask-generation R17, R20: a mask run has no auxiliary sheet
       onPreviewAux={previewAuxOf}
       atlasRender={atlasRender}
       onAtlasRenderChange={generateStore.getState().setAtlasRender}

@@ -33,7 +33,7 @@ describe('ProgressSteps: a run of several images (custom R16)', () => {
 
 describe('ProgressSteps of a normal-map run (normal-map R11)', () => {
   const normalSetup = (step: RunStep, failed = false) => {
-    render(<ProgressSteps step={step} fraction={0.5} failed={failed} normal />);
+    render(<ProgressSteps step={step} fraction={0.5} failed={failed} channel="normal" />);
     const items = within(screen.getByRole('list', { name: 'Progress' })).getAllByRole('listitem');
     return { labels: items.map((item) => item.textContent), states: items.map((item) => item.getAttribute('data-state')) };
   };

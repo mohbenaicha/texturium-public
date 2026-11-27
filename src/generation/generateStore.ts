@@ -3,6 +3,7 @@ import type { Provider } from '../keys';
 import { DEFAULT_ATLAS_KEY, listAtlasSizes, type AtlasKey } from './catalog/atlasSizes';
 import { DEFAULT_ATLAS_RENDER, type AtlasRender } from './atlasRender';
 import { describeChannelAvailability, type AlbedoInForce, type GenerateChannel } from './channels/describeChannelAvailability';
+import type { RunStep } from './channels/runSteps';
 import type { NormalDetail } from './normal/detailLevels';
 import type { EnhancerSnapshot } from './enhancerSnapshot';
 import { DEFAULT_IMAGE_MODEL } from './catalog/knownModels';
@@ -26,7 +27,8 @@ export interface ReferenceImage {
 /** The result of the reference editor (reference-editor R18). */
 export interface ReferenceEdit { blob: Blob; width: number; height: number }
 
-export type RunStep = 'capture' | 'describe' | 'enhance' | 'generate' | 'validate' | 'prepare' | 'derive'; // 'describe' is the mask run's step in the place of 'enhance' (mask-generation R3); 'prepare' and 'derive' are the normal-map run's, around 'generate' (normal-map R11)
+export type { RunStep } from './channels/runSteps';
+
 type RunStatus ='idle' | 'running' | 'failed';
 // What the panel shows for a failed run: any ProviderError fits; the flow adds the categories of the steps that are not provider calls.
 export interface RunError {
