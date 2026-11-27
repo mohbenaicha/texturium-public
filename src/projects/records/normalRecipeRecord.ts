@@ -1,4 +1,4 @@
-import { clampReauthorParams } from '../../normalRecipe/clampReauthorParams';
+import { clampReauthorParams, paramsForBaseKind } from '../../normalRecipe/clampReauthorParams';
 import type { ReauthorParams } from '../../normalRecipe/reauthorParams';
 import { FieldProblem, readBlobKey, readList, readNonEmptyText, readObject, readTimestamp } from './fieldReaders';
 import type { PictureRecord } from './pictureRecords';
@@ -34,8 +34,7 @@ function readNormalRecipe(value: unknown, path: string): NormalRecipeRecord {
     pictureId: readNonEmptyText(raw['pictureId'], `${path}.pictureId`),
     baseBlobKey,
     baseKind,
-    params: baseKind === 'normal' ? { ...params, sharpness: 0 } : params, // R13: a recipe without a height has no Sharpness
-
+    params: paramsForBaseKind(params, baseKind), // R13: a recipe without a height has no Sharpness
     createdAt: readTimestamp(raw['createdAt'], `${path}.createdAt`),
   };
 }

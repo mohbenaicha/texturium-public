@@ -8,6 +8,7 @@ import { MAX_ANGLE_RANGE_DEG, migrateSavedSetRecord, SET_SCHEMA_VERSION, type Sa
 import type { RecordTransaction } from '../storage/indexedDbRecords';
 import { StoreAbort, storeFailure, type StoreResult } from '../storeError';
 import { abortNotFound, readProjectOrAbort, storeSucceeded, timestampOf, touchProject, valueOrAbort, type StoreContext } from './storeContext';
+import { writeFilesThenCommit } from './writeFilesThenCommit';
 
 type SetMethods = Pick<ProjectStore, 'saveSet' | 'loadSet' | 'deleteSet' | 'sweepOrphanSetFiles' | 'saveLayerValues' | 'saveMaxAngle' | 'saveMaskMatches' | 'saveBrushTiles' | 'loadBrushTiles' | 'markSetsNeedRebake' | 'markSetBaked' | 'saveBake' | 'clearOverrides'>;
 
@@ -226,21 +227,15 @@ export function createSetOperations(context: StoreContext): SetMethods {
       return pictureFileQueueOf(blobs).run(async (): Promise<StoreResult<PictureRecord>> => {
         const id = context.newId();
         const blobKey = pictureBlobKey(id);
-        const written = await blobs.put(projectId, blobKey, png);
-        if (!written.ok) return written;
-        const stamp = timestampOf(context);
-        const picture: PictureRecord = { id, channel: 'albedo', blobKey, width: sizePx, height: sizePx, createdAt: stamp, origin: { kind: 'bake', setId } };
-        const committed = await database.run(['projects', 'sets'], 'readwrite', async (tx) => {
+        return writeFilesThenCommit(context, projectId, [{ key: blobKey, content: png }], ['projects', 'sets'], async (tx) => {
+          const stamp = timestampOf(context);
+          const picture: PictureRecord = { id, channel: 'albedo', blobKey, width: sizePx, height: sizePx, createdAt: stamp, origin: { kind: 'bake', setId } };
           const set = await readWholeSetOrAbort(tx, setId);
           await readProjectOrAbort(tx, projectId);
           await tx.put('sets', { ...set, status: 'ready', baked: { sizePx, at: stamp } });
           await touchProject(tx, context, projectId, (project) => ({ ...project, pictures: [...project.pictures, picture] }));
+          return { value: picture, obsoleteKeys: [] };
         });
-        if (!committed.ok) {
-          await blobs.delete(projectId, blobKey); // nothing points at the new file
-          return committed;
-        }
-        return { ok: true, value: picture };
       });
     },
 

@@ -20,7 +20,7 @@ interface StoreShapes {
   thumbnails: { key: string; value: Blob };
   settings: { key: 'app'; value: StoredAppSettings };
 }
-type StoreName =keyof StoreShapes;
+export type StoreName =keyof StoreShapes;
 /** Stores whose records carry their own key. */
 type KeyedInRecord = 'projects' | 'sets' | 'brushTiles';
 /** Stores that hold bare values under a key given separately. */
