@@ -1,7 +1,6 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  Color,
   DoubleSide,
   Mesh,
   NearestFilter,
@@ -12,6 +11,7 @@ import {
 } from 'three';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
+import { keepRendererState } from '../reproject/keepRendererState';
 import { readSilhouetteBounds } from './readSilhouetteBounds';
 import type { CandidateCamera, PixelBounds } from './rigTypes';
 import { toOrthographicCamera } from './toOrthographicCamera';
@@ -76,31 +76,26 @@ export function renderTriangleIds(
   });
   const pixels = new Uint8Array(sizePx * sizePx * 4);
 
-  const previousTarget = renderer.getRenderTarget();
-  const previousAutoClear = renderer.autoClear;
-  const previousClearColor = renderer.getClearColor(new Color());
-  const previousClearAlpha = renderer.getClearAlpha();
   const renders: TriangleIdRender[] = [];
   let aborted = false;
   try {
-    renderer.autoClear = false;
-    for (let c = 0; c < cameras.length; c += 1) {
-      if (hooks.signal?.aborted) {
-        aborted = true;
-        break;
+    keepRendererState(renderer, () => {
+      renderer.autoClear = false;
+      for (let c = 0; c < cameras.length; c += 1) {
+        if (hooks.signal?.aborted) {
+          aborted = true;
+          break;
+        }
+        renderer.setRenderTarget(target);
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear();
+        renderer.render(scene, toOrthographicCamera(cameras[c]!));
+        renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, pixels);
+        renders.push(readVisibleTriangles(pixels, sizePx, faceCount));
+        hooks.onProgress?.({ phase: 'Rendering triangle ids', fraction: (c + 1) / cameras.length });
       }
-      renderer.setRenderTarget(target);
-      renderer.setClearColor(0x000000, 0);
-      renderer.clear();
-      renderer.render(scene, toOrthographicCamera(cameras[c]!));
-      renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, pixels);
-      renders.push(readVisibleTriangles(pixels, sizePx, faceCount));
-      hooks.onProgress?.({ phase: 'Rendering triangle ids', fraction: (c + 1) / cameras.length });
-    }
+    });
   } finally {
-    renderer.setRenderTarget(previousTarget);
-    renderer.autoClear = previousAutoClear;
-    renderer.setClearColor(previousClearColor, previousClearAlpha);
     target.dispose();
     material.dispose();
     soup.dispose();
