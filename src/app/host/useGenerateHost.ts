@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { StoreApi } from 'zustand';
-import { listAtlasSizes, runLogStore, type GenerateState, type UvOptions } from '../../generation';
+import { listAtlasSizes, pickRunKindId, runLogStore, type GenerateState, type UvOptions } from '../../generation';
 import type { LoadedModel } from '../../projection/engine';
 import type { ProjectRecord } from '../../projects/records/projectRecords';
 import type { ModelMaterialRecord, ModelTextureRecord } from '../../viewport';
 import { defaultDeps, type GenerateHostDeps } from '../generate/generateHostPorts';
 import type { FailedRun, RunBackends, RunEnvironment, RunLog, RunStore, RunViewport } from '../generate/runKind';
-import { RUN_KINDS, type RunKindId } from '../generate/runKinds';
+import { RUN_KINDS } from '../generate/runKinds';
 import type { PreviewAtlasOutcome } from '../previewAtlas';
 import { useGenerateSceneSync } from './useGenerateSceneSync';
 import type { ProjectionHost } from './useProjectionHost';
@@ -74,13 +74,6 @@ function readRunEnvironment(latest: Held<GenerateHostOptions>, visit: Held<numbe
   };
 }
 
-// The run a press of Generate starts. Normal has no Custom mode.
-function runKindIdOf({ channel, mode }: Pick<GenerateState, 'channel' | 'mode'>): RunKindId {
-  if (channel === 'normal') return 'normal';
-  if (channel === 'metal-rough') return mode === 'custom' ? 'masks-custom' : 'masks';
-  return mode === 'custom' ? 'albedo-custom' : 'albedo';
-}
-
 /**
  * Mode M8b2, generate R18 to R20: the Generate panel's handlers for one open project, and the scene state the panel needs.
  * Dispatch only: each run is a kind of `RUN_KINDS`. A run belongs to one visit of the project (a token bumped on
@@ -122,7 +115,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
 
   const onGenerate = useCallback(() => {
     failed.current = null;
-    dispatch((env) => RUN_KINDS[runKindIdOf(env.panel.getState())].start(env));
+    dispatch((env) => RUN_KINDS[pickRunKindId(env.panel.getState())].start(env));
   }, [dispatch]);
   // With no failed run, Retry starts the albedo run whatever the channel.
   const onRetry = useCallback(() => dispatch((env) => (failed.current === null ? RUN_KINDS.albedo.start(env) : failed.current.retry(env))), [dispatch]);
@@ -137,7 +130,7 @@ export function useGenerateHost(options: GenerateHostOptions): GenerateHost {
     const state = env.panel.getState();
     const atlas = listAtlasSizes(state.maxTextureSize).find((option) => option.key === state.atlasKey);
     if (atlas === undefined) return { ok: false, error: 'This device cannot make an atlas of that size.' };
-    return RUN_KINDS[runKindIdOf(state)].previewAtlas(env, { viewport, model, atlasSizePx: atlas.sizePx });
+    return RUN_KINDS[pickRunKindId(state)].previewAtlas(env, { viewport, model, atlasSizePx: atlas.sizePx });
   }, []);
 
   const onGenerateUv = useCallback((uvOptions: UvOptions) => {
