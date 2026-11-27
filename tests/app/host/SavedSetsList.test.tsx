@@ -153,6 +153,22 @@ describe('SavedSetsList mask rows (mask-mode R1)', () => {
     expect(words).toEqual([new Date('2026-10-19T10:30:00.000Z').toLocaleString(), 'p', 'Mask', '3 materials', 'Needs re-bake']);
   });
 
+  const spans = (): [string, string | null][] => [...document.querySelectorAll('.saved-sets__text > span')].map((span) => [span.className, span.textContent]);
+
+  it('mask-mode R1 a mask row adds two spans, the tag and the count, each with its own class; an albedo row adds none', () => {
+    render(<SavedSetsList rows={[maskRow('m', 2)]} disabledReason={null} enterError={null} onEnter={vi.fn()} onDelete={vi.fn()} />);
+    expect(spans()).toEqual([['saved-sets__prompt', 'p'], ['saved-sets__mark', 'Mask'], ['saved-sets__count', '2 materials']]);
+    cleanup();
+    render(<SavedSetsList rows={[row('a', 'albedo set')]} disabledReason={null} enterError={null} onEnter={vi.fn()} onDelete={vi.fn()} />);
+    expect(spans()).toEqual([['saved-sets__prompt', 'albedo set']]);
+  });
+
+  it('mask-mode R1 a mask row with no plan reads "0 materials"', () => {
+    const planless = { ok: true, set: { id: 'm', createdAt: '2026-10-19T10:30:00.000Z', prompt: 'p', status: 'ready', kind: 'mask' } as SavedSetRecord } as SavedSetRow;
+    render(<SavedSetsList rows={[planless]} disabledReason={null} enterError={null} onEnter={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getByText('0 materials')).toBeTruthy();
+  });
+
   it('mask-mode R1 two components read "2 materials"', () => {
     render(<SavedSetsList rows={[maskRow('m', 2)]} disabledReason={null} enterError={null} onEnter={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getByText('2 materials')).toBeTruthy();

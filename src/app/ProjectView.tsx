@@ -9,6 +9,7 @@ import { AppShell, rememberOpenProject, useRouteGuard, usePanelWidths, useProjec
 import { ViewportCanvas, type Viewport } from '../viewport';
 import { shortcutSetFor } from './shortcutSetFor';
 import { describeSetLayers } from './host/describeSetLayers';
+import { setKindStepsOf } from './host/setKindSteps';
 import { useEngineModel } from './host/useEngineModel';
 import { createLayerPictureDeps, useLayerPictures } from './host/useLayerPictures';
 import { useGenerateWiring } from './host/useGenerateWiring';
@@ -169,7 +170,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
               hasMasksRecord={project?.masks !== undefined || masks.state !== null}
               canWrite={canWrite}
               normal={normal}
-              {...(host.open?.set.kind === 'mask' && host.open.set.maskPlan?.replaceCurrent === true ? { confirmBake: confirmReplace.confirm } : {})}
+              {...(host.open !== null && setKindStepsOf(host.open.set).confirmsReplace(host.open.set) ? { confirmBake: confirmReplace.confirm } : {})}
             />
           )}
         />

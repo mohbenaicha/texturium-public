@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, ConfirmDialog, Icon, IconButton } from '../../ui-kit';
 import type { SavedSetRow } from './loadSavedSetRows';
+import { setKindStepsOf } from './setKindSteps';
 import './HostPanels.css';
 
 interface SavedSetsListProps {
@@ -55,15 +56,16 @@ export function SavedSetsList({ rows, disabledReason, enterError, onEnter, onDel
           const remove = (
             <IconButton label="Delete set" icon={<Icon name="trash" />} disabled={disabledReason !== null} onClick={() => setAsking(row)} />
           );
+          const ofKind = row.ok ? setKindStepsOf(row.set).describeRow(row.set) : null;
           return row.ok ? (
             <li key={row.set.id} className="saved-sets__row">
               <div className="saved-sets__text">
                 <time dateTime={row.set.createdAt}>{new Date(row.set.createdAt).toLocaleString()}</time>
                 <span className="saved-sets__prompt">{row.set.prompt}</span>
-                {row.set.kind === 'mask' && (
+                {ofKind !== null && (
                   <>
-                    <span className="saved-sets__mark">Mask</span>
-                    <span className="saved-sets__count">{`${row.set.maskPlan?.components.length ?? 0} materials`}</span>
+                    <span className="saved-sets__mark">{ofKind.mark}</span>
+                    <span className="saved-sets__count">{ofKind.detail}</span>
                   </>
                 )}
                 {row.set.status === 'needs-rebake' &&<span className="saved-sets__mark">Needs re-bake</span>}

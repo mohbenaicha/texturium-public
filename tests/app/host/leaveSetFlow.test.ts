@@ -134,6 +134,18 @@ describe('runLeaveSet bake (mode R32)', () => {
   });
 });
 
+describe('runLeaveSet keeps everything when the bake cannot be stored (mode R32)', () => {
+  it('mode R32 a bake that cannot be encoded or stored disposes neither the session nor the saver', async () => {
+    const encode = harness({ encodePng: async () => { throw new Error('canvas lost'); } });
+    const save = harness({ saveBake: async () => storeFailure('storage-unavailable', 'No storage.') });
+    for (const h of [encode, save]) {
+      expect(await runLeaveSet('bake', h.context, h.deps as never)).toMatchObject({ ok: false });
+      expect(h.session.dispose).not.toHaveBeenCalled();
+      expect(h.autosave.dispose).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe('runDiscardSet and runSwitchAway (mode R32, R34)', () => {
   it('R32 leaving without saving disposes the session and the saver and writes nothing', () => {
     const h = harness();

@@ -95,6 +95,13 @@ describe('runLeaveSet Bake masks (mask-mode R11-R16)', () => {
     expect(h.session.dispose).not.toHaveBeenCalled();
   });
 
+  it('mask-mode R13 a refused mask bake disposes neither the session nor the saver', async () => {
+    const h = harness({ bake: async () => ({ ok: false, error: 'The masks could not be saved.' }) });
+    expect(await runLeaveSet('bake', h.context, h.deps as never)).toMatchObject({ ok: false });
+    expect(h.session.dispose).not.toHaveBeenCalled();
+    expect(h.autosave.dispose).not.toHaveBeenCalled();
+  });
+
   it('mask-mode R11 a mask set with no masks controller cannot bake', async () => {
     const h = harness({ noMasks: true });
     const outcome = await runLeaveSet('bake', h.context, h.deps as never);
