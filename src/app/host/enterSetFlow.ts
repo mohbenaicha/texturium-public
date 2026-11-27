@@ -1,11 +1,10 @@
 import type { RunError } from '../../generation';
-import { atlasSidePx, type createSession, type EngineError, type ExistingLabelsInput, type LoadedModel, type ProjectionSession, type SetImages } from '../../projection/engine';
+import type { createSession, EngineError, ExistingLabelsInput, LoadedModel, ProjectionSession, SetImages } from '../../projection/engine';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { runErrorFromEngine, runErrorFromStore } from '../generateRunErrors';
 import type { StartImage } from './buildAlbedoStart';
-import { computeBakeSizePx } from './hostState';
-import { pickUnderlayPicture } from './pickUnderlayPicture';
+import { setKindStepsOf } from './setKindSteps';
 
 export interface EnterSetDeps {
   store: Pick<ProjectStore, 'loadSet' | 'readBlob' | 'loadBrushTiles' | 'loadProject'>;
@@ -43,39 +42,13 @@ function stockSetImages(projectId: string, set: SavedSetRecord, deps: EnterSetDe
   };
 }
 
-// mask-mode R9: the albedo picture shown under a mask set, or undefined when there is no single albedo or its file cannot be read (the set still opens).
-async function readUnderlay(projectId: string, deps: EnterSetDeps): Promise<ImageBitmap | undefined> {
-  const project = await deps.store.loadProject(projectId);
-  if (!project.ok) return undefined;
-  const picture = pickUnderlayPicture(project.value, deps.materials ?? []);
-  if (picture === null) return undefined;
-  try {
-    const blob = await deps.store.readBlob(projectId, picture.blobKey);
-    return blob === null ? undefined : await deps.decodeImage(blob);
-  } catch {
-    return undefined;
-  }
-}
-
 // Engine R56, R57: the resident start of an albedo set, or the existing labels of a mask set. A read that fails leaves it unset: the set still opens.
 export type StartHandoverDeps = Pick<EnterSetDeps, 'renderer' | 'readAlbedoStart' | 'readExistingLabels'>;
 
 // Every way a set opens goes through here (a set from the list, a set Generate just made), so no session can bake without its start.
 export async function handStartToSession(set: SavedSetRecord, session: ProjectionSession, deps: StartHandoverDeps): Promise<void> {
   try {
-    if (set.kind === 'mask') {
-      const labels = (await deps.readExistingLabels?.()) ?? null;
-      if (labels !== null) session.setExistingLabels(labels);
-      return;
-    }
-    if (deps.readAlbedoStart === undefined) return;
-    let start: StartImage | null = null;
-    try {
-      start = await deps.readAlbedoStart(computeBakeSizePx(Math.max(...set.atlases.map(atlasSidePx)), deps.renderer.capabilities.maxTextureSize));
-    } catch {
-      start = null;
-    }
-    session.setStart(start);
+    await setKindStepsOf(set).handStart(set, session, deps);
   } catch {
     // the view and the bake simply start from nothing
   }
@@ -90,21 +63,19 @@ export async function runEnterSet(projectId: string, setId: string, deps: EnterS
 
   const tiles = await deps.store.loadBrushTiles(setId);
   if (!tiles.ok) return failure(runErrorFromStore(tiles.error));
-  const underlay = set.kind === 'mask' ? await readUnderlay(projectId, deps) : undefined;
+  const entry = await setKindStepsOf(set).prepareEntry(projectId, set, deps);
   try {
     await deps.waitForPaint();
     const images = stockSetImages(projectId, set, deps);
-    const session = set.kind === 'mask'
-      ? await deps.engine.createSession(deps.renderer, deps.model, { ...set, palette: set.maskPlan?.palette ?? [] }, images, tiles.value, {}, underlay ? { underlay } : undefined)
-      : await deps.engine.createSession(deps.renderer, deps.model, set, images, tiles.value);
+    const session = await deps.engine.createSession(deps.renderer, deps.model, entry.engineSet, images, tiles.value, ...entry.sessionTail);
     if (!session.ok) {
-      underlay?.close();
+      entry.releaseUnused();
       return failure(runErrorFromEngine(session.error));
     }
     await handStartToSession(set, session.value, deps);
     return { ok: true, value: { set, session: session.value } }; // a session that was given the underlay owns it now
   } catch (error) {
-    underlay?.close();
+    entry.releaseUnused();
     return failure({ category: 'engine', retryable: true, message: 'The projection set could not be opened.', details: error instanceof Error ? error.message : String(error) });
   }
 }
