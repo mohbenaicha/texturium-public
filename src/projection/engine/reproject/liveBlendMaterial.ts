@@ -1,4 +1,4 @@
-import { Color, DataArrayTexture, DataTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, Vector2, type Texture } from 'three';
+import { Color, DataArrayTexture, DataTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, Vector2, type IUniform, type Texture } from 'three';
 import type { CoreResources } from './buildCoreResources';
 import { createLayerUniforms } from './layerUniforms';
 import { MAX_GAIN } from '../weights/brushMaps';
@@ -41,6 +41,19 @@ function getNeutralUnderlayTexture(): DataTexture {
   return neutralUnderlayTexture;
 }
 
+// R38: the uniforms whose values come from a GPU set, declared once. A new material starts with them, and a rebuild writes
+// exactly these into the live material; every other uniform of that material belongs to the session and survives.
+export function createGpuSetUniforms(resources: CoreResources, auxBase: Texture, brush?: { texture: Texture }): Record<string, IUniform> {
+  return {
+    ...createLayerUniforms(resources),
+    uCoreAtlas: { value: resources.coreAtlas },
+    uColorSize: { value: resources.colorSizePx },
+    uAuxBase: { value: auxBase },
+    uBrush: { value: brush?.texture ?? getNeutralBrushTexture() },
+    uRmax: { value: REACH_CAP_FRACTION * resources.mapSizePx },
+  };
+}
+
 // R13, R16, R19-R21, R24, R30, R40, R42: the live viewport material. Every layer value starts at 0.5 (multiplier 1) and every
 // brush gain at 1, so the weight is cos times the edge taper. auxBase is the UV-space aux accumulation (texture of accumulateAuxBase). The bake
 // uses the same material in UV space, so preview and bake share one weight function (R33).
@@ -51,13 +64,8 @@ export function createLiveBlendMaterial(resources: CoreResources, auxBase: Textu
     defines: { ...(options.uvSpace ? { BAKE_UV: 1 } : {}), ...(options.blend === 'hard' ? { HARD_BLEND: 1 } : {}) },
     ...(options.uvSpace ? { side: DoubleSide, depthTest: false, depthWrite: false, blending: NoBlending } : {}),
     uniforms: {
-      ...createLayerUniforms(resources),
-      uCoreAtlas: { value: resources.coreAtlas },
-      uColorSize: { value: resources.colorSizePx },
-      uAuxBase: { value: auxBase },
-      uBrush: { value: options.brush?.texture ?? getNeutralBrushTexture() },
+      ...createGpuSetUniforms(resources, auxBase, options.brush),
       uLayerValue: { value: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE) },
-      uRmax: { value: REACH_CAP_FRACTION * resources.mapSizePx },
       uSharp: { value: SHARPNESS_EXPONENT },
       uAuxFade: { value: new Vector2(AUX_FADE_START, AUX_FADE_END) },
       uExclusiveValue: { value: EXCLUSIVE_VALUE_START },
