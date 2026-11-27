@@ -3,7 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useGenerateSettingsSync, type GenerateSettingsSyncOptions } from '../../../src/app/host/useGenerateSettingsSync';
 import { createGenerateStore, KNOWN_MODELS } from '../../../src/generation';
-import type { ReferenceImage } from '../../../src/generation';
+import type { GenerateState, ReferenceImage } from '../../../src/generation';
 import { referenceBlobKey } from '../../../src/projects/records/blobKeys';
 import type { GenerateSettingsRecord } from '../../../src/projects/records/projectRecords';
 import { storeFailure, type StoreResult } from '../../../src/projects/storeError';
@@ -259,5 +259,21 @@ describe('useGenerateSettingsSync (generate R22)', () => {
     expect(hook.result.current.seeded).toBe(false);
     await act(async () => hook.result.current.flush());
     expect(h.store.saveProject).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, (state: GenerateState) => void, keyof GenerateState]>([
+    ['beginRun', (state) => state.beginRun(), 'status'],
+    ['setStep', (state) => state.setStep('generate', 0.5), 'step'],
+    ['setNotice', (state) => state.setNotice('a notice'), 'notice'],
+    ['setHasKey', (state) => state.setHasKey('openai', true), 'hasKey'],
+  ])('generate R22 %s changes run or feed state only and writes nothing', async (_action, run, changed) => {
+    const h = harness();
+    const hook = await seeded(h);
+    const before = h.panel.getState()[changed];
+    act(() => run(h.panel.getState()));
+    expect(h.panel.getState()[changed]).not.toBe(before);
+    await act(async () => hook.result.current.flush());
+    expect(h.store.saveProject).not.toHaveBeenCalled();
+    expect(h.store.writeBlob).not.toHaveBeenCalled();
   });
 });
