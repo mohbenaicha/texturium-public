@@ -2,16 +2,18 @@ import { createStore } from 'zustand';
 import type { Provider } from '../keys';
 import { DEFAULT_ATLAS_KEY, listAtlasSizes, type AtlasKey } from './catalog/atlasSizes';
 import { DEFAULT_ATLAS_RENDER, type AtlasRender } from './atlasRender';
-import { describeChannelAvailability, type AlbedoInForce, type GenerateChannel } from './channels/describeChannelAvailability';
+import type { AlbedoInForce, GenerateChannel } from './channels/describeChannelAvailability';
 import type { RunStep } from './channels/runSteps';
+import { isChannelAvailable, settleChannel } from './channels/settleChannel';
 import type { NormalDetail } from './normal/detailLevels';
 import type { EnhancerSnapshot } from './enhancerSnapshot';
-import { DEFAULT_IMAGE_MODEL } from './catalog/knownModels';
-import { chooseQualityLevel, optionsForModel } from './catalog/optionsForModel';
-import { countUserReferenceSlots } from './catalog/referenceSlots';
+import { findCatalogModel } from './catalog/findCatalogModel';
+import { optionsForModel } from './catalog/optionsForModel';
+import { NO_SELECTION, settleAtlasKey, settleChosenOrDefaultModel, settleSelection } from './catalog/settleSelection';
 import type { ProviderModelRecord, ResolutionKey } from './catalog/modelTypes';
 import type { CustomPlanRecord, NamedPlanRecord } from './custom/planTypes';
 import type { ProviderErrorCategory } from './providers/providerTypes';
+import { addToReferences, findReferenceLimitingModel, replaceInReferences, restoreInReferences } from './references/editReferences';
 import type { SavedPanelSettings } from './savedPanelSettings';
 
 export interface ReferenceImage {
@@ -64,7 +66,8 @@ interface SceneState {
 
 export type GenerateMode = 'standard' | 'custom';
 
-export interface GenerateState {
+/** The choices made in the panel, and what it says about them. */
+export interface PanelSettingsSlice {
   prompt: string;
   references: ReferenceImage[];
   channel: GenerateChannel; // normal-map R1: the map a run makes
@@ -79,29 +82,9 @@ export interface GenerateState {
   mode: GenerateMode; // custom R1: Standard is the one-image flow, Custom the per-image plan
   customPlan: CustomPlanRecord | null; // the confirmed plan (R7); null until the first Confirm
   customSetups: NamedPlanRecord[]; // saved setups, oldest first (R6)
-  // fed by app/
-  catalog: ModelCatalog;
-  hasKey: Record<Provider, boolean>;
-  enhancer: EnhancerChoice | null;
-  maxTextureSize: number;
-  hasModel: boolean;
-  hasUvs: boolean;
-  readOnly: boolean; // the project is open in another tab (R18)
-  setOpen: boolean; // a projection set is open (R18)
-  setBusy: boolean; // a set is being entered or left (R18)
-  normalPanelOpen: boolean; // normal-reauthor R3
-  albedoInForce: AlbedoInForce | null; // normal-map R2, textures R24: from the app, with sourceIsSquare; null until the app has listed the materials
   replaceCurrentMasks: boolean; // mask-mode R25: Bake masks replaces the project's masks record instead of merging; written into the mask set's plan
-  sourceIsSquare: boolean | null;
-  // run state
-  status: RunStatus;
-  step: RunStep | null;
-  fraction: number;
-  error: RunError | null;
-  failedSheets: number[]; // custom R29: the images (0-based) that failed in the last custom run
   notice: string | null; // a plain message that is not a failure (R19: the set is saved but could not be opened)
   enhancerSnapshot: EnhancerSnapshot | null; // R41: the last enhancer call of the open project; in memory only, not part of the saved settings
-  unwrap: UnwrapState;
   setPrompt: (prompt: string) => void;
   restoreSettings: (settings: SavedPanelSettings) => void;
   setNotice: (notice: string | null) => void;
@@ -125,54 +108,56 @@ export interface GenerateState {
   confirmCustomPlan: (plan: CustomPlanRecord) => void;
   saveCustomSetup: (name: string, plan: CustomPlanRecord) => void;
   deleteCustomSetup: (name: string) => void;
+}
+
+/** Facts about the open project, fed by app/. */
+export interface SceneSlice {
+  hasModel: boolean;
+  hasUvs: boolean;
+  readOnly: boolean; // the project is open in another tab (R18)
+  setOpen: boolean; // a projection set is open (R18)
+  setBusy: boolean; // a set is being entered or left (R18)
+  normalPanelOpen: boolean; // normal-reauthor R3
+  albedoInForce: AlbedoInForce | null; // normal-map R2, textures R24: from the app, with sourceIsSquare; null until the app has listed the materials
+  sourceIsSquare: boolean | null;
+  setSceneState: (scene: SceneState) => void;
+}
+
+/** The models, keys and device limit, fed by app/. */
+export interface CatalogFeedSlice {
+  catalog: ModelCatalog;
+  hasKey: Record<Provider, boolean>;
+  enhancer: EnhancerChoice | null;
+  maxTextureSize: number;
   setCatalog: (catalog: ModelCatalog) => void;
   setHasKey: (provider: Provider, has: boolean) => void;
   setEnhancer: (enhancer: EnhancerChoice | null) => void;
   setMaxTextureSize: (size: number) => void;
-  setSceneState: (scene: SceneState) => void;
+}
+
+/** The progress of the Generate run. */
+export interface RunSlice {
+  status: RunStatus;
+  step: RunStep | null;
+  fraction: number;
+  error: RunError | null;
+  failedSheets: number[]; // custom R29: the images (0-based) that failed in the last custom run
   beginRun: () => void;
   setStep: (step: RunStep, fraction: number) => void;
   failRun: (error: RunError, failedSheets?: number[]) => void; // custom R29: the indices of the images that failed, for Keep without
   clearRun: () => void;
+}
+
+/** The progress of the Generate UV run. */
+export interface UnwrapSlice {
+  unwrap: UnwrapState;
   beginUnwrap: () => void;
   setUnwrapProgress: (fraction: number) => void;
   failUnwrap: (error: RunError) => void;
   clearUnwrap: () => void;
 }
 
-type Selection = Pick<GenerateState, 'provider' | 'modelId' | 'resolutionKey' | 'quality'>;
-const NO_SELECTION: Selection = { provider: null, modelId: null, resolutionKey: null, quality: null };
-
-export const findCatalogModel = (catalog: ModelCatalog, provider: Provider | null, modelId: string | null): ProviderModelRecord | null =>
-  provider === null || modelId === null ? null : (catalog[provider].find((model) => model.id === modelId) ?? null);
-const findModel = findCatalogModel;
-
-// R4, R5: the output size and level for a model: the current ones when the model offers them, else the smallest size; else the model's default level.
-function settleSelection(catalog: ModelCatalog, maxTextureSize: number, provider: Provider, modelId: string, current: Selection): Selection {
-  const info = findModel(catalog, provider, modelId);
-  if (info === null) return NO_SELECTION;
-  const { resolutions } = optionsForModel(info, maxTextureSize);
-  const keys = resolutions.map((option) => option.key);
-  const resolutionKey = current.resolutionKey !== null && keys.includes(current.resolutionKey) ? current.resolutionKey : (keys[0] ?? null);
-  return { provider, modelId, resolutionKey, quality: chooseQualityLevel(info, current.quality ?? '') };
-}
-
-// R16: the atlas size stays unless the device cannot make it; then the default (1K), else the largest the device can make. A device size not yet known (0) changes nothing.
-function settleAtlasKey(current: AtlasKey, maxTextureSize: number): AtlasKey {
-  const keys = listAtlasSizes(maxTextureSize).map((option) => option.key);
-  if (keys.length === 0 || keys.includes(current)) return current;
-  return keys.includes(DEFAULT_ATLAS_KEY) ? DEFAULT_ATLAS_KEY : keys[keys.length - 1]!;
-}
-
-type ChannelScene = Pick<GenerateState, 'hasModel' | 'albedoInForce' | 'sourceIsSquare'>;
-
-// normal-map R2: whether the channel could be used on this model, leaving a busy app out (a run, a bake or an open set does not unchoose a channel).
-const isChannelAvailable = (channel: GenerateChannel, scene: ChannelScene): boolean =>
-  describeChannelAvailability({ hasModel: scene.hasModel, busy: false, setOpen: false, albedoInForce: scene.albedoInForce ?? { kind: 'none' }, sourceIsSquare: scene.sourceIsSquare })[channel].enabled;
-
-// normal-map R3: a chosen channel that became unavailable reads as Albedo. Until the app has listed the model's materials, a choice stays.
-const settleChannel = (channel: GenerateChannel, scene: ChannelScene): GenerateChannel =>
-  channel === 'albedo' || !scene.hasModel || scene.albedoInForce === null || isChannelAvailable(channel, scene) ? channel : 'albedo';
+export type GenerateState = PanelSettingsSlice & SceneSlice & CatalogFeedSlice & RunSlice & UnwrapSlice;
 
 const clampDetail = (value: number): NormalDetail => Math.min(4, Math.max(1, Math.round(value))) as NormalDetail;
 
@@ -183,12 +168,7 @@ export function createGenerateStore() {
   return createStore<GenerateState>()((set, get) => {
     const resettle = (patch: Partial<Pick<GenerateState, 'catalog' | 'maxTextureSize'>>): void => {
       const next = { ...get(), ...patch };
-      const { provider, modelId } = next;
-      // A chosen model that the list lacks stays chosen (a saved choice survives a list that is still loading); it settles when it is listed.
-      // With no model chosen, the default model (R4) is taken as soon as the list has it.
-      const wanted = provider !== null && modelId !== null ? { provider, id: modelId } : DEFAULT_IMAGE_MODEL;
-      const settled = findModel(next.catalog, wanted.provider, wanted.id) !== null ? settleSelection(next.catalog, next.maxTextureSize, wanted.provider, wanted.id, next) : {};
-      set({ ...patch, atlasKey: settleAtlasKey(next.atlasKey, next.maxTextureSize), ...settled });
+      set({ ...patch, atlasKey: settleAtlasKey(next.atlasKey, next.maxTextureSize), ...settleChosenOrDefaultModel(next.catalog, next.maxTextureSize, next) });
     };
     return {
       prompt: '',
@@ -233,49 +213,29 @@ export function createGenerateStore() {
       setNotice: (notice) => set({ notice }),
       setEnhancerSnapshot: (enhancerSnapshot) => set({ enhancerSnapshot }),
       addReferences: (images) => {
-        const { references, catalog, provider, modelId, mode, customPlan } = get();
-        const known = new Set(references.map((reference) => reference.id));
-        const fresh = images.filter((image, index) => !known.has(image.id) && images.findIndex((other) => other.id === image.id) === index);
-        const lead = mode === 'custom' ? customPlan?.sheets[0]?.settings : undefined; // custom R13: the lead sheet's model takes the user's references
-        const limiting = lead === undefined ? findModel(catalog, provider, modelId) : findModel(catalog, lead.provider, lead.modelId);
-        const room = Math.max(0, countUserReferenceSlots(limiting) - references.length);
-        const accepted = fresh.slice(0, room);
-        set({ references: [...references, ...accepted] });
-        return { added: accepted.length, refused: fresh.length - accepted.length };
+        const { references, added, refused } = addToReferences(get().references, images, findReferenceLimitingModel(get()));
+        set({ references });
+        return { added, refused };
       },
       removeReference: (id) => set({ references: get().references.filter((reference) => reference.id !== id) }),
       replaceReference: (id, edit) => {
         const { references } = get();
-        if (!references.some((reference) => reference.id === id)) return;
-        set({
-          references: references.map((reference) => (reference.id !== id ? reference : {
-            ...reference,
-            blob: edit.blob,
-            width: edit.width,
-            height: edit.height,
-            original: reference.original ?? { blob: reference.blob, mime: reference.blob.type, width: reference.width, height: reference.height },
-          })),
-        });
+        const replaced = replaceInReferences(references, id, edit);
+        if (replaced !== references) set({ references: replaced });
       },
       restoreReference: (id) => {
         const { references } = get();
-        if (!references.some((reference) => reference.id === id && reference.original !== undefined)) return;
-        set({
-          references: references.map((reference) => {
-            if (reference.id !== id || reference.original === undefined) return reference;
-            const { original, ...rest } = reference;
-            return { ...rest, blob: original.blob, width: original.width, height: original.height };
-          }),
-        });
+        const restored = restoreInReferences(references, id);
+        if (restored !== references) set({ references: restored });
       },
       selectModel: (provider, modelId) => {
         const { catalog, maxTextureSize } = get();
-        if (findModel(catalog, provider, modelId) === null) return;
+        if (findCatalogModel(catalog, provider, modelId) === null) return;
         set(settleSelection(catalog, maxTextureSize, provider, modelId, get()));
       },
       setResolution: (key) => {
         const { catalog, provider, modelId, maxTextureSize } = get();
-        const info = findModel(catalog, provider, modelId);
+        const info = findCatalogModel(catalog, provider, modelId);
         if (info !== null && optionsForModel(info, maxTextureSize).resolutions.some((option) => option.key === key)) set({ resolutionKey: key });
       },
       setAtlasKey: (key) => {
@@ -285,7 +245,7 @@ export function createGenerateStore() {
       setTileBorder: (tileBorder) => set({ tileBorder }),
       setQuality: (level) => {
         const { catalog, provider, modelId, maxTextureSize } = get();
-        const info = findModel(catalog, provider, modelId);
+        const info = findCatalogModel(catalog, provider, modelId);
         if (info !== null && optionsForModel(info, maxTextureSize).qualityLevels.includes(level)) set({ quality: level });
       },
       setMode: (mode) => set((state) => (state.status === 'failed' ? { mode, status: 'idle', step: null, fraction: 0, error: null, failedSheets: [] } : { mode })), // a failed run belongs to the mode it ran in

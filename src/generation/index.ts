@@ -14,9 +14,9 @@ export { buildEnhancerKey, buildPanelEnhancerKey, CUSTOM_OVERVIEW_SIZE_PX, isSam
 export type { EnhancerScope } from './prompts/buildEnhancerText';
 export { fingerprintImage } from './fingerprintImage';
 export { describeGenerateAvailability, pickEnhancerModel, type GenerateAvailability } from './generateAvailability';
+export { findCatalogModel } from './catalog/findCatalogModel';
 export {
   createGenerateStore,
-  findCatalogModel,
   generateStore,
   type EnhancerChoice,
   type GenerateState,

@@ -1,8 +1,9 @@
 import type { Provider } from '../keys';
 import type { AtlasRender } from './atlasRender';
 import { listAtlasSizes } from './catalog/atlasSizes';
+import { findCatalogModel } from './catalog/findCatalogModel';
 import { pickEnhancerModel } from './generateAvailability';
-import { findCatalogModel, type EnhancerChoice, type GenerateState } from './generateStore';
+import type { EnhancerChoice, GenerateState } from './generateStore';
 import { buildEnhancerText, type EnhancerScope } from './prompts/buildEnhancerText';
 import { recipeForChannel, type RecipeChannel } from './prompts/mapRecipes';
 

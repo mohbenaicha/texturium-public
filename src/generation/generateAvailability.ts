@@ -2,14 +2,34 @@ import type { Provider } from '../keys';
 import { listCanvases } from './catalog/canvasRules';
 import type { GenerateChannel } from './channels/describeChannelAvailability';
 import { describeImageModelProblem } from './catalog/describeImageModelProblem';
+import { findCatalogModel } from './catalog/findCatalogModel';
 import type { ProviderModelRecord } from './catalog/modelTypes';
 import { countUserReferenceSlots } from './catalog/referenceSlots';
 import { countImages, describePlanProblem } from './custom/planEditing';
-import type { SheetSettings } from './custom/planTypes';
-import { findCatalogModel, type EnhancerChoice, type GenerateState } from './generateStore';
+import type { CustomPlanRecord, SheetSettings } from './custom/planTypes';
+import type { EnhancerChoice, GenerateMode, ModelCatalog, ReferenceImage, RunSlice, UnwrapState } from './generateStore';
 import { describeMaskRunProblem } from './masks/describeMaskRunProblem';
 
-type AvailabilityInput =Pick<GenerateState, 'hasModel' | 'hasUvs' | 'readOnly' | 'setOpen' | 'setBusy' | 'normalPanelOpen' | 'provider' | 'modelId' | 'catalog' | 'hasKey' | 'enhancer' | 'status' | 'unwrap' | 'mode' | 'customPlan' | 'references'> & Partial<Pick<GenerateState, 'channel'>>;
+/** What the Generate button's checks read; the store's state has all of it. */
+export interface AvailabilityInput {
+  hasModel: boolean;
+  hasUvs: boolean;
+  readOnly: boolean;
+  setOpen: boolean;
+  setBusy: boolean;
+  normalPanelOpen: boolean;
+  provider: Provider | null;
+  modelId: string | null;
+  catalog: ModelCatalog;
+  hasKey: Record<Provider, boolean>;
+  enhancer: EnhancerChoice | null;
+  status: RunSlice['status'];
+  unwrap: UnwrapState;
+  mode: GenerateMode;
+  customPlan: CustomPlanRecord | null;
+  references: ReferenceImage[];
+  channel?: GenerateChannel;
+}
 
 export interface GenerateAvailability {
   action: 'generate' | 'generate-uv';
