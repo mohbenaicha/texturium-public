@@ -1,8 +1,9 @@
 import { buildSheetImagePrompt, describeSheetCaption, recipeForChannel } from '../../generation';
 import type { AtlasRender, RecipeChannel, RunError, RunStep, TilePlacement } from '../../generation';
 import { logGenerateText } from '../logGenerateText';
-import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorKeyMissing } from '../generateRunErrors';
+import { runErrorCancelled, runErrorFromProvider, runErrorFromRejectedImage } from '../generateRunErrors';
 import type { CustomGenerateDeps, SheetJob, SheetProgress, ValidatedImage } from './customTypes';
+import { resolveRunKey } from './resolveRunKey';
 
 export type SheetCallDeps = Pick<CustomGenerateDeps, 'models' | 'createImageGenerator' | 'signal' | 'onSheetReturned'> & {
   keys: Pick<CustomGenerateDeps['keys'], 'resolveKey'>;
@@ -21,7 +22,7 @@ export interface SheetCallContext {
 
 export type SheetOutcome = { ok: true; value: ValidatedImage } | { ok: false; error: RunError; step: Extract<RunStep, 'generate' | 'validate'> };
 
-const cancelled = (): SheetOutcome => ({ ok: false, step: 'generate', error: { category: 'aborted', retryable: false, message: 'Cancelled.' } });
+const cancelled = (): SheetOutcome => ({ ok: false, step: 'generate', error: runErrorCancelled() });
 
 function placeTiles(job: SheetJob): TilePlacement[] {
   if (job.kind === 'aux') return [];
@@ -44,8 +45,8 @@ export async function generateOneSheet(job: SheetJob, progress: SheetProgress, c
 
   if (progress.returned === undefined) {
     const { settings } = job;
-    const resolved = await deps.keys.resolveKey(settings.provider, deps.signal);
-    if (!resolved.ok) return fail('generate', resolved.error.code === 'vault-missing' ? { ...runErrorKeyMissing(settings.provider), retryable: true } : runErrorFromKey(resolved.error)); // R19: the vault locked mid-run; Retry asks to unlock again
+    const resolved = await resolveRunKey(deps.keys, settings.provider, deps.signal);
+    if (!resolved.ok) return fail('generate', resolved.error.category === 'auth' ? { ...resolved.error, retryable: true } : resolved.error); // R19: the vault locked mid-run; Retry asks to unlock again
     const apiKey = resolved.value;
     const prompt = context.prompt ?? buildSheetImagePrompt({
       recipe: recipeForChannel(context.channel, context.atlasRender),
@@ -71,8 +72,7 @@ export async function generateOneSheet(job: SheetJob, progress: SheetProgress, c
   if (deps.signal.aborted) return cancelled();
   if (!checked.ok) {
     delete progress.returned;
-    const error = runErrorFromEngine(checked.error);
-    return fail('validate', error.category === 'aborted' ? error : { ...error, category: 'validation', retryable: true });
+    return fail('validate', runErrorFromRejectedImage(checked.error));
   }
   const { sha256, width, height, mime } = checked.value;
   progress.image = { blob: returned.blob, mimeType: returned.mimeType, record: { sha256, width, height, mime } };

@@ -7,7 +7,8 @@ import type { captureAtlas, captureLabelledSheet, chooseCameras, createDefaultLa
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { logGenerateText } from '../logGenerateText';
-import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore, runErrorKeyMissing } from '../generateRunErrors';
+import { runErrorCancelled, runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore } from '../generateRunErrors';
+import { resolveRunKey } from './resolveRunKey';
 import { captureMaskViews, type CaptureMaskViewsResult } from './captureMaskViews';
 import { readAlbedoInForce, type AlbedoReaders, type SourceMaterial } from './readAlbedoInForce';
 import { keepMaskSet } from './keepMaskSet';
@@ -76,7 +77,6 @@ export type MaskOutcome = { ok: true; value: { set: SavedSetRecord; session: Pro
 
 type StepFailure = { ok: false; error: RunError };
 const failure = (error: RunError): StepFailure => ({ ok: false, error });
-const CANCELLED: RunError = { category: 'aborted', retryable: false, message: 'Cancelled.' };
 const NO_SOURCE = 'Bake or apply one albedo to the whole model first.';
 const NO_USABLE_LIST = 'The describe model did not return a usable list of components.';
 
@@ -97,7 +97,7 @@ export async function runMaskGenerate(given: MaskRunInputs, deps: MaskRunDeps): 
   };
   const begin = (next: MaskRunStep): StepFailure | null => {
     step = next;
-    if (deps.signal.aborted) return failure(CANCELLED);
+    if (deps.signal.aborted) return failure(runErrorCancelled());
     deps.report(next, 0);
     return null;
   };
@@ -181,9 +181,9 @@ export async function describeMaterials(inputs: Pick<MaskRunInputs, 'describe' |
   const { provider, modelId } = inputs.describe;
   let askFailure: RunError | null = null;
   const ask = async (text: string): Promise<StepOutcome<string>> => {
-    const resolved = await deps.keys.resolveKey(provider, deps.signal);
+    const resolved = await resolveRunKey(deps.keys, provider, deps.signal);
     if (!resolved.ok) {
-      askFailure = resolved.error.code === 'vault-missing' ? runErrorKeyMissing(provider) : runErrorFromKey(resolved.error);
+      askFailure = resolved.error;
       return { ok: false, message: askFailure.message };
     }
     const answer = await deps.createPromptEnhancer(provider).enhance({ model: modelId, prompt: text, image: sheet, level: inputs.describeLevel }, { apiKey: resolved.value, signal: deps.signal });
@@ -194,7 +194,7 @@ export async function describeMaterials(inputs: Pick<MaskRunInputs, 'describe' |
     return { ok: true, value: answer.value };
   };
   const described = await runDescribeStep({ ask, userText: inputs.prompt, signal: deps.signal, limits: MASK_COMPONENT_LIMITS, instruction: buildMaskDescribeText('', existing) });
-  if (deps.signal.aborted) return failure(CANCELLED);
+  if (deps.signal.aborted) return failure(runErrorCancelled());
   if (!described.ok) return failure(askFailure ?? { category: 'validation', retryable: true, message: described.message === NO_USABLE_LIST ? NO_USABLE_LIST : described.message });
   checkpoint.components = described.value.map((component) => ({ name: component.name, description: component.description, location: component.location }));
   checkpoint.componentIds = pickComponentIds(checkpoint.components, existing, () => crypto.randomUUID()); // R24: kept with the components, so a Retry does not change them
@@ -216,15 +216,15 @@ async function readExistingMaterials(inputs: Pick<MaskRunInputs, 'projectId' | '
 
 // mask-generation R9, R10: the one image call; never retried by the run.
 async function generate(inputs: MaskRunInputs, deps: MaskRunDeps, atlasPng: Blob, components: ReadonlyArray<Component>, checkpoint: MaskRunCheckpoint): Promise<StepFailure | null> {
-  const resolved = await deps.keys.resolveKey(inputs.provider, deps.signal);
-  if (!resolved.ok) return failure(resolved.error.code === 'vault-missing' ? runErrorKeyMissing(inputs.provider) : runErrorFromKey(resolved.error));
+  const resolved = await resolveRunKey(deps.keys, inputs.provider, deps.signal);
+  if (!resolved.ok) return failure(resolved.error);
   const prompt = buildMaskDecomposition(components);
   logGenerateText('[generate] mask decomposition prompt', prompt);
   const answer = await deps.createImageGenerator(inputs.provider).generate(
     { model: inputs.modelId, prompt, images: [atlasPng], references: [], resolutionKey: inputs.resolutionKey, sizePx: inputs.sizePx, quality: inputs.quality },
     { apiKey: resolved.value, signal: deps.signal },
   );
-  if (deps.signal.aborted) return failure(CANCELLED); // a late answer is dropped
+  if (deps.signal.aborted) return failure(runErrorCancelled()); // a late answer is dropped
   if (!answer.ok) return failure(runErrorFromProvider(answer.error));
   checkpoint.image = answer.value;
   return null;

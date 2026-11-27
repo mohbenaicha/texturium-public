@@ -29,6 +29,17 @@ export function runErrorFromEngine(error: EngineError): RunError {
   return { category: 'engine', retryable: RETRYABLE_ENGINE_CODES.has(error.code), message: error.message, ...detail };
 }
 
+// R9: a returned picture the engine rejects is a validation error that can be asked for anew; an abort stays a cancel.
+export function runErrorFromRejectedImage(error: EngineError): RunError {
+  const run = runErrorFromEngine(error);
+  return run.category === 'aborted' ? run : { ...run, category: 'validation', retryable: true };
+}
+
+// R10: what a run that was cancelled ends with.
+export function runErrorCancelled(): RunError {
+  return { category: 'aborted', retryable: false, message: 'Cancelled.' };
+}
+
 // R9: a storage failure; a full disk or storage that is briefly unavailable can be retried after the person frees space.
 export function runErrorFromStore(error: StoreError): RunError {
   return { category: 'storage-failed', retryable: error.code === 'quota-exceeded' || error.code === 'storage-unavailable', message: error.message };
