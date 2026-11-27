@@ -6,8 +6,9 @@ import { DEFAULT_PARAMS } from '../../normalRecipe/reauthorParams';
 import type { validateReturned } from '../../projection/engine';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import { logGenerateText } from '../logGenerateText';
-import { runErrorFromKey, runErrorFromProvider, runErrorFromStore, runErrorKeyMissing } from '../generateRunErrors';
+import { runErrorCancelled, runErrorFromKey, runErrorFromProvider, runErrorFromStore } from '../generateRunErrors';
 import { readAlbedoInForce, type AlbedoReaders, type SourceMaterial } from './readAlbedoInForce';
+import { resolveRunKey } from './resolveRunKey';
 import { validateSquareReturn } from './validateSquareReturn';
 
 export const NORMAL_SAVED_NOT_APPLIED = 'The normal map was saved but could not be applied. Apply it from the Materials tab.';
@@ -55,7 +56,7 @@ export interface NormalRunDeps {
 export type NormalOutcome = Result<{ pictureId: string; applied: boolean }, RunError>;
 
 const fail = (category: RunError['category'], message: string, retryable = false): NormalOutcome => ({ ok: false, error: { category, retryable, message } });
-const cancelled = (): NormalOutcome => fail('aborted', 'Cancelled.');
+const cancelled = (): NormalOutcome => ({ ok: false, error: runErrorCancelled() });
 
 function pickSquareCanvas(canvases: CanvasRule | undefined, resolutionKey: ResolutionKey): Canvas | null {
   if (canvases === undefined) return null;
@@ -104,8 +105,8 @@ export async function runNormalGenerate(inputs: NormalRunInputs, deps: NormalRun
 
   const unlocked = await deps.keys.ensureUnlocked();
   if (!unlocked.ok) return { ok: false, error: runErrorFromKey(unlocked.error) };
-  const resolved = await deps.keys.resolveKey(inputs.provider, deps.signal);
-  if (!resolved.ok) return { ok: false, error: resolved.error.code === 'vault-missing' ? runErrorKeyMissing(inputs.provider) : runErrorFromKey(resolved.error) };
+  const resolved = await resolveRunKey(deps.keys, inputs.provider, deps.signal);
+  if (!resolved.ok) return resolved;
 
   if (deps.signal.aborted) return cancelled(); // a Cancel during the unlock or the key read stops the run before any provider call
   deps.report('generate', 0);

@@ -21,8 +21,9 @@ import { SET_SCHEMA_VERSION } from '../projects/records/savedSetRecord';
 import type { SavedSetRecord } from '../projects/records/savedSetRecord';
 import { captureViews } from './captureViews';
 import { enhanceFromImage } from './generate/enhanceFromImage';
+import { resolveRunKey } from './generate/resolveRunKey';
 import { scaleReferences } from './generate/scaleReferences';
-import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore, runErrorKeyMissing } from './generateRunErrors';
+import { runErrorCancelled, runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromRejectedImage, runErrorFromStore } from './generateRunErrors';
 
 export interface GenerateInputs {
   projectId: string;
@@ -89,8 +90,7 @@ export type GenerateOutcome =
 
 type StepFailure = { ok: false; error: RunError };
 const failure = (error: RunError): StepFailure => ({ ok: false, error });
-const cancelled = (): StepFailure => failure({ category: 'aborted', retryable: false, message: 'Cancelled.' });
-const keyMissing = (provider: Provider): StepFailure => failure(runErrorKeyMissing(provider));
+const cancelled = (): StepFailure => failure(runErrorCancelled());
 
 // R7, R9, R10, R11, R12, R14: one Generate run. Steps: capture views, enhance the prompt, generate the image, then validate, store the set
 // and create the session. Any failure ends the run with no set kept and the checkpoint of what was produced; a cancel is an `aborted` failure.
@@ -153,8 +153,8 @@ async function enhance(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blo
 }
 
 async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, description: string, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
-  const resolved = await deps.keys.resolveKey(inputs.provider, deps.signal);
-  if (!resolved.ok) return resolved.error.code === 'vault-missing' ? keyMissing(inputs.provider) : failure(runErrorFromKey(resolved.error));
+  const resolved = await resolveRunKey(deps.keys, inputs.provider, deps.signal);
+  if (!resolved.ok) return failure(resolved.error);
   const apiKey = resolved.value;
   const references = await scaleReferences(inputs.references, inputs.referenceImageMaxPx, deps.scaleImage);
   if (!references.ok) return failure({ category: 'engine', retryable: true, message: 'A reference image could not be resized.', details: references.error });
@@ -198,8 +198,7 @@ async function validateAndKeep(
   const returned = await deps.engine.validateReturned(image.blob, captured.atlas.atlas);
   if (!returned.ok) {
     delete checkpoint.image;
-    const error = runErrorFromEngine(returned.error);
-    return failure(error.category === 'aborted' ? error : { ...error, category: 'validation', retryable: true });
+    return failure(runErrorFromRejectedImage(returned.error));
   }
   let bitmap: ImageBitmap;
   try {

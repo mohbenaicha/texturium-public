@@ -7,7 +7,7 @@ import type { ProjectStore } from '../../projects/ProjectStore';
 import type { AlbedoReaders, SourceMaterial } from './readAlbedoInForce';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { logGenerateText } from '../logGenerateText';
-import { runErrorFromEngine, runErrorFromKey } from '../generateRunErrors';
+import { runErrorCancelled, runErrorFromEngine, runErrorFromKey } from '../generateRunErrors';
 import { buildMaskPlan } from './buildMaskSetRecord';
 import { captureJob, gatherMeasurements } from './captureCustomSheets';
 import { maskSnapshotOptions } from './captureMaskViews';
@@ -16,11 +16,11 @@ import type { CustomGenerateDeps, RunMeasurements, SheetJob, SheetProgress } fro
 import { generateOneSheet } from './generateOneSheet';
 import { keepCustomSet } from './keepCustomSet';
 import { planSheetJobs } from './planSheetJobs';
-import { describeMaterials, readSourceAlbedo } from './runMaskGenerate';
+import { describeMaterials } from './describeMaterials';
+import { readSourceAlbedo } from './readSourceAlbedo';
 import { runSheetsTogether } from './runSheetsTogether';
 import { startMaskMatching, type MaskMatching, type MaskMatchingDeps } from './startMaskMatching';
 
-const CANCELLED: RunError = { category: 'aborted', retryable: false, message: 'Cancelled.' };
 const MEASURE_SHARE = 0.2; // of the capture bar: choosing the cameras and measuring the silhouettes
 
 export interface MaskCustomInputs {
@@ -80,7 +80,7 @@ export async function runMaskCustomGenerate(given: MaskCustomInputs, deps: MaskC
   };
   const begin = (next: RunStep): RunError | null => {
     step = next;
-    if (deps.signal.aborted) return CANCELLED;
+    if (deps.signal.aborted) return runErrorCancelled();
     deps.report(next, 0);
     return null;
   };
@@ -104,7 +104,7 @@ export async function runMaskCustomGenerate(given: MaskCustomInputs, deps: MaskC
   if (checkpoint.components === undefined) {
     const refused = begin('describe');
     if (refused) return stop(refused);
-    const failed = await describeMaterials(inputs, deps, checkpoint.labelledSheet!, checkpoint);
+    const failed = await describeMaterials(inputs, deps, checkpoint.labelledSheet!, checkpoint, () => crypto.randomUUID());
     if (failed) return stop(failed.error);
     checkpoint.describedBy = inputs.describe;
   }
@@ -161,7 +161,7 @@ async function captureViews(inputs: MaskCustomInputs, plan: CustomPlanRecord, al
       for (const [position, job] of pending.entries()) {
         const done = await captureJob(job, measurements, options, deps, hooks(1 - MEASURE_SHARE, MEASURE_SHARE + ((1 - MEASURE_SHARE) * position) / pending.length));
         if (!done.ok) return done;
-        if (deps.signal.aborted) return { ok: false, error: CANCELLED }; // nothing is written to the checkpoint or reported once Cancel was pressed
+        if (deps.signal.aborted) return { ok: false, error: runErrorCancelled() }; // nothing is written to the checkpoint or reported once Cancel was pressed
         (checkpoint.sheets[job.index] ??= {}).captured = done.value;
       }
       if (needsSheet) {

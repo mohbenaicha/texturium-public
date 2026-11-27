@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore, type StoreApi } from 'zustand';
 import { Tabs, Tooltip } from '../../ui-kit';
 import { listAtlasSizes } from '../catalog/atlasSizes';
+import { CHANNEL_PROFILES } from '../channels/channelProfiles';
 import { channelPanelFields, describeChannelAvailability } from '../channels/describeChannelAvailability';
 import { optionsForModel } from '../catalog/optionsForModel';
 import { countImages } from '../custom/planEditing';
@@ -187,7 +188,7 @@ export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, o
             />
           )}
           <ChannelToggle value={state.channel} availability={channelAvailability} onChange={state.setChannel} disabled={state.status === 'running'} />
-          {(state.mode === 'standard' || state.channel === 'normal') && (
+          {(state.mode === 'standard' || !CHANNEL_PROFILES[state.channel].followsMode) && (
             <>
               <ModelSelect catalog={state.catalog} hasKey={state.hasKey} provider={state.provider} modelId={state.modelId} today={today} onSelect={state.selectModel} />
               <ResolutionSelect options={options.resolutions} experimental={model?.experimentalResolutions ?? []} value={state.resolutionKey} onChange={state.setResolution} />
@@ -213,7 +214,7 @@ export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, o
           onReplaceCurrentMasksChange={state.setReplaceCurrentMasks}
         />}
         <div className="generate-panel__locked" inert={setupLocked}>
-          {state.step !== null && state.status !== 'idle' && <ProgressSteps step={state.step} fraction={state.fraction} failed={state.status === 'failed'} imageCount={state.mode === 'custom' && state.customPlan !== null ? (fields.masks ? state.customPlan.sheets.length : countImages(state.customPlan)) : 1} {...(viewLog === undefined ? {} : { onViewLog: viewLog })} normal={state.channel === 'normal'} masks={fields.masks} />}
+          {state.step !== null && state.status !== 'idle' && <ProgressSteps step={state.step} fraction={state.fraction} failed={state.status === 'failed'} imageCount={state.mode === 'custom' && state.customPlan !== null ? (fields.masks ? state.customPlan.sheets.length : countImages(state.customPlan)) : 1} {...(viewLog === undefined ? {} : { onViewLog: viewLog })} channel={state.channel} />}
           {state.status === 'failed' && state.error !== null && state.error.category !== 'aborted' && <RunErrorBlock error={state.error} onRetry={onRetry} failedSheets={state.failedSheets} firstImageRequired={!fields.masks} {...(onKeepWithout === undefined ? {} : { onKeepWithout })} />}
           {state.notice !== null && <p className="generate-panel__notice" role="status">{state.notice}</p>}
           <UnwrapStatusBlock unwrap={state.unwrap} onDismissError={state.clearUnwrap} />

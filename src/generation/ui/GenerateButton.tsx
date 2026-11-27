@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, Dialog } from '../../ui-kit';
+import { CHANNEL_PROFILES } from '../channels/channelProfiles';
 import type { GenerateChannel } from '../channels/describeChannelAvailability';
 import type { GenerateAvailability } from '../generateAvailability';
 
@@ -21,7 +22,7 @@ export function GenerateButton({ availability, onGenerate, onGenerateUv, channel
   const unwrap = availability.action === 'generate-uv';
   const count = availability.imageCount;
   const custom = count !== undefined;
-  const label = unwrap ? 'Generate UV' : channel === 'normal' ? 'Generate normal map' : channel === 'metal-rough' ? (custom ? 'Generate masks (custom)' : 'Generate masks') : custom ? 'Generate (custom)' : 'Generate';
+  const label = unwrap ? 'Generate UV' : CHANNEL_PROFILES[channel].buttonLabel[custom ? 'custom' : 'standard'];
   const click = unwrap ? onGenerateUv : custom && count > CONFIRM_ABOVE ? () => setConfirming(true) : onGenerate;
   return (
     <div className="generate-button">

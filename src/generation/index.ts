@@ -47,6 +47,8 @@ export { RunLogPicture } from './ui/RunLogPicture';
 export { readImageFile } from './ui/readImageFile';
 export { listCanvases, type Canvas, type CanvasRule } from './catalog/canvasRules';
 export { channelPanelFields, describeChannelAvailability, type ChannelAvailabilityInput, type ChannelAvailabilityMap, type GenerateChannel } from './channels/describeChannelAvailability';
+export { CHANNEL_PROFILES, type ChannelProfile } from './channels/channelProfiles';
+export { pickRunKindId, type RunKindId } from './channels/pickRunKindId';
 export { buildNormalPrompt, DETAIL_LEVELS, NORMAL_PROGRESS_LABELS, type NormalDetail } from './normal/detailLevels';
 export { buildUprightSheet } from './normal/buildUprightSheet';
 export type { IslandPiece, PixelPicture, UprightSheet, UvMesh } from './normal/uprightTypes';
