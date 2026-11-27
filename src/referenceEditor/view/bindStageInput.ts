@@ -1,5 +1,7 @@
 import type { DocumentEventName, InteractionEvent } from '../machine/interaction';
+import type { DocumentCommand } from '../model/documentCommands';
 import type { Point } from '../model/geometry';
+import { TOOL_TRAITS } from '../model/toolTraits';
 import type { EditorSettings } from '../stroke/settings';
 import { keyActionOf } from './keymap';
 import type { StageView } from './stageView';
@@ -15,7 +17,7 @@ export interface StageInputTargets {
   send: (event: InteractionEvent) => void;
   /** True when the machine lets this document or settings event through now. */
   accepts: (name: DocumentEventName) => boolean;
-  run: (command: 'undo' | 'redo') => void;
+  run: (command: DocumentCommand) => void;
   /** One arrow-key step in the direction (dx, dy). */
   keyPan: (dx: number, dy: number) => void;
   /** Where the brush ring belongs; null when the pointer left the stage. */
@@ -41,7 +43,7 @@ export function bindStageInput(targets: StageInputTargets): () => void {
     send({ t: 'down', button: event.button, pointerId: event.pointerId, p: view.toStage(event) });
   };
   const onMove = (event: PointerEvent): void => {
-    const resizing = event.shiftKey && targets.settings().tool !== 'selectRect' && targets.isIdle();
+    const resizing = event.shiftKey && TOOL_TRAITS[targets.settings().tool].usesBrushSize && targets.isIdle();
     if (!resizing) { targets.pointAt(view.toStage(event)); targets.restartResize(); } // Shift-move: the ring stays where it was and only changes size
     const samples = event.getCoalescedEvents?.() ?? [];
     for (const sample of samples.length > 0 ? samples : [event]) send({ t: 'move', pointerId: event.pointerId, p: view.toStage(sample), shift: event.shiftKey });

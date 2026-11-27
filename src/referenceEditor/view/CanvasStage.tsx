@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { DocumentChange, EditDocument } from '../document/EditDocument';
 import type { DocumentEventName, InteractionEvent } from '../machine/interaction';
+import type { DocumentCommand } from '../model/documentCommands';
 import type { Point } from '../model/geometry';
 import { encodeCanvasPng } from '../io/encodePng';
 import { resizeBrushBy, type EditorSettings } from '../stroke/settings';
@@ -14,7 +15,7 @@ import { createStageView } from './stageView';
 export interface StageHandle {
   /** True when the machine lets this document or settings event through right now (not while dragging or panning). */
   accepts(name: DocumentEventName): boolean;
-  run(command: 'undo' | 'redo' | 'invert' | 'fill' | 'crop'): void;
+  run(command: DocumentCommand): void;
   fit(): void;
   zoom(factor: number): void;
   /** Paints anything still pending, then encodes the picture canvas as PNG. */
