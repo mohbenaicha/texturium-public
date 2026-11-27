@@ -9,7 +9,7 @@ import type { PictureRecord, SlotRecord } from '../../../src/projects/records/pi
 import { sampleProjectRecord } from '../../projects/projectFixtures';
 
 const NANO: SheetSettings = { provider: 'gemini', modelId: 'gemini-nano-banana-2.1', resolutionKey: '1K', quality: null };
-const PLAN: CustomPlanRecord = { sheets: [{ cameras: [0, 1, 2], settings: NANO }, { cameras: [3, 4, 5], settings: NANO }], aux: null };
+export const PLAN: CustomPlanRecord = { sheets: [{ cameras: [0, 1, 2], settings: NANO }, { cameras: [3, 4, 5], settings: NANO }], aux: null };
 const picture: PictureRecord = { id: 'a', channel: 'albedo', blobKey: 'pictures/a.png', width: 8, height: 8, createdAt: '2026-11-20T10:00:00.000Z', origin: { kind: 'bake', setId: 's' } };
 const slot = (materialIndex: number): SlotRecord => ({ materialIndex, materialName: `M${materialIndex}`, channel: 'albedo', pictureId: 'a' });
 const SET = { id: 'set-1' } as never;
