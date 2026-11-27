@@ -5,6 +5,7 @@ import { createBrowserProjectStore } from '../../../src/projects/createBrowserPr
 import type { NewProjectInput, NewSetInput, ProjectStore } from '../../../src/projects/ProjectStore';
 import { openProjectsDatabase, type ProjectsDatabase } from '../../../src/projects/storage/indexedDbRecords';
 import { createMemoryBlobStore, type MemoryBlobStore } from '../../../src/projects/storage/memoryBlobStore';
+import { StoreAbort } from '../../../src/projects/storeError';
 import { paletteFor } from '../../../src/materialMasks';
 import { omit } from '../projectFixtures';
 
@@ -12,19 +13,35 @@ export interface TestStore {
   store: ProjectStore;
   blobs: MemoryBlobStore;
   database: ProjectsDatabase;
+  /** The fake IndexedDB under the database, for a test that reads the raw stored values. */
+  factory: IDBFactory;
   /** Moves the store's clock forward. */
   advance(seconds: number): void;
 }
 
 // A store on a fresh fake IndexedDB and in-memory blobs, with ids `id-1`, `id-2`, ... and a clock the test moves.
 export async function createTestStore(): Promise<TestStore> {
-  const opened = await openProjectsDatabase(new IDBFactory());
+  const factory = new IDBFactory();
+  const opened = await openProjectsDatabase(factory);
   if (!opened.ok) throw new Error(opened.error.message);
   const blobs = createMemoryBlobStore();
   let counter = 0;
   let time = Date.parse('2026-10-18T10:00:00.000Z');
   const store = createBrowserProjectStore({ database: opened.value, blobs, newId: () => `id-${++counter}`, now: () => new Date(time) });
-  return { store, blobs, database: opened.value, advance: (seconds) => void (time += seconds * 1000) };
+  return { store, blobs, database: opened.value, factory, advance: (seconds) => void (time += seconds * 1000) };
+}
+
+/** Makes the next read-write transaction do all its work and then fail, so none of its writes are kept (a refused commit). */
+export function refuseNextCommit(database: ProjectsDatabase): void {
+  const run = database.run.bind(database);
+  database.run = (stores, mode, work) => {
+    if (mode !== 'readwrite') return run(stores, mode, work);
+    database.run = run;
+    return run(stores, mode, async (tx) => {
+      await work(tx);
+      throw new StoreAbort({ code: 'quota-exceeded', message: 'The commit was refused (simulated).' });
+    });
+  };
 }
 
 export const bytes = (...values: number[]): Blob => new Blob([new Uint8Array(values)]);

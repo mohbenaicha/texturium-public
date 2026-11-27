@@ -1,8 +1,10 @@
 import { unzipSync } from 'fflate';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { exportProjectZip } from '../../../src/projects/zip/exportProjectZip';
+import { importProjectZip } from '../../../src/projects/zip/importProjectZip';
 import { createTestStore, sampleNewProject } from '../store/storeFixtures';
-import { collectingSink, storeWithFullProject } from './zipFixtures';
+import { dumpFiles, readGolden, runStoredFormatScript, toPlain } from '../store/storedFormatScript';
+import { collectingSink, storeWithFullProject, streamOf } from './zipFixtures';
 
 const text = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(bytes));
 
@@ -129,5 +131,49 @@ describe('exportProjectZip', () => {
     await exportProjectZip(store, projectId, out.sink);
     expect(out.writes()).toBeGreaterThan(5);
     expect(unzipSync(out.bytes())['blobs/refs/r1.png']!.byteLength).toBe(300_000);
+  });
+});
+
+// P4-S0: the project of the stored-format script has one of every file a project can own (model, original, pictures, masks, normal bases, references, set images).
+describe('the zip of a project with every kind of file', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  async function exportedFullProject() {
+    const test = await createTestStore();
+    const { fullProjectId } = await runStoredFormatScript(test);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-26T12:00:00.000Z'));
+    const out = collectingSink();
+    const result = await exportProjectZip(test.store, fullProjectId, out.sink);
+    vi.useRealTimers();
+    return { ...test, projectId: fullProjectId, result, bytes: out.bytes() };
+  }
+
+  it('R13 the entries have the recorded names, order, compression and contents', async () => {
+    const { result, bytes: zip } = await exportedFullProject();
+    expect(result).toEqual({ ok: true, value: { omittedPictures: 0 } });
+    const compression: Record<string, number> = {};
+    const files = unzipSync(zip, { filter: (file) => ((compression[file.name] = file.compression), true) });
+    const layout = await Promise.all(
+      Object.entries(files).map(async ([name, content]) => ({
+        name,
+        compression: compression[name],
+        content: name.endsWith('.json') ? text(content) : name === 'brushTiles.bin' ? await toPlain(content) : Array.from(content).join(','),
+      })),
+    );
+    expect(layout).toEqual(readGolden('zipEntries.json'));
+  });
+
+  it('R12 importing that zip stores every file of the project again, byte for byte', async () => {
+    const source = await exportedFullProject();
+    const target = await createTestStore();
+    let counter = 0;
+    const imported = await importProjectZip(target.store, streamOf(source.bytes, 4096), undefined, { newId: () => `imp-${++counter}` });
+    if (!imported.ok) throw new Error(imported.error.message);
+    const original = await source.store.loadProject(source.projectId);
+    if (!original.ok) throw new Error('load failed');
+    const newSetIds = new Map(original.value.setIds.map((setId, index) => [setId, imported.value.setIds[index]!]));
+    const expected = Object.entries((await dumpFiles(source.blobs, [source.projectId]))[source.projectId]!).map(([key, content]) => [key.replace(/^sets\/([^/]+)\//, (_, setId: string) => `sets/${newSetIds.get(setId)}/`), content]);
+    expect((await dumpFiles(target.blobs, [imported.value.id]))[imported.value.id]).toEqual(Object.fromEntries(expected));
   });
 });

@@ -4,6 +4,9 @@ import type { ProjectRecord } from '../../src/projects/records/projectRecords';
 import type { StoredBrushTile } from '../../src/projects/storage/indexedDbRecords';
 import { createDesktopProjectsDatabase } from '../../src/storage-desktop/createDesktopProjectsDatabase';
 import { createDesktopRecordEngine } from '../../src/storage-desktop/DesktopRecordEngine';
+import { createBrowserProjectStore } from '../../src/projects/createBrowserProjectStore';
+import { createMemoryBlobStore } from '../../src/projects/storage/memoryBlobStore';
+import { readGolden, runStoredFormatScript, toPlain } from '../projects/store/storedFormatScript';
 import { createMemoryRecordBridge } from '../support/storageDesktop/memoryRecordBridge';
 
 const project = (id: string, updatedAt: string): ProjectRecord => ({ id, name: `Project ${id}`, updatedAt }) as unknown as ProjectRecord;
@@ -190,5 +193,39 @@ describe('createDesktopProjectsDatabase runs and damaged records (storage-backen
     const { database } = open();
     database.close();
     expect((await database.run(ALL, 'readonly', (tx) => tx.get('projects', 'x'))).ok).toBe(true);
+  });
+});
+
+/** The records a bridge holds after its commits, as `collection/key`: JSON payloads as their text (so field order shows), binary ones by hash. */
+function recordCommits(bridge: ReturnType<typeof createMemoryRecordBridge>) {
+  const records = new Map<string, { parent?: string; sort?: string; value: Uint8Array }>();
+  const commit = bridge.commit.bind(bridge);
+  bridge.commit = async (ops) => {
+    await commit(ops);
+    for (const op of ops) {
+      if (op.op === 'put') records.set(`${op.collection}/${op.key}`, { ...(op.parent !== undefined && { parent: op.parent }), ...(op.sort !== undefined && { sort: op.sort }), value: op.value });
+      else if (op.op === 'remove') records.delete(`${op.collection}/${op.key}`);
+      else for (const [name, record] of [...records]) if (name.startsWith(`${op.collection}/`) && record.parent === op.parent) records.delete(name);
+    }
+  };
+  return async () =>
+    Object.fromEntries(
+      await Promise.all(
+        [...records]
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(async ([name, { value, ...rest }]) => [name, { ...rest, payload: /^(brushTiles|thumbnails)\//.test(name) ? await toPlain(new Uint8Array(value)) : text(value) }] as const),
+      ),
+    );
+}
+
+describe('the stored format on the desktop record store (storage-backends R5)', () => {
+  it('storage-backends R5 every write method leaves the recorded collections, keys, parents, sort values and payload bytes', async () => {
+    const { bridge, database } = open();
+    const dump = recordCommits(bridge);
+    let counter = 0;
+    let time = Date.parse('2026-10-18T10:00:00.000Z');
+    const store = createBrowserProjectStore({ database, blobs: createMemoryBlobStore(), newId: () => `id-${++counter}`, now: () => new Date(time) });
+    await runStoredFormatScript({ store, advance: (seconds) => void (time += seconds * 1000) });
+    expect(await dump()).toEqual(readGolden('desktopRecords.json'));
   });
 });
