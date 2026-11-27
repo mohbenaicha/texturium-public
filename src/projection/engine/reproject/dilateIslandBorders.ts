@@ -1,5 +1,4 @@
 import {
-  Color,
   DataTexture,
   Mesh,
   NearestFilter,
@@ -17,6 +16,7 @@ import {
 import type { AllocationLedger } from '../budget/allocationLedger';
 import type { Result } from '../errors';
 import type { FillMode } from '../fill/fillUncoveredTexels';
+import { keepRendererState } from './keepRendererState';
 import dilateFragment from './shaders/dilate.frag.glsl?raw';
 
 const SOURCE_NAME = 'bake dilation source (transient)';
@@ -52,20 +52,17 @@ export function dilateIslandBorders(renderer: WebGLRenderer, color: Uint8Clamped
   const scene = new Scene();
   scene.add(quad);
 
-  const previousTarget = renderer.getRenderTarget();
-  const previousClearColor = renderer.getClearColor(new Color());
-  const previousClearAlpha = renderer.getClearAlpha();
   const pixels = new Uint8Array(sizePx * sizePx * 4);
   try {
-    renderer.setRenderTarget(target);
-    renderer.render(scene, new OrthographicCamera(-1, 1, 1, -1, 0, 1));
-    renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, pixels);
+    keepRendererState(renderer, () => {
+      renderer.setRenderTarget(target);
+      renderer.render(scene, new OrthographicCamera(-1, 1, 1, -1, 0, 1));
+      renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, pixels);
+    });
     return { ok: true, value: new Uint8ClampedArray(pixels.buffer) };
   } catch (error) {
     return { ok: false, error: { code: 'internal', message: 'The bake could not be dilated.', detail: error instanceof Error ? error.message : String(error) } };
   } finally {
-    renderer.setRenderTarget(previousTarget);
-    renderer.setClearColor(previousClearColor, previousClearAlpha);
     target.dispose();
     source.dispose();
     material.dispose();

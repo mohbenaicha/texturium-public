@@ -3,11 +3,8 @@ import {
   DataTexture,
   HalfFloatType,
   LinearFilter,
-  Mesh,
   NearestFilter,
-  OrthographicCamera,
   RGBAFormat,
-  Scene,
   type ShaderMaterial,
   SRGBColorSpace,
   UnsignedByteType,
@@ -21,15 +18,15 @@ import type { AtlasRecord, CameraRecord } from '../capture/captureTypes';
 import type { EngineError, Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import { decideAuxSkip, markUsableAsCovered } from './auxSkipRule';
-import { buildDepthMaps } from './buildDepthMaps';
 import type { CoreResources } from './buildCoreResources';
-import { buildReachMaps } from './buildReachMaps';
+import { createAuxViewInputs } from './createAuxViewInputs';
+import { createUvStage } from './createUvStage';
 import { computeTileDestination } from './computeTileDestination';
-import { createCameraUniforms, createSkipCoverageUniforms } from './layerUniforms';
+import { createSkipCoverageUniforms } from './layerUniforms';
 import { readTileSquarePx } from './cameraTile';
 import { createImageCursor, type ImageSource } from './imageSource';
 import { readTileBottomUp } from './readTileBottomUp';
-import { AUX_BASE_SIZE_PX, AUX_VIEW_WEIGHT, SHARPNESS_EXPONENT } from './reprojectParams';
+import { AUX_BASE_SIZE_PX, AUX_VIEW_WEIGHT } from './reprojectParams';
 import auxViewFragment from './shaders/auxView.frag.glsl?raw';
 import coreCoverageFragment from './shaders/coreCoverage.frag.glsl?raw';
 import { createUvMaterial } from './uvPassMaterial';
@@ -54,7 +51,8 @@ interface AuxBaseOptions {
 }
 
 const FLAGS_LEDGER_NAME = 'aux flags (transient)';
-const VIEW_LEDGER_NAMES = ['aux tile (transient)', 'aux depth (transient)', 'aux reach (transient)'];
+const MAP_LEDGER_NAMES = { depth: 'aux depth (transient)', reach: 'aux reach (transient)' };
+const VIEW_LEDGER_NAMES = ['aux tile (transient)', MAP_LEDGER_NAMES.depth, MAP_LEDGER_NAMES.reach];
 
 // The aux views that have an image, grouped by image (in the order the images first appear) so each image is opened once.
 const orderByImage = (cameras: CameraRecord[]): CameraRecord[] => {
@@ -107,11 +105,7 @@ export async function accumulateAuxBase(
   ledger.track('aux base', { width: sizePx, height: sizePx, format: 'RGBA16F' });
   ledger.track(FLAGS_LEDGER_NAME, { width: sizePx, height: sizePx, format: 'RGBA8' });
 
-  const scene = new Scene();
-  const mesh = new Mesh(geometry, undefined);
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const stage = createUvStage(geometry);
   const previousTarget = renderer.getRenderTarget();
   const previousClearColor = renderer.getClearColor(new Color());
   const previousClearAlpha = renderer.getClearAlpha();
@@ -119,10 +113,9 @@ export async function accumulateAuxBase(
   const flagBytes = new Uint8Array(sizePx * sizePx * 4);
 
   const draw = (material: ShaderMaterial, target: WebGLRenderTarget, clear: boolean): void => {
-    mesh.material = material;
     renderer.setRenderTarget(target);
     if (clear) renderer.clear();
-    renderer.render(scene, camera);
+    stage.draw(renderer, material);
   };
   const readFlags = (): Uint8Array => {
     renderer.readRenderTargetPixels(flags, 0, 0, sizePx, sizePx, flagBytes);
@@ -162,14 +155,12 @@ export async function accumulateAuxBase(
       const bitmap = image.value;
       const owned: { dispose(): void }[] = [];
       try {
-        const depth = buildDepthMaps(renderer, geometry, [record], core.mapSizePx, ledger, {}, 'aux depth (transient)');
-        if (!depth.ok) {
-          failure = depth;
+        const inputs = createAuxViewInputs(renderer, geometry, record, core.mapSizePx, ledger, MAP_LEDGER_NAMES);
+        if (!inputs.ok) {
+          failure = inputs;
           break;
         }
-        owned.push(depth.value.texture);
-        const reach = buildReachMaps(depth.value.layers, core.mapSizePx, ledger, 'aux reach (transient)');
-        owned.push(reach);
+        owned.push(inputs.value);
 
         // The tile is padded back to the camera's full square (n_a, scaled to the returned image) so its uv covers the whole tile.
         const squarePx = readTileSquarePx(record, atlases);
@@ -187,11 +178,10 @@ export async function accumulateAuxBase(
         ledger.track('aux tile (transient)', { width: tilePx, height: tilePx, format: 'RGBA8' });
 
         const uniforms: Record<string, IUniform> = {
-          ...createCameraUniforms([record], depth.value.texture, reach, core.mapSizePx),
+          ...inputs.value.uniforms,
           uAuxTile: { value: tile },
           uTileSize: { value: tilePx },
           uAuxWeight: { value: AUX_VIEW_WEIGHT },
-          uSharp: { value: SHARPNESS_EXPONENT },
           uFlagOnly: { value: 1 },
         };
         const flagMaterial = createUvMaterial(auxViewFragment, uniforms, false);

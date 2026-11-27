@@ -1,27 +1,13 @@
-import {
-  Color,
-  Mesh,
-  NearestFilter,
-  OrthographicCamera,
-  RGBAFormat,
-  RedFormat,
-  Scene,
-  UnsignedByteType,
-  WebGLRenderTarget,
-  type BufferGeometry,
-  type IUniform,
-  type ShaderMaterial,
-  type WebGLRenderer,
-} from 'three';
+import { NearestFilter, RGBAFormat, RedFormat, UnsignedByteType, WebGLRenderTarget, type BufferGeometry, type IUniform, type WebGLRenderer } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
 import type { EngineError, Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import type { RigCameraRecord } from '../rig/rigTypes';
-import { buildDepthMaps } from './buildDepthMaps';
 import type { CoreResources } from './buildCoreResources';
-import { buildReachMaps } from './buildReachMaps';
-import { createCameraUniforms, createLayerUniforms } from './layerUniforms';
-import { SHARPNESS_EXPONENT } from './reprojectParams';
+import { createAuxViewInputs } from './createAuxViewInputs';
+import { createUvStage } from './createUvStage';
+import { keepRendererState } from './keepRendererState';
+import { createLayerUniforms } from './layerUniforms';
 import auxViewFragment from './shaders/auxView.frag.glsl?raw';
 import coreCoverageFragment from './shaders/coreCoverage.frag.glsl?raw';
 import { createUvMaterial } from './uvPassMaterial';
@@ -38,7 +24,8 @@ interface ViewCoverageOptions {
   format: 'R8' | 'RGBA8'; // R8 when the target is only sampled, RGBA8 when it is read back
 }
 
-const VIEW_LEDGER_NAMES = ['coverage view depth (transient)', 'coverage view reach (transient)'];
+const MAP_LEDGER_NAMES = { depth: 'coverage view depth (transient)', reach: 'coverage view reach (transient)' };
+const VIEW_LEDGER_NAMES = [MAP_LEDGER_NAMES.depth, MAP_LEDGER_NAMES.reach];
 
 const aborted: Result<never> = { ok: false, error: { code: 'aborted', message: 'The coverage pass was cancelled.' } };
 
@@ -75,75 +62,57 @@ export function renderViewCoverage(
   });
   ledger.track(options.ledgerName, { width: sizePx, height: sizePx, format: options.format });
 
-  const scene = new Scene();
-  const mesh = new Mesh(geometry, undefined);
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const previousTarget = renderer.getRenderTarget();
-  const previousClearColor = renderer.getClearColor(new Color());
-  const previousClearAlpha = renderer.getClearAlpha();
-  const previousAutoClear = renderer.autoClear;
-
-  const draw = (material: ShaderMaterial): void => {
-    mesh.material = material;
-    renderer.render(scene, camera);
-  };
+  const stage = createUvStage(geometry);
 
   let failure: Result<never> | undefined;
   try {
-    renderer.autoClear = false;
-    renderer.setClearColor(0x000000, 0);
-    renderer.setRenderTarget(target);
-    renderer.clear();
+    keepRendererState(renderer, () => {
+      renderer.autoClear = false;
+      renderer.setClearColor(0x000000, 0);
+      renderer.setRenderTarget(target);
+      renderer.clear();
 
-    const coreMaterial = createUvMaterial(coreCoverageFragment, createLayerUniforms(core), false);
-    try {
-      draw(coreMaterial);
-    } finally {
-      coreMaterial.dispose();
-    }
-
-    for (let k = 0; k < auxCameras.length; k += 1) {
-      if (hooks.signal?.aborted) {
-        failure = aborted;
-        break;
-      }
-      const record = auxCameras[k]!;
-      const owned: { dispose(): void }[] = [];
+      const coreMaterial = createUvMaterial(coreCoverageFragment, createLayerUniforms(core), false);
       try {
-        const depth = buildDepthMaps(renderer, geometry, [record], core.mapSizePx, ledger, {}, VIEW_LEDGER_NAMES[0]);
-        if (!depth.ok) {
-          failure = depth;
+        stage.draw(renderer, coreMaterial);
+      } finally {
+        coreMaterial.dispose();
+      }
+
+      for (let k = 0; k < auxCameras.length; k += 1) {
+        if (hooks.signal?.aborted) {
+          failure = aborted;
           break;
         }
-        owned.push(depth.value.texture);
-        const reach = buildReachMaps(depth.value.layers, core.mapSizePx, ledger, VIEW_LEDGER_NAMES[1]);
-        owned.push(reach);
-        const uniforms: Record<string, IUniform> = {
-          ...createCameraUniforms([record], depth.value.texture, reach, core.mapSizePx),
-          uAuxTile: { value: null },
-          uTileSize: { value: 1 },
-          uAuxWeight: { value: 0 },
-          uSharp: { value: SHARPNESS_EXPONENT },
-          uFlagOnly: { value: 1 },
-        };
-        const material = createUvMaterial(auxViewFragment, uniforms, false);
-        owned.push(material);
-        renderer.setRenderTarget(target); // buildDepthMaps restores the previous target, which is this one
-        draw(material);
-      } finally {
-        for (const resource of owned) resource.dispose();
-        for (const name of VIEW_LEDGER_NAMES) ledger.untrack(name);
+        const record = auxCameras[k]!;
+        const owned: { dispose(): void }[] = [];
+        try {
+          const inputs = createAuxViewInputs(renderer, geometry, record, core.mapSizePx, ledger, MAP_LEDGER_NAMES);
+          if (!inputs.ok) {
+            failure = inputs;
+            break;
+          }
+          owned.push(inputs.value);
+          const uniforms: Record<string, IUniform> = {
+            ...inputs.value.uniforms,
+            uAuxTile: { value: null },
+            uTileSize: { value: 1 },
+            uAuxWeight: { value: 0 },
+            uFlagOnly: { value: 1 },
+          };
+          const material = createUvMaterial(auxViewFragment, uniforms, false);
+          owned.push(material);
+          renderer.setRenderTarget(target); // buildDepthMaps restores the previous target, which is this one
+          stage.draw(renderer, material);
+        } finally {
+          for (const resource of owned) resource.dispose();
+          for (const name of VIEW_LEDGER_NAMES) ledger.untrack(name);
+        }
+        hooks.onProgress?.({ phase: 'Computing coverage', fraction: (k + 1) / auxCameras.length });
       }
-      hooks.onProgress?.({ phase: 'Computing coverage', fraction: (k + 1) / auxCameras.length });
-    }
+    });
   } catch (error) {
     failure = failedWith(error);
-  } finally {
-    renderer.setRenderTarget(previousTarget);
-    renderer.setClearColor(previousClearColor, previousClearAlpha);
-    renderer.autoClear = previousAutoClear;
   }
 
   if (failure) {

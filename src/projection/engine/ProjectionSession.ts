@@ -7,6 +7,7 @@ import { resolveMaxAngleDeg } from './reproject/maxAngle';
 import { BrushMapStore } from './session/brushMapStore';
 import type { SessionParts } from './session/createSession';
 import { LayerWeightState, type LayerDrag } from './session/layerWeightState';
+import { LiveDisplay } from './session/liveDisplay';
 import { SET_KIND_POLICY, stampOpFor, type SetKind, type SetPolicy } from './session/setPolicy';
 import { ResidentGpuSet } from './session/residentGpuSet';
 import { createSessionEvents, type SessionEvents } from './session/sessionEvents';
@@ -34,7 +35,7 @@ const MAX_PREVIEW_PX = 1024;
 
 // The resident projection set: live blend, layer values, brush maps with undo, bake, debug view, export and rebuild
 // (specs/projection/engine/contracts.md). Create it with createSession; dispose it before dropping it.
-// The facade: layer weights, brush maps, the GPU set and the phase each have an owner (architecture.md, "Session collaborators");
+// The facade: layer weights, brush maps, the GPU set, what is shown of it and the phase each have an owner (architecture.md, "Session collaborators");
 // what stays here is the public API, the order of an edit (values, material, mirror, undo), bake, export, events and dispose.
 export class ProjectionSession {
   private readonly renderer: WebGLRenderer;
@@ -50,6 +51,7 @@ export class ProjectionSession {
   private readonly brush: BrushMapStore;
   private readonly undoStack: UndoStack;
   private readonly gpuSet: ResidentGpuSet;
+  private readonly display: LiveDisplay;
   private strokeOpen = false;
   private touched = new Map<string, TileKey>();
   private rebuildInFlight: Promise<Result<void>> | undefined;
@@ -63,7 +65,8 @@ export class ProjectionSession {
     this.policy = SET_KIND_POLICY[this.kind];
     this.maxAngleDeg = resolveMaxAngleDeg(parts.set.maxAngleDeg);
     this.gpuSet = new ResidentGpuSet({ renderer: parts.renderer, geometry: parts.geometry, cameras: parts.set.cameras, atlases: parts.set.atlases, images: parts.images, gpu: parts.gpu, ledger: parts.ledger, cutCos: parts.cutCos, policy: this.policy, ...(this.policy.upload === 'palette-snap' ? { palette: parts.set.palette ?? [] } : {}) });
-    if (this.policy.underlay && parts.underlay) this.gpuSet.setUnderlay(parts.underlay);
+    this.display = new LiveDisplay(this.gpuSet, { renderer: parts.renderer, geometry: parts.geometry, cameras: parts.set.cameras, ledger: parts.ledger, cutCos: parts.cutCos });
+    if (this.policy.underlay && parts.underlay) this.display.setUnderlay(parts.underlay);
     this.weights = new LayerWeightState(parts.set.layerValues, parts.set.cameras.slice(0, LAYER_COUNT).map((camera) => camera.imageIndex !== null), this.policy.maxActiveLayers);
     this.brush = new BrushMapStore(() => this.gpuSet.brushMaps, parts.gpu.brush.mapSizePx, parts.brushTiles);
     this.undoStack = new UndoStack(this.brush);
@@ -78,7 +81,7 @@ export class ProjectionSession {
 
   // What the viewport shows on the model now: the live blend, or the debug view while it is on.
   get displayMaterial(): ShaderMaterial {
-    return this.gpuSet.displayMaterial;
+    return this.display.material;
   }
 
   // Mode R16: the material that shows every texel layer `layer` can see at one brightness, for the viewport's flash. Owned by the
@@ -86,7 +89,7 @@ export class ProjectionSession {
   layerCoverageMaterial(layer: number): Result<ShaderMaterial> {
     const blocked = this.lifecycle.checkUsable() ?? this.checkLayer(layer);
     if (blocked) return blocked;
-    return { ok: true, value: this.gpuSet.layerCoverageMaterial(layer) };
+    return { ok: true, value: this.display.layerCoverageMaterial(layer) };
   }
 
   // R54: counts the changes that can alter a layer's weights (stamps, drags, undo and redo steps, resets, rolled-back edits); a caller that
@@ -103,7 +106,7 @@ export class ProjectionSession {
     if (!Number.isInteger(sizePx) || sizePx < MIN_PREVIEW_PX || sizePx > MAX_PREVIEW_PX) {
       return engineFailure('internal', `A weight preview is ${MIN_PREVIEW_PX} to ${MAX_PREVIEW_PX} px wide.`);
     }
-    return this.gpuSet.layerWeightShare(layer, sizePx);
+    return this.display.layerWeightShare(layer, sizePx);
   }
 
   getSnapshot(): SessionSnapshot {
@@ -186,8 +189,8 @@ export class ProjectionSession {
   setDebugProjection(on: boolean): Result<void> {
     const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
-    const changed = this.gpuSet.debugOn !== on;
-    const result = this.gpuSet.setDebug(on);
+    const changed = this.display.debugOn !== on;
+    const result = this.display.setDebug(on);
     if (result.ok && changed) this.publish(); // R57: setDebug(true) has switched the existing view off
     return result;
   }
@@ -197,11 +200,11 @@ export class ProjectionSession {
   setMaskOpacity(value: number): Result<void> {
     const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
-    if (!this.policy.underlay || !this.gpuSet.hasUnderlay || !Number.isFinite(value)) return OK;
+    if (!this.policy.underlay || !this.display.hasUnderlay || !Number.isFinite(value)) return OK;
     const next = Math.min(1, Math.max(0, value));
     if (next === this.maskOpacity) return OK;
     this.maskOpacity = next;
-    this.gpuSet.setMaskOpacity(next);
+    this.display.setMaskOpacity(next);
     this.publish();
     return OK;
   }
@@ -217,16 +220,16 @@ export class ProjectionSession {
     this.maxAngleDeg = next;
     this.maxAngleUnexported = true;
     this.revision += 1;
-    this.gpuSet.setMaxAngle(next);
+    this.display.setMaxAngle(next);
     this.publish();
     return OK;
   }
 
-  // R33: see ResidentGpuSet.coverageMask. The snapshot is not republished, as before.
+  // R33: see LiveDisplay.coverageMask. The snapshot is not republished, as before.
   async coverageMask(sizePx: number): Promise<Result<ImageBitmap>> {
     const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
-    return this.gpuSet.coverageMask(sizePx);
+    return this.display.coverageMask(sizePx);
   }
 
   // R56: the one resident start image (RGBA8 in UV space, any square size, row 0 is v = 0), or null for none. Every bake and the existing view (R57) read it
@@ -235,7 +238,7 @@ export class ProjectionSession {
     const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
     if (image !== null && image.width !== image.height) return engineFailure('internal', 'The start image must be square.');
-    const set = this.gpuSet.existing.setStart(image?.data ?? null, image?.width ?? 0);
+    const set = this.display.setStart(image?.data ?? null, image?.width ?? 0);
     if (set.ok) this.publish();
     return set;
   }
@@ -244,7 +247,7 @@ export class ProjectionSession {
   setExistingLabels(input: ExistingLabelsInput | null): Result<void> {
     const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
-    const set = this.gpuSet.existing.setLabels(input === null ? null : { labels: input.labels, palette: input.palette }, input === null ? 0 : Math.round(Math.sqrt(input.labels.length)));
+    const set = this.display.setLabels(input === null ? null : { labels: input.labels, palette: input.palette }, input === null ? 0 : Math.round(Math.sqrt(input.labels.length)));
     if (set.ok) this.publish();
     return set;
   }
@@ -253,8 +256,8 @@ export class ProjectionSession {
   setExistingView(on: boolean): Result<void> {
     const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
-    if (on === this.gpuSet.existing.isOn || (on && this.gpuSet.debugOn)) return OK; // the debug view replaces the blend this draws on
-    this.gpuSet.existing.setOn(on);
+    if (on === this.display.existingOn || (on && this.display.debugOn)) return OK; // the debug view replaces the blend this draws on
+    this.display.setExistingView(on);
     this.publish();
     return OK;
   }
@@ -266,7 +269,7 @@ export class ProjectionSession {
     try {
       const signal = options.signal ? AbortSignal.any([options.signal, this.stopBake.signal]) : this.stopBake.signal;
       const hooks: ProgressHooks = { onProgress: (update) => this.events.emitProgress(update), signal };
-      const baked = await this.gpuSet.bake(this.weights.values.v, options.sizePx, hooks, { ...(options.fill === undefined ? {} : { fill: options.fill }), ...(options.hiddenTexels === undefined ? {} : { hiddenTexels: options.hiddenTexels }) });
+      const baked = await this.gpuSet.bake(this.weights.values.v, options.sizePx, hooks, { ...(options.fill === undefined ? {} : { fill: options.fill }), ...(options.hiddenTexels === undefined ? {} : { hiddenTexels: options.hiddenTexels }) }, this.display.startAtSize(options.sizePx) ?? undefined);
       return this.lifecycle.is('disposed') ? this.abortedError() : baked;
     } catch (error) {
       return this.lifecycle.is('disposed') ? this.abortedError() : engineFailure('internal', 'The bake failed.', error);
@@ -307,6 +310,7 @@ export class ProjectionSession {
     this.publish();
     // dispose() cancels the build, so it stops before it opens the next image
     const signal = hooks.signal ? AbortSignal.any([hooks.signal, this.stopBake.signal]) : this.stopBake.signal;
+    this.display.releaseForRebuild(); // before the GPU set it was made from is freed
     const built = await this.gpuSet.buildReplacement(this.brush.listTiles(), { ...hooks, signal, onProgress: (update) => { hooks.onProgress?.(update); this.events.emitProgress(update); } });
     if (!built.ok) {
       this.events.emitError(built.error); // nothing is delivered once dispose() has closed the events
@@ -317,6 +321,7 @@ export class ProjectionSession {
       return this.abortedError();
     }
     this.gpuSet.adopt(built.value);
+    this.display.refreshAfterRebuild();
     this.syncMaterial();
     this.lifecycle.finishRebuild();
     this.publish();
@@ -331,7 +336,9 @@ export class ProjectionSession {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.stopBake.abort();
     this.dropOpenStroke();
+    this.display.releaseForRebuild(); // the debug view goes before the GPU set, the rest of the display after it
     this.gpuSet.dispose();
+    this.display.dispose();
     this.lifecycle.close();
     this.events.update({ phase: 'disposed', memoryMiB: this.gpuSet.memoryMiB, debugOn: false });
     this.events.close();
@@ -452,7 +459,7 @@ export class ProjectionSession {
     return {
       kind: this.kind,
       maxActiveLayers: this.policy.maxActiveLayers,
-      underlay: this.policy.underlay && this.gpuSet.hasUnderlay,
+      underlay: this.policy.underlay && this.display.hasUnderlay,
       maskOpacity: this.maskOpacity,
       maxAngleDeg: this.maxAngleDeg,
       activeLayers: this.weights.active,
@@ -460,9 +467,9 @@ export class ProjectionSession {
       layerValues: this.weights.values,
       canUndo: this.undoStack.canUndo,
       canRedo: this.undoStack.canRedo,
-      debugOn: this.gpuSet.debugOn,
-      existingOn: this.gpuSet.existing.isOn,
-      existingAvailable: this.gpuSet.existing.isAvailable,
+      debugOn: this.display.debugOn,
+      existingOn: this.display.existingOn,
+      existingAvailable: this.display.existingAvailable,
       memoryMiB: this.gpuSet.memoryMiB,
       phase: this.lifecycle.phase,
     };

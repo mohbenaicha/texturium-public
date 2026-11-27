@@ -1,5 +1,4 @@
 import {
-  Color,
   DataArrayTexture,
   DoubleSide,
   FloatType,
@@ -19,6 +18,7 @@ import type { AllocationLedger } from '../budget/allocationLedger';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
+import { keepRendererState } from './keepRendererState';
 import { releaseDataAfterUpload } from './releaseDataAfterUpload';
 import type { RigCameraRecord } from '../rig/rigTypes';
 import depthFragmentShader from './shaders/depth.frag.glsl?raw';
@@ -78,9 +78,6 @@ export function buildDepthMaps(
   ledger.track(TRANSIENT_TARGET_NAME, { width: sizePx, height: sizePx, format: packed ? 'RGBA8' : 'RGBA32F' });
   ledger.track(TRANSIENT_DEPTH_NAME, { width: sizePx, height: sizePx, format: 'D24' });
 
-  const previousTarget = renderer.getRenderTarget();
-  const previousClearColor = renderer.getClearColor(new Color());
-  const previousClearAlpha = renderer.getClearAlpha();
   const floatPixels = new Float32Array(packed ? 0 : sizePx * sizePx * 4);
   const bytePixels = new Uint8Array(packed ? sizePx * sizePx * 4 : 0);
   // One block for all layers; `layers` are views into it, so the CPU copies the reach maps read are not a second copy.
@@ -88,40 +85,40 @@ export function buildDepthMaps(
   const layers: Float32Array[] = [];
   let aborted = false;
   try {
-    renderer.setRenderTarget(target);
-    renderer.setClearColor(0xffffff, 1);
-    cameras.forEach((record, layer) => {
-      if (aborted) return;
-      if (hooks.signal?.aborted) {
-        aborted = true;
-        return;
-      }
-      if (skip[layer]) {
-        layers.push(data.subarray(layer * sizePx * sizePx, (layer + 1) * sizePx * sizePx).fill(1));
-        return;
-      }
-      material.uniforms.uPos!.value = new Vector3().fromArray(record.position);
-      material.uniforms.uFwd!.value = new Vector3().fromArray(record.target).sub(new Vector3().fromArray(record.position)).normalize();
-      material.uniforms.uNear!.value = record.frustum.near;
-      material.uniforms.uFar!.value = record.frustum.far;
-      renderer.clear();
-      renderer.render(scene, orthographicCameraFromRecord(record));
-      const depth = data.subarray(layer * sizePx * sizePx, (layer + 1) * sizePx * sizePx);
-      if (packed) {
-        renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, bytePixels);
-        for (let i = 0; i < depth.length; i += 1) {
-          depth[i] = ((bytePixels[i * 4]! << 16) | (bytePixels[i * 4 + 1]! << 8) | bytePixels[i * 4 + 2]!) / PACKED_MAX;
+    keepRendererState(renderer, () => {
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(0xffffff, 1);
+      cameras.forEach((record, layer) => {
+        if (aborted) return;
+        if (hooks.signal?.aborted) {
+          aborted = true;
+          return;
         }
-      } else {
-        renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, floatPixels);
-        for (let i = 0; i < depth.length; i += 1) depth[i] = floatPixels[i * 4]!;
-      }
-      layers.push(depth);
-      hooks.onProgress?.({ phase: 'Rendering depth maps', fraction: (layer + 1) / cameras.length });
+        if (skip[layer]) {
+          layers.push(data.subarray(layer * sizePx * sizePx, (layer + 1) * sizePx * sizePx).fill(1));
+          return;
+        }
+        material.uniforms.uPos!.value = new Vector3().fromArray(record.position);
+        material.uniforms.uFwd!.value = new Vector3().fromArray(record.target).sub(new Vector3().fromArray(record.position)).normalize();
+        material.uniforms.uNear!.value = record.frustum.near;
+        material.uniforms.uFar!.value = record.frustum.far;
+        renderer.clear();
+        renderer.render(scene, orthographicCameraFromRecord(record));
+        const depth = data.subarray(layer * sizePx * sizePx, (layer + 1) * sizePx * sizePx);
+        if (packed) {
+          renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, bytePixels);
+          for (let i = 0; i < depth.length; i += 1) {
+            depth[i] = ((bytePixels[i * 4]! << 16) | (bytePixels[i * 4 + 1]! << 8) | bytePixels[i * 4 + 2]!) / PACKED_MAX;
+          }
+        } else {
+          renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, floatPixels);
+          for (let i = 0; i < depth.length; i += 1) depth[i] = floatPixels[i * 4]!;
+        }
+        layers.push(depth);
+        hooks.onProgress?.({ phase: 'Rendering depth maps', fraction: (layer + 1) / cameras.length });
+      });
     });
   } finally {
-    renderer.setRenderTarget(previousTarget);
-    renderer.setClearColor(previousClearColor, previousClearAlpha);
     target.dispose();
     material.dispose();
     ledger.untrack(TRANSIENT_TARGET_NAME);
