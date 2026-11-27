@@ -222,6 +222,21 @@ describe('deleting a set', () => {
     expect((await store.loadSet('set-1')).ok).toBe(true);
   });
 
+  it('R3 when a set file will not go, deleteSet returns the failure and keeps the record, its tiles and its listing', async () => {
+    const { store, blobs } = await storeWithProject();
+    await store.saveSet('id-1', sampleNewSet('set-1'));
+    await store.writeBlob('id-1', 'sets/set-1/images/0', bytes(1));
+    await store.saveBrushTiles('set-1', [brushTile(0, 0, 0, 5)]);
+    blobs.failNextWrite('quota-exceeded');
+    const deleted = await store.deleteSet('set-1');
+    expect(!deleted.ok && deleted.error.code).toBe('quota-exceeded');
+    expect((await store.loadSet('set-1')).ok).toBe(true);
+    const tiles = await store.loadBrushTiles('set-1');
+    expect(tiles.ok && tiles.value).toHaveLength(1);
+    const project = await store.loadProject('id-1');
+    expect(project.ok && project.value.setIds).toEqual(['set-1']);
+  });
+
   it('R3 deleting a set that is not there succeeds', async () => {
     const { store } = await storeWithProject();
     expect(await store.deleteSet('nope')).toEqual({ ok: true, value: undefined });
