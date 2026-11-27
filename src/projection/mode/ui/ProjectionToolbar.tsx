@@ -4,6 +4,7 @@ import type { BakeResult, EngineError, Result } from '../../engine';
 import { Button, Spinner, Toggle } from '../../../ui-kit';
 import type { ModeSession } from '../modeSession';
 import { modeStore, type ModeState } from '../modeStore';
+import { SET_KIND_WORDING } from '../setKindWording';
 import { useSessionSnapshot } from '../useSessionSnapshot';
 import { BrushSliders } from './BrushSliders';
 import { MaskOpacitySlider } from './MaskOpacitySlider';
@@ -33,9 +34,7 @@ interface ProjectionToolbarProps {
   locked?: boolean; // the app is leaving for another view: every button is off, like during Exit
 }
 
-const FILL_GAPS_MASK_HINT = 'Extends the current masks to all metal-roughness map areas that are visible but not covered by a mask.';
 const DEBUG_ON_HINT = 'Turn off Debug view to see it.'; // the debug view replaces the blend the existing view draws on (mode R39)
-const FILL_GAPS_ALBEDO_HINT = 'Fills visible areas no camera reaches from the surface around them. Off keeps the existing texture there.';
 const PROGRESS_FALLBACK = { rebuilding: 'Rebuilding graphics', baking: 'Baking' } as const;
 
 // R6-R8, R13, R14, R26, R28, R29: the floating toolbar, a column of compact rows at the bottom right of the free part of the viewport (layout in ProjectionToolbar.css).
@@ -51,7 +50,7 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
   const [baking, setBaking] = useState(false);
   const [fillGaps, setFillGaps] = useState(false); // mode R40: off at every entry, never kept
 
-  const isMask = snapshot.kind === 'mask';
+  const wording = SET_KIND_WORDING[snapshot.kind];
   const phase = snapshot.phase;
   // R30: from the click on Exit or Bake until the app has handled it, nothing may edit (the app is about to save and dispose the session).
   const locked = appLocked || exiting || baking || phase === 'baking';
@@ -145,14 +144,14 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
         <div className="projection-toolbar__row">
           <span className="projection-toolbar__label">Blend mode</span>
           <ModeIndicator mode={mode} onChange={() => state.toggleMode()} disabled={locked} />
-          {isMask && <span className="projection-toolbar__badge">Mask</span>}
+          {wording.badge !== null && <span className="projection-toolbar__badge">{wording.badge}</span>}
         </div>
         <OperationToggle mode={mode} operation={operation} kind={snapshot.kind} onSelect={(next) => state.selectOperation(next)} disabled={!editable} />
         {/* R6: Layer mode keeps this space (the same rows, unseen and out of reach), so the toolbar does not change height when the mode does. */}
         <div className="projection-toolbar__sliders" {...(mode === 'brush' ? {} : { 'data-placeholder': '', 'aria-hidden': true, inert: true })}>
           <BrushSliders brush={brush} kind={snapshot.kind} onChange={(patch) => state.setBrush(patch)} disabled={!editable || mode !== 'brush'} />
         </div>
-        {isMask && <MaskOpacitySlider opacity={snapshot.maskOpacity} hasUnderlay={snapshot.underlay} onChange={changeMaskOpacity} disabled={!editable} />}
+        {wording.hasMaskOpacity && <MaskOpacitySlider opacity={snapshot.maskOpacity} hasUnderlay={snapshot.underlay} onChange={changeMaskOpacity} disabled={!editable} />}
         {/* R38: the same place, a different value per mode; keyed so a drag in one never carries into the other. */}
         {mode === 'brush' ? (
           <MaxAngleSlider key="brush" appliesTo="brush" degrees={brush.maxAngleDeg} onChange={(maxAngleDeg) => state.setBrush({ maxAngleDeg })} disabled={!editable} />
@@ -161,14 +160,14 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
         )}
         <Toggle label="Debug view" hint="Colours each projection layer so you can see which one covers where." checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} dense />
         <Toggle
-          label={isMask ? 'Existing masks' : 'Existing texture'}
-          hint={snapshot.debugOn ? DEBUG_ON_HINT : snapshot.existingAvailable ? (isMask ? 'Shows the current masks where no camera reaches. The bake is not affected.' : 'Shows the current texture where no camera reaches. The bake is not affected.') : isMask ? 'There are no masks yet.' : 'There is no existing texture.'}
+          label={wording.existingLabel}
+          hint={snapshot.debugOn ? DEBUG_ON_HINT : snapshot.existingAvailable ? wording.existingShownHint : wording.existingMissingHint}
           checked={snapshot.existingOn}
           onChange={changeExisting}
           disabled={!editable || !snapshot.existingAvailable || snapshot.debugOn}
           dense
         />
-        <Toggle label="Fill gaps" hint={isMask ? FILL_GAPS_MASK_HINT : FILL_GAPS_ALBEDO_HINT} checked={fillGaps} onChange={setFillGaps} disabled={!editable} dense />
+        <Toggle label="Fill gaps" hint={wording.fillGapsHint} checked={fillGaps} onChange={setFillGaps} disabled={!editable} dense />
         <div className="projection-toolbar__actions">
           <Button disabled={!editable} onClick={() => setResetOpen(true)}>
             Reset
@@ -177,7 +176,7 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
             Exit
           </Button>
           <Button variant="primary" disabled={!editable} loading={baking} onClick={() => void bake()}>
-            {isMask ? 'Bake masks' : 'Bake'}
+            {wording.bakeLabel}
           </Button>
         </div>
         {working && (
