@@ -2,6 +2,7 @@ import type { NewProjectInput, ProjectStore } from '../ProjectStore';
 import { EDITED_MODEL_PREFIX, MODEL_BLOB_KEY, THUMBNAIL_MARKER } from '../records/blobKeys';
 import { isRawRecord } from '../records/fieldReaders';
 import { SCHEMA_TOO_OLD_MESSAGE, isTooOldProjectRecord, migrateProjectRecord } from '../records/migrateProjectRecord';
+import { dropOwnedFiles } from '../records/projectFiles';
 import { PROJECT_SCHEMA_VERSION, normalizeProjectName, summarizeProject, type ProjectRecord, type ProjectSummary } from '../records/projectRecords';
 import { StoreAbort, storeFailure } from '../storeError';
 import { readProjectOrAbort, storeSucceeded, timestampOf, type StoreContext } from './storeContext';
@@ -122,15 +123,12 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
     async replaceProjectModel(id, model) {
       let replacedKey = '';
       let originalKey: string | undefined;
-      let removedLabelsKey: string | undefined;
-      let removedBaseKeys: string[] = [];
+      let removedKeys: string[] = [];
       const updated = await database.run(['projects'], 'readwrite', async (tx) => {
         const stored = await readProjectOrAbort(tx, id);
         replacedKey = stored.modelBlobKey;
         originalKey = model.originalModelBlobKey === undefined ? stored.originalModelBlobKey : (model.originalModelBlobKey ?? undefined);
-        if (model.slots !== 'keep') removedLabelsKey = stored.masks?.labelsBlobKey; // mask-mode R26: new UVs make the masks record meaningless
-        if (model.slots !== 'keep') removedBaseKeys = (stored.normalRecipes ?? []).map((recipe) => recipe.baseBlobKey); // normal-reauthor R18: the seams belong to the old layout
-        const next: ProjectRecord = {
+        let next: ProjectRecord = {
           ...stored,
           modelBlobKey: model.modelBlobKey,
           mesh: model.mesh,
@@ -139,15 +137,11 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
         };
         if (originalKey === undefined) delete next.originalModelBlobKey;
         else next.originalModelBlobKey = originalKey;
-        if (model.slots !== 'keep') {
-          delete next.masks;
-          delete next.normalRecipes;
-        }
+        if (model.slots !== 'keep') ({ project: next, removedKeys } = dropOwnedFiles(next, (owner, current) => owner.dropForNewUvs?.(current)));
         await tx.put('projects', next);
       });
       if (!updated.ok) return updated;
-      if (removedLabelsKey !== undefined) await blobs.delete(id, removedLabelsKey); // best effort, like the replaced model file
-      for (const baseKey of removedBaseKeys) await blobs.delete(id, baseKey);
+      for (const key of removedKeys) await blobs.delete(id, key); // best effort, like the replaced model file
       const restoring = model.originalModelBlobKey === null;
       const deletable = replacedKey !== model.modelBlobKey && replacedKey !== originalKey && (restoring || replacedKey.startsWith(EDITED_MODEL_PREFIX));
       if (deletable) await blobs.delete(id, replacedKey); // best effort: a file left behind is only wasted space

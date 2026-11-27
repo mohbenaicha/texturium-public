@@ -1,7 +1,6 @@
 import type { ClearSlotsScope, DeletePicturesResult, PictureTarget, ProjectStore } from '../ProjectStore';
-import { NORMALS_PREFIX } from '../records/normalRecipeRecord';
-import { MASKS_PREFIX } from '../records/projectMasksRecord';
 import { pictureBlobKey, type PictureRecord, type SlotRecord } from '../records/pictureRecords';
+import { dropOwnedFiles, PROJECT_FILE_OWNERS } from '../records/projectFiles';
 import type { ProjectRecord } from '../records/projectRecords';
 import { StoreAbort, storeFailure, type StoreResult } from '../storeError';
 import { pictureFileQueueOf } from './pictureFileQueue';
@@ -9,17 +8,10 @@ import { readProjectOrAbort, timestampOf, touchProject, type StoreContext } from
 
 type PictureMethods = Pick<ProjectStore, 'saveGeneratedPicture' | 'applyPicture' | 'clearSlots' | 'deletePictures' | 'sweepOrphanPictures'>;
 
-const PICTURES_PREFIX = 'pictures/';
-
 const slotKey = (slot: { materialIndex: number; channel: string }): string => `${slot.materialIndex}:${slot.channel}`;
 
-/** The project without the recipe of one picture; the list is dropped when it becomes empty (the record reader treats a missing list as none). */
-function withoutNormalRecipe(project: ProjectRecord, pictureId: string): ProjectRecord {
-  if (project.normalRecipes === undefined) return project;
-  const { normalRecipes, ...rest } = project;
-  const remaining = normalRecipes.filter((recipe) => recipe.pictureId !== pictureId);
-  return remaining.length === 0 ? rest : { ...rest, normalRecipes: remaining };
-}
+/** The project without one picture and what goes with it, and the files to delete for it, the picture file first. */
+const dropPicture = (project: ProjectRecord, pictureId: string) => dropOwnedFiles(project, (owner, current) => owner.dropForPicture?.(current, pictureId));
 
 /** Whether the targets are a usable list: at least one, and no material twice. */
 function isUsableTargetList(targets: PictureTarget[]): boolean {
@@ -87,20 +79,17 @@ export function createPictureOperations(context: StoreContext): PictureMethods {
         for (const [index, pictureId] of pictureIds.entries()) {
           const removed = await database.run(['projects'], 'readwrite', async (tx) => {
             const project = await readProjectOrAbort(tx, projectId);
-            const picture = project.pictures.find((candidate) => candidate.id === pictureId);
-            if (!picture) return undefined;
-            const baseKey = project.normalRecipes?.find((recipe) => recipe.pictureId === pictureId)?.baseBlobKey;
-            await touchProject(tx, context, projectId, (current) => withoutNormalRecipe({ ...current, pictures: current.pictures.filter((candidate) => candidate.id !== pictureId), slots: current.slots.filter((slot) => slot.pictureId !== pictureId) }, pictureId));
-            return { pictureKey: picture.blobKey, baseKey };
+            if (!project.pictures.some((candidate) => candidate.id === pictureId)) return undefined;
+            const { removedKeys } = dropPicture(project, pictureId);
+            await touchProject(tx, context, projectId, (current) => dropPicture(current, pictureId).project);
+            return removedKeys;
           });
           if (!removed.ok) return { ok: false, error: removed.error, deleted };
           if (removed.value !== undefined) {
             deleted += 1; // the record is gone, so the picture is deleted; a file that will not go is swept as a stray on the next open
-            const fileRemoved = await blobs.delete(projectId, removed.value.pictureKey);
-            if (!fileRemoved.ok) return { ok: false, error: fileRemoved.error, deleted };
-            if (removed.value.baseKey !== undefined) {
-              const baseRemoved = await blobs.delete(projectId, removed.value.baseKey);
-              if (!baseRemoved.ok) return { ok: false, error: baseRemoved.error, deleted };
+            for (const key of removed.value) {
+              const fileRemoved = await blobs.delete(projectId, key);
+              if (!fileRemoved.ok) return { ok: false, error: fileRemoved.error, deleted };
             }
           }
           onProgress?.(index + 1, pictureIds.length);
@@ -113,15 +102,14 @@ export function createPictureOperations(context: StoreContext): PictureMethods {
       pictureFileQueueOf(blobs).run(async () => {
         const loaded = await database.run(['projects'], 'readonly', (tx) => readProjectOrAbort(tx, projectId));
         if (!loaded.ok) return loaded;
-        let keys: string[];
+        const keys: string[] = [];
         try {
-          keys = [...(await blobs.list(projectId, PICTURES_PREFIX)), ...(await blobs.list(projectId, MASKS_PREFIX)), ...(await blobs.list(projectId, NORMALS_PREFIX))];
+          // every folder is listed before anything is deleted
+          for (const owner of PROJECT_FILE_OWNERS) for (const key of await blobs.list(projectId, owner.prefix)) keys.push(key);
         } catch {
           return storeFailure('storage-unavailable', 'The browser would not list this project\'s files.');
         }
-        const listed = new Set(loaded.value.pictures.map((picture) => picture.blobKey));
-        if (loaded.value.masks !== undefined) listed.add(loaded.value.masks.labelsBlobKey);
-        for (const recipe of loaded.value.normalRecipes ?? []) listed.add(recipe.baseBlobKey);
+        const listed = new Set(PROJECT_FILE_OWNERS.flatMap((owner) => owner.listKeys(loaded.value)));
         let deleted = 0;
         for (const key of keys) {
           if (listed.has(key)) continue;
