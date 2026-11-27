@@ -23,10 +23,10 @@ export {
   type ModelCatalog,
   type ReferenceImage,
   type RunError,
-  type SavedPanelSettings,
   type RunStep,
   type UnwrapState,
 } from './generateStore';
+export { hasSavedSettingChanged, selectSavedSettings, type SavedPanelSettings } from './savedPanelSettings';
 export { createImageGenerator, createPromptEnhancer } from './providers/createProviders';
 export type { GeneratedImage, GenerateRequest, ImageGenerator } from './providers/ImageGenerator';
 export type { PromptEnhancer } from './providers/PromptEnhancer';

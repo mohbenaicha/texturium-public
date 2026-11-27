@@ -11,6 +11,7 @@ import { countUserReferenceSlots } from './catalog/referenceSlots';
 import type { ProviderModelRecord, ResolutionKey } from './catalog/modelTypes';
 import type { CustomPlanRecord, NamedPlanRecord } from './custom/planTypes';
 import type { ProviderErrorCategory } from './providers/providerTypes';
+import type { SavedPanelSettings } from './savedPanelSettings';
 
 export interface ReferenceImage {
   id: string;
@@ -57,26 +58,6 @@ interface SceneState {
   normalPanelOpen?: boolean; // normal-reauthor R3: the normal map's panel is open
   albedoInForce?: AlbedoInForce | null; // normal-map R2, textures R24: the albedo image in force across the model's materials (an override picture, the model's own image, mixed or none); null: not known yet
   sourceIsSquare?: boolean | null; // normal-map R2: whether that one albedo picture is square; null when there is none
-}
-
-/** What the project saves of the panel (R22). */
-export interface SavedPanelSettings {
-  prompt: string;
-  references: ReferenceImage[];
-  provider: Provider | null;
-  modelId: string | null;
-  resolutionKey: ResolutionKey | null;
-  atlasKey: AtlasKey;
-  atlasRender: AtlasRender;
-  tileBorder: boolean;
-  quality: string | null;
-  // Custom R28: left out, the panel keeps what it has (a record saved before Custom existed is read with the defaults by the reader).
-  mode?: GenerateMode;
-  customPlan?: CustomPlanRecord | null;
-  customSetups?: NamedPlanRecord[];
-  // normal-map R1, R5: left out, the panel keeps what it has.
-  channel?: GenerateChannel;
-  normalDetail?: NormalDetail;
 }
 
 export type GenerateMode = 'standard' | 'custom';

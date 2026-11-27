@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { StoreApi } from 'zustand';
-import type { GenerateState, SavedPanelSettings } from '../../generation';
+import { hasSavedSettingChanged, selectSavedSettings, type GenerateState, type SavedPanelSettings } from '../../generation';
 import { createDebouncedSaver, type DebouncedSaver } from '../../projects/autosave/debouncedSaver';
 import { flushOnTabHide } from '../../projects/autosave/flushOnTabHide';
 import { REFERENCE_ORIGINALS_PREFIX, referenceBlobKey, referenceOriginalBlobKey } from '../../projects/records/blobKeys';
@@ -16,24 +16,6 @@ export interface GenerateSettingsSyncOptions {
   onFull: () => void; // the disk is full or unavailable: the app shows the quota warning
   delayMs?: number;
 }
-
-const WATCHED = ['prompt', 'references', 'channel', 'normalDetail', 'provider', 'modelId', 'resolutionKey', 'atlasKey', 'atlasRender', 'tileBorder', 'quality', 'mode', 'customPlan', 'customSetups'] as const;
-const snapshotOf = (state: GenerateState): SavedPanelSettings => ({
-  prompt: state.prompt,
-  references: state.references,
-  channel: state.channel,
-  normalDetail: state.normalDetail,
-  provider: state.provider,
-  modelId: state.modelId,
-  resolutionKey: state.resolutionKey,
-  atlasKey: state.atlasKey,
-  atlasRender: state.atlasRender,
-  tileBorder: state.tileBorder,
-  quality: state.quality,
-  mode: state.mode,
-  customPlan: state.customPlan,
-  customSetups: state.customSetups,
-});
 
 /**
  * Generate R22: fills the panel from the project's saved prompt, references and settings when the project opens (after the model list is set),
@@ -119,7 +101,7 @@ export function useGenerateSettingsSync({ store, projectId, panel, ready, canWri
       saver.current = debounced;
       const stopHideFlush = flushOnTabHide(debounced);
       const stopWatching = panel.subscribe((next, previous) => {
-        if (WATCHED.some((field) => next[field] !== previous[field])) debounced.queue('generate', snapshotOf(next));
+        if (hasSavedSettingChanged(next, previous)) debounced.queue('generate', selectSavedSettings(next));
       });
       stopped = () => {
         stopWatching();

@@ -23,15 +23,21 @@ const DATED_SUFFIXES = [/-\d{4}-\d{2}-\d{2}$/, /-\d{3}$/];
 const GEMINI_TEXT_EXCLUDED = /-(tts|embedding|live|image)(-|$)/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-function roleOf(provider: Provider, id: string): ProviderModelRecord['role'] | null {
-  if (provider === 'openai') {
-    if (id.startsWith('gpt-image-')) return 'image';
-    return KNOWN_MODELS.some((known) => known.provider === 'openai' && known.role === 'vision-text' && known.id === id) ? 'vision-text' : null;
-  }
+// The providers whose list is judged by id. OpenRouter is not one: its models are the registered plug-ins (R48).
+type ListingProvider = Exclude<Provider, 'openrouter'>;
+
+function roleOfOpenAiId(id: string): ProviderModelRecord['role'] | null {
+  if (id.startsWith('gpt-image-')) return 'image';
+  return KNOWN_MODELS.some((known) => known.provider === 'openai' && known.role === 'vision-text' && known.id === id) ? 'vision-text' : null;
+}
+
+function roleOfGeminiId(id: string): ProviderModelRecord['role'] | null {
   if (/image|banana/.test(id)) return id.startsWith('gemini-') ? 'image' : null;
   if (id.startsWith('gemini-') && /(flash|pro)/.test(id) && !GEMINI_TEXT_EXCLUDED.test(id)) return 'vision-text';
   return null;
 }
+
+const ROLE_RULES: Readonly<Record<ListingProvider, (id: string) => ProviderModelRecord['role'] | null>> = { gemini: roleOfGeminiId, openai: roleOfOpenAiId };
 
 // The id without a preview or dated suffix: the plain model a snapshot belongs to.
 function baseIdOf(id: string): string {
@@ -67,11 +73,11 @@ function compareVersions(a: number[], b: number[]): number {
  * shutdown date is today or past (a future date is kept and passed on), drops dated and preview ids whose plain id is also listed, and keeps
  * only the newest version of each family. The input is not changed; the result keeps the list's order.
  */
-export function filterModelIds(provider: Provider, listed: readonly ListedModel[], today: string, requiredGeminiMethod: string | null = GEMINI_IMAGE_METHOD): CandidateModel[] {
+export function filterModelIds(provider: ListingProvider, listed: readonly ListedModel[], today: string, requiredGeminiMethod: string | null = GEMINI_IMAGE_METHOD): CandidateModel[] {
   const allIds = new Set(listed.map((model) => model.id));
   const candidates = new Map<string, CandidateModel & { family: string; version: number[] }>();
   for (const model of listed) {
-    const role = roleOf(provider, model.id);
+    const role = ROLE_RULES[provider](model.id);
     if (role === null || candidates.has(model.id)) continue;
     if (provider === 'gemini' && role === 'image' && requiredGeminiMethod !== null && !(model.methods ?? []).includes(requiredGeminiMethod)) continue;
     const shutdown = typeof model.shutdownDate === 'string' && ISO_DATE.test(model.shutdownDate) ? model.shutdownDate : undefined;
