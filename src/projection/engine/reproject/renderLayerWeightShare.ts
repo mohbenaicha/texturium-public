@@ -1,8 +1,9 @@
-import { Color, Mesh, NearestFilter, NoBlending, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, WebGLRenderTarget, type BufferGeometry, type WebGLRenderer } from 'three';
+import { Mesh, NearestFilter, NoBlending, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, WebGLRenderTarget, type BufferGeometry, type WebGLRenderer } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
 import { engineFailure, type Result } from '../errors';
 import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../rig/rigTypes';
+import { keepRendererState } from './keepRendererState';
 
 const LEDGER_NAME = 'weight preview (transient)';
 
@@ -37,22 +38,19 @@ export async function renderLayerWeightShare(
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   scene.add(mesh);
-  const previousTarget = renderer.getRenderTarget();
-  const previousClearColor = renderer.getClearColor(new Color());
-  const previousClearAlpha = renderer.getClearAlpha();
   const pixels = new Uint8Array(sizePx * sizePx * 4);
   try {
-    material.uniforms.uShareLayer!.value = layer;
-    renderer.setRenderTarget(target);
-    renderer.setClearColor(0x000000, 1);
-    renderer.clear();
-    renderer.render(scene, orthographicCameraFromRecord(camera));
-    renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, pixels);
+    keepRendererState(renderer, () => {
+      material.uniforms.uShareLayer!.value = layer;
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(0x000000, 1);
+      renderer.clear();
+      renderer.render(scene, orthographicCameraFromRecord(camera));
+      renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, pixels);
+    });
   } catch (error) {
     return engineFailure('internal', 'The weight preview could not be drawn.', error);
   } finally {
-    renderer.setRenderTarget(previousTarget);
-    renderer.setClearColor(previousClearColor, previousClearAlpha);
     target.dispose();
     ledger.untrack(LEDGER_NAME);
   }
