@@ -42,7 +42,7 @@ const VIEWS = [[30, 20], [150, 20], [270, 35]]; // azimuth, elevation (degrees) 
 const PREVIEW_PX = 512;
 
 // A ledger that remembers its highest total since resetWatch, so a test can read the transient peak of one call.
-class WatchedLedger extends AllocationLedger {
+export class WatchedLedger extends AllocationLedger {
   private watchedMax = 0;
   override track(...args: Parameters<AllocationLedger['track']>): ReturnType<AllocationLedger['track']> {
     const result = super.track(...args);
@@ -188,7 +188,7 @@ const UV_PASS_FRAGMENT = 'in vec2 vUv; void main() { gl_FragColor = vec4(vUv, 0.
 const UV_PASS_VERTEX = 'out vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const MASK_FRAGMENT = 'in vec2 vUv; uniform sampler2D uMask; void main() { gl_FragColor = vec4(vec3(texture(uMask, vUv).r), 1.0); }';
 
-function previewCamera(geometry: BufferGeometry, azimuthDeg: number, elevationDeg: number): Camera {
+export function previewCamera(geometry: BufferGeometry, azimuthDeg: number, elevationDeg: number): Camera {
   geometry.computeBoundingSphere();
   const sphere = geometry.boundingSphere!;
   const azimuth = (azimuthDeg * Math.PI) / 180;
@@ -202,7 +202,7 @@ function previewCamera(geometry: BufferGeometry, azimuthDeg: number, elevationDe
 }
 
 // Renders the model with one material from one camera. Bytes are sRGB-encoded RGBA; floats are raw RGBA. Rows run bottom-up.
-function renderModel(renderer: WebGLRenderer, geometry: BufferGeometry, material: Material, camera: Camera, asFloat: boolean): Uint8Array | Float32Array {
+export function renderModel(renderer: WebGLRenderer, geometry: BufferGeometry, material: Material, camera: Camera, asFloat: boolean): Uint8Array | Float32Array {
   const target = new WebGLRenderTarget(PREVIEW_PX, PREVIEW_PX, {
     type: asFloat ? FloatType : UnsignedByteType,
     format: RGBAFormat,
