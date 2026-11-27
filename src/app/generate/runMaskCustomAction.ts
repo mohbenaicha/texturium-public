@@ -4,8 +4,10 @@ import type { ProjectionSession } from '../../projection/engine';
 import type { SourceMaterial } from './readAlbedoInForce';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { ImageSizeCaps } from '../buildGenerateInputs';
-import { describeRunError, IMAGE_PREVIEW_SIDE, SAVED_NOT_OPENED, waitForPreviews } from '../generateAction';
+import { SAVED_NOT_OPENED } from '../generateAction';
+import { IMAGE_PREVIEW_SIDE, waitForPreviews } from './collectRunPreviews';
 import type { MaskCustomCheckpoint, MaskCustomDeps, MaskCustomInputs, MaskCustomOutcome, runMaskCustomGenerate } from './runMaskCustomGenerate';
+import { describeRunError } from './trackGenerationRun';
 
 // What Retry needs: the failed run's checkpoint and the run log row that run wrote (mask-generation R22).
 export interface RetryMaskCustomState {

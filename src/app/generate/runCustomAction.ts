@@ -3,10 +3,12 @@ import { countImages, describeGenerateAvailability, describeSheetCaption, type C
 import type { ProjectionSession } from '../../projection/engine';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { ImageSizeCaps } from '../buildGenerateInputs';
-import { describeRunError, IMAGE_PREVIEW_SIDE, SAVED_NOT_OPENED, waitForPreviews } from '../generateAction';
+import { SAVED_NOT_OPENED } from '../generateAction';
 import { buildCustomGenerateInputs } from './buildCustomGenerateInputs';
+import { IMAGE_PREVIEW_SIDE, waitForPreviews } from './collectRunPreviews';
 import type { CustomCheckpoint, CustomGenerateDeps, CustomGenerateInputs, CustomOutcome } from './customTypes';
 import type { runCustomGenerate } from './runCustomGenerate';
+import { describeRunError } from './trackGenerationRun';
 
 // What Retry and Keep without need: the failed run's checkpoint, the run log row it wrote and the images that failed (custom R18, R29).
 export interface RetryCustomState {

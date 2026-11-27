@@ -3,9 +3,11 @@ import { describeGenerateAvailability, findCatalogModel, listAtlasSizes, options
 import type { ProjectionSession } from '../../projection/engine';
 import type { SourceMaterial } from './readAlbedoInForce';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
-import { describeRunError, IMAGE_PREVIEW_SIDE, SAVED_NOT_OPENED, waitForPreviews } from '../generateAction';
+import { SAVED_NOT_OPENED } from '../generateAction';
 import type { ImageSizeCaps } from '../buildGenerateInputs';
+import { IMAGE_PREVIEW_SIDE, waitForPreviews } from './collectRunPreviews';
 import type { MaskOutcome, MaskRunCheckpoint, MaskRunDeps, MaskRunInputs, runMaskGenerate } from './runMaskGenerate';
+import { describeRunError } from './trackGenerationRun';
 
 // What Retry needs: the failed run's checkpoint and the run log row that run wrote (mask-generation R11).
 export interface RetryMaskState {

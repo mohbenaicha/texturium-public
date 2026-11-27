@@ -1,8 +1,10 @@
 import type { StoreApi } from 'zustand';
-import { describeGenerateAvailability, findCatalogModel, type GenerateState, type RunError, type RunLogActions } from '../generation';
+import { describeGenerateAvailability, findCatalogModel, type GenerateState, type RunLogActions } from '../generation';
 import type { ProjectionSession } from '../projection/engine';
 import type { SavedSetRecord } from '../projects/records/savedSetRecord';
 import { buildGenerateInputs, type ImageSizeCaps } from './buildGenerateInputs';
+import { IMAGE_PREVIEW_SIDE, waitForPreviews } from './generate/collectRunPreviews';
+import { describeRunError } from './generate/trackGenerationRun';
 import type { GenerateCheckpoint, GenerateDeps, GenerateOutcome, runGenerate } from './generateFlow';
 
 // What Retry needs: the failed run's checkpoint and the run log row that run wrote (generate R25).
@@ -24,8 +26,7 @@ export interface GenerateActionDeps {
   resume?: RetryState; // Retry: what the failed run produced
 }
 
-// R24: the longest side a log row keeps of the image and of the atlas.
-export const IMAGE_PREVIEW_SIDE = 1024;
+// R24: the longest side a log row keeps of the atlas.
 const ATLAS_PREVIEW_SIDE = 2048;
 
 export const SAVED_NOT_OPENED = 'The set is saved. Open it from the Projections tab.';
@@ -44,20 +45,6 @@ function openLogRow(projectId: string, state: GenerateState, deps: GenerateActio
   const model = findCatalogModel(state.catalog, state.provider, state.modelId);
   return log.begin({ projectId, modelLabel: model?.displayName ?? state.modelId ?? '', prompt: resume?.checkpoint.used?.prompt ?? state.prompt, startedAt });
 }
-
-// R25: how long the end of a run waits for its previews; one that is slower is dropped.
-const PREVIEW_WAIT_MS = 5000;
-
-export async function waitForPreviews(previews: Promise<void>[]): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, PREVIEW_WAIT_MS);
-  });
-  await Promise.race([Promise.allSettled(previews), timeout]);
-  clearTimeout(timer);
-}
-
-export const describeRunError = (error: RunError): { message: string; details?: string } => ({ message: error.message, ...(error.details === undefined ? {} : { details: error.details }) });
 
 /**
  * Generate R19: the panel's onGenerate / onRetry. Runs R7 to R12 with the panel's fields, drives the panel around the run and writes the
