@@ -20,6 +20,8 @@ const MODERATION_CODE = 'moderation_blocked';
 const QUOTA_MESSAGE = /exceeded your current quota/i;
 const DEFAULT_RETRY_AFTER_MS = 30_000;
 const MAX_DETAILS_LENGTH = 2000;
+// What a 403 means: a bad key, or a provider closed to the user's region.
+const FORBIDDEN_MEANS: Readonly<Record<Provider, 'auth' | 'region'>> = { gemini: 'auth', openai: 'region', openrouter: 'auth' };
 
 /** The fixed error for a category, with the status and the provider's own text when there is some. */
 export function makeProviderError(category: ProviderErrorCategory, extra: Pick<ProviderError, 'status' | 'details' | 'retryAfterMs'> = {}): ProviderError {
@@ -62,7 +64,7 @@ function categoryOf(provider: Provider, status: number, error: Record<string, un
   const codes = codesOf(error);
   const isQuota = codes.some((code) => QUOTA_CODES.has(code)) || QUOTA_MESSAGE.test(typeof error?.message === 'string' ? error.message : '');
   if (status === 401 || (status === 400 && hasInvalidKeyReason(error))) return 'auth';
-  if (status === 403) return provider === 'openai' ? 'region' : 'auth';
+  if (status === 403) return FORBIDDEN_MEANS[provider];
   if (status === 404) return 'not-found';
   if (status === 408) return 'timeout';
   if (status === 429) return isQuota ? 'quota' : 'rate-limit';
