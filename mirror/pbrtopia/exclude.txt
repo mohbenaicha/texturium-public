@@ -24,6 +24,7 @@ tests/projects/store
 tests/projects/ui/ProjectListView.lazy.test.tsx
 tests/projects/zip
 tests/projects/referenceOriginals.test.ts
+tests/fixtures/projects
 tests/viewMarks/markedSheet.ts
 tests/viewMarks/paintViewMarks.test.ts
 tests/keys/KeyVault.storedKeyScan.test.ts
