@@ -1,0 +1,23 @@
+{
+ "id-1":{
+  "masks/labels-2.png":"41",
+  "model-edit-2.glb":"61",
+  "model.glb":"1,2,3,4",
+  "normals/id-10.png":"50",
+  "normals/id-12.png":"51",
+  "pictures/id-2.png":"1",
+  "pictures/id-4-id-11.png":"9",
+  "pictures/id-5-id-13.png":"10",
+  "pictures/id-7-id-9.png":"8",
+  "pictures/id-8.png":"7",
+  "reference-originals/ref_20_b":"21",
+  "references/ref-a":"22",
+  "references/ref_20_b":"20",
+  "sets/set-m/images/0":"30,19",
+  "sets/set-z/images/0":"30,19",
+  "sets/set-z/images/1":"30,19"
+ },
+ "id-15":{"model-new.glb":"62","model.glb":"1,2,3,4","pictures/id-16.png":"11"},
+ "id-18":{},
+ "restored":{}
+}
