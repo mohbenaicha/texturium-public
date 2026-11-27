@@ -1,10 +1,12 @@
-import { Color, Mesh, NearestFilter, OrthographicCamera, RGBAFormat, Scene, UnsignedByteType, WebGLRenderTarget, type BufferGeometry, type WebGLRenderer } from 'three';
+import { NearestFilter, RGBAFormat, UnsignedByteType, WebGLRenderTarget, type BufferGeometry, type WebGLRenderer } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import { LAYER_COUNT } from '../weights/layerValues';
 import { createEmptyOverlapTable, type OverlapTable } from '../weights/overlapTable';
 import type { CoreResources } from './buildCoreResources';
+import { createUvStage } from './createUvStage';
+import { keepRendererState } from './keepRendererState';
 import { createUnlimitedLayerUniforms } from './layerUniforms';
 import { SHARPNESS_EXPONENT } from './reprojectParams';
 import overlapWeightsFragment from './shaders/overlapWeights.frag.glsl?raw';
@@ -43,38 +45,31 @@ export function measureOverlap(
   // Without the set's max angle (R55): the table is measured once at entry and kept when the angle changes.
   const uniforms = { ...createUnlimitedLayerUniforms(core), uFirstLayer: { value: 0 }, uSharp: { value: SHARPNESS_EXPONENT } };
   const material = createUvMaterial(overlapWeightsFragment, uniforms, false);
-  const mesh = new Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  const scene = new Scene();
-  scene.add(mesh);
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const previousTarget = renderer.getRenderTarget();
-  const previousClearColor = renderer.getClearColor(new Color());
-  const previousClearAlpha = renderer.getClearAlpha();
+  const stage = createUvStage(geometry);
 
   const seen = new Uint8Array(LAYER_COUNT * texels); // G * 255 of each layer at each texel, layer-major; 0 = not seen
   const pass = new Uint8Array(texels * 4);
   try {
-    renderer.setClearColor(0x000000, 0);
-    renderer.setRenderTarget(target);
-    for (let first = 0; first < LAYER_COUNT; first += LAYERS_PER_PASS) {
-      uniforms.uFirstLayer.value = first;
-      renderer.clear();
-      renderer.render(scene, camera);
-      renderer.readRenderTargetPixels(target, 0, 0, OVERLAP_SIZE_PX, OVERLAP_SIZE_PX, pass);
-      for (let k = 0; k < LAYERS_PER_PASS && first + k < LAYER_COUNT; k += 1) {
-        const layer = seen.subarray((first + k) * texels, (first + k + 1) * texels);
-        for (let t = 0; t < texels; t += 1) layer[t] = pass[t * 4 + k]!;
+    keepRendererState(renderer, () => {
+      renderer.setClearColor(0x000000, 0);
+      renderer.setRenderTarget(target);
+      for (let first = 0; first < LAYER_COUNT; first += LAYERS_PER_PASS) {
+        uniforms.uFirstLayer.value = first;
+        renderer.clear();
+        stage.draw(renderer, material);
+        renderer.readRenderTargetPixels(target, 0, 0, OVERLAP_SIZE_PX, OVERLAP_SIZE_PX, pass);
+        for (let k = 0; k < LAYERS_PER_PASS && first + k < LAYER_COUNT; k += 1) {
+          const layer = seen.subarray((first + k) * texels, (first + k + 1) * texels);
+          for (let t = 0; t < texels; t += 1) layer[t] = pass[t * 4 + k]!;
+        }
       }
-    }
+    });
   } catch (error) {
     return {
       ok: false,
       error: { code: 'internal', message: 'The layer overlap could not be measured.', detail: error instanceof Error ? error.message : String(error) },
     };
   } finally {
-    renderer.setRenderTarget(previousTarget);
-    renderer.setClearColor(previousClearColor, previousClearAlpha);
     target.dispose();
     material.dispose();
     ledger.untrack(TARGET_NAME);
