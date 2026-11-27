@@ -157,6 +157,39 @@ describe('runEnterSet for a mask set (mask-mode R1, R9, R10)', () => {
     expect(h.bitmap.close).toHaveBeenCalledTimes(1);
   });
 
+  it('mask-mode R9 an engine call that throws, or a wait that fails before it, leaves no picture open', async () => {
+    const engineThrows = maskHarness(withPicture, { createSession: async () => { throw new Error('boom'); } });
+    expect(await runEnterSet('p1', 'set-1', engineThrows.deps)).toMatchObject({ ok: false, error: { category: 'engine', details: 'boom' } });
+    expect(engineThrows.bitmap.close).toHaveBeenCalledTimes(1);
+    const waitThrows = maskHarness(withPicture);
+    waitThrows.raw.waitForPaint.mockRejectedValue(new Error('gone'));
+    expect(await runEnterSet('p1', 'set-1', waitThrows.deps)).toMatchObject({ ok: false, error: { category: 'engine', details: 'gone' } });
+    expect(waitThrows.bitmap.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('mask-mode R9 a set that opens keeps the picture open: the session owns it', async () => {
+    const h = maskHarness(withPicture);
+    expect((await runEnterSet('p1', 'set-1', h.deps)).ok).toBe(true);
+    expect(h.bitmap.close).not.toHaveBeenCalled();
+  });
+
+  it('mask-mode R9, viewport-layout R35 the underlay is read before the wait for a painted frame, and the engine runs after it', async () => {
+    const order: string[] = [];
+    const h = maskHarness(withPicture, {
+      createSession: async () => { order.push('createSession'); return { ok: true as const, value: {} }; },
+      decodeImage: async () => { order.push('decodeUnderlay'); return { close: vi.fn() }; },
+    });
+    h.raw.waitForPaint.mockImplementation(async () => { order.push('waitForPaint'); });
+    await runEnterSet('p1', 'set-1', h.deps);
+    expect(order).toEqual(['decodeUnderlay', 'waitForPaint', 'createSession']);
+  });
+
+  it('mask-mode R9 a project that cannot be read opens the set without an underlay', async () => {
+    const h = maskHarness(withPicture, { store: { loadProject: vi.fn(async () => ({ ok: false as const, error: { code: 'storage-unavailable', message: 'x' } })) } as never });
+    expect((await runEnterSet('p1', 'set-1', h.deps)).ok).toBe(true);
+    expect(sessionArgs(h)[6]).toBeUndefined();
+  });
+
   it('mask-mode R1 an albedo set is opened exactly as before: no project read, no palette, no options', async () => {
     const h = harness();
     await runEnterSet('p1', 'set-1', h.deps);
