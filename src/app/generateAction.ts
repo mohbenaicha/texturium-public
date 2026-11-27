@@ -4,6 +4,7 @@ import type { ProjectionSession } from '../projection/engine';
 import type { SavedSetRecord } from '../projects/records/savedSetRecord';
 import { buildGenerateInputs, type ImageSizeCaps } from './buildGenerateInputs';
 import { IMAGE_PREVIEW_SIDE, waitForPreviews } from './generate/collectRunPreviews';
+import { SAVED_NOT_OPENED } from './generate/openGeneratedSet';
 import { describeRunError } from './generate/trackGenerationRun';
 import type { GenerateCheckpoint, GenerateDeps, GenerateOutcome, runGenerate } from './generateFlow';
 
@@ -28,8 +29,6 @@ export interface GenerateActionDeps {
 
 // R24: the longest side a log row keeps of the atlas.
 const ATLAS_PREVIEW_SIDE = 2048;
-
-export const SAVED_NOT_OPENED = 'The set is saved. Open it from the Projections tab.';
 
 // Generate R19: what the user is told when required views did not fit in the atlas (engine R50); null when none were dropped.
 function describeDroppedViews(droppedAuxIds: string[]): string | null {

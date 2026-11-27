@@ -3,10 +3,10 @@ import { countImages, describeGenerateAvailability, describeSheetCaption, type C
 import type { ProjectionSession } from '../../projection/engine';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { ImageSizeCaps } from '../buildGenerateInputs';
-import { SAVED_NOT_OPENED } from '../generateAction';
 import { buildCustomGenerateInputs } from './buildCustomGenerateInputs';
 import { IMAGE_PREVIEW_SIDE, waitForPreviews } from './collectRunPreviews';
 import type { CustomCheckpoint, CustomGenerateDeps, CustomGenerateInputs, CustomOutcome } from './customTypes';
+import { SAVED_NOT_OPENED } from './openGeneratedSet';
 import type { runCustomGenerate } from './runCustomGenerate';
 import { describeRunError } from './trackGenerationRun';
 

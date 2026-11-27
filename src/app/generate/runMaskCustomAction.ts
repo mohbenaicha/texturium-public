@@ -4,8 +4,8 @@ import type { ProjectionSession } from '../../projection/engine';
 import type { SourceMaterial } from './readAlbedoInForce';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { ImageSizeCaps } from '../buildGenerateInputs';
-import { SAVED_NOT_OPENED } from '../generateAction';
 import { IMAGE_PREVIEW_SIDE, waitForPreviews } from './collectRunPreviews';
+import { SAVED_NOT_OPENED } from './openGeneratedSet';
 import type { MaskCustomCheckpoint, MaskCustomDeps, MaskCustomInputs, MaskCustomOutcome, runMaskCustomGenerate } from './runMaskCustomGenerate';
 import { describeRunError } from './trackGenerationRun';
 

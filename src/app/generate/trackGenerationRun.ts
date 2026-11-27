@@ -5,9 +5,13 @@ import type { RunPreviews } from './collectRunPreviews';
 
 export const describeRunError = (error: RunError): { message: string; details?: string } => ({ message: error.message, ...(error.details === undefined ? {} : { details: error.details }) });
 
-type RunResult<Value, Failure> = { ok: true; value: Value } | ({ ok: false } & Failure);
+interface FailedOutcome {
+  ok: false;
+  error: RunError;
+}
+type RunResult<Value, Failure extends FailedOutcome> = { ok: true; value: Value } | Failure;
 
-export interface TrackedRun<Value, Failure extends { error: RunError }> {
+export interface TrackedRun<Value, Failure extends FailedOutcome> {
   panel: StoreApi<GenerateState>;
   log: Pick<RunLogActions, 'finish'>;
   logId: string; // the row the caller opened or resumed
@@ -20,7 +24,7 @@ export interface TrackedRun<Value, Failure extends { error: RunError }> {
 }
 
 // Resolves with the failure only when Retry should be offered, otherwise null. A throw of the run does not reject.
-export async function trackGenerationRun<Value, Failure extends { error: RunError }>(run: TrackedRun<Value, Failure>): Promise<({ ok: false } & Failure) | null> {
+export async function trackGenerationRun<Value, Failure extends FailedOutcome>(run: TrackedRun<Value, Failure>): Promise<Failure | null> {
   const { panel, log, logId, isCurrentRun, previews } = run;
   panel.getState().beginRun();
   let outcome: RunResult<Value, Failure>;
