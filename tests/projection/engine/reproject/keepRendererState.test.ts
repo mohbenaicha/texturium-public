@@ -5,7 +5,8 @@ import { CALLER_STATE, createRecordingRenderer } from '../recordingRenderer';
 
 describe('keepRendererState', () => {
   const change = (recorder: ReturnType<typeof createRecordingRenderer>): void => {
-    recorder.renderer.setRenderTarget(new WebGLRenderTarget(1, 1));
+    const other: WebGLRenderTarget = new WebGLRenderTarget(1, 1);
+    recorder.renderer.setRenderTarget(other);
     recorder.renderer.setClearColor(0xffffff, 1);
     recorder.renderer.autoClear = true;
   };
