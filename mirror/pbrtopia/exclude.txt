@@ -3,6 +3,7 @@
 # five of them import the projection engine's types, the rest depend on those five.
 src/projects/createBrowserProjectStore.ts
 src/projects/ProjectStore.ts
+src/projects/contract
 src/projects/operations
 src/projects/records/savedSetRecord.ts
 src/projects/storage/indexedDbRecords.ts
