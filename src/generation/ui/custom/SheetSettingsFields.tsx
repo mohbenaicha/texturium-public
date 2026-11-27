@@ -1,8 +1,9 @@
 import type { Provider } from '../../../keys';
+import { findCatalogModel } from '../../catalog/findCatalogModel';
 import { optionsForModel } from '../../catalog/optionsForModel';
 import type { SheetSettings } from '../../custom/planTypes';
 import { retargetSettings } from '../../custom/sheetSettings';
-import { findCatalogModel, type ModelCatalog } from '../../generateStore';
+import type { ModelCatalog } from '../../generateStore';
 import { ModelSelect } from '../ModelSelect';
 import { QualitySelect } from '../QualitySelect';
 import { ResolutionSelect } from '../ResolutionSelect';
