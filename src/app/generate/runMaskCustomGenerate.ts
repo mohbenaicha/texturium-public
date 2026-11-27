@@ -16,7 +16,8 @@ import type { CustomGenerateDeps, RunMeasurements, SheetJob, SheetProgress } fro
 import { generateOneSheet } from './generateOneSheet';
 import { keepCustomSet } from './keepCustomSet';
 import { planSheetJobs } from './planSheetJobs';
-import { describeMaterials, readSourceAlbedo } from './runMaskGenerate';
+import { describeMaterials } from './describeMaterials';
+import { readSourceAlbedo } from './readSourceAlbedo';
 import { runSheetsTogether } from './runSheetsTogether';
 import { startMaskMatching, type MaskMatching, type MaskMatchingDeps } from './startMaskMatching';
 
@@ -103,7 +104,7 @@ export async function runMaskCustomGenerate(given: MaskCustomInputs, deps: MaskC
   if (checkpoint.components === undefined) {
     const refused = begin('describe');
     if (refused) return stop(refused);
-    const failed = await describeMaterials(inputs, deps, checkpoint.labelledSheet!, checkpoint);
+    const failed = await describeMaterials(inputs, deps, checkpoint.labelledSheet!, checkpoint, () => crypto.randomUUID());
     if (failed) return stop(failed.error);
     checkpoint.describedBy = inputs.describe;
   }

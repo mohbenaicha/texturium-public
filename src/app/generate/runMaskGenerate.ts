@@ -1,18 +1,19 @@
 import type { WebGLRenderer } from 'three';
 import type { EnhancerChoice, GeneratedImage, ImageGenerator, PromptEnhancer, ResolutionKey, RunError } from '../../generation';
-import { buildMaskDecomposition, buildMaskDescribeText, MASK_COMPONENT_LIMITS, type ExistingMaterial } from '../../generation/masks/maskPrompts';
+import { buildMaskDecomposition } from '../../generation/masks/maskPrompts';
 import type { Provider, ProviderKeySource } from '../../keys';
-import { paletteFor, runDescribeStep, type Component, type StepOutcome } from '../../materialMasks';
+import { paletteFor, type Component } from '../../materialMasks';
 import type { captureAtlas, captureLabelledSheet, chooseCameras, createDefaultLayerValues, createSession, LoadedModel, ProjectionSession, validateReturned } from '../../projection/engine';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { logGenerateText } from '../logGenerateText';
-import { runErrorCancelled, runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore } from '../generateRunErrors';
+import { runErrorCancelled, runErrorFromEngine, runErrorFromKey, runErrorFromProvider } from '../generateRunErrors';
 import { resolveRunKey } from './resolveRunKey';
 import { captureMaskViews, type CaptureMaskViewsResult } from './captureMaskViews';
-import { readAlbedoInForce, type AlbedoReaders, type SourceMaterial } from './readAlbedoInForce';
+import { describeMaterials } from './describeMaterials';
+import type { AlbedoReaders, SourceMaterial } from './readAlbedoInForce';
+import { readSourceAlbedo } from './readSourceAlbedo';
 import { keepMaskSet } from './keepMaskSet';
-import { pickComponentIds } from './pickComponentIds';
 import { startMaskMatching, type MaskMatching, type MaskMatchingDeps } from './startMaskMatching';
 
 export type MaskRunStep = 'capture' | 'describe' | 'generate' | 'validate';
@@ -77,8 +78,6 @@ export type MaskOutcome = { ok: true; value: { set: SavedSetRecord; session: Pro
 
 type StepFailure = { ok: false; error: RunError };
 const failure = (error: RunError): StepFailure => ({ ok: false, error });
-const NO_SOURCE = 'Bake or apply one albedo to the whole model first.';
-const NO_USABLE_LIST = 'The describe model did not return a usable list of components.';
 
 /**
  * mask-generation R3-R12, R14-R16: one mask run. Steps: key unlock, the masks package question, capture (atlas and labelled sheet), describe, matching in the
@@ -120,7 +119,7 @@ export async function runMaskGenerate(given: MaskRunInputs, deps: MaskRunDeps): 
   deps.onAtlasCaptured(captured.atlas.png);
 
   if (checkpoint.components === undefined) {
-    const failed = begin('describe') ?? (await describeMaterials(inputs, deps, captured.sheetPng, checkpoint));
+    const failed = begin('describe') ?? (await describeMaterials(inputs, deps, captured.sheetPng, checkpoint, () => crypto.randomUUID()));
     if (failed) return stop(failed.error);
   }
   const components = checkpoint.components!;
@@ -147,17 +146,6 @@ export async function runMaskGenerate(given: MaskRunInputs, deps: MaskRunDeps): 
   return { ok: true, value: kept.value };
 }
 
-export type SourceOutcome = { ok: true; value: { id: string | null; blob: Blob } } | StepFailure; // id null: the model's own albedo
-
-// mask-generation R4: the one albedo picture that is in force on every material is what the atlas is drawn from and what is shown under the masks.
-export async function readSourceAlbedo(inputs: Pick<MaskRunInputs, 'projectId' | 'materials'>, deps: Pick<MaskRunDeps, 'readModelAlbedo'> & { store: Pick<MaskRunDeps['store'], 'loadProject' | 'readBlob'> }): Promise<SourceOutcome> {
-  const loaded = await deps.store.loadProject(inputs.projectId);
-  if (!loaded.ok) return failure(runErrorFromStore(loaded.error));
-  const read = await readAlbedoInForce(loaded.value, inputs.materials, { readPictureBlob: (blobKey) => deps.store.readBlob(inputs.projectId, blobKey), ...(deps.readModelAlbedo === undefined ? {} : { readModelAlbedo: deps.readModelAlbedo }) });
-  if (!read.ok) return read.reason === 'none' ? failure({ category: 'validation', retryable: false, message: NO_SOURCE }) : failure({ category: 'storage-failed', retryable: false, message: 'The albedo picture could not be read.' });
-  return { ok: true, value: { id: read.value.id, blob: read.value.blob } };
-}
-
 async function capture(inputs: MaskRunInputs, deps: MaskRunDeps, albedoBlob: Blob, checkpoint: MaskRunCheckpoint): Promise<StepFailure | null> {
   let albedo: ImageBitmap;
   try {
@@ -172,45 +160,6 @@ async function capture(inputs: MaskRunInputs, deps: MaskRunDeps, albedoBlob: Blo
     return null;
   } finally {
     albedo.close();
-  }
-}
-
-// mask-generation R7, R14, R16: the describe call through the describe model, read and repaired by the mask core (at most 2 calls).
-export async function describeMaterials(inputs: Pick<MaskRunInputs, 'describe' | 'describeLevel' | 'prompt' | 'projectId' | 'replaceCurrent'>, deps: Pick<MaskRunDeps, 'keys' | 'createPromptEnhancer' | 'signal'> & { store: Pick<MaskRunDeps['store'], 'loadProject'> }, sheet: Blob, checkpoint: Pick<MaskRunCheckpoint, 'components' | 'componentIds'>): Promise<StepFailure | null> {
-  const existing = await readExistingMaterials(inputs, deps.store);
-  const { provider, modelId } = inputs.describe;
-  let askFailure: RunError | null = null;
-  const ask = async (text: string): Promise<StepOutcome<string>> => {
-    const resolved = await resolveRunKey(deps.keys, provider, deps.signal);
-    if (!resolved.ok) {
-      askFailure = resolved.error;
-      return { ok: false, message: askFailure.message };
-    }
-    const answer = await deps.createPromptEnhancer(provider).enhance({ model: modelId, prompt: text, image: sheet, level: inputs.describeLevel }, { apiKey: resolved.value, signal: deps.signal });
-    if (!answer.ok) {
-      askFailure = { ...runErrorFromProvider(answer.error), message: `Describe step: ${answer.error.message}` };
-      return { ok: false, message: askFailure.message };
-    }
-    return { ok: true, value: answer.value };
-  };
-  const described = await runDescribeStep({ ask, userText: inputs.prompt, signal: deps.signal, limits: MASK_COMPONENT_LIMITS, instruction: buildMaskDescribeText('', existing) });
-  if (deps.signal.aborted) return failure(runErrorCancelled());
-  if (!described.ok) return failure(askFailure ?? { category: 'validation', retryable: true, message: described.message === NO_USABLE_LIST ? NO_USABLE_LIST : described.message });
-  checkpoint.components = described.value.map((component) => ({ name: component.name, description: component.description, location: component.location }));
-  checkpoint.componentIds = pickComponentIds(checkpoint.components, existing, () => crypto.randomUUID()); // R24: kept with the components, so a Retry does not change them
-  return null;
-}
-
-// mask-generation R24: the rows of the project's masks, when there are some and Replace current masks is off; a record that cannot be read gives none and never fails the run.
-async function readExistingMaterials(inputs: Pick<MaskRunInputs, 'projectId' | 'replaceCurrent'>, store: Pick<MaskRunDeps['store'], 'loadProject'>): Promise<ExistingMaterial[]> {
-  if (inputs.replaceCurrent === true) return [];
-  try {
-    const loaded = await store.loadProject(inputs.projectId);
-    const masks = loaded.ok ? loaded.value.masks : undefined;
-    if (masks === undefined) return [];
-    return masks.core.rows.map((row, label) => ({ id: masks.componentIds[label]!, name: row.name, description: row.description, material: row.defaultMaterial }));
-  } catch {
-    return [];
   }
 }
 
