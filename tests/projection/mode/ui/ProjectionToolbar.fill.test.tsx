@@ -142,3 +142,35 @@ describe('the Fill gaps switch (mode R40)', () => {
     expect(screen.getByRole('switch', { name: 'Existing texture' })).toHaveProperty('disabled', true);
   });
 });
+
+// Every word that depends on the set kind, in one table (P3 step 2 moves it out of the component).
+describe('the toolbar wording for each set kind (mask-mode R1, R7, R9, mode R39, R40)', () => {
+  const kinds = [
+    {
+      kind: 'albedo' as const, badge: null, bake: 'Bake', fillHint: ALBEDO_TOOLTIP, existing: 'Existing texture',
+      shownHint: 'Shows the current texture where no camera reaches. The bake is not affected.', missingHint: 'There is no existing texture.', hasOpacity: false,
+    },
+    {
+      kind: 'mask' as const, badge: 'Mask', bake: 'Bake masks', fillHint: MASK_TOOLTIP, existing: 'Existing masks',
+      shownHint: 'Shows the current masks where no camera reaches. The bake is not affected.', missingHint: 'There are no masks yet.', hasOpacity: true,
+    },
+  ];
+  const DEBUG_HINT = 'Turn off Debug view to see it.';
+
+  for (const words of kinds) {
+    for (const existingAvailable of [true, false]) {
+      for (const debugOn of [false, true]) {
+        it(`mask-mode R1 R7 R9, mode R39 R40 ${words.kind}, existing ${existingAvailable ? 'present' : 'absent'}, debug ${debugOn ? 'on' : 'off'}: badge, Bake label, both hints and opacity slider`, () => {
+          setup({ kind: words.kind, existingAvailable, debugOn });
+          expect(document.querySelector('.projection-toolbar__badge')?.textContent ?? null).toBe(words.badge);
+          expect(screen.getByRole('button', { name: words.bake })).toBeTruthy();
+          // the description reads "<label>. <hint>"
+          expect(describeTooltipOf(screen.getByRole('switch', { name: words.existing }))).toBe(`${words.existing}. ${debugOn ? DEBUG_HINT : existingAvailable ? words.shownHint : words.missingHint}`);
+          expect(describeTooltipOf(screen.getByRole('switch', { name: 'Fill gaps' }))).toBe(`Fill gaps. ${words.fillHint}`);
+          // the slider belongs to the kind: it is there with or without an underlay
+          expect(screen.queryByRole('slider', { name: 'Mask opacity' }) !== null).toBe(words.hasOpacity);
+        });
+      }
+    }
+  }
+});

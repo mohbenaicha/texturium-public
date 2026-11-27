@@ -145,6 +145,14 @@ describe('SavedSetsList mask rows (mask-mode R1)', () => {
     expect(screen.getByText('5 materials')).toBeTruthy();
   });
 
+  it('mode R31 mask-mode R1 a mask row reads date, prompt, Mask tag, material count, then Needs re-bake', () => {
+    const base = maskRow('m', 3);
+    const stale = { ok: true, set: { ...(base as { set: SavedSetRecord }).set, status: 'needs-rebake' } } as SavedSetRow;
+    render(<SavedSetsList rows={[stale]} disabledReason={null} enterError={null} onEnter={vi.fn()} onDelete={vi.fn()} />);
+    const words = [...document.querySelector('.saved-sets__text')!.children].map((child) => child.textContent);
+    expect(words).toEqual([new Date('2026-10-19T10:30:00.000Z').toLocaleString(), 'p', 'Mask', '3 materials', 'Needs re-bake']);
+  });
+
   it('mask-mode R1 two components read "2 materials"', () => {
     render(<SavedSetsList rows={[maskRow('m', 2)]} disabledReason={null} enterError={null} onEnter={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getByText('2 materials')).toBeTruthy();

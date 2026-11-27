@@ -116,6 +116,16 @@ describe('runLeaveSet bake (mode R32)', () => {
     expect(h.session.dispose).not.toHaveBeenCalled();
   });
 
+  it('mode R32, mask-mode R11 an albedo Bake never reaches the masks controller or marks the set baked, even when both are there', async () => {
+    const h = harness();
+    const masks = { bake: vi.fn() };
+    const markSetBaked = vi.fn();
+    const deps = { ...h.deps, store: { ...h.deps.store, markSetBaked }, masks };
+    expect(await runLeaveSet('bake', h.context, deps as never)).toEqual({ ok: true });
+    expect(masks.bake).not.toHaveBeenCalled();
+    expect(markSetBaked).not.toHaveBeenCalled();
+  });
+
   it('R32 a bake with no result is refused', async () => {
     const h = harness();
     const withoutBake: LeaveContext = { set: h.context.set, session: h.context.session, autosave: h.context.autosave };
