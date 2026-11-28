@@ -22,7 +22,8 @@
     "lint": "eslint src tests",
     "test": "vitest run",
     "test:gpu": "playwright test",
-    "check:split": "node scripts/split/checkSplit.ts"
+    "check:split": "node scripts/split/checkSplit.ts",
+    "check:ledger": "node scripts/ledger/checkLedger.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
