@@ -62,6 +62,21 @@ describe('chooseCloseUps', () => {
     expect(targets(3)).toHaveLength(3);
   });
 
+  it('bas-relief R8 a close-up takes its whole view relief, near and far, and keeps the orthographic window size', () => {
+    // A fit that starts each whole view three times as wide and moves its planes, as a relief fit does.
+    const relief = { planeDistance: 7, shrinkPerUnit: 0.001 };
+    const fitView = (candidate: CandidateCamera): CandidateCamera => ({ ...candidate, relief, near: 7, far: 61, half: candidate.half * 3 });
+    const result = chooseCloseUps({ bounds, faces, faceCentres: centres, baselineCoverage: cover(0), maxCount: 4, renderVisible: allVisible, fitView });
+    if (!result.ok) throw new Error('failed');
+    expect(result.value.cameras.length).toBe(3); // a window three times as wide would take faces 20 apart together
+    for (const camera of result.value.cameras) {
+      expect(camera.relief).toEqual(relief);
+      expect(camera.near).toBe(7);
+      expect(camera.far).toBe(61);
+      expect(camera.half).toBeCloseTo(bounds.radius * 1.02 * CLOSE_UP_HALF_RATIO, 6);
+    }
+  });
+
   it('R56 passes a render error on', () => {
     const result = run(1, cover(0), () => ({ ok: false, error: { code: 'internal', message: 'no gpu' } }));
     expect(result.ok).toBe(false);

@@ -18,6 +18,7 @@ interface LayerBadgesProps {
   session: Pick<ModeSession, 'getSnapshot' | 'on' | 'setLayerActive'>;
   handle: Pick<ViewportHandle, 'onCameraChange'>;
   viewDirections: readonly Direction[]; // the six core cameras, in layer order
+  names?: readonly (string | undefined)[]; // the cameras' names in the set (custom-cameras R24); canonical where left out
   store?: StoreApi<ModeState>;
   disabled?: boolean;
 }
@@ -26,7 +27,7 @@ interface LayerBadgesProps {
  * R18, R19: the one set of badges 1-6 over the viewport. A badge is filled while its layer is active and outlined in gold while its camera is one of
  * the three nearest to the viewport camera; the two are independent. One click switches the layer and flashes it once.
  */
-export function LayerBadges({ session, handle, viewDirections, store = modeStore, disabled = false }: LayerBadgesProps): React.JSX.Element {
+export function LayerBadges({ session, handle, viewDirections, names, store = modeStore, disabled = false }: LayerBadgesProps): React.JSX.Element {
   const active = useModeSelector(store, (state) => state.activeLayers);
   const { phase, enabledLayers } = useSessionSnapshot(session);
   const cameraDirection = useCameraDirection(handle);
@@ -34,7 +35,8 @@ export function LayerBadges({ session, handle, viewDirections, store = modeStore
   const off = disabled || phase !== 'ready';
   return (
     <div className="layer-badges">
-      {LAYER_NAMES.map((name, layer) => {
+      {LAYER_NAMES.map((canonical, layer) => {
+        const name = names?.[layer] ?? canonical;
         const noImage = enabledLayers[layer] === false;
         const badge = (
           <button
@@ -49,7 +51,7 @@ export function LayerBadges({ session, handle, viewDirections, store = modeStore
             {layer + 1}
           </button>
         );
-        return noImage ? <Tooltip key={name} heading={`${layer + 1} ${name}`} text={NO_IMAGE_HINT}><span className="layer-badges__tip">{badge}</span></Tooltip> : <Fragment key={name}>{badge}</Fragment>;
+        return noImage ? <Tooltip key={canonical} heading={`${layer + 1} ${name}`} text={NO_IMAGE_HINT}><span className="layer-badges__tip">{badge}</span></Tooltip> : <Fragment key={canonical}>{badge}</Fragment>;
       })}
     </div>
   );

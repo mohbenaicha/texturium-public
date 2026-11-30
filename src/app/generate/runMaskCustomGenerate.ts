@@ -1,7 +1,7 @@
-import type { CustomPlanRecord, EnhancerChoice, RunError, RunStep } from '../../generation';
+import { listPlanCameras, type CustomPlanRecord, type EnhancerChoice, type PlanCameraName, type RunError, type RunStep } from '../../generation';
 import { buildMaskDecomposition } from '../../generation/masks/maskPrompts';
 import { paletteFor, type Component } from '../../materialMasks';
-import { SHEET_LABELS } from '../../projection/engine';
+import { DEFAULT_SELECTION_OPTIONS, SHEET_LABELS } from '../../projection/engine';
 import type { captureLabelledSheet, FractionRect, ProjectionSession, SelectionResult } from '../../projection/engine';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { AlbedoReaders, SourceMaterial } from './readAlbedoInForce';
@@ -118,7 +118,7 @@ export async function runMaskCustomGenerate(given: MaskCustomInputs, deps: MaskC
   } else {
     const refused = begin('generate');
     if (refused) return stop(refused);
-    const failure = await generateSheets(jobs, components, checkpoint, deps);
+    const failure = await generateSheets(jobs, listPlanCameras(plan), components, checkpoint, deps);
     if (failure !== null) {
       step = failure.step;
       return stop(failure.error, failure.sheets);
@@ -165,7 +165,10 @@ async function captureViews(inputs: MaskCustomInputs, plan: CustomPlanRecord, al
         (checkpoint.sheets[job.index] ??= {}).captured = done.value;
       }
       if (needsSheet) {
-        const cameras = measurements.selection.cameras.slice(0, SHEET_LABELS.length);
+        // custom-cameras R22: the describe model's sheet shows the canonical six, also when the plan has its own cameras.
+        const described = plan.userCameras ? deps.engine.chooseCameras(deps.renderer, deps.model, { ...DEFAULT_SELECTION_OPTIONS, stopRule: 'count', count: 0, maxAux: 0 }, { signal: deps.signal }) : { ok: true as const, value: measurements.selection };
+        if (!described.ok) return { ok: false, error: runErrorFromEngine(described.error) };
+        const cameras = described.value.cameras.slice(0, SHEET_LABELS.length);
         const sheet = await deps.engine.captureLabelledSheet(deps.renderer, deps.model, albedo, cameras, SHEET_LABELS, { maxSidePx: inputs.enhancerImageMaxPx }, { signal: deps.signal });
         if (!sheet.ok) return { ok: false, error: runErrorFromEngine(sheet.error) };
         checkpoint.labelledSheet = sheet.value;
@@ -180,14 +183,14 @@ async function captureViews(inputs: MaskCustomInputs, plan: CustomPlanRecord, al
 }
 
 // R21: every sheet without a validated image is asked at once with the decomposition prompt, its snapshot as image 1 and no reference.
-async function generateSheets(jobs: SheetJob[], components: ReadonlyArray<Component>, checkpoint: MaskCustomCheckpoint, deps: MaskCustomDeps): Promise<ReturnType<typeof collectSheetFailures>> {
+async function generateSheets(jobs: SheetJob[], names: readonly PlanCameraName[], components: ReadonlyArray<Component>, checkpoint: MaskCustomCheckpoint, deps: MaskCustomDeps): Promise<ReturnType<typeof collectSheetFailures>> {
   const prompt = buildMaskDecomposition(components);
   logGenerateText('[generate] mask decomposition prompt', prompt);
   const asked = jobs.filter((job) => checkpoint.sheets[job.index]!.image === undefined);
   const reportFinished = () => deps.report('generate', jobs.filter((job) => checkpoint.sheets[job.index]!.image !== undefined).length / jobs.length);
   reportFinished();
   const tasks = asked.map((job) => async () => {
-    const outcome = await generateOneSheet(job, checkpoint.sheets[job.index]!, { description: '', channel: 'albedo', atlasRender: 'grey', references: [], leadCameras: null, prompt }, deps);
+    const outcome = await generateOneSheet(job, checkpoint.sheets[job.index]!, { description: '', channel: 'albedo', atlasRender: 'grey', references: [], leadCameras: null, prompt, names }, deps);
     if (outcome.ok) reportFinished();
     return outcome;
   });

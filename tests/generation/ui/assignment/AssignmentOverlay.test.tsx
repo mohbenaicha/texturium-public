@@ -153,3 +153,46 @@ describe('shared/materialgen-prep assignment overlay', () => {
     expect(screen.getByTestId('setup-announcement').textContent).toBe('');
   });
 });
+
+describe('custom-cameras assignment overlay slots', () => {
+  it('custom-cameras R14 draws the header above the item row', () => {
+    show({ header: <button type="button">Head</button> });
+    const head = screen.getByRole('button', { name: 'Head' });
+    expect(head.compareDocumentPosition(screen.getByRole('group', { name: 'Things' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('custom-cameras R16 an item with onRemove has a Remove button', () => {
+    const onRemove = vi.fn();
+    show({ items: [items[1]!, { ...items[2]!, onRemove }] });
+    expect(screen.queryByRole('button', { name: 'Remove Beta' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Gamma' }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('custom-cameras R16 a new itemsKey puts a picked item down; the same one keeps it', () => {
+    const props = baseProps({ itemsKey: 'a' });
+    const view = render(<AssignmentOverlay {...props} />);
+    fireEvent.click(chip('Beta'));
+    view.rerender(<AssignmentOverlay {...props} />);
+    expect(chip('Beta').getAttribute('aria-pressed')).toBe('true');
+    view.rerender(<AssignmentOverlay {...props} itemsKey="b" />);
+    expect(chip('Beta').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('setup-announcement').textContent).toBe('');
+  });
+
+  it('custom-cameras R17 while suspended draws nothing and ignores Escape; the opener gets the focus back only at close', () => {
+    const opener = document.body.appendChild(document.createElement('button'));
+    opener.focus();
+    const props = baseProps();
+    const view = render(<AssignmentOverlay {...props} />);
+    view.rerender(<AssignmentOverlay {...props} suspended />);
+    expect(screen.queryByTestId('setup-backdrop')).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(props.onCancel).not.toHaveBeenCalled();
+    view.rerender(<AssignmentOverlay {...props} />);
+    expect(screen.getByRole('region', { name: 'Setup' })).toBeTruthy();
+    view.unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+});

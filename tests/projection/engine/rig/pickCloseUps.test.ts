@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { pickCloseUps, type DirectionSeenFaces } from '../../../../src/projection/engine/rig/pickCloseUps';
 
@@ -46,6 +47,46 @@ describe('pickCloseUps', () => {
     expect(picks[0]!.directionIndex).toBe(0);
     const sameDirection = run([direction([[0, 0, 0], [1, 9, 9]])], areas(2), 1);
     expect(sameDirection[0]!.centreU).toBe(0);
+  });
+
+  it('bas-relief R8 each pick reports the faces its window covers', () => {
+    const picks = run([direction([[0, 0, 0], [1, 0.5, 0], [2, 9, 9]])], areas(3), 1);
+    expect(picks[0]!.coveredFaces).toEqual([0, 1]);
+  });
+
+  // A relief view along -z: right = +x, up = +y.
+  const rays = (inverseScale: number[], normals: number[], shrinkPerUnit: number): NonNullable<DirectionSeenFaces['rays']> => ({
+    inverseScale: Float32Array.from(inverseScale),
+    faceNormals: Float32Array.from(normals),
+    right: new Vector3(1, 0, 0),
+    up: new Vector3(0, 1, 0),
+    forward: new Vector3(0, 0, -1),
+    shrinkPerUnit,
+    cutoffCosine: Math.cos((75 * Math.PI) / 180),
+  });
+
+  it('bas-relief R8 with zero shrink the picks are those of an orthographic view', () => {
+    const plain = direction([[0, 0, 0], [1, 0.5, 0], [2, 3, 3]]);
+    const relief = { ...plain, rays: rays([1, 1, 1], [0, 0, 1, 0, 0, 1, 0, 0, 1], 0) };
+    expect(run([relief], areas(3), 2)).toEqual(run([plain], areas(3), 2));
+  });
+
+  it('bas-relief R8 the window is measured on the plane: the offset is divided by the lateral scale', () => {
+    // Faces 0.8 and 1.2 from the first: with a lateral scale of 0.5 their image offsets are 1.6 and 2.4, outside half 1.
+    const view = { ...direction([[0, 0, 0], [1, 0.8, 0]]), rays: rays([2, 2], [0, 0, 1, 0, 0, 1], 0.1) };
+    expect(run([view], areas(2), 1)[0]!.coveredFaces).toEqual([0]);
+  });
+
+  it('bas-relief R8 facing is tested against the ray of the close-up itself', () => {
+    // Face 1's normal is 70 degrees off the axis. From the window centred on face 0 the ray at face 1 (u = 0.9) leans by
+    // atan(0.5 * 0.9) = 24 degrees: towards the normal it is covered, away from it it is not.
+    const lean = Math.sin((70 * Math.PI) / 180);
+    const along = Math.cos((70 * Math.PI) / 180);
+    // One window centre per direction: the first face.
+    const covered = (sign: number) =>
+      pickCloseUps({ directions: [{ ...direction([[0, 0, 0], [1, 0.9, 0]]), rays: rays([1, 1], [0, 0, 1, sign * lean, 0, along], 0.5) }], faceAreas: areas(2), halfWindow: 1, count: 1, centresPerDirection: 1 })[0]!.coveredFaces;
+    expect(covered(1)).toEqual([0, 1]);
+    expect(covered(-1)).toEqual([0]);
   });
 
   it('R56 the same input gives the same picks', () => {

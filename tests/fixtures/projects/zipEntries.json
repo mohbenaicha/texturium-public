@@ -4,7 +4,7 @@
   "compression":8,
   "content":{
    "app":"texture-lab",
-   "schemaVersion":7,
+   "schemaVersion":8,
    "exportedAt":"2026-11-26T12:00:00.000Z",
    "projectId":"id-1",
    "files":[
@@ -35,7 +35,7 @@
   "name":"project.json",
   "compression":8,
   "content":{
-   "schemaVersion":7,
+   "schemaVersion":8,
    "id":"id-1",
    "name":"Renamed",
    "createdAt":"2026-10-18T10:00:00.000Z",
@@ -134,7 +134,7 @@
   "name":"sets/set-z.json",
   "compression":8,
   "content":{
-   "schemaVersion":3,
+   "schemaVersion":4,
    "projectId":"id-1",
    "id":"set-z",
    "kind":"albedo",
@@ -261,7 +261,7 @@
   "name":"sets/set-m.json",
   "compression":8,
   "content":{
-   "schemaVersion":3,
+   "schemaVersion":4,
    "projectId":"id-1",
    "id":"set-m",
    "kind":"mask",

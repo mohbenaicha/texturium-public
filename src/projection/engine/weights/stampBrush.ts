@@ -1,13 +1,13 @@
 import { Vector3, type WebGLRenderer } from 'three';
 import type { RigCameraRecord } from '../rig/rigTypes';
-import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
+import { computeLateralScaleAtDepth, projectToViewImage, readViewBasis, type ViewBasisSnapshot } from '../rig/viewProjection';
 import type { CoreResources } from '../reproject/buildCoreResources';
+import { LAYER_PROJECTION_GLSL } from '../reproject/layerProjectionShader';
 import { createLayerUniforms } from '../reproject/layerUniforms';
 import { computeCutCos, resolveMaxAngleDeg } from '../reproject/maxAngle';
 import { BACKGROUND_DEPTH, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from '../reproject/reprojectParams';
 import edgeMultiplierGlsl from '../reproject/shaders/edgeMultiplier.glsl?raw';
 import gainWeightGlsl from '../reproject/shaders/gainWeight.glsl?raw';
-import layerProjectionGlsl from '../reproject/shaders/layerProjection.glsl?raw';
 import { listTilesInRect, MAX_GAIN, MIN_GAIN, type BrushMaps } from './brushMaps';
 import { EXCLUSIVE_GAIN_START } from './layerExclusivity';
 import { createBrushPassMaterial, renderBrushPass, type PixelRect } from './brushPass';
@@ -38,21 +38,41 @@ export interface BrushStamp {
   op: BrushOp;
 }
 
-// The pixels of a layer's image that the stamp sphere can reach (a layer is orthographic, so the sphere projects to a disc of
-// the same radius), one pixel wider on each side and clipped to the image. Null when the sphere is wholly outside the image.
+// bas-relief R9: the image bounds of the sphere's box in the view's axes. The box is cut to the depth range first: nothing
+// outside it is drawn, and past the point where the rays meet the projection turns over.
+function computeReliefStampBounds(view: ViewBasisSnapshot, point: Vector3, radiusWorld: number): PixelRect {
+  const rel = point.clone().sub(view.position);
+  const depth = rel.dot(view.forward);
+  const halves = [depth - radiusWorld, depth + radiusWorld].map((end) => view.half * computeLateralScaleAtDepth(view, Math.min(view.far, Math.max(view.near, end))));
+  const range = (offset: number): [number, number] => {
+    const ends = halves.flatMap((half) => [(offset - radiusWorld) / half, (offset + radiusWorld) / half]);
+    return [Math.min(...ends), Math.max(...ends)];
+  };
+  const [x0, x1] = range(rel.dot(view.right));
+  const [y0, y1] = range(rel.dot(view.up));
+  return { x0, y0, x1, y1 };
+}
+
+// The pixels of a layer's image that the stamp sphere can reach (in an orthographic layer it projects to a disc of the same
+// radius), one pixel wider on each side and clipped to the image. Null when the sphere is wholly outside the image.
 export function computeStampRect(camera: RigCameraRecord, mapSizePx: number, point: [number, number, number], radiusWorld: number): PixelRect | null {
-  const view = orthographicCameraFromRecord(camera);
-  const rel = new Vector3(...point).sub(view.position);
-  const half = camera.frustum.right;
-  const column = (i: number): Vector3 => new Vector3().setFromMatrixColumn(view.matrixWorld, i).normalize();
-  const cx = (rel.dot(column(0)) / half) * 0.5 * mapSizePx + mapSizePx / 2;
-  const cy = (rel.dot(column(1)) / half) * 0.5 * mapSizePx + mapSizePx / 2;
-  const radiusPx = (radiusWorld / (2 * half)) * mapSizePx;
+  const view = readViewBasis(camera);
+  const centre = new Vector3(...point);
+  const toPixel = (image: number): number => image * 0.5 * mapSizePx + mapSizePx / 2;
+  let bounds: PixelRect;
+  if (view.shrinkPerUnit === 0) {
+    const image = projectToViewImage(view, centre);
+    const radiusPx = (radiusWorld / (2 * view.half)) * mapSizePx;
+    bounds = { x0: toPixel(image.x) - radiusPx, y0: toPixel(image.y) - radiusPx, x1: toPixel(image.x) + radiusPx, y1: toPixel(image.y) + radiusPx };
+  } else {
+    const image = computeReliefStampBounds(view, centre, radiusWorld);
+    bounds = { x0: toPixel(image.x0), y0: toPixel(image.y0), x1: toPixel(image.x1), y1: toPixel(image.y1) };
+  }
   const rect = {
-    x0: Math.max(0, Math.floor(cx - radiusPx) - 1),
-    y0: Math.max(0, Math.floor(cy - radiusPx) - 1),
-    x1: Math.min(mapSizePx, Math.ceil(cx + radiusPx) + 1),
-    y1: Math.min(mapSizePx, Math.ceil(cy + radiusPx) + 1),
+    x0: Math.max(0, Math.floor(bounds.x0) - 1),
+    y0: Math.max(0, Math.floor(bounds.y0) - 1),
+    x1: Math.min(mapSizePx, Math.ceil(bounds.x1) + 1),
+    y1: Math.min(mapSizePx, Math.ceil(bounds.y1) + 1),
   };
   return rect.x1 > rect.x0 && rect.y1 > rect.y0 ? rect : null;
 }
@@ -88,7 +108,7 @@ export function stampBrush(
   const coverage = brush.acquireCoverage();
   // The two materials outlive the stamp: a program is linked once per set, and each stamp only sets the uniforms that change.
   const stampMaterial = brush.passMaterial('stamp', () =>
-    createBrushPassMaterial(`${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${brushStampFragment}`, {
+    createBrushPassMaterial(`${LAYER_PROJECTION_GLSL}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${brushStampFragment}`, {
       ...createLayerUniforms(core),
       uBrush: { value: brush.texture },
       uCoverage: { value: coverage.texture },

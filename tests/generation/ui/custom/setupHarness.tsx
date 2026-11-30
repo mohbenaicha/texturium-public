@@ -43,6 +43,11 @@ export function setupOverlay(patch: Partial<SetupOverlayProps> = {}) {
     onDeleteSetup: vi.fn(),
     atlasRender: 'grey',
     onAtlasRenderChange: vi.fn(),
+    userViews: {
+      picturesOf: (cameras) => ({ snapshots: cameras.map((_, i) => new Blob([`user-${i}`], { type: 'image/png' })), trims: cameras.map(() => ({ x: 0, y: 0, w: 1, h: 1 })), problem: null }),
+      onShow: vi.fn(),
+      onPlace: vi.fn(async () => null),
+    },
     ...patch,
   };
   const view = render(<SetupOverlay {...props} />);

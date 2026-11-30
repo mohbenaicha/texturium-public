@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Vector3, type Camera, type Mesh, type Scene, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { AllocationLedger } from '../../../../src/projection/engine/budget/allocationLedger';
 import { buildDepthMaps } from '../../../../src/projection/engine/reproject/buildDepthMaps';
@@ -48,6 +48,29 @@ describe('buildDepthMaps', () => {
     expect(ledger.entries().map((entry) => entry.name)).toEqual(['depth maps']);
     expect(ledger.totalBytes).toBe(depthBytes);
     expect(ledger.peakBytes).toBeGreaterThanOrEqual(SIZE * SIZE * (16 + 4)); // the RGBA32F target (16 bytes per texel) and its 24-bit depth buffer
+  });
+
+  it('view-projection R3 renders each layer with the view basis of its record', () => {
+    const { renderer } = createFakeRenderer();
+    const seen: { position: number[]; forward: number[]; near: number; far: number; camera: number[] }[] = [];
+    const render = renderer.render.bind(renderer);
+    renderer.render = ((scene: Scene, camera: Camera) => {
+      const { uniforms } = (scene.children[0] as Mesh).material as ShaderMaterial;
+      seen.push({
+        position: uniforms['uPos']!.value.toArray(),
+        forward: uniforms['uFwd']!.value.toArray(),
+        near: uniforms['uNear']!.value,
+        far: uniforms['uFar']!.value,
+        camera: camera.position.toArray(),
+      });
+      render(scene, camera);
+    }) as typeof renderer.render;
+    const above = { ...createCameraRecord('core-4'), elevationDeg: 90, position: [0, 3, 0] as [number, number, number] };
+    expect(buildDepthMaps(renderer, triangle(), [createCameraRecord('core-0'), above], SIZE, new AllocationLedger()).ok).toBe(true);
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toMatchObject({ position: [0, 0, 3], near: 1, far: 5, camera: [0, 0, 3] });
+    expect(new Vector3(...seen[0]!.forward).distanceTo(new Vector3(0, 0, -1))).toBeCloseTo(0, 12);
+    expect(new Vector3(...seen[1]!.forward).distanceTo(new Vector3(0, -1, 0))).toBeCloseTo(0, 12);
   });
 
   it('custom R22 a skipped layer is not rendered and stays cleared to background, the others are built as usual', () => {

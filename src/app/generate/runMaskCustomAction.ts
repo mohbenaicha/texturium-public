@@ -1,5 +1,5 @@
 import type { StoreApi } from 'zustand';
-import { describeGenerateAvailability, describeSheetCaption, findCatalogModel, pickEnhancerModel, type CustomPlanRecord, type GenerateState, type RunLogActions } from '../../generation';
+import { describeGenerateAvailability, describeSheetCaption, findCatalogModel, listPlanCameras, pickEnhancerModel, type CustomPlanRecord, type GenerateState, type RunLogActions } from '../../generation';
 import type { ProjectionSession } from '../../projection/engine';
 import type { SourceMaterial } from './readAlbedoInForce';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
@@ -57,7 +57,7 @@ function buildMaskCustomInputs(projectId: string, state: GenerateState, sizes: I
 // R22: Keep without is offered only when an image came back (the same test keepCustomSet uses to write one).
 const hasKeepableSheet = (checkpoint: MaskCustomCheckpoint): boolean => checkpoint.sheets.some((sheet) => sheet?.image !== undefined && sheet.captured !== undefined);
 
-const sheetLabelOf = (plan: CustomPlanRecord, index: number): string => describeSheetCaption(plan.sheets[index]?.cameras ?? []);
+const sheetLabelOf = (plan: CustomPlanRecord, index: number): string => describeSheetCaption(plan.sheets[index]?.cameras ?? [], 'core', listPlanCameras(plan));
 
 /**
  * mask-generation R17-R22: the panel's Generate masks / Retry in custom mode. Runs one custom mask run with the panel's plan, drives the panel around the

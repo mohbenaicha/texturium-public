@@ -1,4 +1,5 @@
-import type { BufferGeometry, Vector3 } from 'three';
+import { Vector3, type BufferGeometry } from 'three';
+import { computeViewRay, type ViewRaySource } from './viewProjection';
 
 export interface FaceAreasAndNormals {
   count: number;
@@ -73,6 +74,21 @@ export function computeUnionAreaPct(sets: Uint8Array[], faceAreas: Float32Array,
     }
   }
   return total > 0 ? Math.round((10000 * covered) / total) / 100 : 0;
+}
+
+// bas-relief R7: the same rule where the rays are not parallel, so each face is tested against the ray at its centre.
+export function keepFacesFacingRays(visible: Uint8Array, normals: Float32Array, faceCentres: Float32Array, view: ViewRaySource, cutoffDegrees: number): Uint8Array {
+  const cutoffCosine = Math.cos((cutoffDegrees * Math.PI) / 180);
+  const covered = new Uint8Array(visible.length);
+  const centre = new Vector3();
+  const ray = new Vector3();
+  for (let face = 0; face < visible.length; face += 1) {
+    if (visible[face] === 0) continue;
+    computeViewRay(view, centre.fromArray(faceCentres, face * 3), ray);
+    const facing = -(normals[face * 3]! * ray.x + normals[face * 3 + 1]! * ray.y + normals[face * 3 + 2]! * ray.z);
+    if (facing > cutoffCosine) covered[face] = 1;
+  }
+  return covered;
 }
 
 // R6: a visible face counts as covered only if it faces the camera within cutoffDegrees.

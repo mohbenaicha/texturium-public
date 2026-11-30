@@ -46,7 +46,7 @@ describe('createAuxViewInputs', () => {
     const result = create(ledger);
     if (!result.ok) throw new Error('not built');
     expect(Object.keys(result.value.uniforms).sort()).toEqual(
-      ['uCutCos', 'uDepth', 'uFar', 'uFwd', 'uHalf', 'uMapSize', 'uNear', 'uPos', 'uReach', 'uRight', 'uSharp', 'uSlope', 'uTaper', 'uTol', 'uUp', 'uUseReach'],
+      ['uCutCos', 'uDepth', 'uFar', 'uFwd', 'uHalf', 'uMapSize', 'uNear', 'uPlane', 'uPos', 'uReach', 'uRight', 'uSharp', 'uShrink', 'uSlope','uTaper', 'uTol', 'uUp', 'uUseReach'],
     );
     expect(ledger.entries().map((entry) => entry.name)).toEqual(['some depth', 'some reach']);
     result.value.dispose();

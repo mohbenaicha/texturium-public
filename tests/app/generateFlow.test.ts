@@ -129,6 +129,13 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
     expect((h.generateCalls[0] as { references: Blob[] }).references).toHaveLength(1);
   });
 
+  it('TestR10_an_atlas_of_bas_relief_views_sends_no_view_marks_note', async () => {
+    const relief = { ...captured, cameras: [{ id: 'c0', relief: { planeDistance: 1, shrinkPerUnit: 0.1 } }] as unknown as CapturedAtlas['cameras'] };
+    const h = harness({ engine: { captureAtlas: vi.fn(async () => ({ ok: true as const, value: relief })) } });
+    await runGenerate(inputs({ references: [] }), h.deps);
+    expect((h.generateCalls[0] as { prompt: string }).prompt).toBe(buildImagePrompt({ recipe: recipeForChannel('albedo'), description: 'A scuffed steel plate.', referenceCount: 0, viewsMarked: false }));
+  });
+
   it('R34 the image prompt is built with the number of references the run has, and the stored description is not framed', async () => {
     const h = harness();
     await runGenerate(inputs({ references: [] }), h.deps);

@@ -35,6 +35,26 @@ describe('runCustomGenerate: the run', () => {
     expect(calls.captured).toEqual([0, 1, 2, 3]);
   });
 
+  it('custom-cameras R20 a plan with user cameras has its cameras chosen as the core views, with or without an aux sheet; another plan passes none', async () => {
+    const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+    for (const user of [planOf([[0]]), planOf([[0]], null)]) {
+      const run = makeRun();
+      await runCustomGenerate(run.inputs({ ...user, userCameras: [camera] }), run.deps);
+      expect(run.calls.chooseOptions[0]).toMatchObject({ coreViews: [camera], enabledCores: [0] });
+    }
+    const canonical = makeRun();
+    await runCustomGenerate(canonical.inputs(plan()), canonical.deps);
+    expect(canonical.calls.chooseOptions[0]).not.toHaveProperty('coreViews');
+  });
+
+  it('custom-cameras R21 a failed sheet of a plan with user cameras is named by them', async () => {
+    const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+    const run = makeRun({ failGenerationOf: ['core:core-0'] });
+    const outcome = await runCustomGenerate(run.inputs({ ...planOf([[0]], null), userCameras: [camera] }), run.deps);
+    expect(outcome).toMatchObject({ ok: false });
+    if (!outcome.ok) expect(outcome.error.message).toMatch(/^Image 1 \(Camera 1\): /);
+  });
+
   it('custom R15 the enhancer runs once, on one overview image of the assigned perspectives', async () => {
     const { deps, calls, inputs } = makeRun();
     await runCustomGenerate(inputs(plan()), deps);

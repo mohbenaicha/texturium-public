@@ -1,4 +1,4 @@
-import { CUSTOM_OVERVIEW_SIZE_PX, type RunError, type RunStep } from '../../generation';
+import { CUSTOM_OVERVIEW_SIZE_PX, listPlanCameras, type RunError, type RunStep } from '../../generation';
 import { buildSnapshotOptions } from '../captureViews';
 import { runErrorCancelled, runErrorFromKey } from '../generateRunErrors';
 import { captureJob, captureOverview, gatherMeasurements } from './captureCustomSheets';
@@ -104,7 +104,7 @@ export async function runCustomGenerate(given: CustomGenerateInputs, deps: Custo
 // R13, R16, R18: the lead first with the user's references, then every other sheet at once with the lead's image as the only reference.
 async function generateSheets(jobs: SheetJob[], inputs: CustomGenerateInputs, description: string, checkpoint: CustomCheckpoint, deps: CustomGenerateDeps): Promise<SheetsFailure | null> {
   const [lead, ...followers] = jobs as [SheetJob, ...SheetJob[]];
-  const base = { description, channel: inputs.channel, atlasRender: inputs.atlasRender };
+  const base = { description, channel: inputs.channel, atlasRender: inputs.atlasRender, names: listPlanCameras(inputs.plan) }; // custom-cameras R21
   const reportFinished = () => deps.report('generate', jobs.filter((job) => hasImage(checkpoint, job)).length / jobs.length);
 
   if (!hasImage(checkpoint, lead)) {

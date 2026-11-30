@@ -23,8 +23,8 @@ import { chooseGridStep, paintViewMarks } from '../../../viewMarks';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import { keepRendererState } from '../reproject/keepRendererState';
-import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../rig/rigTypes';
+import { createViewCamera } from '../rig/viewProjection';
 import { SNAPSHOT_BACKGROUND, type SnapshotOptions } from './captureTypes';
 import { computeDepthRange } from './computeDepthRange';
 import { describeMarkedViews } from './describeMarkedViews';
@@ -131,7 +131,7 @@ export function renderGreySnapshots(
             light.position.fromArray(record.position);
             light.target.position.copy(new Vector3().fromArray(record.target));
           }
-          renderer.render(scene, orthographicCameraFromRecord(record, placement.window));
+          renderer.render(scene, createViewCamera(record, placement.window));
           hooks.onProgress?.({ phase: 'Rendering snapshots', fraction: (position + 1) / placements.length });
         }
         if (!aborted) renderer.readRenderTargetPixels(target, 0, 0, width, canvasHeight, bottomUp);

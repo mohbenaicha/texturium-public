@@ -4,7 +4,7 @@ import type { AtlasRender } from './atlasRender';
 import type { AtlasKey } from './catalog/atlasSizes';
 import type { ResolutionKey } from './catalog/modelTypes';
 import type { GenerateChannel } from './channels/describeChannelAvailability';
-import type { CustomPlanRecord, NamedPlanRecord } from './custom/planTypes';
+import type { CustomPlanRecord } from './custom/planTypes';
 import type { GenerateMode, ReferenceImage } from './generateStore';
 import type { NormalDetail } from './normal/detailLevels';
 
@@ -21,8 +21,7 @@ export interface SavedPanelSettings {
   quality: string | null;
   // Custom R28: left out, the panel keeps what it has (a record saved before Custom existed is read with the defaults by the reader).
   mode?: GenerateMode;
-  customPlan?: CustomPlanRecord | null;
-  customSetups?: NamedPlanRecord[];
+  customPlan?: CustomPlanRecord | null; // the saved setups are app-wide, not the project's (custom-cameras R7)
   // normal-map R1, R5: left out, the panel keeps what it has.
   channel?: GenerateChannel;
   normalDetail?: NormalDetail;
@@ -41,7 +40,6 @@ export const SAVED_KEYS: Record<keyof Required<SavedPanelSettings>, true> = {
   quality: true,
   mode: true,
   customPlan: true,
-  customSetups: true,
   channel: true,
   normalDetail: true,
 };

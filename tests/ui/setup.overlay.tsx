@@ -42,6 +42,9 @@ function Page(): React.JSX.Element {
   const [saved, setSaved] = useState<NamedPlanRecord[]>([{ name: 'Orc head', plan: planOf([[0, 1], [2, 3]]) }]);
   const count = Number(new URLSearchParams(window.location.search).get('images') ?? '4');
   const cameras = [[0], [2], [1, 3], [4, 5], [], []].slice(0, count);
+  const own = Number(new URLSearchParams(window.location.search).get('cameras') ?? '0'); // ?cameras=N opens on the Custom tab with N cameras
+  const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+  const activePlan = own > 0 ? { ...planOf([[0]]), userCameras: Array.from({ length: own }, () => camera) } : planOf(cameras);
   useEffect(() => {
     void Promise.all(NAMES.map((_, index) => drawSnapshot(index))).then(setSnapshots);
   }, []);
@@ -49,7 +52,12 @@ function Page(): React.JSX.Element {
     <div style={{ position: 'relative', height: '100vh', overflow: 'hidden' }}>
       <div style={{ position: 'absolute', top: 12, right: 12, width: 104, height: 104, zIndex: 40, background: '#e5575a', borderRadius: 52 }} data-testid="stand-in-gizmo" />
       <SetupOverlay
-        activePlan={planOf(cameras)}
+        activePlan={activePlan}
+        userViews={{
+          picturesOf: (list) => ({ snapshots: snapshots?.slice(0, list.length) ?? null, trims: TRIMS.slice(0, list.length), problem: null }),
+          onShow: () => undefined,
+          onPlace: async () => camera,
+        }}
         snapshots={snapshots}
         trims={TRIMS}
         previewsOf={(plan) => describeSheetPreviews(plan, MEASURED, { engine: { fitSheet, fitAuxGrid }, listCanvases: () => CANVASES })}

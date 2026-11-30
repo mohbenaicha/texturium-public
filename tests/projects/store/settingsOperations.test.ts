@@ -15,6 +15,14 @@ describe('app settings in the store', () => {
     expect(await store.loadAppSettings()).toEqual({ ...DEFAULT_APP_SETTINGS, enhancer: { provider: 'gemini', modelId: 'gemini-3-flash' } });
   });
 
+  it('custom-cameras R6 a patch may be made from the stored record, in the same transaction', async () => {
+    const { store } = await createTestStore();
+    await store.saveAppSettings({ lastOpenProjectId: 'p1' });
+    const saved = await store.saveAppSettings((current) => ({ lastOpenProjectId: `${current.lastOpenProjectId}-next` }));
+    expect(saved.ok).toBe(true);
+    expect(await store.loadAppSettings()).toEqual({ ...DEFAULT_APP_SETTINGS, lastOpenProjectId: 'p1-next' });
+  });
+
   it('R5 a viewport or catalog in the patch replaces the stored one whole', async () => {
     const { store } = await createTestStore();
     await store.saveAppSettings({ viewport: { hdri: 'studio', wireframe: true, autoRotate: true } });

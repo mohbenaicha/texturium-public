@@ -64,7 +64,7 @@ void main() {
   for (int i = 0; i < 6; i++) {
     present[i] = 0.0;
     // The mip level comes from derivatives, taken before any branch so they stay defined.
-    vec2 imageUv = vec2(dot(vWorld - uPos[i], uRight[i]), dot(vWorld - uPos[i], uUp[i])) / uHalf[i] * 0.5 + 0.5;
+    vec2 imageUv = viewImagePosition(i, vWorld) * 0.5 + 0.5;
     vec2 dx = dFdx(imageUv * uColorSize);
     vec2 dy = dFdy(imageUv * uColorSize);
     float lod = clamp(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6)), 0.0, 8.0);

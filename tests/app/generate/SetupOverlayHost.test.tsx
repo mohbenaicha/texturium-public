@@ -9,11 +9,18 @@ import type { LoadedModel } from '../../../src/projection/engine';
 const names = ['Front', 'Right', 'Back', 'Left', 'Top', 'Bottom'];
 const okPreview = () => ({ ok: true as const, value: { snapshots: names.map((name) => new Blob([name])), measured: { selection: {}, trims: [] } as never } });
 
-function mountHost(capture = vi.fn<(deps: unknown, request: unknown) => Promise<ReturnType<typeof okPreview>>>(async () => okPreview()), describePreviews: (...args: never[]) => unknown[] = () => []) {
+type Hooks = { onProgress: (update: { fraction: number }) => void };
+// The pictures show no progress of their own: a capture that reports it changes nothing.
+const reportingCapture = async (_deps: unknown, _request: unknown, runHooks?: Hooks) => {
+  runHooks?.onProgress({ fraction: 0.5 });
+  return okPreview();
+};
+
+function mountHost(capture = vi.fn<(deps: unknown, request: unknown, runHooks?: Hooks) => Promise<ReturnType<typeof okPreview>>>(reportingCapture), describePreviews: (...args: never[]) => unknown[] = () => []) {
   const onClose = vi.fn();
   const view = render(
     <SetupOverlayHost
-      viewport={{ renderer: {} as never, snapshotLook: () => ({}) as never }}
+      viewport={{ renderer: {}, snapshotLook: () => ({}) } as never}
       engineModel={{} as LoadedModel}
       onClose={onClose}
       capture={capture as never}

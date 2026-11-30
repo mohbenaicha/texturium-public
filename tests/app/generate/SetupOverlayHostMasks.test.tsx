@@ -13,7 +13,7 @@ function mountHost(loadAlbedo: () => Promise<unknown>, capture = vi.fn<(deps: un
   const onClose = vi.fn();
   render(
     <SetupOverlayHost
-      viewport={{ renderer: {} as never, snapshotLook: () => ({}) as never }}
+      viewport={{ renderer: {}, snapshotLook: () => ({}) } as never}
       engineModel={{} as LoadedModel}
       onClose={onClose}
       capture={capture as never}

@@ -19,7 +19,7 @@ describe('exportProjectZip', () => {
     expect(names.slice(5).every((name) => name.startsWith('blobs/'))).toBe(true);
     expect(names.slice(5)).toEqual(expect.arrayContaining(['blobs/model.glb', 'blobs/pictures/id-2.png', 'blobs/refs/r1.png', 'blobs/sets/set-1/images/0', 'blobs/sets/set-2/images/0']));
     const manifest = text(files['manifest.json']!) as { app: string; schemaVersion: number; projectId: string; files: { path: string; bytes: number }[] };
-    expect(manifest).toMatchObject({ app: 'texture-lab', schemaVersion: 7, projectId });
+    expect(manifest).toMatchObject({ app: 'texture-lab', schemaVersion: 8, projectId });
     expect(manifest.files.map((file) => file.path)).toEqual(names.slice(1));
     for (const file of manifest.files) expect(files[file.path]!.byteLength, file.path).toBe(file.bytes);
   });

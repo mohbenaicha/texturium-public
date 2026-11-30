@@ -3,7 +3,7 @@ import type { AtlasRecord, CameraRecord } from '../../src/projection/engine/capt
 import { ensureUvs } from '../../src/projection/engine/model/ensureUvs';
 import { loadModel } from '../../src/projection/engine/model/loadModel';
 import type { LoadedModel } from '../../src/projection/engine/model/modelTypes';
-import { orthographicCameraFromRecord } from '../../src/projection/engine/rig/orthographicCameraFromRecord';
+import { createViewCamera } from '../../src/projection/engine/rig/viewProjection';
 import { createSession } from '../../src/projection/engine/session/createSession';
 import { createDefaultLayerValues } from '../../src/projection/engine/weights/layerValues';
 
@@ -54,7 +54,7 @@ function renderTexturedViews(renderer: WebGLRenderer, model: LoadedModel, camera
     renderer.render(scene, camera);
     return { name, pngBase64: renderer.domElement.toDataURL('image/png').split(',')[1]! };
   };
-  const views = cameras.slice(0, CORE_COUNT).map((record) => shoot(orthographicCameraFromRecord(record), `core-${record.name.toLowerCase().replace(/\s+/g, '-')}`));
+  const views = cameras.slice(0, CORE_COUNT).map((record) => shoot(createViewCamera(record),`core-${record.name.toLowerCase().replace(/\s+/g, '-')}`));
   const { center, radius } = model.bounds;
   for (const azimuth of THREE_QUARTER_AZIMUTHS_DEG) {
     const camera = new PerspectiveCamera(35, 1, radius * 0.1, radius * 10);

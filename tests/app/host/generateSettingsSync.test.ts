@@ -33,7 +33,6 @@ const panel = (patch: Partial<SavedPanelSettings> = {}): SavedPanelSettings => (
   quality: 'high',
   mode: 'standard',
   customPlan: null,
-  customSetups: [],
   ...patch,
 });
 
@@ -57,12 +56,20 @@ describe('recordFromPanelSettings (R22)', () => {
     });
   });
 
-  it('custom R28 the mode, the active plan and the saved setups go into the record and come back out', () => {
+  it('custom R28 the mode and the active plan go into the record and come back out', () => {
     const settings = { provider: 'openai' as const, modelId: 'gpt-image-2.5-sunburst', resolutionKey: '1K' as const, quality: 'low' };
     const plan = { sheets: [{ cameras: [0, 1], settings }], aux: { settings } };
-    const saved = recordFromPanelSettings(panel({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] }), base);
-    expect(saved).toMatchObject({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
-    expect(panelSettingsFromRecord(saved, () => null).settings).toMatchObject({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
+    const saved = recordFromPanelSettings(panel({ mode: 'custom', customPlan: plan }), base);
+    expect(saved).toMatchObject({ mode: 'custom', customPlan: plan });
+    expect(panelSettingsFromRecord(saved, () => null).settings).toMatchObject({ mode: 'custom', customPlan: plan });
+  });
+
+  it('custom-cameras R7 saved setups are not panel settings: the record keeps the list it holds and the panel is not filled from it', () => {
+    const settings = { provider: 'openai' as const, modelId: 'gpt-image-2.5-sunburst', resolutionKey: '1K' as const, quality: 'low' };
+    const held = [{ name: 'Mine', plan: { sheets: [{ cameras: [0], settings }], aux: null } }];
+    const saved = recordFromPanelSettings(panel(), { ...base, customSetups: held });
+    expect(saved.customSetups).toEqual(held);
+    expect(panelSettingsFromRecord(saved, () => null).settings).not.toHaveProperty('customSetups');
   });
 
   it('normal-map R1 the chosen channel and normal-map R5 the Detail go into the record and come back out', () => {

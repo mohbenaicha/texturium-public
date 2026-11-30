@@ -129,7 +129,7 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
         onBusyChange={changeBusy}
         locked={inputLocked}
       />
-      <LayerBadges session={session} store={store} handle={handle} viewDirections={viewDirections} disabled={blocked} />
+      <LayerBadges session={session} store={store} handle={handle} viewDirections={viewDirections} names={layers.map((layer) => layer.name)} disabled={blocked} />
       <BrushCursor handle={handle} store={store} strokeRadiusWorld={pointer.strokeRadiusWorld} clock={clock} />
     </>
   );

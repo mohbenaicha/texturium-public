@@ -17,7 +17,7 @@
   {
    "key":"id-1",
    "value":{
-    "schemaVersion":7,
+    "schemaVersion":8,
     "id":"id-1",
     "name":"Renamed",
     "createdAt":"2026-10-18T10:00:00.000Z",
@@ -116,7 +116,7 @@
   {
    "key":"id-15",
    "value":{
-    "schemaVersion":7,
+    "schemaVersion":8,
     "id":"id-15",
     "name":"Unwrapped",
     "createdAt":"2026-10-18T10:01:00.000Z",
@@ -157,7 +157,7 @@
   {
    "key":"restored",
    "value":{
-    "schemaVersion":7,
+    "schemaVersion":8,
     "id":"restored",
     "name":"Restored",
     "createdAt":"2026-10-01T00:00:00.000Z",
@@ -190,7 +190,7 @@
   {
    "key":"set-m",
    "value":{
-    "schemaVersion":3,
+    "schemaVersion":4,
     "projectId":"id-1",
     "id":"set-m",
     "kind":"mask",
@@ -327,7 +327,7 @@
   {
    "key":"set-r",
    "value":{
-    "schemaVersion":3,
+    "schemaVersion":4,
     "projectId":"restored",
     "id":"set-r",
     "kind":"albedo",
@@ -451,7 +451,7 @@
   {
    "key":"set-z",
    "value":{
-    "schemaVersion":3,
+    "schemaVersion":4,
     "projectId":"id-1",
     "id":"set-z",
     "kind":"albedo",
@@ -587,7 +587,8 @@
     "catalog":null,
     "viewport":{},
     "panels":{"leftPx":300,"rightPx":null},
-    "maskOverlayOpacity":0.25
+    "maskOverlayOpacity":0.25,
+    "customSetups":[]
    }
   }
  ],

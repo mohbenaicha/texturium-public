@@ -47,6 +47,15 @@ function setup() {
 }
 
 describe('ProjectionModeView: entry', () => {
+  it('custom-cameras R24 the badges are named by the layers of the set', () => {
+    const viewport = createFakeViewport();
+    const layers = LAYERS.map((layer, i) => ({ ...layer, name: i < 2 ? `Camera ${i + 1}` : 'Unused' }));
+    const session = createFakeProjectionSession({ enabledLayers: [true, true, false, false, false, false] });
+    render(<ProjectionModeView session={session} viewport={viewport} layers={layers} bakeSizePx={512} store={createModeStore()} onEdited={vi.fn()} onExit={vi.fn()} onBake={vi.fn()} onError={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '1 Camera 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '2 Camera 2' })).toBeTruthy();
+  });
+
   it('R27 on mount only the layer closest to the orbit camera is active, in the store and in the session', () => {
     const { store, session } = setup(); // the fake camera looks down -z: layer 1
     expect(store.getState().activeLayers).toEqual([true, false, false, false, false, false]);

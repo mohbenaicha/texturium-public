@@ -12,6 +12,7 @@ interface CloseUpInput {
   baselineCoverage: Uint8Array[]; // what the enabled core views cover, one flag set per core
   maxCount: number; // min(closeUps, maxAux, 30, count rule)
   renderVisible: (cameras: CandidateCamera[]) => Result<Uint8Array[]>; // per camera: 1 for every face visible at any angle (the triangle-id render)
+  fitView?: ((view: CandidateCamera) => CandidateCamera) | undefined; // bas-relief: gives each whole view its relief
 }
 
 interface CloseUpPlan {
@@ -27,22 +28,26 @@ export function chooseCloseUps(input: CloseUpInput): Result<CloseUpPlan> {
   const covered = new Uint8Array(faces.count);
   for (const flags of baselineCoverage) for (let face = 0; face < faces.count; face += 1) if (flags[face] === 1) covered[face] = 1;
   const directions = listViewDirections(CLOSE_UP_DIRECTIONS);
-  const wholeViews = directions.map((direction, i) => buildCloseUpCamera(bounds, direction, 0, 0, 1, `View ${i}`));
+  const unfitted = directions.map((direction, i) => buildCloseUpCamera(bounds, direction, 0, 0, 1, `View ${i}`));
+  const wholeViews = input.fitView ? unfitted.map(input.fitView) : unfitted;
   const rendered = renderVisible(wholeViews);
   if (!rendered.ok) return rendered;
   const seenFaces = wholeViews.map((view, i) => {
-    const seen = keepFacesWithinCutoff(rendered.value[i]!, faces.normals, view.direction, FACING_CUTOFF_DEGREES);
-    return projectSeenFaces(seen, covered, faceCentres, view, bounds.center);
+    const visible = rendered.value[i]!;
+    // A relief view has no single direction to test against: pickCloseUps tests its faces per window.
+    const seen = view.relief ? visible : keepFacesWithinCutoff(visible, faces.normals, view.direction, FACING_CUTOFF_DEGREES);
+    return projectSeenFaces(seen, covered, faceCentres, view, bounds.center, faces.normals);
   });
-  const halfWindow = wholeViews[0]!.half * CLOSE_UP_HALF_RATIO;
+  const halfWindow = unfitted[0]!.half * CLOSE_UP_HALF_RATIO; // bas-relief R8: the same size, however wide a relief view started
   const picks = pickCloseUps({ directions: seenFaces, faceAreas: faces.areas, halfWindow, count: maxCount, centresPerDirection: CLOSE_UP_CENTRES });
-  const cameras = picks.map((pick, i) => buildCloseUpCamera(bounds, directions[pick.directionIndex]!, pick.centreU, pick.centreV, CLOSE_UP_HALF_RATIO, `Close-up ${i + 1}`));
+  const cameras = picks.map((pick, i) => {
+    const window = buildCloseUpCamera(bounds, directions[pick.directionIndex]!, pick.centreU, pick.centreV, CLOSE_UP_HALF_RATIO, `Close-up ${i + 1}`);
+    const { relief, near, far } = wholeViews[pick.directionIndex]!;
+    return relief ? { ...window, relief, near, far } : window;
+  });
   const coveredByPicks = picks.map((pick) => {
     const flags = new Uint8Array(faces.count);
-    const view = seenFaces[pick.directionIndex]!;
-    view.faces.forEach((face, j) => {
-      if (Math.abs(view.u[j]! - pick.centreU) <= halfWindow && Math.abs(view.v[j]! - pick.centreV) <= halfWindow) flags[face] = 1;
-    });
+    for (const face of pick.coveredFaces) flags[face] = 1;
     return flags;
   });
   const coverageAfterEachPct = coveredByPicks.map((_, i) => computeUnionAreaPct([...baselineCoverage, ...coveredByPicks.slice(0, i + 1)], faces.areas));

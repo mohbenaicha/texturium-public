@@ -14,6 +14,11 @@ describe('buildImagePrompt', () => {
     expect(prompt).not.toMatch(/reference/i);
   });
 
+  it('TestR10_unmarked_views_leave_out_the_view_marks_note', () => {
+    const prompt = buildImagePrompt({ recipe: albedo, description: DESCRIPTION, referenceCount: 0, viewsMarked: false });
+    expect(prompt).toBe([IMAGE_OPENING, DESCRIPTION, albedo.textAfter, IMAGE_CLOSING].join('\n\n'));
+  });
+
   it('R34 references: the note comes after the opening and before the description', () => {
     const prompt = buildImagePrompt({ recipe: albedo, description: DESCRIPTION, referenceCount: 2 });
     expect(prompt).toBe([IMAGE_OPENING, describeViewMarks(), describeReferences(2), DESCRIPTION, albedo.textAfter, IMAGE_CLOSING].join('\n\n'));

@@ -21,7 +21,7 @@ describe('createGpuSetUniforms', () => {
     const uniforms = createGpuSetUniforms(resources, new DataTexture(), { texture: new DataTexture() });
 
     expect(Object.keys(uniforms).sort()).toEqual(
-      ['uAuxBase', 'uBrush', 'uColorSize', 'uCoreAtlas', 'uCutCos', 'uDepth', 'uFar', 'uFwd', 'uHalf', 'uMapSize', 'uNear', 'uPos', 'uReach', 'uRight', 'uRmax', 'uSlope', 'uTaper', 'uTol', 'uUp', 'uUseReach'],
+      ['uAuxBase', 'uBrush', 'uColorSize', 'uCoreAtlas', 'uCutCos', 'uDepth', 'uFar', 'uFwd', 'uHalf', 'uMapSize', 'uNear', 'uPlane', 'uPos', 'uReach', 'uRight', 'uRmax', 'uShrink', 'uSlope','uTaper', 'uTol', 'uUp', 'uUseReach'],
     );
   });
 

@@ -20,12 +20,12 @@ import {
 import { AllocationLedger } from '../../src/projection/engine/budget/allocationLedger';
 import { captureAtlas } from '../../src/projection/engine/capture/captureAtlas';
 import { chooseCameras } from '../../src/projection/engine/rig/chooseCameras';
-import { orthographicCameraFromRecord } from '../../src/projection/engine/rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../../src/projection/engine/rig/rigTypes';
+import { createViewCamera } from '../../src/projection/engine/rig/viewProjection';
 import { bakeTexture } from '../../src/projection/engine/reproject/bakeTexture';
 import { buildCoreResources, type CoreResources } from '../../src/projection/engine/reproject/buildCoreResources';
 import { createLayerUniforms } from '../../src/projection/engine/reproject/layerUniforms';
-import layerProjectionGlsl from '../../src/projection/engine/reproject/shaders/layerProjection.glsl?raw';
+import { LAYER_PROJECTION_GLSL } from '../../src/projection/engine/reproject/layerProjectionShader';
 import { createLiveBlendMaterial } from '../../src/projection/engine/reproject/liveBlendMaterial';
 import { BRUSH_TILE_PX, createBrushMaps, listTilesInRect, type BrushMaps } from '../../src/projection/engine/weights/brushMaps';
 import { createDefaultLayerValues } from '../../src/projection/engine/weights/layerValues';
@@ -60,7 +60,7 @@ export async function prepareSphere(tileColour = [200, 60, 60], occluder = false
   if (!chosen.ok) return { errorCode: chosen.error.code };
   const captured = await captureAtlas(renderer, model, chosen.value, 2048);
   if (!captured.ok) return { errorCode: captured.error.code };
-  const returned = await createSolidTileImage(2048, captured.value.cameras, captured.value.cameras.map(() => tileColour));
+  const returned = await createSolidTileImage(2048,captured.value.cameras, captured.value.cameras.map(() => tileColour));
   const ledger = new AllocationLedger();
   const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, await imageSourceOfBlob(returned), [captured.value.atlas], ledger);
   if (!core.ok) return { errorCode: core.error.code };
@@ -81,7 +81,7 @@ export async function prepareSphere(tileColour = [200, 60, 60], occluder = false
 }
 
 function basisOf(record: RigCameraRecord): { pos: Vector3; right: Vector3; up: Vector3; fwd: Vector3; half: number } {
-  const camera = orthographicCameraFromRecord(record);
+  const camera = createViewCamera(record);
   const column = (i: number): Vector3 => new Vector3().setFromMatrixColumn(camera.matrixWorld, i).normalize();
   return { pos: camera.position.clone(), right: column(0), up: column(1), fwd: column(2).negate(), half: record.frustum.right };
 }
@@ -104,7 +104,7 @@ function readLayerTapers(renderer: WebGLRenderer, core: CoreResources, point: Po
     uniforms: { ...createLayerUniforms(core), uPoint: { value: normal } },
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `uniform vec3 uPoint;
-${layerProjectionGlsl}
+${LAYER_PROJECTION_GLSL}
 void main() {
   vec2 uv;
   float cosine;

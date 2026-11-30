@@ -1,13 +1,15 @@
 import type { WebGLRenderer } from 'three';
-import type { Result } from '../errors';
+import { engineFailure, type Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import type { LoadedModel } from '../model/modelTypes';
 import { requireUvs } from '../model/requireUvs';
 import { buildCandidates } from './buildCandidates';
+import { buildUserViews } from './buildUserViews';
 import { chooseCloseUps } from './chooseCloseUps';
 import { computeFaceCentres, computeUnionAreaPct } from './computeFaceCoverage';
 import { fitFrustumToPixelBounds } from './fitFrustum';
 import { measureCandidateCoverage } from './measureCandidateCoverage';
+import { applyReliefFit, isUsableDepthMultiple, RELIEF_VIEWS } from './reliefViews';
 import { renderTriangleIds } from './renderTriangleIds';
 import {
   CLOSE_UP_DIRECTIONS,
@@ -33,16 +35,44 @@ function toCameraRecord(camera: CandidateCamera, id: string): RigCameraRecord {
     frustum: { left: -camera.half, right: camera.half, bottom: -camera.half, top: camera.half, near: camera.near, far: camera.far },
     position: camera.position.toArray(),
     target: camera.target.toArray(),
+    ...(camera.relief === undefined ? {} : { relief: camera.relief }),
+    ...(camera.recordsUp ? { up: camera.up.toArray() } : {}),
   };
 }
 
+type FitView = (view: CandidateCamera) => CandidateCamera;
+
+// The candidates: the canonical views, or with `coreViews` the user's in place of the six core ones (custom-cameras R8).
+function listCandidates(model: LoadedModel, coreViews: SelectionOptions['coreViews'], extraCandidates: boolean): CandidateCamera[] {
+  const canonical = buildCandidates(model.bounds, extraCandidates);
+  return coreViews ? [...buildUserViews(model.bounds, coreViews), ...canonical.slice(CORE_COUNT)] : canonical;
+}
+
+// The core slots that have an image; with user views only the slots they fill. Undefined is all of them.
+function listEnabledCores({ coreViews, enabledCores }: SelectionOptions): number[] | undefined {
+  if (!coreViews) return enabledCores;
+  return (enabledCores ?? Array.from({ length: CORE_COUNT }, (_, slot) => slot)).filter((slot) => slot < coreViews.length);
+}
+
+// custom-cameras R11: the first enabled user view that sees none of the model.
+function findEmptyUserView(options: SelectionOptions, candidates: CandidateCamera[], silhouettes: readonly unknown[]): CandidateCamera | undefined {
+  if (!options.coreViews) return undefined;
+  const slot = listEnabledCores(options)!.find((enabled) => !silhouettes[enabled]);
+  return slot === undefined ? undefined : candidates[slot];
+}
+
+const failForEmptyView = (view: CandidateCamera) => engineFailure('view-empty', `${view.name} sees none of the model. Move or remove it.`);
+
 // R56: the six core cameras, then close-up views in place of the whole-model aux views.
-function chooseWithCloseUps(renderer: WebGLRenderer, model: LoadedModel, options: SelectionOptions, closeUpCount: number, hooks: ProgressHooks): Result<SelectionResult> {
-  const cores = buildCandidates(model.bounds, false).slice(0, CORE_COUNT);
+function chooseWithCloseUps(renderer: WebGLRenderer, model: LoadedModel, options: SelectionOptions, closeUpCount: number, fitView: FitView | undefined, hooks: ProgressHooks): Result<SelectionResult> {
+  const wholeCores = listCandidates(model, options.coreViews, false).slice(0, CORE_COUNT);
+  const cores = fitView ? wholeCores.map(fitView) : wholeCores;
   const measured = measureCandidateCoverage(renderer, model.geometry, cores, ID_RENDER_SIZE_PX, hooks);
   if (!measured.ok) return measured;
   const { faces, coverage, visibleAnyAngle, silhouettes } = measured.value;
-  const enabled = options.enabledCores ?? cores.map((_, i) => i);
+  const empty = findEmptyUserView(options, cores, silhouettes);
+  if (empty) return failForEmptyView(empty);
+  const enabled = listEnabledCores(options) ?? cores.map((_, i) => i);
   const baseline = enabled.map((i) => coverage[i]!);
   const plan = chooseCloseUps({
     bounds: model.bounds,
@@ -50,6 +80,7 @@ function chooseWithCloseUps(renderer: WebGLRenderer, model: LoadedModel, options
     faceCentres: computeFaceCentres(model.geometry),
     baselineCoverage: baseline,
     maxCount: closeUpCount,
+    fitView,
     renderVisible: (cameras) => {
       const renders = renderTriangleIds(renderer, model.geometry, cameras, ID_RENDER_SIZE_PX, hooks);
       return renders.ok ? { ok: true, value: renders.value.map((render) => render.visible) } : renders;
@@ -94,13 +125,23 @@ export function chooseCameras(
   const withUvs = requireUvs(model);
   if (!withUvs.ok) return withUvs;
 
-  const closeUpCount = Math.min(options.closeUps ?? 0, options.maxAux, MAX_AUX_VIEWS, options.stopRule === 'count' ? (options.count ?? 0) : MAX_AUX_VIEWS);
-  if (closeUpCount > 0) return chooseWithCloseUps(renderer, model, options, closeUpCount, hooks);
+  // bas-relief R1: the option turns relief on; without it the code flag decides. Nothing else reads the flag.
+  const relief = options.relief ?? (RELIEF_VIEWS.enabled ? RELIEF_VIEWS : undefined);
+  if (relief && !isUsableDepthMultiple(relief.depthMultiple)) return engineFailure('internal', `Unusable relief depth multiple: ${relief.depthMultiple}.`);
+  const userViews = options.coreViews;
+  if (userViews && (userViews.length < 1 || userViews.length > CORE_COUNT)) return engineFailure('internal', `Unusable number of user views: ${userViews.length}.`);
+  const fitView: FitView | undefined = relief && ((view) => applyReliefFit(view, model.geometry, model.bounds.radius, relief.depthMultiple));
 
-  const candidates = buildCandidates(model.bounds, options.extraCandidates);
+  const closeUpCount = Math.min(options.closeUps ?? 0, options.maxAux, MAX_AUX_VIEWS, options.stopRule === 'count' ? (options.count ?? 0) : MAX_AUX_VIEWS);
+  if (closeUpCount > 0) return chooseWithCloseUps(renderer, model, options, closeUpCount, fitView, hooks);
+
+  const unfitted = listCandidates(model, options.coreViews, options.extraCandidates);
+  const candidates = fitView ? unfitted.map(fitView) : unfitted;
   const measured = measureCandidateCoverage(renderer, model.geometry, candidates, ID_RENDER_SIZE_PX, hooks);
   if (!measured.ok) return measured;
   const { faces, coverage, visibleAnyAngle, silhouettes } = measured.value;
+  const empty = findEmptyUserView(options, candidates, silhouettes);
+  if (empty) return failForEmptyView(empty);
 
   const selection = selectViews({
     coverage,
@@ -108,7 +149,7 @@ export function chooseCameras(
     coreCount: CORE_COUNT,
     labels: candidates.map((candidate) => candidate.name),
     options,
-    baselineCores: options.enabledCores,
+    baselineCores: listEnabledCores(options),
     minAux: options.minAux,
   });
 

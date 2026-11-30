@@ -23,15 +23,15 @@ const failureOf = (raw: Json) => {
   return result.error;
 };
 
-describe('set schema 3: kind and maskPlan', () => {
-  it('mask-mode R21 the set schema is 3', () => {
-    expect(SET_SCHEMA_VERSION).toBe(3);
+describe('set schema: kind and maskPlan', () => {
+  it('mask-mode R21 bas-relief R11 the set schema is 4', () => {
+    expect(SET_SCHEMA_VERSION).toBe(4);
   });
 
-  it('mask-mode R21 a version 2 set migrates to version 3 as an albedo set with no plan', () => {
+  it('mask-mode R21 a version 2 set migrates to the current version as an albedo set with no plan', () => {
     const result = migrateSavedSetRecord({ ...stored(), schemaVersion: 2 });
     expect(result.ok && result.value.kind).toBe('albedo');
-    expect(result.ok && result.value.schemaVersion).toBe(3);
+    expect(result.ok && result.value.schemaVersion).toBe(4);
     expect(result.ok && 'maskPlan' in result.value).toBe(false);
   });
 

@@ -4,8 +4,8 @@ import { ensureUvs } from '../../src/projection/engine/model/ensureUvs';
 import { loadModel } from '../../src/projection/engine/model/loadModel';
 import type { LoadedModel } from '../../src/projection/engine/model/modelTypes';
 import { chooseCameras } from '../../src/projection/engine/rig/chooseCameras';
-import { orthographicCameraFromRecord } from '../../src/projection/engine/rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../../src/projection/engine/rig/rigTypes';
+import { createViewCamera } from '../../src/projection/engine/rig/viewProjection';
 import { createSession } from '../../src/projection/engine/session/createSession';
 import type { ProjectionSession } from '../../src/projection/engine/ProjectionSession';
 import type { BrushTileRecord, ProjectionSetRecord } from '../../src/projection/engine/session/sessionTypes';
@@ -84,7 +84,7 @@ export function paintStroke(session: ProjectionSession, point: [number, number, 
 // The first surface point on the line through a layer camera's centre (a point that layer sees head on). With a second camera,
 // the line runs between the two cameras (a point both layers see, so changing its weights changes the blend).
 export function findSurfacePoint(model: LoadedModel, camera: RigCameraRecord, other?: RigCameraRecord): [number, number, number] {
-  const views = [camera, ...(other ? [other] : [])].map((record) => orthographicCameraFromRecord(record));
+  const views = [camera, ...(other ? [other] : [])].map((record) => createViewCamera(record));
   const origin = views.reduce((sum, view) => sum.add(view.position), new Vector3()).divideScalar(views.length);
   const direction = views.reduce((sum, view) => sum.add(new Vector3().setFromMatrixColumn(view.matrixWorld, 2).normalize().negate()), new Vector3()).normalize();
   const mesh = new Mesh(model.geometry, new MeshBasicMaterial({ side: DoubleSide }));

@@ -28,10 +28,10 @@ const failureOf = (raw: Json) => {
 };
 
 describe('the normal recipes of a project record (normal-reauthor R19)', () => {
-  it('normal-height-edit R14 the project schema is 7 and a version 5 project reads with no recipes', () => {
-    expect(PROJECT_SCHEMA_VERSION).toBe(7);
+  it('normal-height-edit R14 a version 5 project reads at the current schema with no recipes', () => {
+    expect(PROJECT_SCHEMA_VERSION).toBe(8);
     const result = read({ ...(roundTripped(sampleProjectRecord()) as Json), schemaVersion: 5 });
-    expect(result.ok && result.value.schemaVersion).toBe(7);
+    expect(result.ok && result.value.schemaVersion).toBe(8);
     expect(result.ok && (result.value.normalRecipes ?? [])).toEqual([]);
   });
 

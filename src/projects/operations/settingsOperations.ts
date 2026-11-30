@@ -11,9 +11,10 @@ export function createSettingsOperations({ database }: StoreContext): SettingsMe
       return readAppSettings(stored.ok ? stored.value : undefined);
     },
 
-    saveAppSettings: (patch) =>
+    saveAppSettings: (change) =>
       database.run(['settings'], 'readwrite', async (tx) => {
         const current = readAppSettings(await tx.get('settings', 'app'));
+        const patch = typeof change === 'function' ? change(current) : change;
         await tx.putAt('settings', 'app', { ...readAppSettings({ ...current, ...patch }) });
       }),
   };

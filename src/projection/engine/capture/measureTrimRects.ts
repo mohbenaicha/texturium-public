@@ -2,9 +2,9 @@ import { BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Scene, WebGLRender
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
 import { keepRendererState } from '../reproject/keepRendererState';
-import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
 import { readSilhouetteBounds } from '../rig/readSilhouetteBounds';
 import { ID_RENDER_SIZE_PX, type RigCameraRecord } from '../rig/rigTypes';
+import { createViewCamera } from '../rig/viewProjection';
 import type { FractionRect } from './layout/layoutTypes';
 
 // R4: the silhouette bounds of the model in each camera's square frustum, as fractions of the square with the origin at the
@@ -35,7 +35,7 @@ export function measureTrimRects(renderer: WebGLRenderer, geometry: BufferGeomet
         renderer.setRenderTarget(target);
         renderer.setClearColor(0x000000, 0);
         renderer.clear();
-        renderer.render(scene, orthographicCameraFromRecord(cameras[index]!));
+        renderer.render(scene, createViewCamera(cameras[index]!));
         renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
         const bounds = readSilhouetteBounds(pixels, size);
         if (!bounds) {

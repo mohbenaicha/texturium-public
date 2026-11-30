@@ -8,6 +8,7 @@ import { runMaskGenerate } from '../../../src/app/generate/runMaskGenerate';
 import { runNormalGenerate } from '../../../src/app/generate/runNormalGenerate';
 import { runGenerate, type GenerateDeps, type GenerateInputs } from '../../../src/app/generateFlow';
 import type { RunError } from '../../../src/generation';
+import { listPlanCameras } from '../../../src/generation/custom/planCameras';
 import type { KeyError, Provider } from '../../../src/keys';
 import type { EngineError } from '../../../src/projection/engine';
 import { resolved } from '../../keys/fakeResolveKey';
@@ -77,8 +78,8 @@ function sheetDeps(over: { resolveKey?: unknown; validateReturned?: unknown } = 
     onSheetReturned: () => undefined,
   } as unknown as SheetCallDeps;
 }
-const sheet = (): SheetProgress => ({ captured: { png: png() } as NonNullable<SheetProgress['captured']> });
-const runSheet = (deps: SheetCallDeps) => generateOneSheet(sheetJob, sheet(), { description: 'steel', channel: 'albedo', atlasRender: 'grey', references: [], leadCameras: null }, deps);
+const sheet = (): SheetProgress => ({ captured: { png: png(), cameras: [] } as unknown as NonNullable<SheetProgress['captured']> });
+const runSheet = (deps: SheetCallDeps) => generateOneSheet(sheetJob, sheet(), { description: 'steel', channel: 'albedo', atlasRender: 'grey', references: [], leadCameras: null, names: listPlanCameras({ sheets: [], aux: null }) }, deps);
 
 // Every place a flow looks a key up: the provider asked there, and the run of the flow that reaches it.
 const KEY_SITES: { site: string; spec: string; provider: Provider; run: (refusal: Refusal) => ErrorOf; missing: Partial<RunError> }[] = [

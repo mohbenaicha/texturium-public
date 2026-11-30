@@ -158,7 +158,8 @@ async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Bl
   const apiKey = resolved.value;
   const references = await scaleReferences(inputs.references, inputs.referenceImageMaxPx, deps.scaleImage);
   if (!references.ok) return failure({ category: 'engine', retryable: true, message: 'A reference image could not be resized.', details: references.error });
-  const prompt = buildImagePrompt({ recipe: recipeForChannel(inputs.channel, inputs.atlasRender), description, referenceCount: references.value.length });
+  const viewsMarked = !checkpoint.captured!.atlas.cameras.some((camera) => camera.relief); // bas-relief R10
+  const prompt = buildImagePrompt({ recipe: recipeForChannel(inputs.channel, inputs.atlasRender), description, referenceCount: references.value.length, viewsMarked });
   logGenerateText('[generate] image prompt', prompt); // R35
   const answer = await deps.createImageGenerator(inputs.provider).generate(
     { model: inputs.modelId, prompt, images: [atlasPng], references: references.value, resolutionKey: inputs.resolutionKey, sizePx: inputs.sizePx, quality: inputs.quality },

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useGenerateSettingsSync, type GenerateSettingsSyncOptions } from '../../../src/app/host/useGenerateSettingsSync';
 import { createGenerateStore, type CustomPlanRecord, type GenerateState, type SavedPanelSettings } from '../../../src/generation';
 import { referenceBlobKey } from '../../../src/projects/records/blobKeys';
+import { DEFAULT_APP_SETTINGS } from '../../../src/projects/records/appSettingsRecord';
 import type { GenerateSettingsRecord, ProjectRecord } from '../../../src/projects/records/projectRecords';
 import type { StoreResult } from '../../../src/projects/storeError';
 import { sampleProjectRecord } from '../../projects/projectFixtures';
@@ -16,7 +17,6 @@ const STORED: GenerateSettingsRecord = {
   atlasKey: '1K', atlasRender: 'grey', tileBorder: true, quality: 'high', mode: 'standard', customPlan: null, customSetups: [],
 };
 const PLAN: CustomPlanRecord = { sheets: [{ cameras: [0], settings: { provider: 'gemini', modelId: 'gemini-nano-banana-2.1', resolutionKey: '1K', quality: null } }], aux: null };
-const SETUPS = [{ name: 'Mine', plan: PLAN }];
 
 type Change = { [Field in keyof SavedPanelSettings]: { change: Pick<GenerateState, Field>; record: Partial<GenerateSettingsRecord> } };
 
@@ -38,7 +38,6 @@ const CHANGES: Change = {
   quality: { change: { quality: 'low' }, record: { quality: 'low' } },
   mode: { change: { mode: 'custom' }, record: { mode: 'custom' } },
   customPlan: { change: { customPlan: PLAN }, record: { customPlan: PLAN } },
-  customSetups: { change: { customSetups: SETUPS }, record: { customSetups: SETUPS } },
 };
 
 describe('useGenerateSettingsSync: each saved field (generate R22; custom R28; normal-map R5)', () => {
@@ -51,6 +50,8 @@ describe('useGenerateSettingsSync: each saved field (generate R22; custom R28; n
       readBlob: vi.fn(async () => null),
       writeBlob: vi.fn(async () => ok),
       deleteBlob: vi.fn(async () => ok),
+      loadAppSettings: vi.fn(async () => DEFAULT_APP_SETTINGS),
+      saveAppSettings: vi.fn(async () => ok),
     };
     const panel = createGenerateStore();
     panel.getState().setMaxTextureSize(8192);

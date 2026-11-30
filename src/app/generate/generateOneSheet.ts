@@ -1,5 +1,6 @@
 import { buildSheetImagePrompt, describeSheetCaption, recipeForChannel } from '../../generation';
-import type { AtlasRender, RecipeChannel, RunError, RunStep, TilePlacement } from '../../generation';
+import type { AtlasRender, PlanCameraName, RecipeChannel, RunError, RunStep, TilePlacement } from '../../generation';
+import { isMarkableView } from '../../projection/engine';
 import { logGenerateText } from '../logGenerateText';
 import { runErrorCancelled, runErrorFromProvider, runErrorFromRejectedImage } from '../generateRunErrors';
 import type { CustomGenerateDeps, SheetJob, SheetProgress, ValidatedImage } from './customTypes';
@@ -18,6 +19,7 @@ export interface SheetCallContext {
   references: Blob[]; // the lead: the user's references as sent; a follow-up: the lead's returned image only (R13)
   leadCameras: number[] | null; // set on a follow-up sheet: the cameras the lead image shows (R14)
   prompt?: string; // mask-generation R21: the sheet's whole prompt, sent as it is in place of the recipe, description and tile text
+  names: readonly PlanCameraName[]; // the plan's cameras, as `job.cameras` indexes them (custom-cameras R21)
 }
 
 export type SheetOutcome = { ok: true; value: ValidatedImage } | { ok: false; error: RunError; step: Extract<RunStep, 'generate' | 'validate'> };
@@ -30,9 +32,9 @@ function placeTiles(job: SheetJob): TilePlacement[] {
 }
 
 // R17: a failure that says which image it is: "Image 3 (Left, Right): ...".
-function nameSheet(job: SheetJob, error: RunError): RunError {
+function nameSheet(job: SheetJob, names: readonly PlanCameraName[], error: RunError): RunError {
   if (error.category === 'aborted') return error;
-  return { ...error, message: `Image ${job.index + 1} (${describeSheetCaption(job.cameras, job.kind)}): ${error.message}` };
+  return { ...error, message: `Image ${job.index + 1} (${describeSheetCaption(job.cameras, job.kind, names)}): ${error.message}` };
 }
 
 // R12-R14, R17-R19: asks the sheet's model for the sheet's image and checks the answer against the sheet's canvas. What was already done is
@@ -40,7 +42,7 @@ function nameSheet(job: SheetJob, error: RunError): RunError {
 // that arrives after Cancel is dropped: it is neither kept nor reported.
 export async function generateOneSheet(job: SheetJob, progress: SheetProgress, context: SheetCallContext, deps: SheetCallDeps): Promise<SheetOutcome> {
   if (progress.image !== undefined) return { ok: true, value: progress.image };
-  const fail = (step: 'generate' | 'validate', error: RunError): SheetOutcome => ({ ok: false, step, error: nameSheet(job, error) });
+  const fail = (step: 'generate' | 'validate', error: RunError): SheetOutcome => ({ ok: false, step, error: nameSheet(job, context.names, error) });
   if (deps.signal.aborted) return cancelled();
 
   if (progress.returned === undefined) {
@@ -55,6 +57,8 @@ export async function generateOneSheet(job: SheetJob, progress: SheetProgress, c
       leadCameras: context.leadCameras,
       aux: job.kind === 'aux',
       tiles: placeTiles(job),
+      viewsMarked: progress.captured!.cameras.some(isMarkableView), // bas-relief R10, custom-cameras R23
+      names: context.names,
     });
     logGenerateText(`[generate] image prompt (image ${job.index + 1})`, prompt); // R35
     const answer = await deps.createImageGenerator(settings.provider).generate(

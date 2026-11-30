@@ -6,9 +6,10 @@ import { flushOnTabHide } from '../../projects/autosave/flushOnTabHide';
 import { REFERENCE_ORIGINALS_PREFIX, referenceBlobKey, referenceOriginalBlobKey } from '../../projects/records/blobKeys';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import { panelSettingsFromRecord, recordFromPanelSettings, runAfterEarlierWrites } from './generateSettingsSync';
+import { adoptProjectSetups, watchSavedSetups } from './savedSetupsSync';
 
 export interface GenerateSettingsSyncOptions {
-  store: Pick<ProjectStore, 'loadProject' | 'saveProject' | 'readBlob' | 'writeBlob' | 'deleteBlob'>;
+  store: Pick<ProjectStore, 'loadProject' | 'saveProject' | 'readBlob' | 'writeBlob' | 'deleteBlob' | 'loadAppSettings' | 'saveAppSettings'>;
   projectId: string;
   panel: StoreApi<GenerateState>;
   ready: boolean; // the model list has been set (useGeneratePanelFeed), so a saved model can be settled against it
@@ -38,6 +39,8 @@ export function useGenerateSettingsSync({ store, projectId, panel, ready, canWri
     let stopped: (() => void) | null = null;
 
     const start = async (): Promise<void> => {
+      const setups = await adoptProjectSetups(store, projectId, canWriteNow.current); // custom-cameras R6: before the project is read and the panel filled
+      if (!live) return;
       const loaded = await store.loadProject(projectId);
       if (!live) return;
       if (!loaded.ok) {
@@ -59,7 +62,7 @@ export function useGenerateSettingsSync({ store, projectId, panel, ready, canWri
       const state = panel.getState();
       state.clearRun();
       state.clearUnwrap();
-      state.restoreSettings(settings);
+      state.restoreSettings({ ...settings, customSetups: setups });
       state.setNotice(missing.length === 0 ? null : 'Some saved reference images could not be read and are not shown.');
       setSeeded(true);
 
@@ -103,7 +106,9 @@ export function useGenerateSettingsSync({ store, projectId, panel, ready, canWri
       const stopWatching = panel.subscribe((next, previous) => {
         if (hasSavedSettingChanged(next, previous)) debounced.queue('generate', selectSavedSettings(next));
       });
+      const stopSetups = watchSavedSetups(store, panel, () => onFullNow.current());
       stopped = () => {
+        stopSetups();
         stopWatching();
         stopHideFlush();
         saver.current = null;

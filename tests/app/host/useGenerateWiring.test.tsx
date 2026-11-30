@@ -24,7 +24,8 @@ function harness(patch: { prompt?: string; loadFails?: boolean; canWrite?: boole
     saveProject: vi.fn(async () => ok),
     readBlob: vi.fn(async () => null),
     writeBlob: vi.fn(async () => ok),
-    loadAppSettings: vi.fn(async () => ({ enhancer: ENHANCER })),
+    loadAppSettings: vi.fn(async () => ({ enhancer: ENHANCER, customSetups: [] })),
+    saveAppSettings: vi.fn(async () => ok),
   };
   const backends: AppBackends = { createImageGenerator: vi.fn(), createPromptEnhancer: vi.fn(), vaultStorage: createMemoryVaultStorage(), kdfIterations: 1000, discoverModels: vi.fn(async () => ({ ok: true as const, value: [] })) };
   const reportFull = vi.fn();

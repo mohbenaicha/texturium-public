@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, type Mock } from 'vitest';
 import { runMaskCustomGenerate } from '../../../src/app/generate/runMaskCustomGenerate';
 import { buildMaskDecomposition, buildMaskDescribeText } from '../../../src/generation/masks/maskPrompts';
 import { MASK_ATLAS_BACKGROUND } from '../../../src/projection/engine';
@@ -38,6 +38,48 @@ describe('runMaskCustomGenerate: capture (mask-generation R19, R20)', () => {
     expect(call[5]).toEqual({ maxSidePx: 1024 });
     expect(labelled).toHaveLength(1);
     expect(await mask.describeCalls[0]!.request.image.text()).toBe('sheet-bytes');
+  });
+
+  it('custom-cameras R22 the labelled sheet of a plan with user cameras shows the canonical six, while the images are drawn from the user cameras', async () => {
+    const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+    const { deps, calls, inputs } = makeMaskCustomRun();
+    const choose = deps.engine.chooseCameras as unknown as Mock<(...args: unknown[]) => { value: { cameras: { id: string }[] } }>;
+    const canonical = choose.getMockImplementation()!;
+    choose.mockImplementation((...args) => {
+      const chosen = canonical(...args);
+      if (!(args[2] as { coreViews?: unknown }).coreViews) return chosen;
+      return { ...chosen, value: { ...chosen.value, cameras: chosen.value.cameras.map((record) => ({ ...record, id: `user-${record.id}` })) } };
+    });
+    await runMaskCustomGenerate(inputs({ ...planOf([[0]], null), userCameras: [camera] }), deps);
+    const sheet = (deps.engine.captureLabelledSheet as unknown as Mock).mock.calls[0]![3] as { id: string }[];
+    expect(sheet.map((record) => record.id)).toEqual(['core-0', 'core-1', 'core-2', 'core-3', 'core-4', 'core-5']);
+    expect(calls.captures.map((capture) => capture.label)).toEqual(['core:user-core-0']);
+  });
+
+  it('custom-cameras R22 choosing the canonical six does not move the capture progress', async () => {
+    const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+    const { deps, calls, inputs } = makeMaskCustomRun();
+    // Every engine step that takes progress hooks reports that it finished.
+    for (const name of ['chooseCameras', 'measureTrimRects', 'captureSheet'] as const) {
+      const step = deps.engine[name] as unknown as Mock<(...args: unknown[]) => unknown>;
+      const original = step.getMockImplementation()!;
+      step.mockImplementation((...args) => {
+        for (const arg of args) (arg as { onProgress?: (update: { fraction: number }) => void } | null | undefined)?.onProgress?.({ fraction: 1 });
+        return original(...args);
+      });
+    }
+    await runMaskCustomGenerate(inputs({ ...planOf([[0]], null), userCameras: [camera] }), deps);
+    const fractions = calls.reported.filter(([step]) => step === 'capture').map(([, fraction]) => fraction as number);
+    expect(fractions.length).toBeGreaterThan(0);
+    expect(fractions).toEqual([...fractions].sort((a, b) => a - b));
+  });
+
+  it('custom-cameras R21 a failed sheet of a plan with user cameras is named by them', async () => {
+    const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+    const { deps, inputs } = makeMaskCustomRun({ failGenerationOf: [SHEET_A] });
+    const outcome = await runMaskCustomGenerate(inputs({ ...planOf([[0]], null), userCameras: [camera] }), deps);
+    expect(outcome).toMatchObject({ ok: false });
+    if (!outcome.ok) expect(outcome.error.message).toMatch(/^Image 1 \(Camera 1\): /);
   });
 
   it('mask-generation R20 no auxiliary views are asked for and no auxiliary image is made even when the stored plan has an aux sheet', async () => {

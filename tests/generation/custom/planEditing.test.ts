@@ -1,23 +1,89 @@
 import { describe, expect, it } from 'vitest';
 import {
   addSheet,
+  addUserCamera,
   applySettingsToAll,
   assignCamera,
   countImages,
   describePlanProblem,
   removeSheet,
+  removeUserCamera,
   reorderSheets,
   setAuxIncluded,
   unassignCamera,
   updateSheetSettings,
 } from '../../../src/generation/custom/planEditing';
-import type { CustomPlanRecord, SheetSettings } from '../../../src/generation/custom/planTypes';
+import type { CustomPlanRecord, SheetSettings, UserCameraRecord } from '../../../src/generation/custom/planTypes';
 
 const settings: SheetSettings = { provider: 'openai', modelId: 'gpt-image-2.5-sunburst', resolutionKey: '1K', quality: 'low' };
 const other: SheetSettings = { provider: 'gemini', modelId: 'gemini-nano-banana-2.1', resolutionKey: '2K', quality: 'minimal' };
 const plan = (sheets: number[][], aux: SheetSettings | null = null): CustomPlanRecord => ({
   sheets: sheets.map((cameras) => ({ cameras, settings })),
   aux: aux ? { settings: aux } : null,
+});
+
+describe('user cameras (custom-cameras R4)', () => {
+  const camera = (azimuthDeg: number): UserCameraRecord => ({ azimuthDeg, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 });
+  const withCameras = (sheets: number[][], count: number): CustomPlanRecord => ({ ...plan(sheets), userCameras: Array.from({ length: count }, (_, i) => camera(i)) });
+
+  it('custom-cameras R4 the first user camera starts a list of one and clears every sheet', () => {
+    const before = plan([[0, 1], [2]]);
+    const after = addUserCamera(before, camera(10));
+    expect(after.userCameras).toEqual([camera(10)]);
+    expect(after.sheets.map((s) => s.cameras)).toEqual([[], []]);
+    expect(before.sheets.map((s) => s.cameras)).toEqual([[0, 1], [2]]);
+  });
+
+  it('custom-cameras R4 a later camera is appended and keeps the assignment', () => {
+    const after = addUserCamera(withCameras([[0]], 1), camera(10));
+    expect(after.userCameras).toEqual([camera(0), camera(10)]);
+    expect(after.sheets.map((s) => s.cameras)).toEqual([[0]]);
+  });
+
+  it('custom-cameras R4 both angles are rounded to a tenth of a degree and the rest is kept', () => {
+    const added = addUserCamera(plan([]), { azimuthDeg: 12.3456, elevationDeg: -45.06, halfInRadii: 0.123456, rightInRadii: 0.5, upInRadii: -0.25 });
+    expect(added.userCameras).toEqual([{ azimuthDeg: 12.3, elevationDeg: -45.1, halfInRadii: 0.123456, rightInRadii: 0.5, upInRadii: -0.25 }]);
+  });
+
+  it('custom-cameras R4 a seventh camera changes nothing', () => {
+    const full = withCameras([[0]], 6);
+    expect(addUserCamera(full, camera(99))).toBe(full);
+  });
+
+  it('custom-cameras R4 removing a camera unassigns it and renumbers the higher ones', () => {
+    const after = removeUserCamera(withCameras([[0, 2], [1, 3]], 4), 1);
+    expect(after.userCameras).toEqual([camera(0), camera(2), camera(3)]);
+    expect(after.sheets.map((s) => s.cameras)).toEqual([[0, 1], [2]]);
+  });
+
+  it('custom-cameras R4 removing the last camera leaves empty sheets and no user camera list', () => {
+    const after = removeUserCamera(withCameras([[0], []], 1), 0);
+    expect(after).not.toHaveProperty('userCameras');
+    expect(after.sheets.map((s) => s.cameras)).toEqual([[], []]);
+  });
+
+  it('custom-cameras R4 an index that is not there changes nothing', () => {
+    const before = withCameras([[0]], 2);
+    expect(removeUserCamera(before, 2)).toBe(before);
+    expect(removeUserCamera(before, -1)).toBe(before);
+    const core = plan([[0]]);
+    expect(removeUserCamera(core, 0)).toBe(core);
+  });
+
+  it('custom-cameras R4 the other edits keep the user camera list', () => {
+    const before = withCameras([[0], []], 2);
+    const edited = [
+      assignCamera(before, 1, 1),
+      unassignCamera(before, 0),
+      removeSheet(before, 0),
+      reorderSheets(before, 0, 1),
+      updateSheetSettings(before, 0, other),
+      applySettingsToAll(before, other),
+      setAuxIncluded(before, true, settings),
+      addSheet(before, settings),
+    ];
+    for (const after of edited) expect(after.userCameras).toBe(before.userCameras);
+  });
 });
 
 describe('assignCamera', () => {

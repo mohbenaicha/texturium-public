@@ -9,7 +9,7 @@ describe('creating and loading projects', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const project = created.value;
-    expect(project).toMatchObject({ schemaVersion: 7, id: 'id-1', name: 'Skarrik helmet', modelBlobKey: 'model.glb', setIds: [], pictures: [], slots: [] });
+    expect(project).toMatchObject({ schemaVersion: 8, id: 'id-1', name: 'Skarrik helmet', modelBlobKey: 'model.glb', setIds: [], pictures: [], slots: [] });
     expect(await blobBytes(await blobs.get('id-1', 'model.glb'))).toEqual([1, 2, 3, 4]);
     expect(await blobs.list('id-1')).toEqual(['model.glb']);
     expect(await store.loadProject('id-1')).toEqual({ ok: true, value: project });

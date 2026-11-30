@@ -3,7 +3,7 @@
 // reach above 0) raise their stroke coverage and move their gain toward the operation's target, all others keep both. The new gain
 // (red) and the new coverage (green) go to a scratch buffer, so every layer of one stamp reads the gains from before the stamp.
 // A layer that does not see the stamp point itself is not written at all. Surface normals come from the depth map (the mesh is not
-// available here), so on a coarse mesh they follow its flat faces. Needs layerProjection.glsl, edgeMultiplier.glsl and
+// available here), so on a coarse mesh they follow its flat faces. Needs LAYER_PROJECTION_GLSL, edgeMultiplier.glsl and
 // gainWeight.glsl in front of it.
 uniform sampler2DArray uBrush;
 uniform sampler2DArray uCoverage; // R53: the stroke coverage per layer pixel, 0 when the stroke began
@@ -29,7 +29,7 @@ const float COVERAGE_SNAP = 0.001;
 
 vec3 worldAt(int layer, ivec2 px, float depth) {
   vec2 p = (vec2(px) + 0.5) / uMapSize * 2.0 - 1.0;
-  return uPos[layer] + uRight[layer] * (p.x * uHalf[layer]) + uUp[layer] * (p.y * uHalf[layer]) + uFwd[layer] * (uNear[layer] + depth * (uFar[layer] - uNear[layer]));
+  return viewWorldAt(layer, p, depth);
 }
 
 // A neighbour's surface point; a background neighbour stands in with the centre, which makes the difference one-sided.
@@ -47,14 +47,13 @@ vec3 normalAt(int layer, ivec2 px, vec3 centre) {
   float len = length(n);
   if (len < 1e-12) return vec3(0.0);
   n /= len;
-  return dot(n, -uFwd[layer]) < 0.0 ? -n : n;
+  return viewFacingCosine(layer, centre, n) < 0.0 ? -n : n;
 }
 
 // R24: a layer is written only when it sees the stamp point itself. The point must lie in the layer's image on its visible
 // surface (depth test), facing the camera within the cutoff, with the normal taken from the depth map at the point's pixel.
 bool layerSeesStampPoint(int layer) {
-  vec3 rel = uPoint - uPos[layer];
-  vec2 p = vec2(dot(rel, uRight[layer]), dot(rel, uUp[layer])) / uHalf[layer];
+  vec2 p = viewImagePosition(layer, uPoint);
   if (abs(p.x) >= 1.0 || abs(p.y) >= 1.0) return false;
   ivec2 q = clamp(ivec2((p * 0.5 + 0.5) * uMapSize), ivec2(0), ivec2(int(uMapSize) - 1));
   float depth = texelFetch(uDepth, ivec3(q, layer), 0).r;
@@ -118,7 +117,7 @@ void main() {
     vec3 world = worldAt(uLayer, px, depth);
     float dist = distance(world, uPoint);
     vec3 n = normalAt(uLayer, px, world);
-    if (dist <= uRadius && dot(n, -uFwd[uLayer]) > max(uCutCos, uBrushCutCos)) {
+    if (dist <= uRadius && viewFacingCosine(uLayer, world, n) > max(uCutCos, uBrushCutCos)) {
       float edge = uHardness * uRadius;
       float falloff = dist <= edge ? 1.0 : 1.0 - smoothstep(edge, uRadius, dist);
       nextCoverage = raiseCoverage(coverage, falloff, uExposure);
@@ -141,7 +140,7 @@ void main() {
           sum += pow(cosineJ, uSharp) * edgeTaper(reachJ) * visibleJ * edgeMultiplier(uLayerValue[j], reachJ, uRmax) * gainWeight(gain, uExclusiveGain);
           count += 1.0;
         }
-        float own = pow(dot(n, -uFwd[uLayer]), uSharp) * edgeTaper(reach) * edgeMultiplier(uLayerValue[uLayer], reach, uRmax);
+        float own = pow(viewFacingCosine(uLayer, world, n), uSharp) * edgeTaper(reach) * edgeMultiplier(uLayerValue[uLayer], reach, uRmax);
         if (count > 0.0 && own > 1e-6) target = equalizeTarget(sum / count / own, uExclusiveGain);
       }
       result = old + (target - old) * stepFraction(clamp(uStrength, 0.0, 1.0), coverage, nextCoverage);

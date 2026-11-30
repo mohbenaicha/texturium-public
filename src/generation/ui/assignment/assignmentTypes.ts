@@ -7,6 +7,7 @@ export interface AssignmentItem {
   thumb: ReactNode; // what the item looks like in the row and on a card
   pinned?: boolean; // stays on its image: no remove button, no Unassign
   note?: string; // tooltip of the item in the row
+  onRemove?: () => void; // given: the row offers to remove the item altogether (custom-cameras R16)
 }
 
 /** One image card as the host draws it; the overlay adds the drag, drop and keyboard behaviour. */

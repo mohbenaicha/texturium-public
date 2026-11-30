@@ -1,5 +1,5 @@
 import type { StoreApi } from 'zustand';
-import { countImages, describeGenerateAvailability, describeSheetCaption, type CustomPlanRecord, type GenerateState, type RunLogActions } from '../../generation';
+import { countImages, describeGenerateAvailability, describeSheetCaption, listPlanCameras, type CustomPlanRecord, type GenerateState, type RunLogActions } from '../../generation';
 import type { ProjectionSession } from '../../projection/engine';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { ImageSizeCaps } from '../buildGenerateInputs';
@@ -33,7 +33,7 @@ export interface CustomActionDeps {
 
 const sheetLabelOf = (plan: CustomPlanRecord, index: number): string => {
   const core = plan.sheets[index];
-  return core === undefined ? describeSheetCaption([], 'aux') : describeSheetCaption(core.cameras);
+  return core === undefined ? describeSheetCaption([], 'aux') : describeSheetCaption(core.cameras, 'core', listPlanCameras(plan));
 };
 
 // Custom R25: the row a run writes: the one a Retry continues, or a new one (also when that row was deleted or dropped meanwhile).

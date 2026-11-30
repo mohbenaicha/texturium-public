@@ -56,6 +56,9 @@ export type { AuxSheetPlan, CoreSheetPlan, CustomPlanRecord, NamedPlanRecord, Sh
 export { CORE_CAMERA_COUNT, CORE_CAMERA_NAMES, MAX_CORE_SHEETS } from './custom/planTypes';
 export type { PreviewTile, SheetPreview, SnapshotTrim } from './custom/sheetPreview';
 export { addSheet, applySettingsToAll, assignCamera, countImages, describePlanProblem, removeSheet, reorderSheets, setAuxIncluded, unassignCamera, updateSheetSettings } from './custom/planEditing';
+export { mergeSavedSetups } from './custom/mergeSavedSetups';
 export { retargetSettings } from './custom/sheetSettings';
 export { buildPresetPlan, buildPresetSettings, detectPreset, PRESET_NAMES, pickPresetModel, type PresetName } from './custom/presets';
 export { buildSheetImagePrompt, describeSheetCaption, type TilePlacement } from './custom/sheetPrompt';
+export { listPlanCameras, type PlanCameraName } from './custom/planCameras';
+export type { UserCameraRecord } from './custom/planTypes';

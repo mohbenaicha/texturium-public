@@ -53,15 +53,28 @@ describe('projectSeenFaces', () => {
     const centres = Float32Array.from([2, 2, 3, 1, 5, 3, 1, 2, 3]); // face 0: +1 right of the centre, face 1: +3 up, face 2: at the centre
     const seen = Uint8Array.from([1, 1, 1]);
     const covered = Uint8Array.from([0, 0, 1]);
-    const result = projectSeenFaces(seen, covered, centres, camera, bounds.center);
+    const result = projectSeenFaces(seen, covered, centres, camera, bounds.center, new Float32Array(9));
     expect(Array.from(result.faces)).toEqual([0, 1]);
     expect(result.u[0]).toBeCloseTo(1, 5);
     expect(result.v[1]).toBeCloseTo(3, 5);
   });
 
+  it('bas-relief R8 a relief view gives the inverse lateral scale at each seen face', () => {
+    const whole = buildCloseUpCamera(bounds, new Vector3(0, 0, 1), 0, 0, 1, 'front'); // 12 in front of the centre
+    const camera = { ...whole, relief: { planeDistance: 8, shrinkPerUnit: 0.1 } };
+    const centres = Float32Array.from([1, 2, 3, 1, 2, 5]); // depth 12 and 10 from the camera
+    const normals = Float32Array.from([0, 0, 1, 0, 0, 1]);
+    const result = projectSeenFaces(Uint8Array.from([1, 1]), new Uint8Array(2), centres, camera, bounds.center, normals);
+    expect(result.rays!.inverseScale[0]).toBeCloseTo(1 / 0.6, 5);
+    expect(result.rays!.inverseScale[1]).toBeCloseTo(1 / 0.8, 5);
+    expect(result.rays!.shrinkPerUnit).toBe(0.1);
+    expect(result.rays!.forward.distanceTo(new Vector3(0, 0, -1))).toBeCloseTo(0, 6);
+    expect(result.rays!.faceNormals).toBe(normals);
+  });
+
   it('R56 leaves out faces the direction does not see', () => {
     const camera = buildCloseUpCamera(bounds, new Vector3(0, 0, 1), 0, 0, 0.4, 'front');
-    const result = projectSeenFaces(Uint8Array.from([0, 1]), new Uint8Array(2), new Float32Array(6), camera, bounds.center);
+    const result = projectSeenFaces(Uint8Array.from([0, 1]), new Uint8Array(2), new Float32Array(6), camera, bounds.center, new Float32Array(6));
     expect(Array.from(result.faces)).toEqual([1]);
   });
 });

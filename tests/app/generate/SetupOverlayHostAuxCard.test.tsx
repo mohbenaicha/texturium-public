@@ -28,7 +28,7 @@ afterEach(cleanup);
 const mountHost = (): void => {
   render(
     <SetupOverlayHost
-      viewport={{ renderer: {} as never, snapshotLook: () => ({}) as never }}
+      viewport={{ renderer: {}, snapshotLook: () => ({}) } as never}
       engineModel={{} as LoadedModel}
       onClose={vi.fn()}
       waitForPaint={() => new Promise<void>(() => undefined)}

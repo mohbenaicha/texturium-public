@@ -17,7 +17,7 @@ import {
 import type { AllocationLedger } from '../budget/allocationLedger';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
-import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
+import { createViewCamera, readViewBasis } from '../rig/viewProjection';
 import { keepRendererState } from './keepRendererState';
 import { releaseDataAfterUpload } from './releaseDataAfterUpload';
 import type { RigCameraRecord } from '../rig/rigTypes';
@@ -98,12 +98,13 @@ export function buildDepthMaps(
           layers.push(data.subarray(layer * sizePx * sizePx, (layer + 1) * sizePx * sizePx).fill(1));
           return;
         }
-        material.uniforms.uPos!.value = new Vector3().fromArray(record.position);
-        material.uniforms.uFwd!.value = new Vector3().fromArray(record.target).sub(new Vector3().fromArray(record.position)).normalize();
-        material.uniforms.uNear!.value = record.frustum.near;
-        material.uniforms.uFar!.value = record.frustum.far;
+        const view = readViewBasis(record);
+        material.uniforms.uPos!.value = view.position;
+        material.uniforms.uFwd!.value = view.forward;
+        material.uniforms.uNear!.value = view.near;
+        material.uniforms.uFar!.value = view.far;
         renderer.clear();
-        renderer.render(scene, orthographicCameraFromRecord(record));
+        renderer.render(scene, createViewCamera(record));
         const depth = data.subarray(layer * sizePx * sizePx, (layer + 1) * sizePx * sizePx);
         if (packed) {
           renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, bytePixels);

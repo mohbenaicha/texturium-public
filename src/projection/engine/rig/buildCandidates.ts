@@ -1,5 +1,6 @@
 import { Matrix4, Vector3 } from 'three';
 import type { CandidateCamera } from './rigTypes';
+import { computeViewUpHint } from './viewProjection';
 
 const DEGREES_TO_RADIANS = Math.PI / 180;
 const CORE_VIEWS: ReadonlyArray<readonly [number, number, string]> = [
@@ -18,6 +19,7 @@ export function createCandidate(
   elevationDeg: number,
   name: string,
   layerIndex?: number,
+  upHint: Vector3 = computeViewUpHint(elevationDeg),
 ): CandidateCamera {
   const azimuth = azimuthDeg * DEGREES_TO_RADIANS;
   const elevation = elevationDeg * DEGREES_TO_RADIANS;
@@ -26,8 +28,6 @@ export function createCandidate(
     Math.sin(elevation),
     Math.cos(azimuth) * Math.cos(elevation),
   ).normalize();
-  // Straight up or down, world Y is parallel to the view, so the image up axis is taken from Z instead.
-  const upHint = Math.abs(elevationDeg) > 80 ? new Vector3(0, 0, elevationDeg > 0 ? -1 : 1) : new Vector3(0, 1, 0);
   const distance = radius * 3;
   const position = center.clone().addScaledVector(direction, distance);
   const axes = new Matrix4().lookAt(position, center, upHint);

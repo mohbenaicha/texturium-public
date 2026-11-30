@@ -1,0 +1,39 @@
+/* custom-cameras R17: covers the viewport area without taking its pointer, so orbit, zoom and pan work as always. Its size is the canvas's, which the guide's share is measured against. */
+.camera-placement {
+  position: absolute;
+  inset: 0;
+  z-index: var(--layer-setup);
+  container-type: size;
+  pointer-events: none;
+}
+
+.camera-placement__guide {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 2px dashed var(--text);
+  box-shadow: 0 0 0 1px var(--bg-page); /* stays visible over a model of either lightness */
+}
+
+.camera-placement__bar {
+  position: absolute;
+  bottom: calc(var(--stage-bottom, 0px) + var(--space-4));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-group);
+  background: var(--bg-panel);
+  color: var(--text);
+  box-shadow: var(--shadow-overlay);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.camera-placement__reason:empty {
+  display: none;
+}

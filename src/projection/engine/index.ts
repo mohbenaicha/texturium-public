@@ -14,6 +14,7 @@ export { MASK_ATLAS_BACKGROUND } from './capture/captureTypes';
 export { captureSnapshots, type CameraSnapshot } from './capture/captureSnapshots';
 export { addTileMargin } from './capture/layout/addTileMargin';
 export { measureTrimRects } from './capture/measureTrimRects';
+export { isMarkableView } from './capture/describeMarkedViews';
 export { fitAuxGrid, fitSheet, type SheetFit, type SheetTile, type SheetTrim } from './capture/layout/fitSheet';
 export type { CanvasSize, FractionRect } from './capture/layout/layoutTypes';
 export { atlasSidePx } from './capture/captureTypes';

@@ -5,6 +5,7 @@ import { useGenerateSettingsSync, type GenerateSettingsSyncOptions } from '../..
 import { createGenerateStore, KNOWN_MODELS } from '../../../src/generation';
 import type { GenerateState, ReferenceImage } from '../../../src/generation';
 import { referenceBlobKey } from '../../../src/projects/records/blobKeys';
+import { DEFAULT_APP_SETTINGS } from '../../../src/projects/records/appSettingsRecord';
 import type { GenerateSettingsRecord } from '../../../src/projects/records/projectRecords';
 import { storeFailure, type StoreResult } from '../../../src/projects/storeError';
 import { sampleProjectRecord } from '../../projects/projectFixtures';
@@ -31,6 +32,7 @@ const SAVED: GenerateSettingsRecord = {
   customPlan: null,
   customSetups: [],
 };
+const APP_SETUPS = [{ name: 'Shared', plan: { sheets: [], aux: null } }];
 const image = (id: string): ReferenceImage => ({ id, name: `${id}.png`, width: 4, height: 4, blob: new Blob([id]) });
 
 function harness(patch: { generate?: GenerateSettingsRecord; canWrite?: boolean; loadFails?: boolean; ready?: boolean; catalog?: boolean } = {}) {
@@ -41,6 +43,8 @@ function harness(patch: { generate?: GenerateSettingsRecord; canWrite?: boolean;
     readBlob: vi.fn(async (_projectId: string, key: string) => (key === referenceBlobKey('r1') ? new Blob(['r1']) : null)),
     writeBlob: vi.fn<(...args: unknown[]) => Promise<StoreResult<void>>>(async () => ok),
     deleteBlob: vi.fn<(...args: unknown[]) => Promise<StoreResult<void>>>(async () => ok),
+    loadAppSettings: vi.fn(async () => ({ ...DEFAULT_APP_SETTINGS, customSetups: APP_SETUPS })),
+    saveAppSettings: vi.fn<(patch: unknown) => Promise<StoreResult<void>>>(async () => ok),
   };
   const panel = createGenerateStore();
   panel.getState().setMaxTextureSize(8192);
@@ -107,6 +111,26 @@ describe('useGenerateSettingsSync (generate R22)', () => {
     expect(saved.modelBlobKey).toBe(h.record.modelBlobKey);
   });
 
+  it('custom-cameras R5 the panel lists the app-wide setups, and R7 a change of them is stored in the app settings, not the project', async () => {
+    const h = harness();
+    const hook = await seeded(h);
+    expect(h.panel.getState().customSetups).toEqual(APP_SETUPS);
+    expect(h.store.saveAppSettings).not.toHaveBeenCalled();
+    act(() => h.panel.getState().deleteCustomSetup('Shared'));
+    await act(async () => hook.result.current.flush());
+    const change = h.store.saveAppSettings.mock.calls[0]?.[0] as (current: typeof DEFAULT_APP_SETTINGS) => unknown;
+    expect(change({ ...DEFAULT_APP_SETTINGS, customSetups: APP_SETUPS })).toEqual({ customSetups: [] });
+    expect(h.store.saveProject).not.toHaveBeenCalled();
+  });
+
+  it('custom-cameras R7 after the project is left, a change of the setups writes nothing', async () => {
+    const h = harness();
+    const hook = await seeded(h);
+    hook.unmount();
+    act(() => h.panel.getState().deleteCustomSetup('Shared'));
+    expect(h.store.saveAppSettings).not.toHaveBeenCalled();
+  });
+
   it('custom R28 switching the mode and confirming a plan are saved with the project', async () => {
     const h = harness();
     const hook = await seeded(h);
@@ -115,11 +139,10 @@ describe('useGenerateSettingsSync (generate R22)', () => {
     act(() => {
       h.panel.getState().setMode('custom');
       h.panel.getState().confirmCustomPlan(plan);
-      h.panel.getState().saveCustomSetup('Mine', plan);
     });
     await act(async () => hook.result.current.flush());
     const saved = h.store.saveProject.mock.calls[0]?.[0] as { generate: GenerateSettingsRecord };
-    expect(saved.generate).toMatchObject({ mode: 'custom', customPlan: plan, customSetups: [{ name: 'Mine', plan }] });
+    expect(saved.generate).toMatchObject({ mode: 'custom', customPlan: plan });
   });
 
   it('normal-map R1 and R5 the project\'s channel and Detail fill the panel, and a change of either is saved', async () => {

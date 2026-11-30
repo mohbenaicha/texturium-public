@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useStore } from 'zustand';
-import { CHANNEL_PROFILES, generateStore, SetupOverlay, type CustomPlanRecord, type SheetPreview } from '../../generation';
-import { captureSheet, captureSnapshots, chooseCameras, fitAuxGrid, fitSheet, measureTrimRects, type LoadedModel } from '../../projection/engine';
+import { CHANNEL_PROFILES, generateStore, SetupOverlay, type CustomPlanRecord, type SheetPreview, type UserCameraRecord } from '../../generation';
+import { captureSheet, captureSnapshots, chooseCameras, DEFAULT_SELECTION_OPTIONS, fitAuxGrid, fitSheet, measureTrimRects, type LoadedModel } from '../../projection/engine';
 import type { Viewport } from '../../viewport';
+import { CameraPlacement, type CameraPlacementProps } from '../customCameras/CameraPlacement';
 import { waitForPaint as waitForNextPaint } from '../waitForPaint';
 import { createSheetModels } from './buildCustomGenerateInputs';
 import type { MaskAlbedoOutcome } from './loadMaskAlbedo';
 import { previewAuxSheet } from './previewAuxSheet';
-import { captureSetupPreview, describeSheetPreviews, type SetupPreview } from './setupPreview';
+import { captureSetupPreview, describeSheetPreviews } from './setupPreview';
+import { useSetupPictures, type TakePictures } from './useSetupPictures';
 
 interface SetupOverlayHostProps {
-  viewport: Pick<Viewport, 'renderer' | 'snapshotLook'>;
+  viewport: Pick<Viewport, 'renderer' | 'snapshotLook' | 'cameraRig' | 'setProjection' | 'handle'>;
   engineModel: LoadedModel;
   onClose: () => void;
   capture?: typeof captureSetupPreview;
@@ -18,18 +20,21 @@ interface SetupOverlayHostProps {
   waitForPaint?: () => Promise<void>;
   loadAlbedo?: () => Promise<MaskAlbedoOutcome>; // mask-generation R23: Metal-Roughness draws the snapshots from the albedo; the host closes the bitmap
   previewAux?: typeof previewAuxSheet; // custom R51: the aux card's Preview atlas
+  chooseViews?: typeof chooseCameras; // custom-cameras R25: asks whether a placed camera sees anything
 }
 
 const today = (): string => new Date().toISOString().slice(0, 10);
+const ABORTED = { ok: false as const, message: '' }; // never read: an aborted take is dropped
 
 /**
- * Custom R2, R3, R7: the setup overlay over the viewport, fed from the Generate panel's state. It takes the snapshots when it opens and again when
- * the atlas render or the tile border changes. The gear has already turned Custom on; Confirm stores the plan and keeps it, Cancel (or Escape, or failed
- * snapshots) drops the edits and switches back to Standard.
+ * Custom R2, R3, R7: the setup overlay over the viewport, fed from the Generate panel's state. It takes the pictures of the visible tab's cameras and again when
+ * the atlas render or the tile border changes, and it alone mounts camera placement (custom-cameras R17). The gear has already turned Custom on; Confirm stores the plan and keeps it,
+ * Cancel (or Escape, or failed snapshots of the core cameras) drops the edits and switches back to Standard.
  */
-export function SetupOverlayHost({ viewport, engineModel, onClose, capture = captureSetupPreview, describePreviews = describeSheetPreviews, waitForPaint = waitForNextPaint, loadAlbedo, previewAux = previewAuxSheet }: SetupOverlayHostProps): React.JSX.Element {
+export function SetupOverlayHost({ viewport, engineModel, onClose, capture = captureSetupPreview, describePreviews = describeSheetPreviews, waitForPaint = waitForNextPaint, loadAlbedo, previewAux = previewAuxSheet, chooseViews = chooseCameras }: SetupOverlayHostProps): React.JSX.Element {
   const { customPlan, customSetups, catalog, hasKey, maxTextureSize, atlasRender, tileBorder, channel } = useStore(generateStore);
-  const [preview, setPreview] = useState<SetupPreview | null>(null);
+  const [shown, setShown] = useState<UserCameraRecord[] | null>(() => customPlan?.userCameras ?? null);
+  const [placed, setPlaced] = useState<CameraPlacementProps['onDone'] | null>(null); // given while a camera is being placed
   const latest = useRef({ viewport, onClose, capture, waitForPaint, loadAlbedo });
   latest.current = { viewport, onClose, capture, waitForPaint, loadAlbedo };
   const closeToStandard = (): void => { // the gear switched Custom on; leaving without Confirm switches back (R1)
@@ -37,53 +42,47 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
     latest.current.onClose();
   };
 
-  useEffect(() => {
-    setPreview(null);
-    const controller = new AbortController();
-    void (async () => {
-      const { viewport: shown, capture: take, waitForPaint: paint } = latest.current;
-      await paint(); // "Taking snapshots" is on screen before the engine's blocking work
-      if (controller.signal.aborted) return;
-      const engine = { chooseCameras, measureTrimRects, captureSnapshots };
-      let albedo: ImageBitmap | undefined;
-      if (channel === 'metal-rough' && latest.current.loadAlbedo !== undefined) { // mask-generation R23
-        const loaded = await latest.current.loadAlbedo();
-        if (controller.signal.aborted) {
-          if (loaded.ok) loaded.value.close();
-          return;
-        }
-        if (!loaded.ok) {
-          generateStore.getState().setNotice(loaded.error.message);
-          closeToStandard();
-          return;
-        }
-        albedo = loaded.value;
+  const take: TakePictures = async (cameras, signal) => {
+    const { viewport: seen, capture: render, waitForPaint: paint } = latest.current;
+    await paint(); // "Taking snapshots" is on screen before the engine's blocking work
+    if (signal.aborted) return ABORTED;
+    const engine = { chooseCameras, measureTrimRects, captureSnapshots };
+    let albedo: ImageBitmap | undefined;
+    if (channel === 'metal-rough' && latest.current.loadAlbedo !== undefined) { // mask-generation R23
+      const loaded = await latest.current.loadAlbedo();
+      if (signal.aborted) {
+        if (loaded.ok) loaded.value.close();
+        return ABORTED;
       }
-      let result: Awaited<ReturnType<typeof captureSetupPreview>>;
-      try {
-        result = await take({ renderer: shown.renderer, model: engineModel, engine, snapshotLook: shown.snapshotLook }, { atlasRender, tileBorder, ...(albedo === undefined ? {} : { albedo }) }, { signal: controller.signal, onProgress: () => undefined });
-      } catch (problem) {
-        if (controller.signal.aborted) return;
-        generateStore.getState().setNotice(`The snapshots could not be taken: ${problem instanceof Error ? problem.message : String(problem)}`); // e.g. a lost GPU context
-        closeToStandard();
-        return;
-      } finally {
-        albedo?.close();
-      }
-      if (controller.signal.aborted) return;
-      if (!result.ok) {
-        generateStore.getState().setNotice(result.error.message);
-        closeToStandard();
-        return;
-      }
-      setPreview(result.value);
-    })();
-    return () => controller.abort();
-  }, [engineModel, atlasRender, tileBorder, channel]);
+      if (!loaded.ok) return { ok: false, message: loaded.error.message };
+      albedo = loaded.value;
+    }
+    try {
+      const request = { atlasRender, tileBorder, ...(albedo === undefined ? {} : { albedo }), ...(cameras === null ? {} : { coreViews: cameras }) }; // custom-cameras R20
+      const result = await render({ renderer: seen.renderer, model: engineModel, engine, snapshotLook: seen.snapshotLook }, request, { signal, onProgress: () => undefined });
+      return result.ok ? result : { ok: false, message: result.error.message };
+    } catch (problem) {
+      return { ok: false, message: `The snapshots could not be taken: ${problem instanceof Error ? problem.message : String(problem)}` }; // e.g. a lost GPU context
+    } finally {
+      albedo?.close();
+    }
+  };
+  const { simple, customOf } = useSetupPictures({
+    shown,
+    inputs: [engineModel, atlasRender, tileBorder, channel],
+    take,
+    onSimpleFailure: (message) => {
+      generateStore.getState().setNotice(message);
+      closeToStandard();
+    },
+  });
 
   const previewsOf = useCallback(
-    (plan: CustomPlanRecord): (SheetPreview | null)[] => (preview === null ? [] : describePreviews(plan, preview.measured, { engine: { fitSheet, fitAuxGrid }, listCanvases: createSheetModels(catalog, maxTextureSize).listCanvases, maxRenderPx: maxTextureSize })),
-    [preview, describePreviews, catalog, maxTextureSize],
+    (plan: CustomPlanRecord): (SheetPreview | null)[] => {
+      const preview = plan.userCameras === undefined ? simple : customOf(plan.userCameras).preview;
+      return preview === null ? [] : describePreviews(plan, preview.measured, { engine: { fitSheet, fitAuxGrid }, listCanvases: createSheetModels(catalog, maxTextureSize).listCanvases, maxRenderPx: maxTextureSize });
+    },
+    [simple, customOf, describePreviews, catalog, maxTextureSize],
   );
 
   // Custom R51: the aux card's Preview atlas. The paint wait puts the busy state on screen before the engine's blocking work.
@@ -96,28 +95,60 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
     [previewAux, waitForPaint, viewport, engineModel, catalog, maxTextureSize, atlasRender, tileBorder],
   );
 
+  // custom-cameras R25: the engine's own selection of this one view says whether it sees anything.
+  const refuseCamera = (camera: UserCameraRecord): string | null => {
+    try {
+      const result = chooseViews(viewport.renderer, engineModel, { ...DEFAULT_SELECTION_OPTIONS, coreViews: [camera], stopRule: 'count', count: 0, maxAux: 0, extraCandidates: false });
+      if (result.ok) return null;
+      return result.error.code === 'view-empty' ? 'The square shows no part of the model.' : result.error.message;
+    } catch (problem) {
+      return `The camera could not be checked: ${problem instanceof Error ? problem.message : String(problem)}`;
+    }
+  };
+
   return (
-    <SetupOverlay
-      activePlan={customPlan}
-      snapshots={preview?.snapshots ?? null}
-      trims={preview?.measured.trims ?? null}
-      previewsOf={previewsOf}
-      catalog={catalog}
-      hasKey={hasKey}
-      maxTextureSize={maxTextureSize}
-      today={today()}
-      savedSetups={customSetups}
-      auxiliary={CHANNEL_PROFILES[channel].hasAuxiliarySheet} // mask-generation R17, R20: a mask run has no auxiliary sheet
-      onPreviewAux={previewAuxOf}
-      atlasRender={atlasRender}
-      onAtlasRenderChange={generateStore.getState().setAtlasRender}
-      onConfirm={(plan) => {
-        generateStore.getState().confirmCustomPlan(plan);
-        onClose();
-      }}
-      onCancel={closeToStandard}
-      onSaveSetup={generateStore.getState().saveCustomSetup}
-      onDeleteSetup={generateStore.getState().deleteCustomSetup}
-    />
+    <>
+      <SetupOverlay
+        activePlan={customPlan}
+        snapshots={simple?.snapshots ?? null}
+        trims={simple?.measured.trims ?? null}
+        previewsOf={previewsOf}
+        userViews={{
+          picturesOf: (cameras) => {
+            const { preview, problem } = customOf(cameras);
+            return { snapshots: preview?.snapshots ?? null, trims: preview?.measured.trims ?? null, problem };
+          },
+          onShow: setShown,
+          onPlace: () => new Promise((resolve) => setPlaced(() => resolve)),
+        }}
+        catalog={catalog}
+        hasKey={hasKey}
+        maxTextureSize={maxTextureSize}
+        today={today()}
+        savedSetups={customSetups}
+        auxiliary={CHANNEL_PROFILES[channel].hasAuxiliarySheet} // mask-generation R17, R20: a mask run has no auxiliary sheet
+        onPreviewAux={previewAuxOf}
+        atlasRender={atlasRender}
+        onAtlasRenderChange={generateStore.getState().setAtlasRender}
+        onConfirm={(plan) => {
+          generateStore.getState().confirmCustomPlan(plan);
+          onClose();
+        }}
+        onCancel={closeToStandard}
+        onSaveSetup={generateStore.getState().saveCustomSetup}
+        onDeleteSetup={generateStore.getState().deleteCustomSetup}
+      />
+      {placed !== null && (
+        <CameraPlacement
+          viewport={viewport}
+          bounds={engineModel.bounds}
+          refuse={refuseCamera}
+          onDone={(camera) => {
+            setPlaced(null);
+            placed(camera);
+          }}
+        />
+      )}
+    </>
   );
 }

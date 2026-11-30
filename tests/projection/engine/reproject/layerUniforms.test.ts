@@ -36,6 +36,13 @@ describe('createCameraUniforms', () => {
     expect(uniforms.uHalf!.value).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
+  it('bas-relief R6 gives each slot the two relief numbers, zero for an orthographic camera', () => {
+    const relief = { ...sideCamera('relief', 2, 9), relief: { planeDistance: 0.5, shrinkPerUnit: 0.1 } };
+    const uniforms = createCameraUniforms([createCameraRecord('a'), relief], new DataArrayTexture(), new DataArrayTexture(), 32);
+    expect(uniforms.uPlane!.value).toEqual([0, 0.5, 0.5, 0.5, 0.5, 0.5]);
+    expect(uniforms.uShrink!.value).toEqual([0, 0.1, 0.1, 0.1, 0.1, 0.1]);
+  });
+
   it('engine R13 describes each camera by position, right, up and forward unit vectors, forward being where it looks', () => {
     const uniforms = createCameraUniforms([sideCamera('side', 1, 9)], new DataArrayTexture(), new DataArrayTexture(), 32);
     const [position, right, up, forward] = [uniforms.uPos, uniforms.uRight, uniforms.uUp, uniforms.uFwd].map((entry) => vectors(entry!.value)[0]!);

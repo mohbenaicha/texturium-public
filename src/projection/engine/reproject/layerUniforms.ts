@@ -1,12 +1,12 @@
-import { Vector3, type DataArrayTexture, type IUniform } from 'three';
+import type { DataArrayTexture, IUniform } from 'three';
 import { FACING_CUTOFF_DEGREES, type RigCameraRecord } from '../rig/rigTypes';
-import { orthographicCameraFromRecord } from '../rig/orthographicCameraFromRecord';
+import { readViewBasis } from '../rig/viewProjection';
 import type { CoreResources } from './buildCoreResources';
 import { DEPTH_SLOPE_FACTOR, DEPTH_TOLERANCE, computeTaperWidthPx } from './reprojectParams';
 
 const LAYER_SLOTS = 6;
 
-// Uniforms for shaders/layerProjection.glsl from any list of cameras (at most six) and their depth and reach map arrays.
+// Uniforms for LAYER_PROJECTION_GLSL from any list of cameras (at most six) and their depth and reach map arrays.
 export function createCameraUniforms(
   cameraRecords: RigCameraRecord[],
   depth: DataArrayTexture,
@@ -15,19 +15,19 @@ export function createCameraUniforms(
 ): Record<string, IUniform> {
   // The shader declares six slots; a shorter list repeats its last camera, which the shader never indexes past.
   const records = Array.from({ length: LAYER_SLOTS }, (_, i) => cameraRecords[Math.min(i, cameraRecords.length - 1)]!);
-  const cameras = records.map((record) => orthographicCameraFromRecord(record));
-  const axis = (column: number): Vector3[] =>
-    cameras.map((camera) => new Vector3().setFromMatrixColumn(camera.matrixWorld, column).normalize());
+  const views = records.map((record) => readViewBasis(record));
   return {
     uDepth: { value: depth },
     uReach: { value: reach },
-    uPos: { value: cameras.map((camera) => camera.position.clone()) },
-    uRight: { value: axis(0) },
-    uUp: { value: axis(1) },
-    uFwd: { value: axis(2).map((backward) => backward.negate()) },
-    uHalf: { value: records.map((record) => record.frustum.right) },
-    uNear: { value: records.map((record) => record.frustum.near) },
-    uFar: { value: records.map((record) => record.frustum.far) },
+    uPos: { value: views.map((view) => view.position) },
+    uRight: { value: views.map((view) => view.right) },
+    uUp: { value: views.map((view) => view.up) },
+    uFwd: { value: views.map((view) => view.forward) },
+    uHalf: { value: views.map((view) => view.half) },
+    uNear: { value: views.map((view) => view.near) },
+    uFar: { value: views.map((view) => view.far) },
+    uPlane: { value: views.map((view) => view.planeDistance) },
+    uShrink: { value: views.map((view) => view.shrinkPerUnit) },
     uTol: { value: DEPTH_TOLERANCE },
     uSlope: { value: DEPTH_SLOPE_FACTOR },
     uMapSize: { value: mapSizePx },

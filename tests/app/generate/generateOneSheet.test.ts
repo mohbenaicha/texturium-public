@@ -4,6 +4,8 @@ import type { SheetJob, SheetProgress } from '../../../src/app/generate/customTy
 import type { GenerateRequest } from '../../../src/generation';
 import type { SheetFit } from '../../../src/projection/engine';
 import { resolved } from '../../keys/fakeResolveKey';
+import { listPlanCameras } from '../../../src/generation/custom/planCameras';
+import { createCameraRecord } from '../../support/fakeRenderer';
 
 const png = (name: string) => new Blob([name], { type: 'image/png' });
 const fit = {
@@ -24,7 +26,7 @@ const job = (over: Partial<SheetJob> = {}): SheetJob => ({
   expectedAspect: 1.5,
   ...over,
 });
-const context = (over: Partial<SheetCallContext> = {}): SheetCallContext => ({ description: 'rusty steel', channel: 'albedo', atlasRender: 'grey', references: [], leadCameras: null, ...over });
+const context = (over: Partial<SheetCallContext> = {}): SheetCallContext => ({ description: 'rusty steel', channel: 'albedo', atlasRender: 'grey', references: [], leadCameras: null, names: listPlanCameras({ sheets: [], aux: null }), ...over });
 
 function setup(answer: 'ok' | 'provider-error' | 'wrong-aspect' = 'ok', keyed = true) {
   const requests: GenerateRequest[] = [];
@@ -46,7 +48,8 @@ function setup(answer: 'ok' | 'provider-error' | 'wrong-aspect' = 'ok', keyed = 
   };
   return { deps, requests, generate, returned };
 }
-const progress = (over: Partial<SheetProgress> = {}): SheetProgress => ({ captured: { png: png('sheet') } as NonNullable<SheetProgress['captured']>, ...over });
+const captured = (cameras: object[] = []) => ({ png: png('sheet'), cameras }) as unknown as NonNullable<SheetProgress['captured']>;
+const progress = (over: Partial<SheetProgress> = {}): SheetProgress => ({ captured: captured(), ...over });
 
 describe('generateOneSheet', () => {
   it('custom R12 asks for the sheet canvas, its own model and the snapshot of its tiles', async () => {
@@ -75,6 +78,15 @@ describe('generateOneSheet', () => {
     expect(prompt).toContain('left tile: the Right view');
     expect(prompt).toContain('right tile: the Left view');
     expect(prompt).toContain('Front and Back views');
+  });
+
+  it('TestR10_a_sheet_of_bas_relief_views_sends_no_view_marks_note', async () => {
+    const marked = setup();
+    await generateOneSheet(job(), progress({ captured: captured([{ role: 'core' }]) }), context(), marked.deps);
+    expect(marked.requests[0]!.prompt).toContain('grid');
+    const relief = setup();
+    await generateOneSheet(job(), progress({ captured: captured([{ role: 'core', relief: { planeDistance: 1, shrinkPerUnit: 0.1 } }]) }), context(), relief.deps);
+    expect(relief.requests[0]!.prompt).not.toContain('grid');
   });
 
   it('custom R14 the aux sheet says its tiles are extra viewpoints', async () => {
@@ -168,6 +180,34 @@ describe('generateOneSheet', () => {
     const { deps, returned } = setup('wrong-aspect');
     await generateOneSheet(job(), progress(), context(), deps);
     expect(returned.map(([index]) => index)).toEqual([1]);
+  });
+});
+
+describe('generateOneSheet with user cameras', () => {
+  const camera = (azimuthDeg: number) => ({ azimuthDeg, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 });
+  const names = listPlanCameras({ sheets: [], aux: null, userCameras: [camera(0), camera(45), camera(90), camera(180)] });
+  const userView = (azimuthDeg: number) => {
+    const angle = (azimuthDeg * Math.PI) / 180;
+    return { ...createCameraRecord('core-0'), position: [3 * Math.sin(angle), 0, 3 * Math.cos(angle)], up: [0, 1, 0] };
+  };
+
+  it('custom-cameras R21 the prompt and a failure name the views as the plan does', async () => {
+    const asked = setup();
+    await generateOneSheet(job(), progress(), context({ names }), asked.deps);
+    expect(asked.requests[0]!.prompt).toContain('left tile: the front-right view');
+    expect(asked.requests[0]!.prompt).toContain('right tile: the back view');
+    const refused = setup('provider-error');
+    const result = await generateOneSheet(job(), progress(), context({ names }), refused.deps);
+    expect(result).toMatchObject({ ok: false, error: { message: 'Image 2 (Camera 2, Camera 4): Too many requests.' } });
+  });
+
+  it('custom-cameras R23 the prompt names the marks only when a view of the image carries them', async () => {
+    const none = setup();
+    await generateOneSheet(job(), progress({ captured: captured([userView(45), userView(30)]) }), context({ names }), none.deps);
+    expect(none.requests[0]!.prompt).not.toContain('grid');
+    const one = setup();
+    await generateOneSheet(job(), progress({ captured: captured([userView(45), userView(90)]) }), context({ names }), one.deps);
+    expect(one.requests[0]!.prompt).toContain('grid');
   });
 });
 

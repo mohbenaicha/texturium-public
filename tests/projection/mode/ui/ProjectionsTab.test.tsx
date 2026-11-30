@@ -39,6 +39,13 @@ describe('ProjectionsTab cards (mode R4)', () => {
     expect(cards.map((card) => card.textContent)).toEqual(['1Front', '2Right', '3Back', '4Left', '5Top', '6Bottom']);
   });
 
+  it('custom-cameras R24 a card carries the name of its camera in the set; a slot with no image is hidden', () => {
+    const session = createFakeProjectionSession({ enabledLayers: [true, true, false, false, false, false] });
+    const names = ['Camera 1', 'Camera 2', 'Unused', 'Unused', 'Unused', 'Unused'];
+    render(<ProjectionsTab session={session} store={createModeStore()} layers={layersWith([]).map((layer, i) => ({ ...layer, name: names[i]! }))} />);
+    expect([...document.querySelectorAll('.projections-tab__grid button')].map((card) => card.textContent)).toEqual(['1Camera 1', '2Camera 2']);
+  });
+
   it('R4 a set with fewer pictures shows only the layers that have an image, still in order', () => {
     setup({ initial: { enabledLayers: [true, true, false, true, false, false] } });
     const cards = [...document.querySelectorAll('.projections-tab__grid button')];

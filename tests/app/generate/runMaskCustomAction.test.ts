@@ -161,4 +161,19 @@ describe('runMaskCustomAction (mask-generation R17-R22)', () => {
     expect(await second.snapshot!.text()).toBe('preview-of-snap-1');
     expect(await second.image!.text()).toBe('preview-of-img-1');
   });
+
+  it('custom-cameras R21 the run log captions each image with the camera labels', async () => {
+    const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+    const plan = { sheets: [{ cameras: [0, 1], settings }], aux: null, userCameras: [camera, camera] };
+    const h = setup(
+      async (deps) => {
+        deps.onSheetCaptured(0, new Blob(['snap-0']));
+        return success();
+      },
+      {},
+      (panel) => panel.getState().confirmCustomPlan(plan),
+    );
+    await runMaskCustomAction('p1', h.deps);
+    expect(h.log.getState().records[0]!.sheets[0]!.label).toBe('Camera 1, Camera 2');
+  });
 });

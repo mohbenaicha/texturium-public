@@ -86,7 +86,7 @@ export interface PanelSettingsSlice {
   notice: string | null; // a plain message that is not a failure (R19: the set is saved but could not be opened)
   enhancerSnapshot: EnhancerSnapshot | null; // R41: the last enhancer call of the open project; in memory only, not part of the saved settings
   setPrompt: (prompt: string) => void;
-  restoreSettings: (settings: SavedPanelSettings) => void;
+  restoreSettings: (settings: SavedPanelSettings & { customSetups?: NamedPlanRecord[] }) => void; // the setups come from the app settings (custom-cameras R5)
   setNotice: (notice: string | null) => void;
   setEnhancerSnapshot: (snapshot: EnhancerSnapshot | null) => void;
   addReferences: (images: ReferenceImage[]) => { added: number; refused: number };

@@ -1,5 +1,6 @@
 import type { BrushTileRecord, MeshRecord } from '../projection/engine';
 import type { MaskStore } from './contract/MaskStore';
+import type { AppSettingsRecord } from './records/appSettingsRecord';
 import type { NormalRecipeStore } from './contract/NormalRecipeStore';
 import type { PictureStore } from './contract/PictureStore';
 import type { ProjectFileStore } from './contract/ProjectFileStore';
@@ -9,7 +10,7 @@ import type { PictureChannel, PictureOrigin } from './records/pictureRecords';
 import type { GenerateSettingsRecord, ProjectRecord } from './records/projectRecords';
 import type { SavedSetRecord } from './records/savedSetRecord';
 import type { SharedProjectStore } from './SharedProjectStore';
-import type { StoreError } from './storeError';
+import type { StoreError, StoreResult } from './storeError';
 
 export interface NewProjectInput {
   name: string;
@@ -53,4 +54,9 @@ export type NewSetInput = Omit<SavedSetRecord, 'schemaVersion' | 'projectId'>;
 // What the app stores (specs/app/projects/contracts.md). Persistence and storage estimate join in P10; zip export and import are functions over this interface (`zip/`).
 // The methods live in the role interfaces of `contract/`; app settings and storage health come from SharedProjectStore.
 // Its `loadProject` is left out so that the record role's, which answers the projection record, is the only one.
-export interface ProjectStore extends Omit<SharedProjectStore, 'loadProject'>, ProjectRecordStore, ProjectFileStore, ProjectionSetStore, PictureStore, MaskStore, NormalRecipeStore {}
+/** A patch of the app settings, or one made from the stored record, which is then read and written in one transaction (custom-cameras R6). */
+export type AppSettingsChange = Partial<AppSettingsRecord> | ((current: AppSettingsRecord) => Partial<AppSettingsRecord>);
+
+export interface ProjectStore extends Omit<SharedProjectStore, 'loadProject'>, ProjectRecordStore, ProjectFileStore, ProjectionSetStore, PictureStore, MaskStore, NormalRecipeStore {
+  saveAppSettings(change: AppSettingsChange): Promise<StoreResult<void>>;
+}

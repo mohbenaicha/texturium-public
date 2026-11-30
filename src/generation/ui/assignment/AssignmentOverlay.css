@@ -110,6 +110,22 @@
   min-height: 96px;
 }
 
+/* A row whose items the person adds (custom-cameras R16): six of them and the button after them. */
+.setup-snapshots:has(> .setup-add-snapshot) {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) auto;
+}
+
+.setup-add-snapshot {
+  grid-column: -2; /* stays last, however few items there are */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  color: var(--text-dim);
+  font-size: var(--font-size-small);
+}
+
 .setup-snapshots__item {
   display: flex;
   flex-direction: column;
@@ -121,6 +137,10 @@
   text-align: center;
   font-size: var(--font-size-small);
   transition: opacity var(--transition-fast);
+}
+
+.setup-snapshots__item > .ui-icon-button__tip {
+  align-self: center; /* an item's Remove sits under its name */
 }
 
 .setup-snapshots__item[data-assigned='false'] {

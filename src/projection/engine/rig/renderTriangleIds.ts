@@ -14,7 +14,7 @@ import type { ProgressHooks } from '../hooks';
 import { keepRendererState } from '../reproject/keepRendererState';
 import { readSilhouetteBounds } from './readSilhouetteBounds';
 import type { CandidateCamera, PixelBounds } from './rigTypes';
-import { toOrthographicCamera } from './toOrthographicCamera';
+import { createCandidateViewCamera } from './viewProjection';
 
 const ID_VERTEX_SHADER = /* glsl */ `
 flat out float vId;
@@ -89,7 +89,7 @@ export function renderTriangleIds(
         renderer.setRenderTarget(target);
         renderer.setClearColor(0x000000, 0);
         renderer.clear();
-        renderer.render(scene, toOrthographicCamera(cameras[c]!));
+        renderer.render(scene, createCandidateViewCamera(cameras[c]!));
         renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, pixels);
         renders.push(readVisibleTriangles(pixels, sizePx, faceCount));
         hooks.onProgress?.({ phase: 'Rendering triangle ids', fraction: (c + 1) / cameras.length });

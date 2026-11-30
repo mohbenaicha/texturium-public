@@ -1,12 +1,12 @@
 import { Color, DataArrayTexture, DataTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, Vector2, type IUniform, type Texture } from 'three';
 import type { CoreResources } from './buildCoreResources';
+import { LAYER_PROJECTION_GLSL } from './layerProjectionShader';
 import { createLayerUniforms } from './layerUniforms';
 import { MAX_GAIN } from '../weights/brushMaps';
 import { EXCLUSIVE_GAIN_START, EXCLUSIVE_VALUE_START } from '../weights/layerExclusivity';
 import { AUX_FADE_END, AUX_FADE_START, NEUTRAL_LAYER_VALUE, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from './reprojectParams';
 import edgeMultiplierGlsl from './shaders/edgeMultiplier.glsl?raw';
 import gainWeightGlsl from './shaders/gainWeight.glsl?raw';
-import layerProjectionGlsl from './shaders/layerProjection.glsl?raw';
 import liveBlendFragment from './shaders/liveBlend.frag.glsl?raw';
 import liveBlendVertex from './shaders/liveBlend.vert.glsl?raw';
 
@@ -60,7 +60,7 @@ export function createGpuSetUniforms(resources: CoreResources, auxBase: Texture,
 export function createLiveBlendMaterial(resources: CoreResources, auxBase: Texture, options: LiveBlendOptions = {}): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: liveBlendVertex,
-    fragmentShader: `${layerProjectionGlsl}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${liveBlendFragment}`,
+    fragmentShader: `${LAYER_PROJECTION_GLSL}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${liveBlendFragment}`,
     defines: { ...(options.uvSpace ? { BAKE_UV: 1 } : {}), ...(options.blend === 'hard' ? { HARD_BLEND: 1 } : {}) },
     ...(options.uvSpace ? { side: DoubleSide, depthTest: false, depthWrite: false, blending: NoBlending } : {}),
     uniforms: {
