@@ -10,7 +10,7 @@ export interface ChannelProfile {
   followsMode: boolean; // false: the panel's model, resolution and quality show in Custom mode too
   buttonLabel: { standard: string; custom: string }; // custom: a run that names its image count (custom R1)
   steps: readonly { step: RunStep; label: string }[]; // generate R10: the run's step list, in order
-  hasAuxiliarySheet: boolean; // custom R1: the setup overlay's auxiliary card and "+ auxiliary" presets
+  hasAuxiliarySheet: boolean; // custom R1: the setup overlay's auxiliary card
 }
 
 // The declaration order is the order of the Channel toggle (normal-map R1).

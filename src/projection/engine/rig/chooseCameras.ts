@@ -135,7 +135,8 @@ export function chooseCameras(
   const closeUpCount = Math.min(options.closeUps ?? 0, options.maxAux, MAX_AUX_VIEWS, options.stopRule === 'count' ? (options.count ?? 0) : MAX_AUX_VIEWS);
   if (closeUpCount > 0) return chooseWithCloseUps(renderer, model, options, closeUpCount, fitView, hooks);
 
-  const unfitted = listCandidates(model, options.coreViews, options.extraCandidates);
+  const listed = listCandidates(model, options.coreViews, options.extraCandidates);
+  const unfitted = options.maxAux === 0 ? listed.slice(0, CORE_COUNT) : listed; // custom-cameras R26: with no auxiliary view to choose, only the core slots are rendered
   const candidates = fitView ? unfitted.map(fitView) : unfitted;
   const measured = measureCandidateCoverage(renderer, model.geometry, candidates, ID_RENDER_SIZE_PX, hooks);
   if (!measured.ok) return measured;

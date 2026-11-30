@@ -41,10 +41,10 @@ const presetNames = (): (string | null)[] => {
 };
 
 describe('SetupOverlayHost: the auxiliary sheet by channel (custom R1, mask-generation R17)', () => {
-  it('custom R1: Albedo has the auxiliary card and the "+ auxiliary" presets', () => {
+  it('custom R1 R4: Albedo has the auxiliary card; no preset name speaks of auxiliary views', () => {
     mountHost();
     expect(screen.getByRole('group', { name: 'Auxiliary image' })).toBeTruthy();
-    expect(presetNames().filter((name) => name?.endsWith('+ auxiliary'))).toHaveLength(3);
+    expect(presetNames().filter((name) => name?.includes('auxiliary'))).toHaveLength(0);
   });
 
   it('mask-generation R17: Metal-Roughness has neither', () => {

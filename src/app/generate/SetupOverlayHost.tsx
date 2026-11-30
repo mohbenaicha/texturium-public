@@ -33,7 +33,13 @@ const ABORTED = { ok: false as const, message: '' }; // never read: an aborted t
  */
 export function SetupOverlayHost({ viewport, engineModel, onClose, capture = captureSetupPreview, describePreviews = describeSheetPreviews, waitForPaint = waitForNextPaint, loadAlbedo, previewAux = previewAuxSheet, chooseViews = chooseCameras }: SetupOverlayHostProps): React.JSX.Element {
   const { customPlan, customSetups, catalog, hasKey, maxTextureSize, atlasRender, tileBorder, channel } = useStore(generateStore);
+  const auxiliary = CHANNEL_PROFILES[channel].hasAuxiliarySheet; // mask-generation R17, R20: a mask run has no auxiliary sheet
   const [shown, setShown] = useState<UserCameraRecord[] | null>(() => customPlan?.userCameras ?? null);
+  const [withAux, setWithAux] = useState(() => auxiliary && customPlan !== null && customPlan.aux !== null); // custom-cameras R27: as the overlay first reports it, so the pictures are taken once
+  const showPlan = useCallback((cameras: UserCameraRecord[] | null, wanted: boolean): void => {
+    setShown(cameras);
+    setWithAux(wanted);
+  }, []);
   const [placed, setPlaced] = useState<CameraPlacementProps['onDone'] | null>(null); // given while a camera is being placed
   const latest = useRef({ viewport, onClose, capture, waitForPaint, loadAlbedo });
   latest.current = { viewport, onClose, capture, waitForPaint, loadAlbedo };
@@ -42,7 +48,7 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
     latest.current.onClose();
   };
 
-  const take: TakePictures = async (cameras, signal) => {
+  const take: TakePictures = async (cameras, signal, wantsAux) => {
     const { viewport: seen, capture: render, waitForPaint: paint } = latest.current;
     await paint(); // "Taking snapshots" is on screen before the engine's blocking work
     if (signal.aborted) return ABORTED;
@@ -58,7 +64,7 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
       albedo = loaded.value;
     }
     try {
-      const request = { atlasRender, tileBorder, ...(albedo === undefined ? {} : { albedo }), ...(cameras === null ? {} : { coreViews: cameras }) }; // custom-cameras R20
+      const request = { atlasRender, tileBorder, ...(albedo === undefined ? {} : { albedo }), ...(cameras === null ? {} : { coreViews: cameras }), ...(wantsAux ? { withAux: true } : {}) }; // custom-cameras R20, R27
       const result = await render({ renderer: seen.renderer, model: engineModel, engine, snapshotLook: seen.snapshotLook }, request, { signal, onProgress: () => undefined });
       return result.ok ? result : { ok: false, message: result.error.message };
     } catch (problem) {
@@ -69,12 +75,14 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
   };
   const { simple, customOf } = useSetupPictures({
     shown,
+    withAux,
     inputs: [engineModel, atlasRender, tileBorder, channel],
     take,
     onSimpleFailure: (message) => {
       generateStore.getState().setNotice(message);
       closeToStandard();
     },
+    onAuxFailure: (message) => generateStore.getState().setNotice(message), // custom-cameras R27
   });
 
   const previewsOf = useCallback(
@@ -118,7 +126,7 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
             const { preview, problem } = customOf(cameras);
             return { snapshots: preview?.snapshots ?? null, trims: preview?.measured.trims ?? null, problem };
           },
-          onShow: setShown,
+          onShow: showPlan,
           onPlace: () => new Promise((resolve) => setPlaced(() => resolve)),
         }}
         catalog={catalog}
@@ -126,7 +134,7 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
         maxTextureSize={maxTextureSize}
         today={today()}
         savedSetups={customSetups}
-        auxiliary={CHANNEL_PROFILES[channel].hasAuxiliarySheet} // mask-generation R17, R20: a mask run has no auxiliary sheet
+        auxiliary={auxiliary}
         onPreviewAux={previewAuxOf}
         atlasRender={atlasRender}
         onAtlasRenderChange={generateStore.getState().setAtlasRender}

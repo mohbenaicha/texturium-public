@@ -60,6 +60,29 @@ describe('chooseCameras', () => {
   const twoViews = [userView(), userView({ azimuthDeg: 30 })];
   const seeingNothing = (): WebGLRenderer => createFakeRenderer().renderer;
 
+  const selectionFor = (options: Partial<SelectionOptions>) => {
+    const result = chooseCameras(seeingFaceZero(), triangleModel(), { ...DEFAULT_SELECTION_OPTIONS, ...options });
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value;
+  };
+  const NO_AUX = { stopRule: 'count', count: 0, maxAux: 0 } as const;
+
+  it('custom-cameras R26 with no auxiliary views asked for, only the six core slots are measured', () => {
+    for (const patch of [{}, { coreViews: twoViews }]) {
+      const chosen = selectionFor({ ...NO_AUX, ...patch });
+      expect(chosen.selection.candidateCount).toBe(6);
+      expect(chosen.cameras).toHaveLength(6);
+      expect(chosen.selection.auxCameraIds).toEqual([]);
+    }
+  }, 60_000);
+
+  it('custom-cameras R26 the core cameras are the same as when auxiliary views are asked for', () => {
+    for (const patch of [{}, { coreViews: twoViews }]) {
+      const withAux = selectionFor({ maxAux: 20, minAux: 10, closeUps: 2, ...patch });
+      expect(selectionFor({ ...NO_AUX, ...patch }).cameras).toEqual(withAux.cameras.slice(0, 6));
+    }
+  }, 120_000);
+
   it('custom-cameras R8 user views fill the core slots in order, the rest are Unused, and the options keep them', () => {
     const result = chooseCameras(seeingFaceZero(), triangleModel(), { ...DEFAULT_SELECTION_OPTIONS, closeUps: 0, coreViews: twoViews });
     if (!result.ok) throw new Error(result.error.message);

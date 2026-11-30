@@ -32,10 +32,10 @@ describe('SetupOverlay opened from Metal-Roughness (mask-generation R17)', () =>
     expect(props.onConfirm).toHaveBeenCalledWith(planOf([[0], [1]], gone));
   });
 
-  it('mask-generation R17 with the auxiliary card on (Albedo) nothing changes: the card and the "+ auxiliary" presets are there', () => {
+  it('mask-generation R17 custom R4 on Albedo the card is there and the presets read as on every channel', () => {
     setupOverlay({ activePlan: planOf([[0, 1, 2, 3, 4, 5]], SUNBURST) });
     expect(screen.getByRole('group', { name: 'Auxiliary image' })).toBeTruthy();
     fireEvent.click(screen.getByRole('combobox', { name: 'Layout preset' }));
-    expect(within(screen.getByRole('listbox')).getByRole('option', { name: 'Default: 4 images + auxiliary' })).toBeTruthy();
+    expect(within(screen.getByRole('listbox')).getByRole('option', { name: 'Default: 4 images' })).toBeTruthy();
   });
 });

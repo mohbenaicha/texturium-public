@@ -16,6 +16,7 @@ test('custom R2 R3 R4 R7 the setup overlay shows six snapshots, opens on the Def
   await openSetup(page);
   for (const name of ['Image 1', 'Image 2', 'Image 3', 'Image 4', 'Auxiliary image']) await expect(overlay(page).getByRole('group', { name, exact: true })).toBeVisible();
   await expect(overlay(page).getByRole('group', { name: 'Image 5', exact: true })).toHaveCount(0);
+  await expect(overlay(page).getByRole('checkbox', { name: 'Include auxiliary cameras' })).not.toBeChecked(); // custom R4: off until ticked
   await overlay(page).getByRole('button', { name: 'Confirm' }).click();
   await expect(overlay(page)).toBeHidden();
   await expect(page.getByRole('button', { name: 'Generate (custom)' })).toBeEnabled();
@@ -57,6 +58,7 @@ test('custom R9 R13 R14 R16 a custom run asks the model once for the lead, then 
   test.setTimeout(300_000);
   await openHarness(page);
   await openSetup(page);
+  await overlay(page).getByText('Include auxiliary cameras', { exact: true }).click(); // custom R4: off until ticked; ticked here for a fifth image
   await overlay(page).getByRole('button', { name: 'Confirm' }).click();
   await page.getByRole('textbox', { name: 'Prompt' }).fill('a mossy stone');
   await page.getByRole('button', { name: 'Generate (custom)' }).click();

@@ -24,7 +24,7 @@ import { useSetupDrafts, type SetupTab } from './useSetupDrafts';
 /** custom-cameras R17, R19: what the overlay needs from the app for the person's own cameras. */
 export interface UserViewPorts {
   picturesOf: (cameras: UserCameraRecord[]) => { snapshots: Blob[] | null; trims: SnapshotTrim[] | null; problem: string | null }; // of exactly these cameras; both null while they are rendered
-  onShow: (cameras: UserCameraRecord[] | null) => void; // the visible tab's cameras (null on Simple), whenever they change
+  onShow: (cameras: UserCameraRecord[] | null, withAux: boolean) => void; // the visible tab's cameras (null on Simple) and whether its plan wants auxiliary views (R27), whenever either changes
   onPlace: () => Promise<UserCameraRecord | null>; // the person places one; null when they cancel
 }
 
@@ -44,7 +44,7 @@ export interface SetupOverlayProps {
   onDeleteSetup: (name: string) => void;
   atlasRender: AtlasRender; // R52: the panel's Atlas render, shown in the toolbar
   onAtlasRenderChange: (render: AtlasRender) => void;
-  auxiliary?: boolean; // false from Metal-Roughness (mask-generation R17): no auxiliary card, no "+ auxiliary" in the presets, the aux sheet is not judged; true by default
+  auxiliary?: boolean; // false from Metal-Roughness (mask-generation R17): no auxiliary card, the aux sheet is not judged and no auxiliary view is chosen; true by default
   onPreviewAux?: (plan: CustomPlanRecord) => Promise<{ ok: true; value: Blob } | { ok: false; error: string }>; // R51: the aux sheet as a run would send it, for this plan; no Preview atlas button without it
   userViews: UserViewPorts;
 }
@@ -54,7 +54,6 @@ const PRESETS: readonly { id: PresetName; label: string }[] = [
   { id: 'two-two-two', label: '2-2-2: 3 images of 2 views' },
   { id: 'three-images', label: '3-3: 2 images of 3 views' },
 ];
-const AUX_PRESETS = PRESETS.map((preset) => ({ ...preset, label: `${preset.label} + auxiliary` }));
 
 const FALLBACK_SETTINGS: SheetSettings = { provider: 'openai', modelId: '', resolutionKey: '1K', quality: null };
 const SETUP_TABS: { value: SetupTab; label: string }[] = [
@@ -80,9 +79,10 @@ export function SetupOverlay({ activePlan, snapshots, trims, previewsOf, catalog
   const noCamera = cameras?.length === 0;
   const { onShow } = userViews;
   const shownKey = JSON.stringify(cameras);
+  const withAux = auxiliary && plan.aux !== null; // custom-cameras R27
   useEffect(() => {
-    onShow(JSON.parse(shownKey) as UserCameraRecord[] | null);
-  }, [shownKey, onShow]);
+    onShow(JSON.parse(shownKey) as UserCameraRecord[] | null, withAux);
+  }, [shownKey, withAux, onShow]);
   // custom-cameras R19: with no camera there is nothing to render, and nothing is asked for.
   const pictures = cameras === null ? { snapshots, trims, problem: null } : noCamera ? { snapshots: null, trims: null, problem: null } : userViews.picturesOf(cameras);
   const busy = !noCamera && pictures.snapshots === null && pictures.problem === null;
@@ -131,7 +131,7 @@ export function SetupOverlay({ activePlan, snapshots, trims, previewsOf, catalog
 
   const toolbar = (
     <PlanToolbar
-      presets={cameras !== null ? [] : auxiliary ? AUX_PRESETS : PRESETS} // custom-cameras R15: presets arrange the core cameras
+      presets={cameras !== null ? [] : PRESETS} // custom-cameras R15: presets arrange the core cameras
       activePreset={cameras !== null || presetModel === null ? 'custom' : detectPreset(plan, presetModel)}
       chosenSetup={savedSetups.find((setup) => JSON.stringify(setup.plan) === JSON.stringify(plan))?.name ?? null}
       presetsEnabled={cameras === null && presetModel !== null}

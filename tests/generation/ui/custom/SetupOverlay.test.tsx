@@ -230,9 +230,9 @@ describe('SetupOverlay: presets (custom R4)', () => {
     expect(within(listbox).getByText('Presets')).toBeTruthy();
     expect(within(listbox).getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Custom',
-      'Default: 4 images + auxiliary',
-      '2-2-2: 3 images of 2 views + auxiliary',
-      '3-3: 2 images of 3 views + auxiliary',
+      'Default: 4 images',
+      '2-2-2: 3 images of 2 views',
+      '3-3: 2 images of 3 views',
     ]);
   });
 

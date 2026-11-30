@@ -59,6 +59,32 @@ describe('SetupOverlayHost user cameras (custom-cameras R17, R19, R20, R25)', ()
     expect(rowNames()).toEqual(['Camera 1']);
   });
 
+  it('custom-cameras R27 ticking the auxiliary box has the pictures taken with auxiliary views', async () => {
+    const h = mount();
+    await ready();
+    await act(async () => void fireEvent.click(screen.getByRole('checkbox', { name: 'Include auxiliary cameras' })));
+    await waitFor(() => expect(h.capture).toHaveBeenCalledTimes(2));
+    expect(h.capture.mock.calls[1]![1]).toMatchObject({ coreViews: [camera], withAux: true });
+  });
+
+  it('custom-cameras R27 a saved plan with auxiliary cameras on is captured once, with them', async () => {
+    generateStore.setState({ customPlan: { ...CUSTOM, aux: { settings } } });
+    const h = mount();
+    await ready();
+    await act(async () => undefined);
+    expect(h.capture.mock.calls.map((call) => call[1])).toEqual([{ atlasRender: 'grey', tileBorder: false, coreViews: [camera], withAux: true }]);
+  });
+
+  it('custom-cameras R27 a failure while adding auxiliary views is said in the notice and the setup stays', async () => {
+    const capture = vi.fn(async (_deps: unknown, request: Request & { withAux?: boolean }) => (request.withAux ? { ok: false as const, error: { message: 'Out of memory.' } } : pictures(1)));
+    const h = mount({ capture: capture as never });
+    await ready();
+    await act(async () => void fireEvent.click(screen.getByRole('checkbox', { name: 'Include auxiliary cameras' })));
+    await waitFor(() => expect(generateStore.getState().notice).toBe('Out of memory.'));
+    expect(h.onClose).not.toHaveBeenCalled();
+    expect(rowNames()).toEqual(['Camera 1']);
+  });
+
   it('custom-cameras R19 pictures that cannot be rendered keep the overlay open with the reason', async () => {
     const failing = vi.fn(async () => ({ ok: false as const, error: { message: 'Camera 1 sees none of the model. Move or remove it.' } }));
     const h = mount({ capture: failing as never });

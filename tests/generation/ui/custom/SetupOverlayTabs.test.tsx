@@ -222,12 +222,24 @@ describe('SetupOverlay user cameras (custom-cameras R16, R17, R19)', () => {
   it('custom-cameras R19 tells the host the cameras of the visible draft, none on Simple', async () => {
     const onShow = vi.fn();
     setupOverlay({ userViews: ports({ onShow }) });
-    expect(onShow).toHaveBeenLastCalledWith(null);
+    expect(onShow).toHaveBeenLastCalledWith(null, true); // the harness plan has an auxiliary sheet
     fireEvent.click(tab('Custom'));
-    expect(onShow).toHaveBeenLastCalledWith([]);
+    expect(onShow).toHaveBeenLastCalledWith([], false);
     cleanup();
     setupOverlay({ activePlan: customPlan(2), userViews: ports({ onShow }) });
-    expect(onShow).toHaveBeenLastCalledWith(customPlan(2).userCameras);
+    expect(onShow).toHaveBeenLastCalledWith(customPlan(2).userCameras, false);
+  });
+
+  it('custom-cameras R27 tells the host whether the visible draft has auxiliary cameras; a mask run never has', () => {
+    const withAux = { ...customPlan(1), aux: { settings: SUNBURST } };
+    const onShow = vi.fn();
+    setupOverlay({ activePlan: withAux, userViews: ports({ onShow }) });
+    expect(onShow).toHaveBeenLastCalledWith(withAux.userCameras, true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Include auxiliary cameras' }));
+    expect(onShow).toHaveBeenLastCalledWith(withAux.userCameras, false);
+    cleanup();
+    setupOverlay({ activePlan: withAux, auxiliary: false, userViews: ports({ onShow }) });
+    expect(onShow).toHaveBeenLastCalledWith(withAux.userCameras, false);
   });
 
   it('custom-cameras R19 while the pictures are being rendered the row is busy and the cards draw none', () => {

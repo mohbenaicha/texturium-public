@@ -9,28 +9,28 @@ const sunburst = findKnownModel('openai', 'gpt-image-2.5-sunburst')!;
 const cameras = (plan: ReturnType<typeof buildPresetPlan>) => plan.sheets.map((sheet) => sheet.cameras);
 
 describe('buildPresetPlan', () => {
-  it('custom R4 Default is Front; Back; Left+Right; Top+Bottom; Aux', () => {
+  it('custom R4 Default is Front; Back; Left+Right; Top+Bottom, auxiliary cameras off', () => {
     const plan = buildPresetPlan('default', sunburst);
     expect(cameras(plan)).toEqual([[0], [2], [1, 3], [4, 5]]);
-    expect(plan.aux).not.toBeNull();
+    expect(plan.aux).toBeNull();
   });
 
-  it('custom R4 2-2-2 is Front+Back; Left+Right; Top+Bottom; Aux', () => {
+  it('custom R4 2-2-2 is Front+Back; Left+Right; Top+Bottom, auxiliary cameras off', () => {
     const plan = buildPresetPlan('two-two-two', sunburst);
     expect(cameras(plan)).toEqual([[0, 2], [1, 3], [4, 5]]);
-    expect(plan.aux).not.toBeNull();
+    expect(plan.aux).toBeNull();
   });
 
-  it('custom R4 3 images is Front+Left+Right; Back+Top+Bottom; Aux', () => {
+  it('custom R4 3 images is Front+Left+Right; Back+Top+Bottom, auxiliary cameras off', () => {
     const plan = buildPresetPlan('three-images', sunburst);
     expect(cameras(plan)).toEqual([[0, 1, 3], [2, 4, 5]]);
-    expect(plan.aux).not.toBeNull();
+    expect(plan.aux).toBeNull();
   });
 
   it('custom R4 every sheet uses sunburst, low quality and the smallest resolution', () => {
     for (const preset of ['default', 'two-two-two', 'three-images'] as const) {
       const plan = buildPresetPlan(preset, sunburst);
-      for (const settings of [...plan.sheets.map((s) => s.settings), plan.aux!.settings]) {
+      for (const settings of plan.sheets.map((s) => s.settings)) {
         expect(settings).toEqual({ provider: 'openai', modelId: 'gpt-image-2.5-sunburst', resolutionKey: '1K', quality: 'low' });
       }
     }

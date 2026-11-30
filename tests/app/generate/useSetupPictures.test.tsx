@@ -12,12 +12,15 @@ const preview = (name: string) => ({ snapshots: [new Blob([name])], measured: {}
 
 function setup(take: TakePictures = vi.fn(async (cameras) => ({ ok: true as const, value: preview(cameras === null ? 'simple' : `custom-${cameras.length}`) }))) {
   const onSimpleFailure = vi.fn();
-  const view = renderHook(({ shown, inputs }: { shown: UserCameraRecord[] | null; inputs: readonly unknown[] }) => useSetupPictures({ shown, inputs, take, onSimpleFailure }), {
-    initialProps: { shown: null as UserCameraRecord[] | null, inputs: ['grey'] as readonly unknown[] },
+  const onAuxFailure = vi.fn();
+  const view = renderHook(({ shown, inputs, withAux }: { shown: UserCameraRecord[] | null; inputs: readonly unknown[]; withAux: boolean }) => useSetupPictures({ shown, withAux, inputs, take, onSimpleFailure, onAuxFailure }), {
+    initialProps: { shown: null as UserCameraRecord[] | null, inputs: ['grey'] as readonly unknown[], withAux: false },
   });
-  const show = (shown: UserCameraRecord[] | null, inputs: readonly unknown[] = ['grey']) => view.rerender({ shown, inputs });
-  return { ...view, take, onSimpleFailure, show };
+  const show = (shown: UserCameraRecord[] | null, inputs: readonly unknown[] = ['grey'], withAux = false) => view.rerender({ shown, inputs, withAux });
+  return { ...view, take, onSimpleFailure, onAuxFailure, show };
 }
+
+const failingWithAux = () => vi.fn<TakePictures>(async (_cameras, _signal, withAux) => (withAux ? { ok: false, message: 'no memory' } : { ok: true, value: preview('cores') }));
 
 describe('useSetupPictures (custom-cameras R19)', () => {
   it('R19 renders the pictures of the shown cameras and answers for exactly that list', async () => {
@@ -46,6 +49,71 @@ describe('useSetupPictures (custom-cameras R19)', () => {
     h.show([camera(0), camera(90)]);
     expect(h.result.current.customOf([camera(0), camera(90)]).preview).toBeNull();
     await waitFor(() => expect(h.result.current.customOf([camera(0), camera(90)]).preview).not.toBeNull());
+  });
+
+  it('custom-cameras R27 ticking the auxiliary box takes again for them, and the pictures stay meanwhile', async () => {
+    const h = setup();
+    h.show([camera(0)]);
+    await waitFor(() => expect(h.result.current.customOf([camera(0)]).preview).not.toBeNull());
+    const taken = vi.mocked(h.take).mock.calls.length;
+    h.show([camera(0)], ['grey'], true);
+    expect(h.result.current.customOf([camera(0)]).preview).not.toBeNull();
+    await waitFor(() => expect(h.take).toHaveBeenCalledTimes(taken + 1));
+    expect(vi.mocked(h.take).mock.calls[taken]![2]).toBe(true);
+  });
+
+  it('custom-cameras R27 unticking renders nothing, and so does ticking again', async () => {
+    const h = setup();
+    await act(async () => h.show([camera(0)], ['grey'], true));
+    const taken = vi.mocked(h.take).mock.calls.length;
+    await act(async () => h.show([camera(0)], ['grey'], false));
+    await act(async () => h.show([camera(0)], ['grey'], true));
+    expect(h.take).toHaveBeenCalledTimes(taken);
+  });
+
+  it('custom-cameras R27 a failure while adding auxiliary views keeps the pictures, says so, and is tried again', async () => {
+    const take = failingWithAux();
+    const h = setup(take);
+    await act(async () => h.show([camera(0)]));
+    const before = take.mock.calls.length;
+    await act(async () => h.show([camera(0)], ['grey'], true));
+    expect(h.onAuxFailure).toHaveBeenCalledWith('no memory');
+    expect(h.result.current.customOf([camera(0)]).preview).not.toBeNull();
+    expect(h.result.current.customOf([camera(0)]).problem).toBeNull();
+    await act(async () => h.show([camera(0)], ['grey'], false));
+    expect(take).toHaveBeenCalledTimes(before + 1);
+    await act(async () => h.show([camera(0)], ['grey'], true));
+    expect(take).toHaveBeenCalledTimes(before + 2);
+  });
+
+  it('custom-cameras R27 a failure while adding auxiliary views on Simple does not end the setup', async () => {
+    const h = setup(failingWithAux());
+    await waitFor(() => expect(h.result.current.simple).not.toBeNull());
+    await act(async () => h.show(null, ['grey'], true));
+    expect(h.onSimpleFailure).not.toHaveBeenCalled();
+    expect(h.onAuxFailure).toHaveBeenCalledWith('no memory');
+    expect(h.result.current.simple).not.toBeNull();
+  });
+
+  it('custom-cameras R27 after a failure with no pictures to keep, unticking takes them without auxiliary views', async () => {
+    const take = failingWithAux();
+    const h = setup(take);
+    await act(async () => h.show([camera(0)], ['grey'], true));
+    expect(h.result.current.customOf([camera(0)]).problem).toBe('no memory');
+    await act(async () => h.show([camera(0)], ['grey'], false));
+    expect(h.result.current.customOf([camera(0)]).problem).toBeNull();
+    expect(h.result.current.customOf([camera(0)]).preview).not.toBeNull();
+  });
+
+  it('custom-cameras R27 while retaking after such a failure the old reason is no longer given', async () => {
+    const take = vi.fn<TakePictures>((cameras, _signal, withAux) => {
+      if (cameras === null) return Promise.resolve({ ok: true, value: preview('simple') });
+      return withAux ? Promise.resolve({ ok: false, message: 'no memory' }) : new Promise(() => undefined);
+    });
+    const h = setup(take);
+    await act(async () => h.show([camera(0)], ['grey'], true));
+    await act(async () => h.show([camera(0)], ['grey'], false));
+    expect(h.result.current.customOf([camera(0)])).toEqual({ preview: null, problem: null });
   });
 
   it('R19 with no camera nothing is rendered', async () => {

@@ -119,6 +119,12 @@ describe('describeSheetPreviews (custom R5)', () => {
     expect(previews[1]!.tiles.every((tile) => tile.camera === null)).toBe(true);
   });
 
+  it('custom-cameras R27 the auxiliary sheet has no layout while no auxiliary view is chosen', () => {
+    const previews = describeSheetPreviews(plan([[0]], true), { ...measured, selection: selectionOf(0) }, planDeps);
+    expect(previews[0]).not.toBeNull();
+    expect(previews[1]).toBeNull();
+  });
+
   it('custom R5 a sheet with no camera has no preview yet, the others keep theirs', () => {
     const previews = describeSheetPreviews(plan([[0], []], false), measured, planDeps);
     expect(previews[0]).not.toBeNull();
@@ -140,11 +146,23 @@ describe('captureSetupPreview of user cameras', () => {
 
   it('custom-cameras R19 R20 chooses the cameras as core views and takes one snapshot and trim per user camera', async () => {
     const engine = fakeEngine();
-    const result = await captureSetupPreview(deps(engine), { atlasRender: 'grey', tileBorder: false, coreViews: [camera, camera] }, hooks);
+    const result = await captureSetupPreview(deps(engine), { atlasRender: 'grey', tileBorder: false, coreViews: [camera, camera], withAux: true }, hooks);
     if (!result.ok) throw new Error(result.error.message);
     expect(result.value.snapshots).toHaveLength(2);
     expect((engine.chooseCameras.mock.calls[0] as unknown[])[2]).toMatchObject({ coreViews: [camera, camera], minAux: 10, maxAux: 20 });
     expect(((engine.measureTrimRects.mock.calls[0] as unknown[])[2] as RigCameraRecord[]).map((c) => c.id)).toEqual(['core-0', 'core-1']);
+  });
+
+  it('custom-cameras R26 R27 with the auxiliary cameras off it asks for no auxiliary view', async () => {
+    const engine = fakeEngine();
+    await captureSetupPreview(deps(engine), { atlasRender: 'grey', tileBorder: false, coreViews: [camera] }, hooks);
+    expect((engine.chooseCameras.mock.calls[0] as unknown[])[2]).toMatchObject({ stopRule: 'count', count: 0, maxAux: 0 });
+  });
+
+  it('custom-cameras R27 with the auxiliary cameras on it asks for 10 to 20', async () => {
+    const engine = fakeEngine();
+    await captureSetupPreview(deps(engine), { atlasRender: 'grey', tileBorder: false, withAux: true }, hooks);
+    expect((engine.chooseCameras.mock.calls[0] as unknown[])[2]).toMatchObject({ stopRule: 'hunyuan', minAux: 10, maxAux: 20 });
   });
 
   it('custom-cameras R20 without user cameras it passes none', async () => {
