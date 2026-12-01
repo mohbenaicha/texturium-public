@@ -305,6 +305,24 @@ test('R24 the gain scales a layer weight in the live blend: gain 0 leaves the au
   expect(result.halfErased![2]).toBeLessThan(120);
 });
 
+test('R42 R52 a layer painted to the top and then removed to value 0 leaves a texel another core layer covers to that layer, not to aux', async ({ page }) => {
+  // Known bug: the brush takeover stays on at layer value 0, so aux shows. Remove this line with the fix.
+  test.fail();
+  test.setTimeout(120_000);
+  const result = await page.evaluate(() => window.harness.paintedThenRemovedFixture());
+  expect(result.ok).toBe(true);
+  const near = (pixel: number[] | undefined, colour: number[]): void => {
+    expect(pixel).toHaveLength(3);
+    pixel!.forEach((channel, i) => expect(Math.abs(channel - colour[i]!), `pixel ${pixel} expected near ${colour}`).toBeLessThanOrEqual(9));
+  };
+  // The setup holds: the stroke reached the top gain, the drag reached value 0, and each step alone behaves.
+  expect(result.frontGain).toBe(2);
+  expect(result.frontValue).toBe(0);
+  near(result.painted, [220, 40, 40]); // painted: red Front alone (R52)
+  near(result.removedUnpainted, [40, 40, 220]); // removed: blue Right alone (R40)
+  near(result.paintedThenRemoved, [40, 40, 220]); // blue Right still covers the texel, so green aux must not show (R42)
+});
+
 test('R35 brush maps are tracked in the ledger, the scratch only while painting, and everything is freed on dispose', async ({ page }) => {
   test.setTimeout(120_000);
   const result = await run(page, [step('add', 0.5)]);

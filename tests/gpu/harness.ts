@@ -33,7 +33,7 @@ import { edgeTaper } from '../../src/projection/engine/weights/edgeTaper';
 import { computeFaceAreasAndNormals } from '../../src/projection/engine/rig/computeFaceCoverage';
 import { createSphereModel } from '../support/sphereModel';
 import { accumulateAuxFixture, createConstantAuxTexture } from './auxBaseHarness';
-import { brushBakeFixture, brushBlendFixture, brushScript, brushUndoFixture } from './brushHarness';
+import { brushBakeFixture, brushBlendFixture, brushScript, brushUndoFixture, paintedThenRemovedFixture } from './brushHarness';
 import { brushBench } from './brushBench';
 import { layerCoverageFixture, layerCoverageRebuildFixture } from './layerCoverageHarness';
 import { reliefDepthFixture, reliefMappingFixture } from './reliefHarness';
@@ -655,6 +655,7 @@ declare global {
       brushUndoFixture: typeof brushUndoFixture;
       brushBlendFixture: typeof brushBlendFixture;
       brushBakeFixture: typeof brushBakeFixture;
+      paintedThenRemovedFixture: typeof paintedThenRemovedFixture;
       multiImageSessionFixture: typeof multiImageSessionFixture;
       runLiveCustomPreset: typeof runLiveCustomPreset;
       runLiveMasks: typeof runLiveMasks;
@@ -734,6 +735,7 @@ window.harness = {
   brushUndoFixture,
   brushBlendFixture,
   brushBakeFixture,
+  paintedThenRemovedFixture,
   multiImageSessionFixture,
   runLiveCustomPreset,
   runLiveMasks,
