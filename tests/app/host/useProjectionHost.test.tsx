@@ -568,6 +568,48 @@ describe('useProjectionHost (mode R30, R32)', () => {
     expect(h.options.reportFull).toHaveBeenCalled();
   });
 
+  it('engine R69 an edit whose release is still on its way is read once the tiles are back', async () => {
+    const h = harness();
+    const { result } = await openSet(h);
+    let arrive = (): void => undefined;
+    const session = Object.assign(h.session, { settling: true, settled: () => new Promise<void>((resolve) => (arrive = resolve)) });
+    act(() => result.current.noteEdited());
+    expect(h.session.exportState).not.toHaveBeenCalled();
+    session.settling = false;
+    await act(async () => arrive());
+    expect(h.session.exportState).toHaveBeenCalledTimes(1);
+  });
+
+  it('engine R70 a tab hidden while a release is on its way reads the state and writes it at once', async () => {
+    const h = harness();
+    const { result } = await openSet(h);
+    Object.assign(h.session, { settling: true, settled: () => new Promise<void>(() => undefined) });
+    act(() => result.current.noteEdited());
+    try {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(h.session.exportState).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(h.store.saveLayerValues).toHaveBeenCalled());
+    } finally {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+    }
+  });
+
+  it('engine R69 an edit made while an earlier release is awaited is not read in the middle of the next release', async () => {
+    const h = harness();
+    const { result } = await openSet(h);
+    const arrivals: (() => void)[] = [];
+    const session = Object.assign(h.session, { settling: true, settled: () => new Promise<void>((resolve) => arrivals.push(resolve)) });
+    act(() => result.current.noteEdited());
+    await act(async () => arrivals.shift()!()); // another release is on its way again
+    expect(h.session.exportState).not.toHaveBeenCalled();
+    session.settling = false;
+    await act(async () => arrivals.shift()!());
+    expect(h.session.exportState).toHaveBeenCalledTimes(1);
+  });
+
   it('R30 R34 turning the page hidden writes the pending edit at once while a set is open, and the listener is removed when the set is left', async () => {
     const hide = (): void => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });

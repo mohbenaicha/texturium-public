@@ -15,7 +15,7 @@ describe('saving and loading sets', () => {
     const input = sampleNewSet('set-1', { enhancedPrompt: 'much richer prompt' });
     expect(await store.saveSet('id-1', input)).toEqual({ ok: true, value: undefined });
     const loaded = await store.loadSet('set-1');
-    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 4, projectId: 'id-1' } });
+    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 5, projectId: 'id-1' } });
     const project = await store.loadProject('id-1');
     expect(project.ok && project.value.setIds).toEqual(['set-1']);
   });
@@ -66,7 +66,7 @@ describe('saving layer values only (P15)', () => {
     await store.saveSet('id-1', input);
     expect(await store.saveLayerValues('set-1', NEW_VALUES)).toEqual({ ok: true, value: undefined });
     const loaded = await store.loadSet('set-1');
-    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 4, projectId: 'id-1', layerValues: NEW_VALUES } });
+    expect(loaded).toEqual({ ok: true, value: { ...input, schemaVersion: 5, projectId: 'id-1', layerValues: NEW_VALUES } });
   });
 
   it('R4 a layer write after a bake leaves the bake and the ready status intact', async () => {

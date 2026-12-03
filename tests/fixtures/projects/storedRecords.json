@@ -190,7 +190,7 @@
   {
    "key":"set-m",
    "value":{
-    "schemaVersion":4,
+    "schemaVersion":5,
     "projectId":"id-1",
     "id":"set-m",
     "kind":"mask",
@@ -327,7 +327,7 @@
   {
    "key":"set-r",
    "value":{
-    "schemaVersion":4,
+    "schemaVersion":5,
     "projectId":"restored",
     "id":"set-r",
     "kind":"albedo",
@@ -451,7 +451,7 @@
   {
    "key":"set-z",
    "value":{
-    "schemaVersion":4,
+    "schemaVersion":5,
     "projectId":"id-1",
     "id":"set-z",
     "kind":"albedo",

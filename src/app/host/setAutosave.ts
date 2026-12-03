@@ -39,7 +39,9 @@ export function createSetAutosave({ store, onFull, delayMs }: SetAutosaveDeps): 
           const saved = await store.saveMaxAngle(value.setId, value.maxAngleDeg);
           if (!saved.ok) return saved;
         } else {
-          tilesBySet.set(value.setId, [...(tilesBySet.get(value.setId) ?? []), value.tile]);
+          const tiles = tilesBySet.get(value.setId);
+          if (tiles) tiles.push(value.tile);
+          else tilesBySet.set(value.setId, [value.tile]);
         }
       }
       for (const [setId, tiles] of tilesBySet) {

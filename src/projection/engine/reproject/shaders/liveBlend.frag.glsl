@@ -30,6 +30,10 @@ uniform float uMaskOpacity; // 1 shows the mask colour only; the bake always use
 #ifdef WEIGHT_SHARE
 uniform int uShareLayer; // R54: the layer whose share of the blend is drawn as grey instead of the colour
 #endif
+#ifdef LEVEL_BLEND
+uniform float uRaise; // R65: 1 while an upward drag is open
+uniform int uOrder[6]; // R65: the layers a drag moves come first, so the hold is known when the others are reached
+#endif
 
 // R52: 0 below start, 1 at end, smooth between. Must stay identical to weights/layerExclusivity.ts.
 float exclusiveRamp(float x, float start, float end) {
@@ -50,9 +54,11 @@ void main() {
   float present[6];
   vec2 uvs[6];
   float lods[6];
-  float gms[6];
-  float gains[6];
+  float weights[6]; // before exclusivity
   float exclusive[6];
+#ifdef LEVEL_BLEND
+  float taking = 0.0; // R65: how exclusive a moved layer is here, at most
+#endif
   float strongest = 0.0;
   float strongestWeight = 0.0; // the largest G of any core layer here, before exclusivity
 #ifdef HARD_BLEND
@@ -61,7 +67,13 @@ void main() {
   float bestWeight = -1.0;
   vec3 winnerColour = vec3(0.0);
 #endif
-  for (int i = 0; i < 6; i++) {
+  // R68: one pass over the layers. Keeping their values in arrays for a second pass costs several ms a frame on the GPU.
+  for (int k = 0; k < 6; k++) {
+#ifdef LEVEL_BLEND
+    int i = uOrder[k];
+#else
+    int i = k;
+#endif
     present[i] = 0.0;
     // The mip level comes from derivatives, taken before any branch so they stay defined.
     vec2 imageUv = viewImagePosition(i, vWorld) * 0.5 + 0.5;
@@ -94,9 +106,19 @@ void main() {
     present[i] = 1.0;
     uvs[i] = uv;
     lods[i] = lod;
-    gms[i] = gm;
-    gains[i] = gain;
+#ifdef LEVEL_BLEND
+    float level = draggedLevel(i, gain, uLayerValue[i]);
+    bool moved = uDragged[i] > 0.5;
+    // R65: while an upward drag is open, a layer it does not move is shown held where a moved one takes over. A hold is never
+    // below the exclusive start, 0.9.
+    if (uRaise > 0.5 && !moved && level > 0.9) level = min(level, holdLevel(taking));
+    weights[i] = g * levelWeight(storedBrush(level, uLayerValue[i]), uLayerValue[i], edgeMultiplier(uLayerValue[i], reach, uRmax), uExclusiveGain);
+    exclusive[i] = levelRamp(level) * visible;
+    if (moved) taking = max(taking, exclusive[i]);
+#else
+    weights[i] = gm * gainWeight(gain, uExclusiveGain);
     exclusive[i] = max(exclusiveRamp(uLayerValue[i], uExclusiveValue, 1.0), exclusiveRamp(gain, uExclusiveGain, uMaxGain)) * visible;
+#endif
     strongest = max(strongest, exclusive[i]);
     gsum += g;
     gmsum += gm;
@@ -131,7 +153,7 @@ void main() {
   vec2 colorInset = vec2(0.5 / uColorSize);
   for (int i = 0; i < 6; i++) {
     if (present[i] < 0.5) continue;
-    float w = gms[i] * gainWeight(gains[i], uExclusiveGain) * clamp(1.0 - strongest + exclusive[i], 0.0, 1.0);
+    float w = weights[i] * clamp(1.0 - strongest + exclusive[i], 0.0, 1.0);
     acc += textureLod(uCoreAtlas, vec3(clamp(uvs[i], colorInset, 1.0 - colorInset), float(i)), lods[i]).rgb * w;
     wsum += w;
 #ifdef WEIGHT_SHARE

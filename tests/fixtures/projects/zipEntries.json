@@ -134,7 +134,7 @@
   "name":"sets/set-z.json",
   "compression":8,
   "content":{
-   "schemaVersion":4,
+   "schemaVersion":5,
    "projectId":"id-1",
    "id":"set-z",
    "kind":"albedo",
@@ -261,7 +261,7 @@
   "name":"sets/set-m.json",
   "compression":8,
   "content":{
-   "schemaVersion":4,
+   "schemaVersion":5,
    "projectId":"id-1",
    "id":"set-m",
    "kind":"mask",

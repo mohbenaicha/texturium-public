@@ -6,6 +6,7 @@ import { setLayerValue } from './reproject/liveBlendMaterial';
 import { resolveMaxAngleDeg } from './reproject/maxAngle';
 import { BrushMapStore } from './session/brushMapStore';
 import type { SessionParts } from './session/createSession';
+import { computeLayerBounds, LayerGesture } from './session/layerGesture';
 import { LayerWeightState, type LayerDrag } from './session/layerWeightState';
 import { LiveDisplay } from './session/liveDisplay';
 import { SET_KIND_POLICY, stampOpFor, type SetKind, type SetPolicy } from './session/setPolicy';
@@ -52,6 +53,7 @@ export class ProjectionSession {
   private readonly undoStack: UndoStack;
   private readonly gpuSet: ResidentGpuSet;
   private readonly display: LiveDisplay;
+  private readonly gesture = new LayerGesture(); // level sets only: the drag not yet in the brush maps (R66)
   private strokeOpen = false;
   private touched = new Map<string, TileKey>();
   private rebuildInFlight: Promise<Result<void>> | undefined;
@@ -62,13 +64,13 @@ export class ProjectionSession {
     this.renderer = parts.renderer;
     this.releaseSlot = parts.releaseSlot;
     this.kind = parts.set.kind ?? 'albedo';
-    this.policy = SET_KIND_POLICY[this.kind];
+    this.policy = { ...SET_KIND_POLICY[this.kind], levelRule: this.kind === 'albedo' && parts.set.blendRule === 'level' };
     this.maxAngleDeg = resolveMaxAngleDeg(parts.set.maxAngleDeg);
     this.gpuSet = new ResidentGpuSet({ renderer: parts.renderer, geometry: parts.geometry, cameras: parts.set.cameras, atlases: parts.set.atlases, images: parts.images, gpu: parts.gpu, ledger: parts.ledger, cutCos: parts.cutCos, policy: this.policy, ...(this.policy.upload === 'palette-snap' ? { palette: parts.set.palette ?? [] } : {}) });
     this.display = new LiveDisplay(this.gpuSet, { renderer: parts.renderer, geometry: parts.geometry, cameras: parts.set.cameras, ledger: parts.ledger, cutCos: parts.cutCos });
     if (this.policy.underlay && parts.underlay) this.display.setUnderlay(parts.underlay);
-    this.weights = new LayerWeightState(parts.set.layerValues, parts.set.cameras.slice(0, LAYER_COUNT).map((camera) => camera.imageIndex !== null), this.policy.maxActiveLayers);
-    this.brush = new BrushMapStore(() => this.gpuSet.brushMaps, parts.gpu.brush.mapSizePx, parts.brushTiles);
+    this.weights = new LayerWeightState(parts.set.layerValues, parts.set.cameras.slice(0, LAYER_COUNT).map((camera) => camera.imageIndex !== null), this.policy.maxActiveLayers, this.policy.levelRule);
+    this.brush = new BrushMapStore(() => this.gpuSet.brushMaps, parts.gpu.brush.mapSizePx, parts.brushTiles, (values) => this.restoreUndoneRelease(values), () => this.rebuildAfterFailedRead());
     this.undoStack = new UndoStack(this.brush);
     this.syncMaterial();
     this.events = createSessionEvents(this.buildSnapshot());
@@ -106,7 +108,7 @@ export class ProjectionSession {
     if (!Number.isInteger(sizePx) || sizePx < MIN_PREVIEW_PX || sizePx > MAX_PREVIEW_PX) {
       return engineFailure('internal', `A weight preview is ${MIN_PREVIEW_PX} to ${MAX_PREVIEW_PX} px wide.`);
     }
-    return this.display.layerWeightShare(layer, sizePx);
+    return this.display.layerWeightShare(layer, sizePx); // shares the live material's uniforms, so an open drag is in it
   }
 
   getSnapshot(): SessionSnapshot {
@@ -120,13 +122,27 @@ export class ProjectionSession {
   setLayerActive(layer: number, active: boolean): Result<void> {
     const blocked = this.lifecycle.checkUsable() ?? this.checkLayer(layer);
     if (blocked) return blocked;
+    try {
+      this.commitGesture();
+    } catch (error) {
+      return this.failEdit(error);
+    }
     this.weights.setActive(layer, active);
     this.publish();
     return OK;
   }
 
   applyLayerDrag(drag: LayerDrag): Result<void> {
-    return this.edit(() => this.changeValues(() => this.weights.applyDrag(drag, this.gpuSet.overlap)));
+    return this.edit(() => (this.policy.levelRule ? this.dragLevel(drag) : this.changeValues(() => this.weights.applyDrag(drag, this.gpuSet.overlap))));
+  }
+
+  // R67: resolves once every released drag is in the CPU copy. Wait for it before exportState.
+  settled(): Promise<void> {
+    return this.brush.settled();
+  }
+
+  get settling(): boolean {
+    return this.brush.busy;
   }
 
   beginStroke(): Result<void> {
@@ -138,8 +154,11 @@ export class ProjectionSession {
 
   stamp(stamp: BrushStamp): Result<void> {
     return this.edit(() => {
+      this.commitGesture();
       this.revision += 1;
-      const tiles = this.gpuSet.stamp({ ...stamp, op: stampOpFor(this.policy, stamp.op) }, this.weights.active, this.weights.values.v, (keys) => this.undoStack.captureBefore(keys), this.weights.enabled);
+      // R65: what this stroke already stamped is not in the CPU copy yet, so it may hold anything.
+      const painted = { highestStored: (key: TileKey) => (this.touched.has(`${key.layer}/${key.tx}/${key.ty}`) ? Infinity : this.brush.highestStored(key)) };
+      const tiles = this.gpuSet.stamp({ ...stamp, op: stampOpFor(this.policy, stamp.op) }, this.weights.active, this.weights.values.v, (keys) => this.undoStack.captureBefore(keys), this.weights.enabled, this.policy.levelRule ? painted : undefined);
       for (const key of tiles) this.touched.set(`${key.layer}/${key.tx}/${key.ty}`, key);
     });
   }
@@ -150,9 +169,7 @@ export class ProjectionSession {
     try {
       if (this.strokeOpen) this.closeStroke();
     } catch (error) {
-      this.rollbackOpenStroke();
-      this.publish();
-      return engineFailure('internal', 'The stroke could not be ended.', error);
+      return this.failEdit(error, 'The stroke could not be ended.');
     }
     this.publish();
     return OK;
@@ -170,6 +187,7 @@ export class ProjectionSession {
   resetLayer(layer: number): Result<void> {
     const invalid = this.lifecycle.checkUsable() ?? this.checkLayer(layer);
     if (invalid) return invalid;
+    if (this.deferUntilSettled(() => this.resetLayer(layer))) return OK;
     return this.edit(() => {
       this.undoStack.captureBefore(this.brush.keysOfLayer(layer));
       this.brush.clearLayer(layer);
@@ -179,6 +197,7 @@ export class ProjectionSession {
 
   // R27 level 2: every value back to 0.5 and every brush deleted, as one undo entry.
   resetAll(): Result<void> {
+    if (this.deferUntilSettled(() => this.resetAll())) return OK;
     return this.edit(() => {
       this.undoStack.captureBefore(this.brush.keysOfAllLayers());
       this.brush.clearAll();
@@ -263,6 +282,11 @@ export class ProjectionSession {
   }
 
   async bake(options: BakeOptions): Promise<Result<BakeResult>> {
+    try {
+      if (!this.lifecycle.checkUsable()) this.commitGesture(); // the bake's own material shows only what the maps hold
+    } catch (error) {
+      return this.failEdit(error);
+    }
     const blocked = this.lifecycle.beginBake();
     if (blocked) return blocked;
     this.publish();
@@ -282,13 +306,16 @@ export class ProjectionSession {
   }
 
   // R38: the layer values, every brush tile that differs from the last export, and the max angle (R55) if it differs too; works while
-  // the context is lost.
+  // the context is lost. R70: values and tiles belong together: a release on its way is brought across first, and an open drag,
+  // which the maps do not hold yet, is left out.
   exportState(): Result<ExportedState> {
     if (this.lifecycle.is('disposed')) return this.abortedError();
+    this.brush.settleNow();
     const changedBrushTiles = this.brush.exportChanges();
     const maxAngle = this.maxAngleUnexported ? { maxAngleDeg: this.maxAngleDeg } : {};
     this.maxAngleUnexported = false;
-    return { ok: true, value: { layerValues: { v: [...this.weights.values.v] }, changedBrushTiles, ...maxAngle } };
+    const values = this.gesture.open?.baseValues ?? this.weights.values.v;
+    return { ok: true, value: { layerValues: { v: [...values] }, changedBrushTiles, ...maxAngle } };
   }
 
   // R38: after context loss, rebuilds the GPU set from the original inputs, writes the brush tiles back from the CPU copy and
@@ -305,6 +332,7 @@ export class ProjectionSession {
 
   // A failed build leaves the phase at `rebuilding` and the maps freed; that is what keeps every edit refused until a rebuild works.
   private async runRebuild(hooks: ProgressHooks): Promise<Result<void>> {
+    this.brush.cancel();
     this.dropOpenStroke();
     this.lifecycle.enterRebuilding();
     this.publish();
@@ -335,6 +363,7 @@ export class ProjectionSession {
     if (this.lifecycle.is('disposed')) return;
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.stopBake.abort();
+    this.brush.cancel();
     this.dropOpenStroke();
     this.display.releaseForRebuild(); // the debug view goes before the GPU set, the rest of the display after it
     this.gpuSet.dispose();
@@ -347,6 +376,7 @@ export class ProjectionSession {
 
   private readonly onContextLost = (): void => {
     if (this.lifecycle.is('disposed')) return;
+    this.brush.cancel();
     this.dropOpenStroke();
     this.lifecycle.enterRebuilding();
     this.publish();
@@ -360,13 +390,17 @@ export class ProjectionSession {
   }
 
   // Ends the open stroke. Order matters: the values are rounded (R28) and shown on the material first, both before
-  // undoStack.endStroke records the values after; then the touched tiles are copied to the CPU mirror and the undo entry is
-  // made; the stamps' scratch buffer is released last. Once the entry exists the stroke is over: a failed release does not undo
-  // it (the buffer is freed with the maps at the next rebuild or dispose).
+  // the undo entry records the values after; then the touched tiles are copied to the CPU mirror (a level set's come back
+  // without stalling, R68) and the undo entry is made; the stamps' scratch buffer is released last. Once the entry exists the
+  // stroke is over: a failed release does not undo it (the buffer is freed with the maps at the next rebuild or dispose).
   private closeStroke(): void {
     this.changeValues(() => this.weights.round());
-    this.brush.commit(this.touched.values());
-    this.undoStack.endStroke(this.weights.values);
+    if (this.gesture.open) this.releaseGesture(); // a drag first commits any stamps, so there are none here
+    else if (this.policy.levelRule && this.touched.size > 0) this.releaseStamps();
+    else {
+      this.brush.commit(this.touched.values());
+      this.undoStack.endStroke(this.weights.values);
+    }
     this.touched = new Map();
     this.strokeOpen = false;
     try {
@@ -374,6 +408,87 @@ export class ProjectionSession {
     } catch {
       // See above.
     }
+  }
+
+  // R68: the stamped tiles of a level set come back like a released drag's.
+  private releaseStamps(): void {
+    const keys = [...this.touched.values()];
+    const rects = computeLayerBounds(keys, this.gpuSet.brushMaps.mapSizePx);
+    this.brush.release(rects, () => {}, () => this.undoStack.releaseStroke(this.weights.values), keys);
+    void this.brush.settled().then(() => this.publish());
+  }
+
+  // R70: a release was dropped. The open stroke goes with it, and the values return to before the release.
+  private restoreUndoneRelease(values: LayerValues): void {
+    this.dropOpenStroke();
+    this.changeValues(() => this.weights.restore(values));
+    this.publish();
+  }
+
+  // R70: a copy back failed. With a lost context its own event says so.
+  private rebuildAfterFailedRead(): void {
+    if (this.lifecycle.is('disposed') || this.renderer.getContext().isContextLost()) return;
+    this.lifecycle.enterRebuilding();
+    this.publish();
+    this.events.emitError({ code: 'internal', message: 'A brush change could not be read back and was undone. Call rebuild().' });
+  }
+
+  // R63, R66: one movement of a drag of a level set. Only values and uniforms change; the brush maps are written at release.
+  // A movement the open drag cannot take (another operation or other layers), or one after stamps, ends that part first.
+  private dragLevel(drag: LayerDrag): void {
+    if (this.touched.size > 0) this.commitStroke();
+    if (!this.gesture.accepts(drag.op, this.weights.active)) this.commitStroke();
+    const before = this.weights.values.v;
+    this.changeValues(() => {
+      const applied = this.weights.applyDrag(drag, this.gpuSet.overlap);
+      if (applied !== undefined) this.gesture.record(drag.op, applied, before, this.weights.active);
+    });
+  }
+
+  // R66, R67: writes the drag into the maps once and gives it its undo entry; the changed tiles come back later.
+  private releaseGesture(): void {
+    const drag = this.gesture.open!;
+    const values = this.weights.values;
+    const rects = this.gesture.planRects(values.v, this.weights.enabled, this.gpuSet.brushMaps.mapSizePx, this.brush);
+    const entry = () => this.undoStack.pushRelease({ v: drag.baseValues }, values);
+    if (rects.length === 0) entry().finish();
+    else {
+      this.brush.release(rects, () => this.gpuSet.releaseDrag(drag, values.v, rects), entry);
+      void this.brush.settled().then(() => this.publish());
+    }
+    this.undoStack.cancelStroke();
+    this.gesture.clear();
+    this.syncMaterial();
+  }
+
+  // What follows needs the brush maps to hold the open drag: it becomes its own entry and the stroke goes on.
+  private commitGesture(): void {
+    if (this.gesture.open) this.commitStroke();
+  }
+
+  private commitStroke(): void {
+    if (!this.strokeOpen) return;
+    this.closeStroke();
+    this.openStroke();
+  }
+
+  // Undo, redo and reset need the tiles of a release back first: they run when it is (R67).
+  private deferUntilSettled(run: () => void): boolean {
+    try {
+      this.commitGesture();
+    } catch (error) {
+      this.failEdit(error);
+      return false;
+    }
+    if (!this.brush.busy) return false;
+    void this.brush.settled().then(run);
+    return true;
+  }
+
+  private failEdit(error: unknown, message = 'The edit could not be applied.'): { ok: false; error: EngineError } {
+    this.rollbackOpenStroke();
+    this.publish();
+    return engineFailure('internal', message, error);
   }
 
   // R29: a failed edit or end of stroke puts the stroke's tiles (maps and CPU copy) and layer values back and makes no undo entry.
@@ -409,6 +524,11 @@ export class ProjectionSession {
     }
     this.touched = new Map();
     this.strokeOpen = false;
+    const drag = this.gesture.open;
+    if (drag) { // never written to the maps: the values go back to where it began
+      this.gesture.clear();
+      this.changeValues(() => this.weights.restore({ v: drag.baseValues }));
+    }
   }
 
   // One edit: inside the caller's stroke, or as its own one-entry stroke.
@@ -421,9 +541,7 @@ export class ProjectionSession {
       run();
       if (implicit) this.closeStroke();
     } catch (error) {
-      this.rollbackOpenStroke();
-      this.publish();
-      return engineFailure('internal', 'The edit could not be applied.', error);
+      return this.failEdit(error);
     }
     this.publish();
     return OK;
@@ -433,6 +551,7 @@ export class ProjectionSession {
     const blocked = this.lifecycle.checkUsable();
     if (blocked) return blocked;
     if (this.strokeOpen) return OK;
+    if (this.deferUntilSettled(() => void this.step(run))) return OK;
     this.revision += 1; // an undo or redo step also puts brush tiles back, with or without values
     try {
       const values = run();
@@ -453,6 +572,7 @@ export class ProjectionSession {
 
   private syncMaterial(): void {
     this.weights.values.v.forEach((value, layer) => setLayerValue(this.gpuSet.liveMaterial, layer, value));
+    if (this.policy.levelRule) this.gesture.showOn(this.gpuSet.liveMaterial);
   }
 
   private buildSnapshot(): SessionSnapshot {

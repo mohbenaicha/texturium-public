@@ -10,8 +10,8 @@ const LAYER_COUNT = 6;
 const FRACTION_SLACK = 1e-6; // rectangles are stored as fractions that were rounded when written
 const RESOLUTION_KEYS: readonly GenerateSettingsRecord['resolutionKey'][] = ['1K', '2K', '2.8K', '4K'];
 
-/** The set schema: 2 holds several images (custom R25); 3 adds `kind` and `maskPlan` (mask-mode R21); 4 lets a camera carry `relief` (bas-relief R11). It is separate from the app-settings and project versions. */
-export const SET_SCHEMA_VERSION = 4;
+/** The set schema: 2 holds several images (custom R25); 3 adds `kind` and `maskPlan` (mask-mode R21); 4 lets a camera carry `relief` (bas-relief R11); 5 adds `blendRule` (engine R69). It is separate from the app-settings and project versions. */
+export const SET_SCHEMA_VERSION = 5;
 const MIN_RELIEF_SCALE_AT_FAR = 0.25; // bas-relief R11: a stored view keeps at least this share of its scale at its far plane
 const RELIEF_SCALE_SLACK = 1e-9; // a fit at the smallest depth multiple lands a rounding error below the quarter
 const UP_SLACK = 1e-6; // custom-cameras R12: how far an up axis may be from unit length, or from lying across the view
@@ -47,6 +47,7 @@ export interface SavedSetRecord {
   sheetRequests: SheetRequestRecord[];
   layerValues: LayerValues;
   maxAngleDeg?: number; // engine R55: 10 to 90; absent (a set from before the setting) reads as 90
+  blendRule?: 'level'; // engine R60, R69: absent keeps the older rule
   status: 'ready' | 'needs-rebake';
   baked?: { sizePx: number; at: string }; // the picture this made is found through PictureRecord.origin, not from here
 }
@@ -70,7 +71,10 @@ const upgradeSetFromV2 = (record: RawRecord): RawRecord => ({ ...record, kind: '
 // 3 -> 4 (bas-relief R11): every earlier camera is orthographic, so nothing is added.
 const upgradeSetFromV3 = (record: RawRecord): RawRecord => record;
 
-const SET_MIGRATION_STEPS: MigrationSteps = { 1: upgradeSetFromV1, 2: upgradeSetFromV2, 3: upgradeSetFromV3 };
+// 4 -> 5 (engine R69): every earlier set uses the older blend rule, which an absent field means.
+const upgradeSetFromV4 = (record: RawRecord): RawRecord => record;
+
+const SET_MIGRATION_STEPS: MigrationSteps = { 1: upgradeSetFromV1, 2: upgradeSetFromV2, 3: upgradeSetFromV3, 4: upgradeSetFromV4 };
 
 function readCanvas(value: unknown, path: string): AtlasRecord['canvas'] {
   const raw = readObject(value, path);
@@ -249,6 +253,8 @@ function readSavedSetRecord(raw: RawRecord): SavedSetRecord {
   if (baked) record.baked = baked;
   const maxAngleDeg = readOptional(raw['maxAngleDeg'], (present) => Math.min(MAX_ANGLE_RANGE_DEG.max, Math.max(MAX_ANGLE_RANGE_DEG.min, readNumber(present, 'maxAngleDeg')))); // pulled into the range, like the layer values on load
   if (maxAngleDeg !== undefined) record.maxAngleDeg = maxAngleDeg;
+  const blendRule = readOptional(raw['blendRule'], (present) => readChoice(present, 'blendRule', ['level'] as const));
+  if (blendRule) record.blendRule = blendRule;
   const maskPlan = readOptional(raw['maskPlan'], (present) => readMaskPlan(present, 'maskPlan', readNonEmptyText(raw['id'], 'id')));
   if (maskPlan) record.maskPlan = maskPlan;
   checkKindAgrees(record);

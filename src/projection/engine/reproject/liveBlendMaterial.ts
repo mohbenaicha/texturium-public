@@ -1,11 +1,13 @@
-import { Color, DataArrayTexture, DataTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, Vector2, type IUniform, type Texture } from 'three';
+import { Color, DataArrayTexture, DataTexture, DoubleSide, HalfFloatType, NearestFilter, NoBlending, RedFormat, ShaderMaterial, Vector2, Vector3, type IUniform, type Texture } from 'three';
 import type { CoreResources } from './buildCoreResources';
 import { LAYER_PROJECTION_GLSL } from './layerProjectionShader';
 import { createLayerUniforms } from './layerUniforms';
 import { MAX_GAIN } from '../weights/brushMaps';
 import { EXCLUSIVE_GAIN_START, EXCLUSIVE_VALUE_START } from '../weights/layerExclusivity';
 import { AUX_FADE_END, AUX_FADE_START, NEUTRAL_LAYER_VALUE, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from './reprojectParams';
+import dragLevelGlsl from './shaders/dragLevel.glsl?raw';
 import edgeMultiplierGlsl from './shaders/edgeMultiplier.glsl?raw';
+import levelRuleGlsl from './shaders/levelRule.glsl?raw';
 import gainWeightGlsl from './shaders/gainWeight.glsl?raw';
 import liveBlendFragment from './shaders/liveBlend.frag.glsl?raw';
 import liveBlendVertex from './shaders/liveBlend.vert.glsl?raw';
@@ -14,6 +16,7 @@ interface LiveBlendOptions {
   uvSpace?: boolean; // draw the mesh into its UV square instead of the viewport (the bake, R30)
   brush?: { texture: Texture } | undefined; // the brush maps (R24); without them every gain is 1
   blend?: 'soft' | 'hard'; // the set kind policy's blend (mask-mode R3); absent is soft, the shader of before masks
+  level?: boolean; // R60: a level set, where the layer value and the brush make one level
 }
 
 // A 1 x 1 x 6 texture of gain 1, bound when there are no brush maps. Its sampler is clamped, so any coordinate reads 1.
@@ -60,14 +63,20 @@ export function createGpuSetUniforms(resources: CoreResources, auxBase: Texture,
 export function createLiveBlendMaterial(resources: CoreResources, auxBase: Texture, options: LiveBlendOptions = {}): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: liveBlendVertex,
-    fragmentShader: `${LAYER_PROJECTION_GLSL}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${liveBlendFragment}`,
-    defines: { ...(options.uvSpace ? { BAKE_UV: 1 } : {}), ...(options.blend === 'hard' ? { HARD_BLEND: 1 } : {}) },
+    fragmentShader: `${LAYER_PROJECTION_GLSL}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${levelRuleGlsl}\n${dragLevelGlsl}\n${liveBlendFragment}`,
+    defines: { ...(options.uvSpace ? { BAKE_UV: 1 } : {}), ...(options.blend === 'hard' ? { HARD_BLEND: 1 } : {}), ...(options.level ? { LEVEL_BLEND: 1 } : {}) },
     ...(options.uvSpace ? { side: DoubleSide, depthTest: false, depthWrite: false, blending: NoBlending } : {}),
     uniforms: {
       ...createGpuSetUniforms(resources, auxBase, options.brush),
       uLayerValue: { value: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE) },
       uSharp: { value: SHARPNESS_EXPONENT },
-      uAuxFade: { value: new Vector2(AUX_FADE_START, AUX_FADE_END) },
+      uDragKind: { value: 0 },
+      uBaseValue: { value: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE) },
+      uDragSteps: { value: new Vector3(0, 0, 1) },
+      uDragged: { value: Array.from({ length: 6 }, () => 0) },
+      uRaise: { value: 0 },
+      uOrder: { value: [0, 1, 2, 3, 4, 5] },
+      uAuxFade:{ value: new Vector2(AUX_FADE_START, AUX_FADE_END) },
       uExclusiveValue: { value: EXCLUSIVE_VALUE_START },
       uExclusiveGain: { value: EXCLUSIVE_GAIN_START },
       uMaxGain: { value: MAX_GAIN },

@@ -61,8 +61,8 @@ const entriesOf = (zip: Uint8Array): Record<string, Uint8Array> => unzipSync(zip
 describe('files a project with several images points to', () => {
   it('custom R26 every image file of every set is listed, once each', () => {
     const project = sampleProjectRecord();
-    const two = { ...sampleTwoImageSet('set-1'), schemaVersion: 4, projectId: 'p' };
-    const other = { ...sampleTwoImageSet('set-2'), schemaVersion: 4, projectId: 'p' };
+    const two = { ...sampleTwoImageSet('set-1'), schemaVersion: 5, projectId: 'p' };
+    const other = { ...sampleTwoImageSet('set-2'), schemaVersion: 5, projectId: 'p' };
     const keys = referencedBlobKeys(project, [two, other]).filter((key) => key.startsWith('sets/'));
     expect(keys.sort()).toEqual(['sets/set-1/images/0', 'sets/set-1/images/1', 'sets/set-2/images/0', 'sets/set-2/images/1']);
   });
@@ -74,7 +74,7 @@ describe('exporting sets with several images', () => {
     expect(Array.from(entries['blobs/sets/set-1/images/0']!)).toEqual(IMAGE_0);
     expect(Array.from(entries['blobs/sets/set-1/images/1']!)).toEqual(IMAGE_1);
     const record = JSON.parse(new TextDecoder().decode(entries['sets/set-1.json']!)) as SavedSetRecord;
-    expect(record.schemaVersion).toBe(4);
+    expect(record.schemaVersion).toBe(5);
     expect(record.images.map((image) => image.blobKey)).toEqual(['sets/set-1/images/0', 'sets/set-1/images/1']);
   });
 
@@ -91,7 +91,7 @@ describe('exporting sets with several images', () => {
     const entries = entriesOf(await exportedZip(await storeWithVersion1Set()));
     expect(Array.from(entries['blobs/sets/set-1/returned.png']!)).toEqual(IMAGE_0);
     const record = JSON.parse(new TextDecoder().decode(entries['sets/set-1.json']!)) as SavedSetRecord;
-    expect(record.schemaVersion).toBe(4);
+    expect(record.schemaVersion).toBe(5);
     expect(record).not.toHaveProperty('returnedImage');
     expect(record.images.map((image) => image.blobKey)).toEqual(['sets/set-1/returned.png']);
   });
@@ -137,7 +137,7 @@ describe('importing sets with several images', () => {
     const newSetId = project.setIds[0]!;
     const loaded = await target.store.loadSet(newSetId);
     if (!loaded.ok) throw new Error('set missing');
-    expect(loaded.value.schemaVersion).toBe(4);
+    expect(loaded.value.schemaVersion).toBe(5);
     expect(loaded.value).not.toHaveProperty('returnedImage');
     expect(loaded.value.images.map((image) => image.blobKey)).toEqual([`sets/${newSetId}/returned.png`]);
     expect(await blobBytes(await target.store.readBlob(project.id, `sets/${newSetId}/returned.png`))).toEqual(IMAGE_0);
@@ -145,8 +145,8 @@ describe('importing sets with several images', () => {
   });
 
   it('custom R26 reidentifying gives every image of every set its set\'s new folder and leaves the other keys alone', () => {
-    const first: SavedSetRecord = { ...sampleTwoImageSet('set-1'), schemaVersion: 4, projectId: 'zip-project' };
-    const second: SavedSetRecord = { ...sampleTwoImageSet('set-2'), schemaVersion: 4, projectId: 'zip-project' };
+    const first: SavedSetRecord = { ...sampleTwoImageSet('set-1'), schemaVersion: 5, projectId: 'zip-project' };
+    const second: SavedSetRecord = { ...sampleTwoImageSet('set-2'), schemaVersion: 5, projectId: 'zip-project' };
     const { parts, mapKey } = reidentifyImport({ project: sampleProjectRecord({ id: 'zip-project' }), sets: [first, second], tiles: [] }, { projectId: 'new-project', setIds: new Map([['set-1', 'new-1'], ['set-2', 'new-2']]) });
     expect(parts.sets.map((set) => set.images.map((image) => image.blobKey))).toEqual([['sets/new-1/images/0', 'sets/new-1/images/1'], ['sets/new-2/images/0', 'sets/new-2/images/1']]);
     expect(mapKey('sets/set-2/images/1')).toBe('sets/new-2/images/1');

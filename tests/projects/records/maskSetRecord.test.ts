@@ -24,14 +24,14 @@ const failureOf = (raw: Json) => {
 };
 
 describe('set schema: kind and maskPlan', () => {
-  it('mask-mode R21 bas-relief R11 the set schema is 4', () => {
-    expect(SET_SCHEMA_VERSION).toBe(4);
+  it('mask-mode R21 bas-relief R11 engine R69 the set schema is 5', () => {
+    expect(SET_SCHEMA_VERSION).toBe(5);
   });
 
   it('mask-mode R21 a version 2 set migrates to the current version as an albedo set with no plan', () => {
     const result = migrateSavedSetRecord({ ...stored(), schemaVersion: 2 });
     expect(result.ok && result.value.kind).toBe('albedo');
-    expect(result.ok && result.value.schemaVersion).toBe(4);
+    expect(result.ok && result.value.schemaVersion).toBe(5);
     expect(result.ok && 'maskPlan' in result.value).toBe(false);
   });
 

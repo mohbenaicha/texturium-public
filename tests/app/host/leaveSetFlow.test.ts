@@ -165,6 +165,28 @@ describe('runDiscardSet and runSwitchAway (mode R32, R34)', () => {
     expect(h.autosave.dispose).toHaveBeenCalledTimes(1);
   });
 
+  it('engine R70 switching away reads the state at once, before the viewport can drop the context', () => {
+    const h = harness();
+    Object.assign(h.session, { settling: true, settled: () => new Promise<void>(() => undefined) });
+    void runSwitchAway(h.context, vi.fn());
+    expect(h.order.slice(0, 2)).toEqual(['note', 'dispose']);
+  });
+
+  it('engine R69 leaving reads the state once a release has come back', async () => {
+    for (const leave of [(h: ReturnType<typeof harness>) => runLeaveSet('exit', h.context, h.deps as never)]) {
+      const h = harness();
+      let arrive = (): void => undefined;
+      Object.assign(h.session, { settling: true, settled: () => new Promise<void>((resolve) => (arrive = resolve)) });
+      const done = leave(h);
+      await Promise.resolve();
+      expect(h.order).toEqual([]); // neither read nor disposed while the tiles are on their way
+      arrive();
+      await done;
+      expect(h.order.slice(0, 1)).toEqual(['note']);
+      expect(h.order).toContain('dispose');
+    }
+  });
+
   it('R34 a failed flush after the switch calls reportFull, and the saver is still disposed afterwards', async () => {
     const reportFull = vi.fn();
     const h = harness({ flush: async () => storeFailure('quota-exceeded', 'The disk is full.') });

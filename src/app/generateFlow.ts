@@ -229,6 +229,7 @@ async function validateAndKeep(
     sheetRequests: [{ provider: inputs.provider, modelId: inputs.modelId, resolutionKey: inputs.resolutionKey, quality: inputs.quality }],
     layerValues: deps.engine.createDefaultLayerValues(),
     status: 'ready' as const,
+    blendRule: 'level' as const, // engine R69
   };
   const abandon = async (error: RunError): Promise<StepFailure> => {
     bitmap.close();

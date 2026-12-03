@@ -24,6 +24,13 @@ vi.mock('../../../../src/projection/engine/reproject/bakeTexture', () => ({
   },
 }));
 
+// The release passes draw on the GPU; here only when they are warmed matters.
+const warmed = vi.hoisted(() => ({ brushes: [] as unknown[] }));
+vi.mock('../../../../src/projection/engine/weights/releaseDrag', () => ({
+  releaseDrag: () => {},
+  warmReleaseDrag: (_renderer: unknown, brush: unknown) => void warmed.brushes.push(brush),
+}));
+
 // The coverage materials need real core textures; what they do is tested in layerCoverageMaterial.test.ts.
 vi.mock('../../../../src/projection/engine/reproject/layerCoverageMaterial', () => ({
   LayerCoverageMaterials: class {
@@ -58,6 +65,32 @@ function newDisplay(set: ResidentGpuSet, ledger: AllocationLedger): LiveDisplay 
 const MIB = 1024 * 1024;
 
 describe('ResidentGpuSet', () => {
+  it('engine R68 a level set compiles its release programs when it gets its GPU set, an older set never', () => {
+    const make = (levelRule: boolean) => {
+      const gpu = fakeGpu('first', []);
+      const set = new ResidentGpuSet({
+        policy: { ...SET_KIND_POLICY.albedo, levelRule },
+        renderer: {} as WebGLRenderer,
+        geometry: {} as BufferGeometry,
+        cameras: [],
+        atlases: [{} as AtlasRecord],
+        images: sourceFromBitmap({ width: 64, height: 64 } as ImageBitmap),
+        gpu,
+        ledger: new AllocationLedger(),
+        cutCos: { value: 0 },
+      });
+      return { set, gpu };
+    };
+    warmed.brushes.length = 0;
+    make(false);
+    expect(warmed.brushes).toEqual([]);
+    const { set, gpu } = make(true);
+    expect(warmed.brushes).toEqual([gpu.brush]);
+    const next = fakeGpu('second', []);
+    set.adopt(next); // new maps after a rebuild
+    expect(warmed.brushes).toEqual([gpu.brush, next.brush]);
+  });
+
   let log: string[];
   let ledger: AllocationLedger;
 

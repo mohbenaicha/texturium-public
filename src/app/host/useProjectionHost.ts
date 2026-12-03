@@ -114,7 +114,12 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
   const openSet = useCallback(
     (set: SavedSetRecord, session: ProjectionSession): void => {
       const autosave = createSetAutosave({ store, onFull: () => latest.current.reportFull() });
-      live.current = { set, session, autosave, stopTabHideFlush: flushOnTabHide(autosave) };
+      // engine R70: a hidden tab cannot wait for a release on its way, so the state is read at once and then written
+      const flushNow = (): Promise<unknown> => {
+        if (session.settling) autosave.noteEdited(set.id, session);
+        return autosave.flush();
+      };
+      live.current = { set, session, autosave, stopTabHideFlush: flushOnTabHide({ flush: flushNow }) };
       dispatch({ type: 'entered', set, session });
     },
     [store],
@@ -171,7 +176,13 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
 
   const noteEdited = useCallback((): void => {
     const current = live.current;
-    if (current !== null) current.autosave.noteEdited(current.set.id, current.session); // a failed export surfaces when leaving
+    if (current === null) return;
+    const note = (): void => {
+      if (live.current !== current) return; // a leave in between reads the state itself
+      if (current.session.settling) void current.session.settled().then(note); // engine R69: also when another release has started since
+      else current.autosave.noteEdited(current.set.id, current.session); // a failed export surfaces when leaving
+    };
+    note();
   }, []);
 
   const reportModeError = useCallback((error: EngineError): void => dispatch({ type: 'mode-error', message: error.message }), []);

@@ -1,4 +1,4 @@
-import { Color, DataArrayTexture, DataTexture, Vector2 } from 'three';
+import { Color, DataArrayTexture, DataTexture, Vector2, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { CoreResources } from '../../../../src/projection/engine/reproject/buildCoreResources';
 import { createLayerUniforms } from '../../../../src/projection/engine/reproject/layerUniforms';
@@ -52,6 +52,13 @@ describe('createLiveBlendMaterial', () => {
       uLayerValue: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE),
       uRmax: REACH_CAP_FRACTION * 819,
       uSharp: SHARPNESS_EXPONENT,
+      // engine R60-R66: no Layer drag open
+      uDragKind: 0,
+      uBaseValue: Array.from({ length: 6 }, () => NEUTRAL_LAYER_VALUE),
+      uDragSteps: new Vector3(0, 0, 1),
+      uDragged: [0, 0, 0, 0, 0, 0],
+      uRaise: 0,
+      uOrder: [0, 1, 2, 3, 4, 5],
       uAuxFade: new Vector2(AUX_FADE_START, AUX_FADE_END),
       uExclusiveValue: EXCLUSIVE_VALUE_START,
       uExclusiveGain: EXCLUSIVE_GAIN_START,

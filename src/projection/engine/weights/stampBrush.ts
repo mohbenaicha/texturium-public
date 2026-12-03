@@ -8,8 +8,11 @@ import { computeCutCos, resolveMaxAngleDeg } from '../reproject/maxAngle';
 import { BACKGROUND_DEPTH, REACH_CAP_FRACTION, SHARPNESS_EXPONENT } from '../reproject/reprojectParams';
 import edgeMultiplierGlsl from '../reproject/shaders/edgeMultiplier.glsl?raw';
 import gainWeightGlsl from '../reproject/shaders/gainWeight.glsl?raw';
+import levelRuleGlsl from '../reproject/shaders/levelRule.glsl?raw';
 import { listTilesInRect, MAX_GAIN, MIN_GAIN, type BrushMaps } from './brushMaps';
-import { EXCLUSIVE_GAIN_START } from './layerExclusivity';
+import { EXCLUSIVE_GAIN_START, EXCLUSIVE_VALUE_START } from './layerExclusivity';
+import { computeStoredBrush } from './levelRule';
+import layerSurfaceGlsl from './shaders/layerSurface.glsl?raw';
 import { createBrushPassMaterial, renderBrushPass, type PixelRect } from './brushPass';
 import brushCopyFragment from './shaders/brushCopy.frag.glsl?raw';
 import brushStampFragment from './shaders/brushStamp.frag.glsl?raw';
@@ -18,6 +21,12 @@ import type { TileKey } from './undoStack';
 
 const LAYER_COUNT = 6;
 const OPS = { add: 0, remove: 1, restore: 2, equalize: 3, claim: 4, restoreAll: 5 } as const;
+const YIELD_OP = 6; // R65: level sets, the pass over the layers that are not active
+
+// What a level set (R60) tells a stamp: the largest stored brush value of a tile (1 when unbrushed), as far as the CPU knows it.
+export interface LevelStamp {
+  highestStored(key: TileKey): number;
+}
 
 // claim and restoreAll are the mask set operations (mask-mode R5): one stamp finishes the job, no strength, softness or build-up.
 // claim: the active layer's gain becomes the maximum and every other layer's becomes 0, at every surface point the active layer sees.
@@ -93,6 +102,7 @@ export function stampBrush(
   layerValues: number[],
   beforeWrite?: (tiles: TileKey[]) => void,
   enabledLayers: boolean[] = new Array<boolean>(LAYER_COUNT).fill(true),
+  level?: LevelStamp,
 ): TileKey[] {
   const radius = finiteOr(stamp.radiusWorld, 0);
   if (radius <= 0) return [];
@@ -102,13 +112,29 @@ export function stampBrush(
   const rects = core.cameras.map((camera, layer) => (touched[layer] ? computeStampRect(camera, brush.mapSizePx, stamp.point, radius) : null));
   const tiles = rects.flatMap((rect, layer) => (rect ? listTilesInRect(brush.mapSizePx, rect).map(({ tx, ty }) => ({ layer, tx, ty })) : []));
   if (tiles.length === 0) return [];
+  // R65: an Add also lowers the layers that are not active, but only those with something above the exclusive start in the rectangle.
+  const yieldRects: (PixelRect | null)[] = new Array<PixelRect | null>(LAYER_COUNT).fill(null);
+  if (level && stamp.op === 'add') {
+    core.cameras.forEach((camera, layer) => {
+      if (activeLayers[layer] || !enabledLayers[layer]) return;
+      const rect = computeStampRect(camera, brush.mapSizePx, stamp.point, radius);
+      if (!rect) return;
+      const threshold = computeStoredBrush(EXCLUSIVE_VALUE_START, layerValues[layer] ?? 0.5);
+      const above = listTilesInRect(brush.mapSizePx, rect)
+        .map(({ tx, ty }) => ({ layer, tx, ty }))
+        .filter((key) => level.highestStored(key) > threshold);
+      if (above.length === 0) return;
+      yieldRects[layer] = rect;
+      tiles.push(...above);
+    });
+  }
   beforeWrite?.(tiles);
 
   const scratch = brush.acquireScratch();
   const coverage = brush.acquireCoverage();
   // The two materials outlive the stamp: a program is linked once per set, and each stamp only sets the uniforms that change.
-  const stampMaterial = brush.passMaterial('stamp', () =>
-    createBrushPassMaterial(`${LAYER_PROJECTION_GLSL}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${brushStampFragment}`, {
+  const stampMaterial = brush.passMaterial(level ? 'level stamp' : 'stamp', () => {
+    const material = createBrushPassMaterial(`${LAYER_PROJECTION_GLSL}\n${edgeMultiplierGlsl}\n${gainWeightGlsl}\n${levelRuleGlsl}\n${layerSurfaceGlsl}\n${brushStampFragment}`, {
       ...createLayerUniforms(core),
       uBrush: { value: brush.texture },
       uCoverage: { value: coverage.texture },
@@ -130,8 +156,10 @@ export function stampBrush(
       uMaxGain: { value: MAX_GAIN },
       uExclusiveGain: { value: EXCLUSIVE_GAIN_START },
       uFlow: { value: COVERAGE_FLOW },
-    }),
-  );
+    });
+    if (level) material.defines = { LEVEL_BLEND: 1 };
+    return material;
+  });
   const copyMaterial = brush.passMaterial('copy', () => createBrushPassMaterial(brushCopyFragment, { uSource: { value: scratch.texture }, uLayer: { value: 0 }, uChannel: { value: 0 } }));
   const uniforms = stampMaterial.uniforms;
   uniforms.uActive!.value = Array.from({ length: LAYER_COUNT }, (_, i) => (activeLayers[i] ? 1 : 0));
@@ -146,18 +174,25 @@ export function stampBrush(
   uniforms.uClaimLayer!.value = Math.max(0, claimLayer);
   uniforms.uCoverage!.value = coverage.texture; // the scratch and coverage buffers are made again after each stroke
   copyMaterial.uniforms.uSource!.value = scratch.texture;
-  rects.forEach((rect, layer) => {
-    if (!rect) return;
-    uniforms.uLayer!.value = layer;
-    renderBrushPass(renderer, scratch, layer, rect, stampMaterial);
-  });
-  rects.forEach((rect, layer) => {
-    if (!rect) return;
-    copyMaterial.uniforms.uLayer!.value = layer;
-    copyMaterial.uniforms.uChannel!.value = 0;
-    renderBrushPass(renderer, brush.target, layer, rect, copyMaterial);
-    copyMaterial.uniforms.uChannel!.value = 1;
-    renderBrushPass(renderer, coverage, layer, rect, copyMaterial);
-  });
+  const run = (passRects: (PixelRect | null)[]): void => {
+    passRects.forEach((rect, layer) => {
+      if (!rect) return;
+      uniforms.uLayer!.value = layer;
+      renderBrushPass(renderer, scratch, layer, rect, stampMaterial);
+    });
+    passRects.forEach((rect, layer) => {
+      if (!rect) return;
+      copyMaterial.uniforms.uLayer!.value = layer;
+      copyMaterial.uniforms.uChannel!.value = 0;
+      renderBrushPass(renderer, brush.target, layer, rect, copyMaterial);
+      copyMaterial.uniforms.uChannel!.value = 1;
+      renderBrushPass(renderer, coverage, layer, rect, copyMaterial);
+    });
+  };
+  run(rects);
+  if (yieldRects.some(Boolean)) {
+    uniforms.uOp!.value = YIELD_OP; // after the active layers, so it reads their new levels
+    run(yieldRects);
+  }
   return tiles;
 }

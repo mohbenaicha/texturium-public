@@ -112,6 +112,12 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
     expect(order).toEqual(['capture', 'enhance', 'generate', 'validate']);
   });
 
+  it('engine R69 an albedo set from a single-sheet run is made with the level rule', async () => {
+    const h = harness();
+    expect((await runGenerate(inputs(), h.deps)).ok).toBe(true);
+    expect([...h.saved.values()]).toEqual([expect.objectContaining({ kind: 'albedo', blendRule: 'level' })]);
+  });
+
   it('viewport-layout R35 waits for a painted frame after the set is saved and before the engine builds it', async () => {
     const h = harness();
     h.raw.waitForPaint.mockImplementation(async () => { h.log.push('waitForPaint'); });

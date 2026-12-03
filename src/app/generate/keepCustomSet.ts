@@ -45,7 +45,7 @@ export async function keepCustomSet(args: KeepCustomArgs, deps: KeepCustomDeps):
   if (deps.signal.aborted) return { ok: false, error: runErrorCancelled() };
   const setId = deps.newId();
   const custom = buildCustomSetRecord({ ...args, setId, createdAt: deps.now().toISOString(), layerValues: deps.engine.createDefaultLayerValues() });
-  const record = args.mask === undefined ? custom : asMaskSetRecord(custom, args.mask.plan);
+  const record = args.mask === undefined ? { ...custom, blendRule: 'level' as const } : asMaskSetRecord(custom, args.mask.plan); // engine R69
   const blobs = args.jobs.flatMap((job) => {
     const image = args.progress[job.index]?.image;
     return image === undefined || args.progress[job.index]?.captured === undefined ? [] : [image.blob];

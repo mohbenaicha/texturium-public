@@ -8,7 +8,8 @@ import type { CoreResources } from '../reproject/buildCoreResources';
 import type { ImageSource } from '../reproject/imageSource';
 import type { BrushMaps } from '../weights/brushMaps';
 import type { OverlapTable } from '../weights/overlapTable';
-import { stampBrush, type BrushStamp } from '../weights/stampBrush';
+import { releaseDrag, warmReleaseDrag, type LayerRect, type OpenDrag } from '../weights/releaseDrag';
+import { stampBrush, type BrushStamp, type LevelStamp } from '../weights/stampBrush';
 import type { TileKey } from '../weights/undoStack';
 import type { PaletteColours } from '../reproject/paletteSnap';
 import type { SetPolicy } from './setPolicy';
@@ -25,7 +26,7 @@ interface ResidentGpuInputs {
   gpu: SessionGpu;
   ledger: AllocationLedger;
   cutCos: IUniform<number>; // R55: the max-angle uniform every material of the set shares; kept across rebuilds
-  policy: Pick<SetPolicy, 'blend' | 'fill'>; // the set kind's policy, fixed for the set's life
+  policy: Pick<SetPolicy, 'blend' | 'fill' | 'levelRule'>; // the set's policy, fixed for its life
   palette?: ReadonlyArray<PaletteColours>; // a mask set's colours, kept for a rebuild after context loss
 }
 
@@ -42,7 +43,13 @@ export class ResidentGpuSet {
   constructor({ gpu, ...inputs }: ResidentGpuInputs) {
     this.inputs = inputs;
     this.current = gpu;
-    this.live = createOrRefreshLiveMaterial(this.current, undefined, inputs.policy.blend);
+    this.live = createOrRefreshLiveMaterial(this.current, undefined, inputs.policy.blend, inputs.policy.levelRule);
+    this.warmRelease();
+  }
+
+  // Engine R68: only a level set releases Layer drags into the maps.
+  private warmRelease(): void {
+    if (this.inputs.policy.levelRule) warmReleaseDrag(this.inputs.renderer, this.current.brush, this.current.core);
   }
 
   get liveMaterial(): ShaderMaterial {
@@ -69,8 +76,13 @@ export class ResidentGpuSet {
   }
 
   // R24, R25, R27: one stamp into the brush maps; the tiles it changed.
-  stamp(stamp: BrushStamp, active: boolean[], layerValues: number[], captureBefore: (keys: TileKey[]) => void, enabled?: boolean[]): TileKey[] {
-    return stampBrush(this.inputs.renderer, this.current.brush, this.current.core, stamp, active, layerValues, captureBefore, enabled);
+  stamp(stamp: BrushStamp, active: boolean[], layerValues: number[], captureBefore: (keys: TileKey[]) => void, enabled?: boolean[], level?: LevelStamp): TileKey[] {
+    return stampBrush(this.inputs.renderer, this.current.brush, this.current.core, stamp, active, layerValues, captureBefore, enabled, level);
+  }
+
+  // R66: a released Layer drag written into the brush maps, inside the rectangles.
+  releaseDrag(drag: OpenDrag, layerValues: number[], rects: LayerRect[]): void {
+    releaseDrag(this.inputs.renderer, this.current.brush, this.current.core, drag, layerValues, rects);
   }
 
   // R30: the blend of the six layers (with their brushes and the aux base) written into a texture of sizePx.
@@ -97,7 +109,8 @@ export class ResidentGpuSet {
   adopt(gpu: SessionGpu): void {
     this.current = gpu;
     this.freed = false;
-    createOrRefreshLiveMaterial(this.current, this.live, this.inputs.policy.blend);
+    createOrRefreshLiveMaterial(this.current, this.live, this.inputs.policy.blend, this.inputs.policy.levelRule);
+    this.warmRelease();
   }
 
   // Frees the GPU set once; safe when the context is already gone. The ledger starts again from zero.

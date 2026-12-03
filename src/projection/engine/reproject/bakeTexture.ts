@@ -65,7 +65,7 @@ export function bakeTexture(
   ledger: AllocationLedger,
   hooks: ProgressHooks = {},
   brush?: { texture: Texture },
-  policy: Pick<SetPolicy, 'blend' | 'fill'> = SET_KIND_POLICY.albedo, // the set kind's blend and fill (mask-mode R3, R11)
+  policy: Pick<SetPolicy, 'blend' | 'fill' | 'levelRule'> = SET_KIND_POLICY.albedo, // the set's blend, fill and rule (mask-mode R3, R11; engine R60)
   options: BakeOptions = {},
 ): Result<BakeResult> {
   const { fill = false, start, hiddenTexels } = options;
@@ -84,7 +84,7 @@ export function bakeTexture(
   }
   if (hooks.signal?.aborted) return { ok: false, error: { code: 'aborted', message: 'The bake was cancelled.' } };
 
-  const material = createLiveBlendMaterial(core, auxBase, { uvSpace: true, brush, blend: policy.blend });
+  const material = createLiveBlendMaterial(core, auxBase, { uvSpace: true, brush, blend: policy.blend, level: policy.levelRule === true });
   material.uniforms.uUnlit!.value = 1;
   layerValues.forEach((value, layer) => setLayerValue(material, layer, value));
   const stage = createUvStage(geometry);

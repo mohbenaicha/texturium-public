@@ -10,7 +10,7 @@ import { setKindStepsOf } from './setKindSteps';
 
 export interface LeaveContext {
   set: SavedSetRecord;
-  session: Pick<ProjectionSession, 'exportState' | 'dispose'>;
+  session: Pick<ProjectionSession, 'exportState' | 'dispose' | 'settling' | 'settled'>;
   autosave: SetAutosave;
   bake?: BakeResult; // the toolbar's bake, for a Bake
   hiddenTexels?: Uint8Array | null; // what the toolbar passed to the bake: 1 under a hidden triangle (mask-mode R11)
@@ -32,6 +32,7 @@ const failure = (error: RunError): LeaveOutcome => ({ ok: false, error });
 // The bake is stored as a picture and then applied to every material, in two steps: if the second fails the picture is safe in Previously generated and the outcome carries a notice.
 export async function runLeaveSet(kind: 'exit' | 'bake', context: LeaveContext, deps: LeaveDeps): Promise<LeaveOutcome> {
   const { set, session, autosave } = context;
+  if (session.settling) await session.settled(); // engine R69: the state is whole only once a release's tiles are back
   const noted = autosave.noteEdited(set.id, session);
   if (!noted.ok) return failure(runErrorFromEngine(noted.error));
   const flushed = await autosave.flush();
@@ -56,7 +57,8 @@ export function runDiscardSet({ session, autosave }: Pick<LeaveContext, 'session
 }
 
 // Mode R34: the project is closing. The state moves into the saver and the session is disposed at once, so the next project can open a set;
-// the write finishes in the background and the saver is dropped after it has settled.
+// the write finishes in the background and the saver is dropped after it has settled. Nothing is awaited before the state is read: the
+// viewport drops the graphics context as the project closes, and the engine brings a release on its way across at once (engine R70).
 export async function runSwitchAway({ set, session, autosave }: Omit<LeaveContext, 'bake'>, reportFull: () => void): Promise<void> {
   autosave.noteEdited(set.id, session); // a session that cannot export has nothing new to queue
   session.dispose();

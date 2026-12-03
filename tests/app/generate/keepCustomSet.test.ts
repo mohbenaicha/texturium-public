@@ -89,7 +89,12 @@ describe('keepCustomSet', () => {
     expect([...files]).toEqual(['sets/set-9/images/0', 'sets/set-9/images/1']);
     expect([...records]).toEqual(['set-9']);
     expect(log).toEqual(['blob sets/set-9/images/0', 'blob sets/set-9/images/1', 'record', 'paint', 'createSession']);
-    expect(result).toMatchObject({ ok: true, value: { session, set: { id: 'set-9', projectId: 'p1', schemaVersion: 4 } } });
+    expect(result).toMatchObject({ ok: true, value: { session, set: { id: 'set-9', projectId: 'p1', schemaVersion: 5 } } });
+  });
+
+  it('engine R69 an albedo set from a custom run is made with the level rule', async () => {
+    const { deps } = setup();
+    expect(await keepCustomSet({ ...args, progress: progress() }, deps)).toMatchObject({ ok: true, value: { set: { kind: 'albedo', blendRule: 'level' } } });
   });
 
   it('custom R21 the session is given the images lazily, with their stored sizes, decoded one at a time from the validated files', async () => {
@@ -182,6 +187,7 @@ describe('keepCustomSet for a mask run (mask-generation R22)', () => {
     expect(result.ok).toBe(true);
     expect(saved[0]).toMatchObject({ kind: 'mask', prompt: 'a chest', maskPlan });
     expect(saved[0]).not.toHaveProperty('enhancedPrompt');
+    expect(saved[0]).not.toHaveProperty('blendRule'); // engine R69: never on a mask set
     expect((saved[0]!.images as unknown[]).length).toBe(2);
     expect((saved[0]!.sheetRequests as unknown[]).length).toBe(2);
     expect(seen[0]!.set.palette).toEqual(maskPlan.palette);

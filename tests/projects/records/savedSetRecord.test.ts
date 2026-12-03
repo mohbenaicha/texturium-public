@@ -5,7 +5,7 @@ import { omit, roundTripped } from '../projectFixtures';
 import { CORE_IDS, sampleNewSet } from '../store/storeFixtures';
 
 const stored = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
-  schemaVersion: 4,
+  schemaVersion: 5,
   projectId: 'p1',
   ...(roundTripped(sampleNewSet('set-1')) as Record<string, unknown>),
   ...overrides,
@@ -292,14 +292,14 @@ describe('bas-relief cameras in a stored set (bas-relief R11)', () => {
     return stored({ cameras: [{ ...cameras[0], ...patch }, ...cameras.slice(1)] });
   };
 
-  it('TestR11_a_set_with_a_relief_camera_reads_back_equal_under_version_4', () => {
+  it('TestR11_a_set_with_a_relief_camera_reads_back_equal_under_the_current_version', () => {
     const raw = withFirstCamera({ relief });
-    expect(migrateSavedSetRecord(raw)).toEqual({ ok: true, value: { ...raw, schemaVersion: 4 } });
+    expect(migrateSavedSetRecord(raw)).toEqual({ ok: true, value: { ...raw, schemaVersion: 5 } });
   });
 
-  it('TestR11_a_version_3_set_becomes_version_4_with_its_cameras_unchanged', () => {
+  it('TestR11_a_version_3_set_is_upgraded_with_its_cameras_unchanged', () => {
     const result = migrateSavedSetRecord(stored({ schemaVersion: 3 }));
-    expect(result.ok && result.value.schemaVersion).toBe(4);
+    expect(result.ok && result.value.schemaVersion).toBe(5);
     expect(result.ok && result.value.cameras).toEqual(baseCameras());
   });
 
@@ -352,9 +352,27 @@ describe('bas-relief cameras in a stored set (bas-relief R11)', () => {
     expect(!result.ok && result.error.message).toContain('cameras[0].relief');
   });
 
-  it('TestR11_a_set_of_version_5_is_refused_as_too_new', () => {
-    const result = migrateSavedSetRecord(stored({ schemaVersion: 5 }));
+  it('TestR11_a_set_of_a_newer_version_is_refused_as_too_new', () => {
+    const result = migrateSavedSetRecord(stored({ schemaVersion: 6 }));
     expect(!result.ok && result.error.code).toBe('schema-too-new');
+  });
+});
+
+describe('the blend rule of a stored set (engine R69)', () => {
+  it('engine R69 a level set reads back with its rule', () => {
+    const raw = stored({ blendRule: 'level' });
+    expect(migrateSavedSetRecord(raw)).toEqual({ ok: true, value: { ...raw, schemaVersion: 5 } });
+  });
+
+  it('engine R69 a version 4 set becomes version 5 with no rule', () => {
+    const result = migrateSavedSetRecord(stored({ schemaVersion: 4 }));
+    expect(result.ok && result.value.schemaVersion).toBe(5);
+    expect(result.ok && result.value).not.toHaveProperty('blendRule');
+  });
+
+  it('engine R69 any other rule is corrupt', () => {
+    const result = migrateSavedSetRecord(stored({ blendRule: 'sum' }));
+    expect(!result.ok && result.error.message).toContain('blendRule');
   });
 });
 
@@ -375,7 +393,7 @@ describe('a version 1 set migrates to version 2 (custom R26)', () => {
     const result = migrateSavedSetRecord(v1());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.schemaVersion).toBe(4);
+    expect(result.value.schemaVersion).toBe(5);
     expect(result.value.images).toEqual([{ blobKey: 'sets/set-1/returned.png', sha256: 'abc123', width: 1024, height: 1024, mime: 'image/png' }]);
     expect(result.value.atlases).toHaveLength(1);
     expect(result.value.atlases[0]).toMatchObject({ canvas: { width: 2048, height: 2048 }, kind: 'core', cameraIds: CORE_IDS, squarePx: CORE_IDS.map(() => 820) });

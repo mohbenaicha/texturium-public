@@ -88,8 +88,8 @@ export async function buildSessionGpu(renderer: WebGLRenderer, inputs: SessionGp
 
 // The live material for a GPU set. On a rebuild the existing material is kept (the viewport holds it) and only the values of
 // the uniforms that come from the GPU set are replaced by those of the new set.
-export function createOrRefreshLiveMaterial(gpu: SessionGpu, existing?: ShaderMaterial, blend: 'soft' | 'hard' = 'soft'): ShaderMaterial {
-  if (!existing) return createLiveBlendMaterial(gpu.core, gpu.aux.target.texture, { brush: gpu.brush, blend });
+export function createOrRefreshLiveMaterial(gpu: SessionGpu, existing?: ShaderMaterial, blend: 'soft' | 'hard' = 'soft', level = false): ShaderMaterial {
+  if (!existing) return createLiveBlendMaterial(gpu.core, gpu.aux.target.texture, { brush: gpu.brush, blend, level });
   for (const [name, uniform] of Object.entries(createGpuSetUniforms(gpu.core, gpu.aux.target.texture, gpu.brush))) {
     if (existing.uniforms[name]) existing.uniforms[name]!.value = uniform.value;
     else existing.uniforms[name] = uniform;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultLayerValues, type LayerValues } from '../../../../src/projection/engine/weights/layerValues';
-import { MAX_UNDO_ENTRIES, UndoStack, type TileKey, type TileStorage } from '../../../../src/projection/engine/weights/undoStack';
+import { MAX_UNDO_BYTES, MAX_UNDO_ENTRIES, UndoStack,type TileKey, type TileStorage } from '../../../../src/projection/engine/weights/undoStack';
 
 // An in-memory brush: every tile starts at one half-float value.
 class FakeTiles implements TileStorage {
@@ -64,6 +64,24 @@ class SettledTiles extends FakeTiles {
 }
 
 describe('UndoStack', () => {
+  it('engine R68 undo and redo hand all their tiles at once to a storage that can write them together', () => {
+    const batches: { key: TileKey; value: number }[][] = [];
+    class Batching extends FakeTiles {
+      writeTiles(tiles: { key: TileKey; halfFloats: Uint16Array }[]): void {
+        batches.push(tiles.map((t) => ({ key: t.key, value: t.halfFloats[0]! })));
+      }
+    }
+    const storage = new Batching();
+    const stack = new UndoStack(storage);
+    paint(stack, storage, [A, B], 0x4000);
+    stack.undo();
+    stack.redo();
+    expect(batches).toEqual([
+      [{ key: A, value: 0x3c00 }, { key: B, value: 0x3c00 }],
+      [{ key: A, value: 0x4000 }, { key: B, value: 0x4000 }],
+    ]);
+  });
+
   it('R29 a stroke reads the before and after of its tiles from the settled copy, never from the GPU, and undo still puts the exact bytes back', () => {
     const storage = new SettledTiles();
     const stack = new UndoStack(storage);
@@ -180,6 +198,115 @@ describe('UndoStack', () => {
     expect(storage.readTile(keyOf(0))[0]).toBe(0x4000); // entry 0 was dropped, so it cannot be undone
     expect(storage.readTile(keyOf(1))[0]).toBe(0x3c00); // entry 1 was the oldest kept
     expect(storage.readTile(keyOf(50))[0]).toBe(0x3c00);
+  });
+
+  it('engine R67 the history holds at most the byte bound: the oldest entries go first, the newest always stays', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage, 50, 3 * 16384); // three one-tile entries (before and after: 16 KiB a tile)
+    const keyOf = (n: number): TileKey => ({ layer: 0, tx: n, ty: 0 });
+    for (let n = 0; n < 4; n += 1) paint(stack, storage, [keyOf(n)], 0x4000);
+    expect(stack.undoCount).toBe(3);
+    paint(stack, storage, [keyOf(10), keyOf(11), keyOf(12), keyOf(13), keyOf(14)], 0x4000); // alone above the bound
+    expect(stack.undoCount).toBe(1);
+    expect(stack.undo()).toBeDefined();
+    expect(storage.readTile(keyOf(14))[0]).toBe(0x3c00);
+  });
+
+  // Brush maps are 410, 819 and 1638 px (atlas 1K, 2K, 4K): 7, 13 and 26 tiles a side.
+  it('engine R67 steps rewriting all six maps keep 50, 32 and 8 at atlas 1K, 2K and 4K; one whole map at 4K keeps 48', () => {
+    expect(MAX_UNDO_BYTES).toBe(512 * 1024 * 1024);
+    const tile = new Uint16Array(64 * 64);
+    const keptSteps = (tilesPerStep: number): number => {
+      const stack = new UndoStack(new FakeTiles());
+      for (let step = 0; step < 60; step += 1) {
+        const entry = stack.pushRelease(valuesOf(0.5), valuesOf(0.7));
+        for (let i = 0; i < tilesPerStep; i += 1) entry.record(A, tile, tile);
+        entry.finish();
+      }
+      return stack.undoCount;
+    };
+    expect([keptSteps(6 * 7 * 7), keptSteps(6 * 13 * 13), keptSteps(6 * 26 * 26), keptSteps(26 * 26)]).toEqual([50, 32, 8, 48]);
+  });
+
+  it('engine R68 releaseStroke ends the open stroke as an entry that takes its tiles later', () => {
+    const stack = new UndoStack(new FakeTiles());
+    stack.beginStroke(valuesOf(0.5));
+    const entry = stack.releaseStroke(valuesOf(0.5));
+    expect(stack.endStroke(valuesOf(0.5))).toBe(false); // the stroke is over
+    entry.record(A, new Uint16Array(64 * 64), new Uint16Array(64 * 64).fill(0x4000));
+    entry.finish();
+    expect(stack.undoCount).toBe(1);
+    expect(stack.lastEntryTileCount).toBe(1);
+  });
+
+  it('engine R70 abandoning a release drops it and what came after, and names the tiles and values from before it', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage);
+    paint(stack, storage, [A], 0x3800); // an earlier stroke stays
+    const lost = stack.pushRelease(valuesOf(0.5), valuesOf(0.7));
+    lost.record(A, new Uint16Array(64 * 64).fill(0x3800), new Uint16Array(64 * 64).fill(0x4000));
+    const later = stack.pushRelease(valuesOf(0.7), valuesOf(0.9));
+    later.record(A, new Uint16Array(64 * 64).fill(0x4000), new Uint16Array(64 * 64).fill(0x3a00));
+    const undone = lost.abandon();
+    expect(undone.values).toEqual(valuesOf(0.5));
+    expect(undone.tiles.map((t) => t.halfFloats[0])).toEqual([0x4000, 0x3800]); // written in this order, the oldest wins
+    expect(stack.undoCount).toBe(1);
+    expect(stack.canRedo).toBe(false);
+    later.finish(); // gone already: nothing happens
+    expect(stack.undoCount).toBe(1);
+  });
+
+  it('engine R67 a release is one entry at once; its tiles arrive later and undo and redo put them back', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage);
+    const entry = stack.pushRelease(valuesOf(0.5), valuesOf(0.7));
+    expect(stack.undoCount).toBe(1);
+    const before = storage.readTile(A);
+    const after = new Uint16Array(64 * 64).fill(0x4000);
+    storage.writeTile(A, after);
+    entry.record(A, before, after);
+    entry.finish();
+    expect(stack.lastEntryTileCount).toBe(1);
+    expect(stack.undo()).toEqual(valuesOf(0.5));
+    expect(storage.readTile(A)).toEqual(before);
+    expect(stack.redo()).toEqual(valuesOf(0.7));
+    expect(storage.readTile(A)).toEqual(after);
+  });
+
+  it('engine R67 a release that changed no tile and no value leaves no entry and keeps the redo list', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage);
+    paint(stack, storage, [A], 0x4000);
+    stack.undo();
+    const entry = stack.pushRelease(valuesOf(0.5), valuesOf(0.5));
+    entry.finish();
+    expect(stack.undoCount).toBe(0);
+    expect(stack.canRedo).toBe(true);
+  });
+
+  it('engine R67 a release that only moved brush tiles is an entry and clears the redo list', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage);
+    paint(stack, storage, [A], 0x4000);
+    stack.undo();
+    const entry = stack.pushRelease(valuesOf(0.5), valuesOf(0.5));
+    entry.record(B, new Uint16Array(64 * 64).fill(0x3c00), new Uint16Array(64 * 64).fill(0x4400));
+    entry.finish();
+    expect(stack.undoCount).toBe(1);
+    expect(stack.canRedo).toBe(false);
+  });
+
+  it('engine R67 a release whose tiles pass the byte bound drops the older entries when they have arrived', () => {
+    const storage = new FakeTiles();
+    const stack = new UndoStack(storage, 50, 2 * 16384);
+    paint(stack, storage, [A], 0x4000);
+    const entry = stack.pushRelease(valuesOf(0.5), valuesOf(0.7));
+    const tile = new Uint16Array(64 * 64).fill(0x4400);
+    entry.record(A, tile, tile);
+    entry.record(B, tile, tile);
+    entry.finish();
+    expect(stack.undoCount).toBe(1);
+    expect(stack.undo()).toEqual(valuesOf(0.5));
   });
 
   it('R29 calls outside a stroke are ignored and a started stroke can be dropped', () => {

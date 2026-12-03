@@ -228,7 +228,7 @@ test('R25 equalize sets each seeing layer to mean weight over G times m, directl
   expect(seeing).toHaveLength(2); // front and right see this point
   const probes = seeing.map(({ layer }) => ({ layer, point: at(40) }));
   const { values } = await run(page, [step('equalize', 1, at(40))], { probes });
-  const g = seeing.map(({ cosine, taper }) => cosine * taper); // G = cos * edge taper (R13)
+  const g = seeing.map(({ cosine, taper }) => cosine * cosine * taper); // G = cos^2 * edge taper (R13)
   const mean = (g[0]! + g[1]!) / 2; // layer values are neutral: m = 1 and b = 1
   // The engine takes normals from the depth map, which follow the flat faces of the sphere mesh, so allow 10% on G.
   g.forEach((weight, i) => expect(Math.abs(values![i]! - targetFor(mean / weight)) / targetFor(mean / weight)).toBeLessThan(0.1));
@@ -247,7 +247,7 @@ test('R25 equalize uses the layer multipliers: the weights G * m * beta(b) agree
   values[facingLess.layer] = 0.8; // m = 1.6
   const probes = seeing.map(({ layer }) => ({ layer, point: at(40) }));
   const gains = (await run(page, [step('equalize', 1, at(40))], { probes, layerValues: values })).values!;
-  const weights = seeing.map(({ layer, cosine, taper }, i) => cosine * taper * 2 * values[layer]! * beta(gains[i]!));
+  const weights = seeing.map(({ layer, cosine, taper }, i) => cosine * cosine * taper * 2 * values[layer]! * beta(gains[i]!));
   const mean = (weights[0]! + weights[1]!) / 2;
   expect(Math.abs(weights[0]! - weights[1]!) / mean).toBeLessThan(0.15);
   // The multiplier matters: neutral values would leave the gains at different numbers.
