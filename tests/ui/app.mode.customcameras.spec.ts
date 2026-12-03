@@ -25,7 +25,9 @@ test('custom-cameras R14 R17 R18 R19 R21 R24 two placed cameras get their own pi
   expect(Math.abs(guide.width - 0.7 * Math.min(canvas.width, canvas.height))).toBeLessThan(2);
   expect(Math.abs(guide.x + guide.width / 2 - (canvas.x + canvas.width / 2))).toBeLessThan(2);
   expect(Math.abs(guide.y + guide.height / 2 - (canvas.y + canvas.height / 2))).toBeLessThan(2);
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('a'); // R28: A is Add; placement stays open
+  await expect(placement(page).getByRole('list', { name: 'Snapshots taken' }).locator('.setup-thumb')).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await placement(page).getByRole('button', { name: 'Confirm' }).click();
   await expect(row(page).getByRole('figure')).toHaveCount(1);
 
   await row(page).getByRole('button', { name: 'Add snapshot' }).click();
@@ -33,6 +35,7 @@ test('custom-cameras R14 R17 R18 R19 R21 R24 two placed cameras get their own pi
   await page.mouse.down();
   await page.mouse.move(canvas.x + canvas.width / 2 + 100, canvas.y + canvas.height / 2 - 60, { steps: 12 });
   await page.mouse.up();
+  await placement(page).getByRole('button', { name: 'Add', exact: true }).click();
   await placement(page).getByRole('button', { name: 'Confirm' }).click();
   await expect(row(page).getByRole('figure')).toHaveCount(2);
   await expect(busy(page)).toHaveCount(0, { timeout: RUN_TIMEOUT });

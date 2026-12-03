@@ -10,8 +10,9 @@
 
 .setup-overlay__panel {
   display: flex;
-  flex-direction: column;
   gap: var(--space-4);
+  box-sizing: border-box;
+  border: 1px solid var(--gold);
   width: 100%;
   min-height: 0;
   padding: var(--space-4);
@@ -21,7 +22,7 @@
   box-shadow: var(--shadow-overlay);
 }
 
-/* The snapshot row and the toolbar stay put; the cards scroll between them and the footer. */
+/* The cards scroll above the footer. */
 .setup-overlay__body {
   flex: 1;
   min-height: 0;
@@ -30,10 +31,10 @@
   overflow-y: auto;
 }
 
-/* At most 5 cards to a row (4 images and the auxiliary card), none narrower than three thumbnails across (so six cameras take two rows): more wrap to the next row. */
+/* Wide cards, as many to a row as fit; the rest wrap. */
 .setup-overlay__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(max(15.5rem, calc((100% - 4 * var(--space-4)) / 5)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
   gap: var(--space-4);
   align-items: stretch; /* the cards of a row are equally tall */
 }
@@ -71,112 +72,10 @@
   white-space: nowrap;
 }
 
-/* Every toolbar control sits on one row, centred; a label stands beside its control, never above it. */
-.setup-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-4);
-}
-
-.setup-toolbar__preset {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.setup-toolbar__preset .ui-field {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.setup-toolbar__preset .ui-field .ui-select {
-  min-width: 16rem;
-}
-
-.setup-toolbar__sync {
-  display: flex;
-  align-items: center;
-  min-height: var(--control-height);
-}
-
-.setup-snapshots {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--space-1);
-  min-height: 96px;
-}
-
-/* A row whose items the person adds (custom-cameras R16): six of them and the button after them. */
-.setup-snapshots:has(> .setup-add-snapshot) {
-  grid-template-columns: repeat(6, minmax(0, 1fr)) auto;
-}
-
-.setup-add-snapshot {
-  grid-column: -2; /* stays last, however few items there are */
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  color: var(--text-dim);
-  font-size: var(--font-size-small);
-}
-
-.setup-snapshots__item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  align-items: stretch;
-  width: 100%;
-  max-width: 8rem;
-  margin: 0 auto;
-  text-align: center;
-  font-size: var(--font-size-small);
-  transition: opacity var(--transition-fast);
-}
-
-.setup-snapshots__item > .ui-icon-button__tip {
-  align-self: center; /* an item's Remove sits under its name */
-}
-
-.setup-snapshots__item[data-assigned='false'] {
-  opacity: 0.4;
-}
-
-.setup-snapshots__where {
-  color: var(--text-dim);
-  font-size: var(--font-size-small);
-}
-
-.setup-snapshots__button {
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  cursor: grab;
-}
-
-.setup-snapshots__button:hover {
-  background: var(--bg-hover);
-}
-
-.setup-snapshots__button[data-dragging] {
-  opacity: 0.35;
-}
-
 .setup-card[data-target='true'] .setup-drop,
 .setup-snapshots[data-target='true'] {
   outline: var(--focus-ring);
   outline-offset: 2px;
-}
-
-.setup-snapshots__button[aria-pressed='true'] {
-  outline: var(--focus-ring);
-  outline-offset: 1px;
 }
 
 /* A snapshot is cut to its silhouette's box and keeps that box's aspect (a tall person gives a tall thumbnail): it is as large as a square slot allows. */
@@ -186,6 +85,8 @@
   box-sizing: border-box;
   width: 100%;
   aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-control);
   container-type: size;
 }
 
@@ -195,6 +96,7 @@
   width: min(100cqw, calc(100cqh * var(--trim-aspect, 1)));
   aspect-ratio: var(--trim-aspect, 1);
   overflow: hidden;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
 }
 
@@ -293,12 +195,12 @@
   margin-left: auto;
 }
 
-/* The camera row and the drop area share a block of one fixed height (room for two rows of thumbnails and a small drop area): the drop area fills what the thumbnails leave. */
+/* The drop area's block has one fixed height, the same on every card; a caption under the preview takes its share of it. */
 .setup-card__assign {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  height: 17rem;
+  height: 22rem;
 }
 
 /* The drop area always spans the card. */
@@ -346,7 +248,7 @@
 
 .setup-drop--aux {
   flex: none;
-  height: 17rem; /* as tall as an image card's camera block, so the cards of a row line up */
+  height: 22rem; /* as tall as an image card's drop block, so the cards of a row line up */
   opacity: 0.8;
 }
 
@@ -358,40 +260,6 @@
   color: var(--text-dim);
   font-size: var(--font-size-small);
   text-align: center;
-}
-
-/* The cameras of an image: a row of small thumbnails above the drop area, the remove mark inside each; the row keeps its height when empty so the drop areas line up. */
-.setup-card__cameras {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: center;
-  gap: var(--space-3);
-  flex: none;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.setup-card__camera {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 52px;
-  font-size: var(--font-size-small);
-  cursor: grab;
-  transition: opacity var(--transition-fast);
-}
-
-.setup-card__camera[data-dragging] {
-  opacity: 0.35;
-}
-
-.setup-card__camera .ui-icon-button {
-  position: absolute;
-  top: 2px;
-  right: 2px;
 }
 
 /* While a perspective or a card is dragged over a card or the row, the target says what dropping would do. */

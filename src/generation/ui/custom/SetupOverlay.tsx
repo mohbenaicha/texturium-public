@@ -12,7 +12,7 @@ import type { AtlasRender } from '../../atlasRender';
 import { AtlasPreviewViewer } from '../AtlasPreviewViewer';
 import { AtlasRenderSelect } from '../AtlasRenderSelect';
 import { AssignmentOverlay } from '../assignment/AssignmentOverlay';
-import type { AssignmentCardView, AssignmentItem } from '../assignment/assignmentTypes';
+import type { AssignmentCardView, AssignmentItem, ViewFrame } from '../assignment/assignmentTypes';
 import { PlanToolbar } from '../assignment/PlanToolbar';
 import { AuxSheetCard } from './AuxSheetCard';
 import { CameraThumb } from './CameraThumb';
@@ -25,7 +25,7 @@ import { useSetupDrafts, type SetupTab } from './useSetupDrafts';
 export interface UserViewPorts {
   picturesOf: (cameras: UserCameraRecord[]) => { snapshots: Blob[] | null; trims: SnapshotTrim[] | null; problem: string | null }; // of exactly these cameras; both null while they are rendered
   onShow: (cameras: UserCameraRecord[] | null, withAux: boolean) => void; // the visible tab's cameras (null on Simple) and whether its plan wants auxiliary views (R27), whenever either changes
-  onPlace: () => Promise<UserCameraRecord | null>; // the person places one; null when they cancel
+  onPlace: (room: number) => Promise<UserCameraRecord[]>; // the person places up to `room` cameras (custom-cameras R28); none when they cancel
 }
 
 export interface SetupOverlayProps {
@@ -100,7 +100,7 @@ export function SetupOverlay({ activePlan, snapshots, trims, previewsOf, catalog
   };
   const cards: AssignmentCardView[] = plan.sheets.map((sheet, index) => ({
     itemIds: sheet.cameras,
-    preview: previews[index] === null || previews[index] === undefined ? null : <SheetPreviewCanvas preview={previews[index]} snapshots={pictures.snapshots} trims={pictures.trims} />,
+    preview: ((preview) => (preview === null || preview === undefined ? null : (frame: ViewFrame) => <SheetPreviewCanvas preview={preview} snapshots={pictures.snapshots} trims={pictures.trims} frame={frame} />))(previews[index]),
     settings: <SheetSettingsFields {...fields} name={`Image ${index + 1}`} settings={sheet.settings} onChange={(settings) => changeSettings(index, settings)} />,
   }));
   const judged = auxiliary ? plan : { ...plan, aux: null }; // R17: a mask run never uses the aux sheet, so its model cannot block Confirm
@@ -108,12 +108,12 @@ export function SetupOverlay({ activePlan, snapshots, trims, previewsOf, catalog
     ? NO_CAMERA_REASON
     : (pictures.problem ?? describePlanProblem(judged, (settings, isLead) => describeSheetProblem({ catalog, hasKey }, settings, isLead || !auxiliary))); // masks: no reference images, every sheet is a lead
 
-  // custom-cameras R17: placement only ever appends a camera to the draft.
-  const placeCamera = async (): Promise<void> => {
+  // custom-cameras R17, R28: placement only ever appends cameras to the draft.
+  const placeCameras = async (): Promise<void> => {
     setPlacing(true);
-    const placed = await userViews.onPlace();
+    const placed = await userViews.onPlace(MAX_USER_CAMERAS - (cameras?.length ?? 0));
     setPlacing(false);
-    if (placed !== null) editPlan((current) => addUserCamera(current, placed));
+    if (placed.length > 0) editPlan((current) => placed.reduce(addUserCamera, current));
   };
   const addSlot = useRef<HTMLDivElement>(null);
   const wasPlacing = useRef(false);
@@ -124,7 +124,7 @@ export function SetupOverlay({ activePlan, snapshots, trims, previewsOf, catalog
   const full = (cameras?.length ?? 0) >= MAX_USER_CAMERAS;
   const addSnapshot = cameras === null ? undefined : (
     <div className="setup-add-snapshot" ref={addSlot}>
-      <Button icon={<Icon name="plus" />} disabled={full} onClick={() => void placeCamera()}>Add snapshot</Button>
+      <Button icon={<Icon name="plus" />} disabled={full} onClick={() => void placeCameras()}>Add snapshot</Button>
       {full && <span>Six cameras at most</span>}
     </div>
   );
@@ -151,7 +151,7 @@ export function SetupOverlay({ activePlan, snapshots, trims, previewsOf, catalog
       onLoad={(setup) => openPlan(setup.plan)}
       onDelete={onDeleteSetup}
       onSave={(name) => onSaveSetup(name, plan)}
-      extraControl={<AtlasRenderSelect value={atlasRender} onChange={onAtlasRenderChange} masks={!auxiliary} opensUp={false} />} // R52; masks: only Metal-Roughness hides the aux card
+      extraControl={<AtlasRenderSelect value={atlasRender} onChange={onAtlasRenderChange} masks={!auxiliary} opensUp />} // R52, R53; masks: only Metal-Roughness hides the aux card
     />
   );
 
@@ -162,7 +162,7 @@ export function SetupOverlay({ activePlan, snapshots, trims, previewsOf, catalog
       itemsKey={shownKey} // custom-cameras R16
       labels={{ region: 'Custom generation setup', row: 'Snapshots', emptyDrop: 'Drop a perspective here', ...(busy ? { busy: 'Taking snapshots' } : {}) }}
       header={<Tabs label="Camera setup" tabs={SETUP_TABS} value={tab} onChange={showTab} />}
-      rowExtra={addSnapshot}
+      rowLead={addSnapshot}
       items={items}
       cards={cards}
       maxCards={MAX_CORE_SHEETS}

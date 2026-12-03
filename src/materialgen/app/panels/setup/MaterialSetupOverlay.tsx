@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AssignmentOverlay, PlanToolbar, findCatalogModel, type AssignmentCardView, type AssignmentItem } from '@shared/generation';
+import { AssignmentOverlay, PlanToolbar, SettingsPopover, describeCardSettings, findCatalogModel, type AssignmentCardView, type AssignmentItem, type ViewFrame } from '@shared/generation';
 import { Tooltip } from '@shared/ui-kit';
 import {
   buildPresetPlan, describePreset, detectPlanEntry, MAX_MAP_IMAGES, PLAN_MAPS, PRESET_IDS, mapDisplayName, savedSetupValue,
@@ -46,11 +46,15 @@ export function MaterialSetupOverlay({ generation, colorMode, onClose }: Materia
     return {
       itemIds: image.maps.map((map) => PLAN_MAPS.indexOf(map)),
       lead: image.maps.includes('albedo'), // R13: the card holding Albedo is the lead
-      preview: image.maps.length === 0 ? null : <LayoutPreview choice={layout} tileNames={image.maps.map((map) => mapDisplayName(map, colorMode))} />,
+      preview: image.maps.length === 0 ? null : (frame: ViewFrame) => (
+        <LayoutPreview choice={layout} tileNames={image.maps.map((map) => mapDisplayName(map, colorMode))} frame={(tile, name) => frame(PLAN_MAPS.indexOf(image.maps[tile]!), name, { caption: false })} />
+      ),
       below: image.maps.length === 0 ? undefined : <LayoutCaption choice={layout} mapCount={image.maps.length} />,
       settings: (
         <>
-          <CardSettingsFields name={`Image ${index + 1}`} settings={image.settings} mapCount={Math.max(1, image.maps.length)} catalog={displayCatalog} hasKey={models.hasKey} maxTextureSize={maxTextureSize} disabled={false} onChange={(settings) => draft.changeCard(index, settings)} />
+          <SettingsPopover name={`Image ${index + 1}`} summary={describeCardSettings(model?.displayName ?? image.settings.modelId, image.settings.resolutionKey, image.settings.quality)}>
+            <CardSettingsFields name={`Image ${index + 1}`} settings={image.settings} mapCount={Math.max(1, image.maps.length)} catalog={displayCatalog} hasKey={models.hasKey} maxTextureSize={maxTextureSize} disabled={false} onChange={(settings) => draft.changeCard(index, settings)} />
+          </SettingsPopover>
           {problem !== null && <p className="model-card__problem" role="alert">{problem}</p>}
         </>
       ),
@@ -66,14 +70,16 @@ export function MaterialSetupOverlay({ generation, colorMode, onClose }: Materia
       items={items}
       rowExtra={
         <figure className="setup-snapshots__item" data-assigned={plan.decomposition === null ? 'false' : 'true'}>
-          <Tooltip heading="Metal-Roughness" text={METAL_ROUGHNESS_NOTE}>
-            <button type="button" className="setup-snapshots__button" aria-label="Metal-Roughness" aria-disabled="true">
-              <span className="setup-thumb-slot">
-                <span className="map-chip-thumb map-chip-thumb--metal-roughness" aria-hidden="true" />
-              </span>
-            </button>
-          </Tooltip>
-          <figcaption>Metal-Roughness</figcaption>
+          <div className="setup-snapshots__frame">
+            <Tooltip heading="Metal-Roughness" text={METAL_ROUGHNESS_NOTE}>
+              <button type="button" className="setup-snapshots__button" aria-label="Metal-Roughness" aria-disabled="true">
+                <span className="setup-thumb-slot">
+                  <span className="map-chip-thumb map-chip-thumb--metal-roughness" aria-hidden="true" />
+                </span>
+              </button>
+            </Tooltip>
+            <figcaption>Metal-Roughness</figcaption>
+          </div>
         </figure>
       }
       cards={cards}

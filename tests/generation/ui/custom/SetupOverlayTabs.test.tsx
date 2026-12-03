@@ -16,7 +16,7 @@ const customPlan = (count: number, assigned: number[] = [0]): CustomPlanRecord =
 const ports = (patch: Partial<SetupOverlayProps['userViews']> = {}): SetupOverlayProps['userViews'] => ({
   picturesOf: (cameras) => ({ snapshots: cameras.map(() => new Blob(['p'])), trims: cameras.map(() => ({ x: 0, y: 0, w: 1, h: 1 })), problem: null }),
   onShow: vi.fn(),
-  onPlace: vi.fn(async () => null),
+  onPlace: vi.fn(async () => []),
   ...patch,
 });
 
@@ -116,16 +116,29 @@ describe('SetupOverlay user cameras (custom-cameras R16, R17, R19)', () => {
   });
 
   it('custom-cameras R17 Add snapshot takes the overlay down while the camera is placed, and Confirm only appends it', async () => {
-    let place!: (placed: ReturnType<typeof camera> | null) => void;
-    const onPlace = vi.fn(() => new Promise<ReturnType<typeof camera> | null>((resolve) => { place = resolve; }));
+    let place!: (placed: ReturnType<typeof camera>[]) => void;
+    const onPlace = vi.fn(() => new Promise<ReturnType<typeof camera>[]>((resolve) => { place = resolve; }));
     const { props } = setupOverlay({ activePlan: customPlan(1), userViews: ports({ onPlace }) });
     await press(addSnapshot());
     expect(screen.queryByTestId('setup-backdrop')).toBeNull();
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(props.onCancel).not.toHaveBeenCalled();
-    await act(async () => place(camera(90)));
+    await act(async () => place([camera(90)]));
     expect(rowItems()).toEqual(['Camera 1', 'Camera 2']);
     expect(camerasIn('Image 1')).toEqual(['Camera 1']);
+  });
+
+  it('custom-cameras R28 placement is told the room left and every camera it hands over is appended', async () => {
+    const onPlace = vi.fn(async () => [camera(90), camera(180)]);
+    setupOverlay({ activePlan: customPlan(1), userViews: ports({ onPlace }) });
+    await press(addSnapshot());
+    expect(onPlace).toHaveBeenCalledWith(5);
+    expect(rowItems()).toEqual(['Camera 1', 'Camera 2', 'Camera 3']);
+  });
+
+  it('custom R53 Add snapshot comes before the cameras already taken', () => {
+    setupOverlay({ activePlan: customPlan(2), userViews: ports() });
+    expect(addSnapshot().compareDocumentPosition(snapshotButton('Camera 1')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('custom-cameras R17 a cancelled placement leaves both drafts as they were', async () => {
@@ -162,7 +175,7 @@ describe('SetupOverlay user cameras (custom-cameras R16, R17, R19)', () => {
   });
 
   it('custom-cameras R17 after placement the focus is on Add snapshot', async () => {
-    const onPlace = vi.fn(async () => camera(90));
+    const onPlace = vi.fn(async () => [camera(90)]);
     setupOverlay({ activePlan: customPlan(1), userViews: ports({ onPlace }) });
     await press(addSnapshot());
     expect(document.activeElement).toBe(addSnapshot());
@@ -200,14 +213,14 @@ describe('SetupOverlay user cameras (custom-cameras R16, R17, R19)', () => {
 
   it('custom-cameras R20 an auxiliary preview that arrives during a placement is dropped', async () => {
     let finish!: (outcome: { ok: true; value: Blob }) => void;
-    let place!: (placed: null) => void;
+    let place!: (placed: never[]) => void;
     const onPreviewAux = vi.fn(() => new Promise<{ ok: true; value: Blob }>((resolve) => { finish = resolve; }));
-    const onPlace = vi.fn(() => new Promise<null>((resolve) => { place = resolve; }));
+    const onPlace = vi.fn(() => new Promise<never[]>((resolve) => { place = resolve; }));
     setupOverlay({ activePlan: { ...customPlan(1), aux: { settings: SUNBURST } }, onPreviewAux, userViews: ports({ onPlace }) });
     fireEvent.click(button('Preview atlas'));
     await press(addSnapshot());
     await act(async () => finish({ ok: true, value: new Blob(['png']) }));
-    await act(async () => place(null));
+    await act(async () => place([]));
     expect(screen.queryByRole('dialog', { name: 'Atlas preview' })).toBeNull();
   });
 

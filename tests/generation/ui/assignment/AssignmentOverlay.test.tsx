@@ -147,7 +147,7 @@ describe('shared/materialgen-prep assignment overlay', () => {
   });
 
   it('R24 removing an item with a card\'s x button hands it back without a spoken message', () => {
-    const props = show();
+    const props = show({ cards: [cardOf([0]), { ...cardOf([1]), preview: null }] }); // custom R54: the mark sits on the picture in the drop area
     fireEvent.click(screen.getByRole('button', { name: 'Remove Beta from image 2' }));
     expect(props.onUnassign).toHaveBeenCalledWith(1);
     expect(screen.getByTestId('setup-announcement').textContent).toBe('');

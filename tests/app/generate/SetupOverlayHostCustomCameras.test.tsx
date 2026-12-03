@@ -93,13 +93,15 @@ describe('SetupOverlayHost user cameras (custom-cameras R17, R19, R20, R25)', ()
     expect(generateStore.getState().notice).toBeNull();
   });
 
-  it('custom-cameras R17 Add snapshot hands the viewport over; Confirm there appends the camera and renders it', async () => {
+  it('custom-cameras R17 R28 Add snapshot hands the viewport over; Add then Confirm there appends the camera and renders it', async () => {
     const h = mount();
     await ready();
     await press('Add snapshot');
     expect(screen.getByRole('region', { name: 'Camera placement' })).toBeTruthy();
     expect(screen.queryByTestId('setup-backdrop')).toBeNull();
     expect(h.rig.projection).toBe('orthographic');
+    await press('Add');
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Snapshots taken' }).querySelector('.setup-thumb')).not.toBeNull()); // R28: its picture is drawn
     await press('Confirm');
     expect(screen.queryByRole('region', { name: 'Camera placement' })).toBeNull();
     expect(h.rig.projection).toBe('perspective');
@@ -116,7 +118,7 @@ describe('SetupOverlayHost user cameras (custom-cameras R17, R19, R20, R25)', ()
     mount({ chooseViews: vi.fn(() => ({ ok: false, error: { code, message } })) });
     await ready();
     await press('Add snapshot');
-    await press('Confirm');
+    await press('Add');
     expect(within(screen.getByRole('region', { name: 'Camera placement' })).getByRole('status').textContent).toBe(shown);
   });
 
@@ -128,7 +130,7 @@ describe('SetupOverlayHost user cameras (custom-cameras R17, R19, R20, R25)', ()
     });
     await ready();
     await press('Add snapshot');
-    await press('Confirm');
+    await press('Add');
     expect(screen.getByRole('region', { name: 'Camera placement' }).textContent).toContain('WebGL context lost');
   });
 

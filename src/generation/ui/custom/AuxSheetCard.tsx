@@ -16,7 +16,7 @@ interface AuxSheetCardProps {
 }
 
 const HINT = 'Fills in what the main views cannot see. Uses one image.';
-const PREVIEW_HINT = 'Shows the close-up views the aux image would be made of, as a run would send them. Nothing is sent to a model.';
+const PREVIEW_HINT = 'Shows a preview of the close-up views the aux image would be made of. Showing this preview does not generate anything.';
 const NOT_READY = 'The views are still being measured.';
 
 // Custom R5: the one fixed card at the end: the Include auxiliary cameras checkbox, an area at the canvas aspect (it takes no camera drops), and its own model, resolution and quality.

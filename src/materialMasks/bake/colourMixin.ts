@@ -1,7 +1,7 @@
 import type { PixelImage } from '../imageTypes';
 
 /** Masks R91: how much one unit of the Colour mixin slider moves a byte per byte of grey away from the component's mean. */
-export const MIX_SENSITIVITY = 0.5;
+export const MIX_SENSITIVITY = 2; // TRIAL for a visual check: masks R91 still says 0.5
 
 /** What the bake needs of a row's Colour mixin (masks R91): its Invert and the two amounts. */
 export interface BakeMix {

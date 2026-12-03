@@ -1,0 +1,81 @@
+/* Custom R54: a picture with its name over its bottom edge (as the Textures tab does) and its mark in a corner, both shown on hover or focus. */
+.setup-view {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+  cursor: grab;
+  pointer-events: auto; /* the canvas under it takes none */
+  transition: opacity var(--transition-fast);
+}
+
+/* Custom R54: the mark grows with its picture. */
+.setup-view .ui-icon-button[data-compact] {
+  width: clamp(1.75rem, 18cqi, 3rem);
+  height: clamp(1.75rem, 18cqi, 3rem);
+}
+
+.setup-view .ui-icon-button[data-compact] .ui-icon {
+  width: 60%;
+  height: 60%;
+}
+
+.setup-view[draggable='false'] {
+  cursor: default;
+}
+
+.setup-view[data-dragging] {
+  opacity: 0.35;
+}
+
+.setup-view__caption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  padding: var(--space-1) var(--space-2);
+  overflow: hidden;
+  background: var(--surface-over-picture);
+  color: var(--text);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.setup-view > .ui-icon-button__tip {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.setup-view:hover .setup-view__caption,
+.setup-view:focus-within .setup-view__caption,
+.setup-view:hover > .ui-icon-button__tip,
+.setup-view:focus-within > .ui-icon-button__tip {
+  opacity: 1;
+}
+
+/* A card whose canvas cannot be drawn: its items side by side in the drop area. */
+.setup-drop__items {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-drop__items > li {
+  width: 6rem;
+}

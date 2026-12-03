@@ -35,6 +35,26 @@
   background: var(--bg-hover);
 }
 
+/* A card with no layout to draw: its maps side by side, still there to take off (R77). */
+.setup-preview__unfit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.map-tile--loose {
+  width: 6rem;
+  aspect-ratio: 1;
+}
+
+/* A framed tile keeps its name centred under the mark. */
+.map-tile .setup-view {
+  display: grid;
+  place-items: center;
+}
+
 .map-tile__name {
   padding: 0 var(--space-1);
   color: var(--text-dim);

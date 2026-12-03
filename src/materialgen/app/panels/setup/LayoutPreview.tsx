@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { chooseLayout, describeLayoutProblem, gridName, type LayoutChoice } from '@mat/generation';
 import type { ProviderModelRecord } from '@shared/generation';
 import { Tooltip } from '@shared/ui-kit';
@@ -12,12 +13,24 @@ const percent = (fraction: number): string => `${Number((fraction * 100).toFixed
 interface LayoutPreviewProps {
   choice: LayoutChoice | null;
   tileNames: string[]; // one per tile, in the reading order of the grid
+  frame?: (index: number, picture: React.JSX.Element) => ReactNode; // custom R54: wraps a tile with its remove mark and drag
 }
 
-/** Generation R14, R25: the canvas at its aspect with each tile where the run puts it and named; or the reason the card has no layout, in its place. */
-export function LayoutPreview({ choice, tileNames }: LayoutPreviewProps): React.JSX.Element | null {
-  if (choice === null) return null;
-  if (!choice.ok) return <p className="setup-preview__problem" role="alert">{describeLayoutProblem(choice)}</p>;
+/** Generation R14, R25, R77: the canvas at its aspect with each tile where the run puts it and named; or the reason the card has no layout, in its place, with the maps still there to take off. */
+export function LayoutPreview({ choice, tileNames, frame }: LayoutPreviewProps): React.JSX.Element | null {
+  const name = (index: number): React.JSX.Element => (
+    <Tooltip heading={tileNames[index] ?? ''} text=""><span className="map-tile__name">{tileNames[index]}</span></Tooltip>
+  );
+  const framed = (index: number): ReactNode => (frame === undefined ? name(index) : frame(index, name(index)));
+  if (choice === null || !choice.ok) {
+    if (choice === null && frame === undefined) return null;
+    return (
+      <div className="setup-preview__unfit">
+        {choice !== null && <p className="setup-preview__problem" role="alert">{describeLayoutProblem(choice)}</p>}
+        {frame !== undefined && tileNames.map((tileName, index) => <span key={tileName} className="map-tile map-tile--loose">{framed(index)}</span>)}
+      </div>
+    );
+  }
   const { canvas, tiles } = choice.layout;
   return (
     <div className="setup-canvas" data-testid="sheet-preview" style={{ '--drop-aspect': String(canvas.width / canvas.height) } as React.CSSProperties}>
@@ -27,7 +40,7 @@ export function LayoutPreview({ choice, tileNames }: LayoutPreviewProps): React.
           className="setup-canvas__tile map-tile"
           style={{ left: percent(tile.x / canvas.width), top: percent(tile.y / canvas.height), width: percent(tile.width / canvas.width), height: percent(tile.height / canvas.height) }}
         >
-          <Tooltip heading={tileNames[index] ?? ''} text=""><span className="map-tile__name">{tileNames[index]}</span></Tooltip>
+          {framed(index)}
         </span>
       ))}
     </div>

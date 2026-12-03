@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeTooltipOf } from '../../../support/tooltipDescription';
-import { camerasIn, card, dataTransfer, NANO, planOf, setupOverlay, SUNBURST } from './setupHarness';
+import { camerasIn, card, chooseOption as choose, dataTransfer, NANO, openSettings, planOf, setupOverlay, SUNBURST } from './setupHarness';
 
 beforeEach(() => {
   let count = 0;
@@ -11,11 +11,6 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const choose = (name: string, option: RegExp | string): void => {
-  fireEvent.click(screen.getByRole('combobox', { name }));
-  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }));
-};
-
 describe('SheetCard (custom R5)', () => {
   it('custom R5 the first core card carries the lead mark and the others do not', () => {
     setupOverlay();
@@ -23,31 +18,31 @@ describe('SheetCard (custom R5)', () => {
     expect(within(card('Image 2')).queryByText('Lead')).toBeNull();
   });
 
-  it('custom R5 a card has model, resolution and quality selects and a preview at the canvas aspect', () => {
+  it('custom R5 R55 a card has model, resolution and quality selects behind its settings line and a preview at the canvas aspect', () => {
     setupOverlay({ previewsOf: (plan) => plan.sheets.map((_, index) => (index === 0 ? { aspect: 2, tiles: [{ camera: 0, x: 0, y: 0, w: 1, h: 1 }] } : null)) });
+    expect(screen.getByRole('button', { name: 'Image 1 settings' }).textContent).toBe('GPT Image 2.5 Sunburst | 1K | low');
+    openSettings('Image 1');
     for (const field of ['model', 'resolution', 'quality']) expect(screen.getByRole('combobox', { name: `Image 1 ${field}` })).toBeTruthy();
     expect(within(card('Image 1')).getByTestId('sheet-preview').style.getPropertyValue('--drop-aspect')).toBe('2');
     expect(within(card('Image 2')).queryByTestId('sheet-preview')).toBeNull();
   });
 
-  it('custom R5 an empty card says "Drop a perspective here"; a card with cameras shows its canvas instead, and the camera thumbnails sit above the drop area, not inside', () => {
+  it('custom R5 R54 an empty card says "Drop a perspective here"; a card with cameras shows its canvas instead, each view with its mark inside it', () => {
     setupOverlay({ activePlan: planOf([[0, 1, 2], []]) });
     expect(within(card('Image 2')).getByTestId('canvas-box').textContent).toBe('Drop a perspective here');
     expect(within(card('Image 1')).getByTestId('sheet-preview')).toBeTruthy();
     expect(within(card('Image 1')).getByTestId('canvas-box').textContent).not.toContain('Drop a perspective here');
     expect(camerasIn('Image 1')).toEqual(['Front', 'Right', 'Back']);
     const box = within(card('Image 1')).getByTestId('canvas-box');
-    const row = within(card('Image 1')).getByRole('list');
-    expect(box.contains(row)).toBe(false);
-    expect(row.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(box.contains(within(card('Image 1')).getByRole('button', { name: 'Remove Front from image 1' }))).toBe(true);
+    expect(within(box).getByText('Front')).toBeTruthy();
   });
 
-  it('custom R5 the camera row and the drop area share one fixed-height block, so only the drop area gives way when cameras are added', () => {
+  it('custom R54 every card keeps its drop area in the same fixed-height block and has no thumbnail row', () => {
     setupOverlay({ activePlan: planOf([[0, 1, 2, 3, 4, 5], []]) });
     for (const name of ['Image 1', 'Image 2']) {
-      const block = within(card(name)).getByTestId('canvas-box').closest('.setup-card__assign');
-      expect(block).not.toBeNull();
-      expect(block!.querySelector('.setup-card__cameras')).not.toBeNull();
+      expect(within(card(name)).getByTestId('canvas-box').closest('.setup-card__assign')).not.toBeNull();
+      expect(card(name).querySelector('.setup-card__cameras')).toBeNull();
     }
   });
 
@@ -74,13 +69,13 @@ describe('SheetCard (custom R5)', () => {
     expect(save.querySelector('svg path')).not.toBeNull();
   });
 
-  it('custom R2 the toolbar reads Layout preset, Sync settings, then Save setup at the far right', () => {
+  it('custom R53 the settings read Save setup in their heading, then Layout preset, then Sync settings', () => {
     setupOverlay({ activePlan: planOf([[0]]) });
     const preset = screen.getByRole('combobox', { name: 'Layout preset' });
     const sync = screen.getByRole('switch', { name: 'Sync settings' });
     const save = screen.getByRole('button', { name: 'Save setup' });
     expect(preset.compareDocumentPosition(sync) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(sync.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(save.compareDocumentPosition(preset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('custom R5 a card\'s remove button drops the card and unassigns its cameras', () => {
@@ -114,6 +109,7 @@ describe('AuxSheetCard (custom R5)', () => {
     const aux = card('Auxiliary image');
     expect((within(aux).getByRole('checkbox', { name: 'Include auxiliary cameras' }) as HTMLInputElement).checked).toBe(true);
     expect(describeTooltipOf(within(aux).getByRole('checkbox', { name: 'Include auxiliary cameras' }))).toBe('Auxiliary cameras. Fills in what the main views cannot see. Uses one image.');
+    openSettings('Auxiliary');
     for (const field of ['model', 'resolution', 'quality']) expect(screen.getByRole('combobox', { name: `Auxiliary ${field}` })).toBeTruthy();
     expect(within(aux).queryByRole('button', { name: /^Remove/ })).toBeNull();
   });
@@ -121,7 +117,7 @@ describe('AuxSheetCard (custom R5)', () => {
   it('custom R5 unchecking it removes the aux sheet and checking it adds one with the last sheet\'s settings', () => {
     const { props } = setupOverlay({ activePlan: planOf([[0]], SUNBURST, NANO) });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Include auxiliary cameras' }));
-    expect(screen.queryByRole('combobox', { name: 'Auxiliary model' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Auxiliary settings' })).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Include auxiliary cameras' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(props.onConfirm).toHaveBeenCalledWith({ sheets: [{ cameras: [0], settings: NANO }], aux: { settings: NANO } });

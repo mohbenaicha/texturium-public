@@ -40,7 +40,7 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
     setShown(cameras);
     setWithAux(wanted);
   }, []);
-  const [placed, setPlaced] = useState<CameraPlacementProps['onDone'] | null>(null); // given while a camera is being placed
+  const [placed, setPlaced] = useState<{ room: number; done: CameraPlacementProps['onDone']; drawing: AbortController } | null>(null); // given while cameras are being placed
   const latest = useRef({ viewport, onClose, capture, waitForPaint, loadAlbedo });
   latest.current = { viewport, onClose, capture, waitForPaint, loadAlbedo };
   const closeToStandard = (): void => { // the gear switched Custom on; leaving without Confirm switches back (R1)
@@ -103,6 +103,14 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
     [previewAux, waitForPaint, viewport, engineModel, catalog, maxTextureSize, atlasRender, tileBorder],
   );
 
+  // custom-cameras R28: the picture of one taken camera, drawn as the strip's pictures are; none when placement has ended or the take fails.
+  const pictureOf = async (camera: UserCameraRecord, signal: AbortSignal): ReturnType<NonNullable<CameraPlacementProps['picture']>> => {
+    const result = await take([camera], signal, false);
+    const blob = result.ok ? result.value.snapshots[0] : undefined;
+    const trim = result.ok ? result.value.measured.trims[0] : undefined;
+    return signal.aborted || blob === undefined || trim === undefined ? null : { blob, trim };
+  };
+
   // custom-cameras R25: the engine's own selection of this one view says whether it sees anything.
   const refuseCamera = (camera: UserCameraRecord): string | null => {
     try {
@@ -127,7 +135,7 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
             return { snapshots: preview?.snapshots ?? null, trims: preview?.measured.trims ?? null, problem };
           },
           onShow: showPlan,
-          onPlace: () => new Promise((resolve) => setPlaced(() => resolve)),
+          onPlace: (room) => new Promise((resolve) => setPlaced({ room, done: resolve, drawing: new AbortController() })),
         }}
         catalog={catalog}
         hasKey={hasKey}
@@ -151,9 +159,12 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
           viewport={viewport}
           bounds={engineModel.bounds}
           refuse={refuseCamera}
-          onDone={(camera) => {
+          room={placed.room}
+          picture={(camera) => pictureOf(camera, placed.drawing.signal)}
+          onDone={(cameras) => {
+            placed.drawing.abort();
             setPlaced(null);
-            placed(camera);
+            placed.done(cameras);
           }}
         />
       )}

@@ -45,7 +45,7 @@ test('custom R3 a snapshot dragged onto another image moves its camera there, an
   test.setTimeout(240_000);
   await openHarness(page);
   await openSetup(page);
-  await overlay(page).getByRole('group', { name: 'Snapshots' }).getByRole('button', { name: 'Top' }).dragTo(overlay(page).getByRole('group', { name: 'Image 1', exact: true }));
+  await overlay(page).getByRole('group', { name: 'Snapshots' }).getByRole('button', { name: 'Top', exact: true }).dragTo(overlay(page).getByRole('group', { name: 'Image 1', exact: true }));
   await expect(overlay(page).getByRole('button', { name: 'Remove Top from image 1' })).toBeVisible();
   await expect(overlay(page).getByRole('button', { name: 'Remove Top from image 4' })).toHaveCount(0);
   await overlay(page).getByRole('button', { name: 'Cancel' }).click();

@@ -5,12 +5,14 @@ import { clearDropHint, hasLeftTarget, markDragSource, showDropEdge, showDropHin
 import { ImageCard } from './ImageCard';
 import { ItemRow } from './ItemRow';
 import './AssignmentOverlay.css';
+import './SetupStrip.css';
 
 export interface AssignmentOverlayProps {
   labels: AssignmentLabels;
   items: readonly AssignmentItem[];
-  header?: ReactNode; // shown above the row
-  rowExtra?: ReactNode; // shown in the row, never dragged
+  header?: ReactNode; // at the top of the strip, above the items
+  rowLead?: ReactNode; // shown before the items (custom R53)
+  rowExtra?: ReactNode; // shown after the items, never dragged
   itemsKey?: string; // the host changes it when an id may mean another item: a picked one is put down
   suspended?: boolean; // draws nothing and takes no keys, keeping its state and the opener the focus goes back to
   cards: readonly AssignmentCardView[]; // in run order; the first is the lead
@@ -39,7 +41,7 @@ const ROW_TARGET = -1; // the item row, before the first card
  * Prep S3 R22, custom R2-R8, generation R10-R13: the overlay over the viewport area. It owns the drag and drop, the keyboard path (pick an item up, steer with the arrows, drop with
  * Space), the "Add ... to image N" buttons and the live-region announcements; the host owns the plan and every noun. Escape and Cancel drop the edits, a press outside does nothing.
  */
-export function AssignmentOverlay({ labels, items, header, rowExtra, itemsKey, suspended = false, cards, maxCards, canRemoveCard, reorderable, toolbar, aux, problem, onAssign, onUnassign, onReorder, onAddCard, onRemoveCard, onConfirm, onCancel }: AssignmentOverlayProps): React.JSX.Element | null {
+export function AssignmentOverlay({ labels, items, header, rowLead, rowExtra, itemsKey, suspended = false, cards, maxCards, canRemoveCard, reorderable, toolbar, aux, problem, onAssign, onUnassign, onReorder, onAddCard, onRemoveCard, onConfirm, onCancel }: AssignmentOverlayProps): React.JSX.Element | null {
   const [picked, setPicked] = useState<number | null>(null);
   const [target, setTarget] = useState(ROW_TARGET); // custom R8: where the picked item would be dropped: a card index, or the row
   const [announcement, setAnnouncement] = useState('');
@@ -169,30 +171,34 @@ export function AssignmentOverlay({ labels, items, header, rowExtra, itemsKey, s
   return (
     <div className={ASSIGNMENT_OVERLAY_CLASS} data-testid="setup-backdrop">
       <div className="setup-overlay__panel" ref={panel} role="region" aria-label={labels.region} tabIndex={-1}>
-        {header}
-        <ItemRow
-          label={labels.row}
-          busy={labels.busy}
-          items={items}
-          assigned={assigned}
-          assignedNote={labels.assignedTo}
-          picked={picked}
-          extra={rowExtra}
-          onPick={pick}
-          onUnassign={(id) => {
-            unassign(id);
-            setPicked(null);
-          }}
-          onRemove={(item) => item.onRemove?.()}
-          onDragStart={(id, event) => startDrag({ kind: 'item', id }, event)}
-          onDrop={dropOnRow}
-          onDragEnter={hintDrop('row')}
-          onDragLeave={unhintDrop}
-          targeted={picked !== null && aim === ROW_TARGET}
-          onKeyDown={steerPicked}
-          onKeyUp={releaseKey}
-        />
-        {toolbar}
+        <div className="setup-side" data-testid="setup-side">
+          {header}
+          <ItemRow
+            label={labels.row}
+            busy={labels.busy}
+            items={items}
+            assigned={assigned}
+            assignedNote={labels.assignedTo}
+            picked={picked}
+            lead={rowLead}
+            extra={rowExtra}
+            onPick={pick}
+            onUnassign={(id) => {
+              unassign(id);
+              setPicked(null);
+            }}
+            onRemove={(item) => item.onRemove?.()}
+            onDragStart={(id, event) => startDrag({ kind: 'item', id }, event)}
+            onDrop={dropOnRow}
+            onDragEnter={hintDrop('row')}
+            onDragLeave={unhintDrop}
+            targeted={picked !== null && aim === ROW_TARGET}
+            onKeyDown={steerPicked}
+            onKeyUp={releaseKey}
+          />
+          {toolbar}
+        </div>
+        <div className="setup-main" data-testid="setup-main">
         <div className="setup-overlay__body">
           <div className="setup-overlay__grid" data-testid="sheet-grid">
             {cards.map((card, index) => (
@@ -237,6 +243,7 @@ export function AssignmentOverlay({ labels, items, header, rowExtra, itemsKey, s
             <Button variant="ghost" onClick={onCancel}>Cancel</Button>
             <Button variant="primary" disabled={problem !== null} {...(problem === null ? {} : { title: problem })} onClick={onConfirm}>Confirm</Button>
           </span>
+        </div>
         </div>
         <p className="setup-overlay__announcement" role="status" aria-live="polite" data-testid="setup-announcement">{announcement}</p>
       </div>

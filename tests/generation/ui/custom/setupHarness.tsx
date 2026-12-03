@@ -17,8 +17,15 @@ export function dataTransfer() {
   return { setData: vi.fn(), getData: vi.fn(() => ''), setDragImage: vi.fn(), effectAllowed: '', dropEffect: '' };
 }
 
-// Opens a combobox by its name and picks the option; the Layout preset dropdown is one.
+// custom R55: opens a card's settings popover ("Image 2", "Auxiliary") unless it is open.
+export function openSettings(card: string): void {
+  fireEvent.click(screen.getByRole('button', { name: `${card} settings` }));
+}
+
+// Opens a combobox by its name and picks the option; the Layout preset dropdown is one. A card's field is behind its settings line.
 export function chooseOption(select: string, option: RegExp | string): void {
+  const field = /^(Image \d|Auxiliary|Metal-Roughness) (model|resolution|quality)$/.exec(select);
+  if (field !== null && screen.queryByRole('combobox', { name: select }) === null) openSettings(field[1]!);
   fireEvent.click(screen.getByRole('combobox', { name: select }));
   fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: option }));
 }
@@ -46,7 +53,7 @@ export function setupOverlay(patch: Partial<SetupOverlayProps> = {}) {
     userViews: {
       picturesOf: (cameras) => ({ snapshots: cameras.map((_, i) => new Blob([`user-${i}`], { type: 'image/png' })), trims: cameras.map(() => ({ x: 0, y: 0, w: 1, h: 1 })), problem: null }),
       onShow: vi.fn(),
-      onPlace: vi.fn(async () => null),
+      onPlace: vi.fn(async () => []),
     },
     ...patch,
   };
