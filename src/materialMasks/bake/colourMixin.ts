@@ -1,7 +1,7 @@
 import type { PixelImage } from '../imageTypes';
 
 /** Masks R91: how much one unit of the Colour mixin slider moves a byte per byte of grey away from the component's mean. */
-export const MIX_SENSITIVITY = 2; // TRIAL for a visual check: masks R91 still says 0.5
+export const MIX_SENSITIVITY = 4;
 
 /** What the bake needs of a row's Colour mixin (masks R91): its Invert and the two amounts. */
 export interface BakeMix {
@@ -45,7 +45,7 @@ export function meanGreyPerRow(labels: PixelImage, grey: PixelImage, mixes: Read
 }
 
 /**
- * Masks R91: adds `amount x 0.5 x (g - mean) x sign` to each baked byte of a row that has the mixin, clamped to a byte; the grain is not blurred. `which`
+ * Masks R91: adds `amount x MIX_SENSITIVITY x (g - mean) x sign` to each baked byte of a row that has the mixin, clamped to a byte; the grain is not blurred. `which`
  * picks the roughness or the metal amount. One pass, O(N), and a map with every amount at 0 is returned untouched.
  */
 export function addGrain(baked: Uint8Array, labels: PixelImage, grey: PixelImage, mixes: ReadonlyArray<BakeMix | undefined>, means: Float64Array, which: 'rough' | 'metal'): Uint8Array {

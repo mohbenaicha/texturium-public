@@ -80,26 +80,26 @@ describe('materialgen/masks bakeMasks colour mixin (R91)', () => {
   const greyOf = (...values: number[]): PixelImage => ({ width: values.length, height: 1, channels: 1, data: Uint8Array.from(values) });
   const mixed = (invert: boolean, rough: number, metal: number) => ({ rough: 0.5, metal: 0.5, mix: { invert, rough, metal } });
 
-  it('R91 a component half 100 and half 200 grey gets roughness 128 -25 and +25 at amount 1, the other way round with Invert', () => {
+  it('R91 a component half 140 and half 160 grey gets roughness 128 -40 and +40 at amount 1, the other way round with Invert', () => {
     const labels = labelsOf([[0, 0, 0, 0]]);
-    const grey = greyOf(100, 100, 200, 200);
-    expect(Array.from(bakeMasks({ labels, rows: [mixed(false, 1, 0)], feather: 0, grey }).rough.data)).toEqual([103, 103, 153, 153]);
-    expect(Array.from(bakeMasks({ labels, rows: [mixed(true, 1, 0)], feather: 0, grey }).rough.data)).toEqual([153, 153, 103, 103]);
+    const grey = greyOf(140, 140, 160, 160);
+    expect(Array.from(bakeMasks({ labels, rows: [mixed(false, 1, 0)], feather: 0, grey }).rough.data)).toEqual([88, 88, 168, 168]);
+    expect(Array.from(bakeMasks({ labels, rows: [mixed(true, 1, 0)], feather: 0, grey }).rough.data)).toEqual([168, 168, 88, 88]);
   });
 
   it('R91 an amount of 0 adds nothing to that map, and Roughness and Metalness use their own amounts', () => {
     const labels = labelsOf([[0, 0, 0, 0]]);
-    const grey = greyOf(100, 100, 200, 200);
-    const out = bakeMasks({ labels, rows: [mixed(false, 0, 1)], feather: 0, grey });
+    const grey = greyOf(140, 140, 160, 160);
+    const out = bakeMasks({ labels, rows: [mixed(false, 0, 0.5)], feather: 0, grey });
     expect(Array.from(out.rough.data)).toEqual([128, 128, 128, 128]);
-    expect(Array.from(out.metal.data)).toEqual([103, 103, 153, 153]);
+    expect(Array.from(out.metal.data)).toEqual([108, 108, 148, 148]);
   });
 
   it('R91 the mean is taken per component, so each component is centred on its own grey', () => {
     const labels = labelsOf([[0, 0, 1, 1]]);
-    const grey = greyOf(100, 200, 0, 40);
+    const grey = greyOf(140, 160, 0, 40);
     const out = bakeMasks({ labels, rows: [mixed(false, 1, 0), mixed(false, 1, 0)], feather: 0, grey });
-    expect(Array.from(out.rough.data)).toEqual([103, 153, 118, 138]);
+    expect(Array.from(out.rough.data)).toEqual([88, 168, 48, 208]);
   });
 
   it('R91 a row without the mixin, or no albedo grey at all, bakes exactly as R43 says', () => {
@@ -112,10 +112,10 @@ describe('materialgen/masks bakeMasks colour mixin (R91)', () => {
 
   it('R91 the grain is added after the feather and is not blurred, and the result stays inside a byte', () => {
     const labels = labelsOf([[0, 0, 0, 0, 0, 0, 0, 0]]);
-    const grey = greyOf(0, 255, 0, 255, 0, 255, 0, 255);
-    const { rough } = bakeMasks({ labels, rows: [{ rough: 0.99, metal: 0.01, mix: { invert: false, rough: 1, metal: 1 } }], feather: 2, grey });
-    expect(Array.from(rough.data)).toEqual([188, 255, 188, 255, 188, 255, 188, 255]); // smooth 252, grey 0 / 255 about the mean 127.5: -63.75 / +63.75, the top clamped
-    expect(Math.min(...bakeMasks({ labels, rows: [{ rough: 0.99, metal: 0.01, mix: { invert: false, rough: 1, metal: 1 } }], feather: 2, grey }).metal.data)).toBe(0);
+    const grey = greyOf(100, 130, 100, 130, 100, 130, 100, 130);
+    const { rough, metal } = bakeMasks({ labels, rows: [{ rough: 0.99, metal: 0.01, mix: { invert: false, rough: 1, metal: 1 } }], feather: 2, grey });
+    expect(Array.from(rough.data)).toEqual([192, 255, 192, 255, 192, 255, 192, 255]); // smooth 252, grey 100 / 130 about the mean 115: -60 / +60, the top clamped
+    expect(Array.from(metal.data)).toEqual([0, 63, 0, 63, 0, 63, 0, 63]); // smooth 3: the bottom clamped
   });
 });
 

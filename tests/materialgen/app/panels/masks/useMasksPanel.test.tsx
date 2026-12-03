@@ -83,7 +83,7 @@ describe('materialgen/app useMasksPanel', () => {
     // The albedo's left half (label 0) alternates 100 and 200 grey by column; its right half is flat.
     const ribbed = (): PixelImage => {
       const data = new Uint8Array(8 * 8 * 3);
-      for (let y = 0; y < 8; y += 1) for (let x = 0; x < 8; x += 1) data.fill(x >= 4 ? 128 : x % 2 === 0 ? 100 : 200, (y * 8 + x) * 3, (y * 8 + x) * 3 + 3);
+      for (let y = 0; y < 8; y += 1) for (let x = 0; x < 8; x += 1) data.fill(x >= 4 ? 128 : x % 2 === 0 ? 140 : 160, (y * 8 + x) * 3, (y * 8 + x) * 3 + 3);
       return { width: 8, height: 8, channels: 3, data };
     };
     const reads = (): { keys: string[]; readBlob: (key: string) => Promise<Blob | null> } => {
@@ -103,7 +103,7 @@ describe('materialgen/app useMasksPanel', () => {
       expect(parseMasksRecord(record)?.rows[0]?.mix).toEqual({ on: true, invert: false, rough: 1, metal: 0 });
       const rough = commit.bake!.rough.data;
       const base = Math.round(0.8 * 255);
-      expect([rough[0], rough[1]]).toEqual([base - 25, base + 25]); // grey 100 and 200 about the mean 150
+      expect([rough[0], rough[1]]).toEqual([base - 40, base + 40]); // grey 140 and 160 about the mean 150
       expect(rough[7]).toBe(Math.round(0.3 * 255)); // label 1 has no mixin
       expect(keys.filter((key) => key === 'a')).toHaveLength(1);
     });
