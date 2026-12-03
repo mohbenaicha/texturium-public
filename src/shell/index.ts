@@ -18,6 +18,7 @@ export { createZipListExporter, type ZipListExportSource } from './createZipList
 export { useProjectZipExport, type ProjectZipExport } from './useProjectZipExport';
 export { loadViewportSettings, saveViewportSettings } from './viewportSettingsPersistence';
 export { useViewportSettings, type SettingsViewport } from './useViewportSettings';
+export { seedSampleProjects, type SampleSource, type SampleSeedOutcome, type SampleSeedPorts } from './samples/seedSampleProjects';
 export { SettingsGroup } from './settings/SettingsGroup';
 export { SettingsPage } from './settings/SettingsPage';
 export { SettingsRow } from './settings/SettingsRow';

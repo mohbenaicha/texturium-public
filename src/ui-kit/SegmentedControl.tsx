@@ -18,10 +18,11 @@ interface SegmentedControlProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;
+  tutorial?: string; // the guided tour's anchor
 }
 
 // One choice out of a few, always visible. Arrow keys move the choice, skipping disabled options; only the chosen one is in the tab order.
-export function SegmentedControl<T extends string>({ label, hint, options, value, onChange, disabled = false }: SegmentedControlProps<T>): React.JSX.Element {
+export function SegmentedControl<T extends string>({ label, hint, options, value, onChange, disabled = false, tutorial }: SegmentedControlProps<T>): React.JSX.Element {
   const buttons = useRef(new Map<T, HTMLButtonElement>());
   const choosable = options.filter((option) => !option.disabled);
 
@@ -48,7 +49,7 @@ export function SegmentedControl<T extends string>({ label, hint, options, value
   };
 
   const group = (
-    <div className="ui-segmented" role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} onKeyDown={onKeyDown}>
+    <div className="ui-segmented" role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} data-tutorial={tutorial} onKeyDown={onKeyDown}>
       {options.map((option) => {
         const selected = option.value === value;
         const segment = (

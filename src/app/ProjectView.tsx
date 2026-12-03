@@ -34,6 +34,7 @@ import { useOrphanSetFileSweep } from './generate/useOrphanSetFileSweep';
 import { useOrphanPictureSweep } from './textures/useOrphanPictureSweep';
 import { describeUvNotice } from './describeUvNotice';
 import { ViewportOverlay } from './ViewportOverlay';
+import { ProjectReveals } from './tutorial/ProjectReveals';
 import './ProjectView.css';
 
 // An open project: the shell around the viewport, with the project's stored model shown in it.
@@ -143,6 +144,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
         />
         {masksPackage.dialog}
         {confirmReplace.dialog}
+        <ProjectReveals shell={shell} host={host} setup={engine.model === null || !canWrite ? null : customSetup} normal={normal} />
         </>
       }
       right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} {...(uvNotice === null ? {} : { uvNotice })} setupLocked={customSetup.open} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: customSetup.show })} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}

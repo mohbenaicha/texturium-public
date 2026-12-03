@@ -11,7 +11,7 @@ interface NormalRowsListProps {
 export function NormalRowsList({ rows, onEnter }: NormalRowsListProps): React.JSX.Element | null {
   if (rows.length === 0) return null;
   return (
-    <ul className="saved-sets__rows" aria-label="Normal maps">
+    <ul className="saved-sets__rows" data-tutorial="normal-rows" aria-label="Normal maps">
       {rows.map((row) => (
         <li key={row.pictureId} className="saved-sets__row">
           <div className="saved-sets__text">

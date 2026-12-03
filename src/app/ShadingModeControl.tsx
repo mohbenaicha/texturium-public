@@ -13,5 +13,5 @@ const SHADING_OPTIONS: SegmentOption<ShadingMode>[] = [
 
 // The one shading-mode control (viewport-layout R6): Shaded | A | N | R | M, at the top of the Materials tab; hovering a map shows an eye.
 export function ShadingModeControl({ value, onChange }: { value: ShadingMode; onChange: (mode: ShadingMode) => void }): React.JSX.Element {
-  return <SegmentedControl label="Shading mode" options={SHADING_OPTIONS} value={value} onChange={onChange} />;
+  return <SegmentedControl tutorial="shading-mode" label="Shading mode" options={SHADING_OPTIONS} value={value} onChange={onChange} />;
 }

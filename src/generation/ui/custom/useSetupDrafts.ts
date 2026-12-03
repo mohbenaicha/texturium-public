@@ -2,6 +2,10 @@ import { useState } from 'react';
 import type { CustomPlanRecord, SheetSettings } from '../../custom/planTypes';
 
 export type SetupTab = 'simple' | 'custom';
+/** app/tutorial R4: what the tour asks the setup overlay to open: its Custom tab. */
+export const REVEAL_SETUP_CUSTOM = 'setup-custom';
+/** app/tutorial R9: and camera placement, which it always leaves by Cancel. */
+export const REVEAL_SETUP_PLACEMENT = 'setup-placement';
 
 interface DraftsSnapshot {
   tab: SetupTab; // the visible one

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadModel } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
+import { useRevealOnTour } from '../tutorial';
 import { Button, Icon } from '../ui-kit';
+import { REVEAL_NEW_PROJECT } from './tutorial/revealIds';
 import { loadModelAsset } from '../viewport/loadModelAsset';
 import { importModelFlow } from './importModelFlow';
 import { NewProjectDialog } from './NewProjectDialog';
@@ -21,6 +23,7 @@ export function NewProjectButton({ store, importFlow = importModelFlow, large = 
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useRevealOnTour(REVEAL_NEW_PROJECT, { open: () => setOpen(true), close: () => setOpen(false) }); // the welcome's New project
 
   useEffect(() => {
     mounted.current = true;
@@ -46,7 +49,7 @@ export function NewProjectButton({ store, importFlow = importModelFlow, large = 
 
   return (
     <>
-      <Button variant="primary" size={large ? 'large' : 'default'} icon={<Icon name="plus" size={26} />} title="New project" onClick={() => setOpen(true)}>
+      <Button variant="primary" size={large ? 'large' : 'default'} tutorial="projects-new" icon={<Icon name="plus" size={26} />} title="New project" onClick={() => setOpen(true)}>
         New project
       </Button>
       {open && (

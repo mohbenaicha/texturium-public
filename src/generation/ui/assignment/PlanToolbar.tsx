@@ -76,7 +76,7 @@ export function PlanToolbar<Plan>({ presets, activePreset, chosenSetup, presetsE
         <h3>Settings</h3>
         <IconButton label="Save setup" icon={<Icon name="save" />} disabled={saveBlockedReason !== null} {...(saveBlockedReason === null ? {} : { disabledReason: saveBlockedReason })} onClick={() => setNaming(true)} />
       </div>
-      <span className="setup-toolbar__preset">
+      <span className="setup-toolbar__preset" data-tutorial="setup-presets">
         <Select label="Layout preset" title="A saved arrangement of which views go on which images." options={options} value={value} onChange={choose} opensUp />
         {chosenSetup !== null && <IconButton label="Delete setup" icon={<Icon name="trash" />} onClick={() => onDelete(chosenSetup)} />}
       </span>

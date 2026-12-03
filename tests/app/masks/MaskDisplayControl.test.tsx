@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MaskDisplayControl, SET_OPEN_REASON } from '../../../src/app/masks/MaskDisplayControl';
+import { closeReveal, isRevealReady, openReveal } from '../../../src/tutorial';
 
 afterEach(cleanup);
 
@@ -20,6 +21,25 @@ const setup = (patch: Partial<Props> = {}) => {
 };
 const button = () => screen.getByRole('button', { name: 'Material Masks' }) as HTMLButtonElement;
 const popover = () => screen.queryByRole('dialog', { name: 'Mask display' });
+
+describe('app/tutorial the Mask display popover in the tour (R4, R6)', () => {
+  it('TestR4_the_tour_opens_and_closes_the_popover_and_changes_nothing', () => {
+    const { props } = setup();
+    expect(isRevealReady('mask-display')).toBe(false);
+    act(() => void openReveal('mask-display'));
+    expect(popover()).toBeTruthy();
+    expect(isRevealReady('mask-display')).toBe(true);
+    act(() => void closeReveal('mask-display'));
+    expect(popover()).toBeNull();
+    expect(props.onOverlayChange).not.toHaveBeenCalled();
+  });
+
+  it('TestR6_the_popover_is_not_ready_while_the_labels_cannot_be_read', () => {
+    setup({ hasLabels: false });
+    act(() => void openReveal('mask-display'));
+    expect(isRevealReady('mask-display')).toBe(false);
+  });
+});
 
 describe('mask-mode R17 R18 the Material Masks button and its popover', () => {
   it('mask-mode R17 a click opens the Mask display popover with the overlay switch, the opacity slider and the controls; a second click closes it', async () => {

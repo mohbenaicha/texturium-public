@@ -6,7 +6,10 @@ import { Button, Icon } from '../ui-kit';
 import { ProjectListView } from '../projects/ui/ProjectListView';
 import { NewProjectButton } from './NewProjectButton';
 import { ProjectView } from './ProjectView';
-import { RouteSwitch, exportEnvironments, useDesktopPickers } from '../shell';
+import { importProjectZip } from '../projects/zip/importProjectZip';
+import { RouteSwitch, exportEnvironments, useDesktopPickers, useEnvKeysOffered } from '../shell';
+import { ProjectionTutorial } from './tutorial/ProjectionTutorial';
+import { TutorialListButton } from './tutorial/TutorialButtons';
 import { projectHash, settingsHash } from './router';
 import { ProjectSettingsView } from './settings/ProjectSettingsView';
 import type { StartupDecision } from './startup';
@@ -28,7 +31,16 @@ export function App({ store, initial }: AppProps): React.JSX.Element {
   const pickers = useDesktopPickers();
   const exporter = useMemo(() => createProjectListExporter(store, exportEnvironments(pickers)), [store, pickers]);
 
+  const envKeysOffered = useEnvKeysOffered();
+
   return (
+    <ProjectionTutorial
+      store={store}
+      onList={route.view === 'list'}
+      importDemo={(zip) => importProjectZip(store, zip, () => undefined)}
+      onDemoImported={() => setListVersion((version) => version + 1)}
+      envKeysOffered={envKeysOffered}
+    >
     <RouteSwitch
       route={route}
       views={{
@@ -48,15 +60,19 @@ export function App({ store, initial }: AppProps): React.JSX.Element {
             exporter={exporter}
             status={<ImportProjectStatus state={projectImport} />}
             headerActions={
-              <Button
-                icon={<Icon name="gear" size={26} />}
-                title="Settings"
-                onClick={() => {
-                  window.location.hash = settingsHash('api-keys');
-                }}
-              >
-                Settings
-              </Button>
+              <>
+                <TutorialListButton />
+                <Button
+                  tutorial="projects-settings"
+                  icon={<Icon name="gear" size={26} />}
+                  title="Settings"
+                  onClick={() => {
+                    window.location.hash = settingsHash('api-keys');
+                  }}
+                >
+                  Settings
+                </Button>
+              </>
             }
             notice={notice === null ? null : NOTICE_TEXT[notice]}
             onDismissNotice={dismissNotice}
@@ -66,5 +82,6 @@ export function App({ store, initial }: AppProps): React.JSX.Element {
         settings: (section) => <ProjectSettingsView store={store} section={section} projectImport={projectImport} />,
       }}
     />
+    </ProjectionTutorial>
   );
 }

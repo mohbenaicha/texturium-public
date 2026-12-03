@@ -24,7 +24,7 @@ export function MaskSwatchGrid({ rows, palette, selected, onSelect, onHighlight,
   return (
     <>
       <p className="mask-swatches__hint">{hint}</p>
-      <div className="mask-swatches" style={{ '--mask-swatch-columns': COLUMNS } as CSSProperties}>
+      <div className="mask-swatches" data-tutorial="masks-swatches" style={{ '--mask-swatch-columns': COLUMNS } as CSSProperties}>
         {rows.map((row) => (
           <Tooltip key={row.label} heading={row.name} text={row.description}>
             <button

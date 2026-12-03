@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seedSampleProjects, type SampleSeedPorts } from '@mat/samples/seedSampleProjects';
+import { seedSampleProjects, type SampleSeedPorts } from '@shared/shell/samples/seedSampleProjects';
 
 const NAMES = ['Corrugated-Metal', 'Fungal-Bark', 'Rocky-Desert', 'Rotting-Wood'];
 

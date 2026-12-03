@@ -200,7 +200,7 @@ export function AssignmentOverlay({ labels, items, header, rowLead, rowExtra, it
         </div>
         <div className="setup-main" data-testid="setup-main">
         <div className="setup-overlay__body">
-          <div className="setup-overlay__grid" data-testid="sheet-grid">
+          <div className="setup-overlay__grid" data-testid="sheet-grid" data-tutorial="setup-sheets">
             {cards.map((card, index) => (
               <ImageCard
                 key={index}
@@ -237,7 +237,7 @@ export function AssignmentOverlay({ labels, items, header, rowLead, rowExtra, it
             {aux}
           </div>
         </div>
-        <div className="setup-overlay__footer">
+        <div className="setup-overlay__footer" data-tutorial="setup-confirm">
           {problem !== null && <p className="setup-overlay__problem" role="status" aria-label="Why Confirm is off">{problem}</p>}
           <span className="setup-overlay__decision">
             <Button variant="ghost" onClick={onCancel}>Cancel</Button>

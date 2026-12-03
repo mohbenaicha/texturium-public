@@ -17,6 +17,7 @@ const ports = (patch: Partial<SetupOverlayProps['userViews']> = {}): SetupOverla
   picturesOf: (cameras) => ({ snapshots: cameras.map(() => new Blob(['p'])), trims: cameras.map(() => ({ x: 0, y: 0, w: 1, h: 1 })), problem: null }),
   onShow: vi.fn(),
   onPlace: vi.fn(async () => []),
+  onCancelPlace: vi.fn(),
   ...patch,
 });
 

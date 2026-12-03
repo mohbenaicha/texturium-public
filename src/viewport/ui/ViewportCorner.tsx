@@ -45,7 +45,7 @@ export function ViewportCorner({
   return (
     <div className="viewport-corner">
       {showAxisGizmo && <AxisGizmo quaternion={quaternion} onSelectAxis={viewport.snapToAxis} />}
-      <div className="viewport-corner__buttons" data-testid="viewport-corner-buttons">
+      <div className="viewport-corner__buttons" data-testid="viewport-corner-buttons" data-tutorial="viewport-tools">
         <Popover open={settingsOpen} onClose={() => onSettingsOpenChange(false)} label="Viewport settings" trigger={gear}>
           {settingsPanel}
         </Popover>

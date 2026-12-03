@@ -18,5 +18,5 @@ export function ChannelToggle({ value, availability, onChange, disabled = false 
     const { label, hint } = CHANNEL_PROFILES[channel];
     return { value: channel, label, disabled: !state.enabled, hint: state.enabled ? hint : (state.reason ?? hint) };
   });
-  return <SegmentedControl label="Channel" hint="Which material map to generate." options={options} value={value} onChange={onChange} disabled={disabled} />;
+  return <SegmentedControl tutorial="generate-channel" label="Channel" hint="Which material map to generate." options={options} value={value} onChange={onChange} disabled={disabled} />;
 }

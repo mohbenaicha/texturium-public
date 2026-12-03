@@ -23,7 +23,7 @@ const NOT_READY = 'The views are still being measured.';
 // Custom R51: with the sheet included, a Preview atlas button beside the checkbox.
 export function AuxSheetCard({ aux, preview, fields, onIncludedChange, onSettings, onPreviewAtlas, previewing = false, previewMessage = null }: AuxSheetCardProps): React.JSX.Element {
   return (
-    <section className="setup-card setup-card--aux" role="group" aria-label="Auxiliary image">
+    <section className="setup-card setup-card--aux" data-tutorial="setup-aux" role="group" aria-label="Auxiliary image">
       <div className="setup-card__aux-head">
         <Tooltip heading="Auxiliary cameras" text={HINT}>
           <label className="setup-card__include">

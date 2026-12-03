@@ -30,7 +30,7 @@ export function ProjectionsTab({ session, store = modeStore, layers }: Projectio
   const snapshot = useSessionSnapshot(session);
   const previews = useWeightPreview(session);
   return (
-    <div className="projections-tab">
+    <div className="projections-tab" data-tutorial="layer-cards">
       <ul className="projections-tab__grid">
         {LAYER_NAMES.map((canonical, layer) =>
           snapshot.enabledLayers[layer] === false ? null : (

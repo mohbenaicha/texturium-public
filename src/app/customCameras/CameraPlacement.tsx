@@ -93,11 +93,11 @@ export function CameraPlacement({ viewport, bounds, refuse, room, picture, onDon
 
   return (
     <div className="camera-placement" role="region" aria-label="Camera placement" ref={region}>
-      <div className="camera-placement__guide" data-testid="camera-guide" style={{ width: GUIDE_WIDTH }} />
+      <div className="camera-placement__guide" data-testid="camera-guide" data-tutorial="camera-guide" style={{ width: GUIDE_WIDTH }} />
       <div className="camera-placement__dock">
         <div className="camera-placement__bar">
           <TakenSnapshotStrip taken={taken} onRemove={(key) => setTaken((current) => current.filter((snapshot) => snapshot.key !== key))} />
-          <div className="camera-placement__actions">
+          <div className="camera-placement__actions" data-tutorial="camera-actions">
             {full && <span>Six cameras at most</span>}
             <span className="camera-placement__reason" role="status">{reason}</span>
             <span className="camera-placement__cancel">

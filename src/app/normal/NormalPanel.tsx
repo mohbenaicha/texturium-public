@@ -33,7 +33,7 @@ export function NormalPanel({ state, preview, encodePng }: NormalPanelProps): Re
 
   const status = statusOf(state);
   return (
-    <section className="normal-panel" aria-label="Normal map">
+    <section className="normal-panel" data-tutorial="normal-panel" aria-label="Normal map">
       <h3 className="normal-panel__title">Normal map</h3>
       <div className="normal-panel__preview">
         <Tooltip heading="Normal map" text="Click to enlarge.">

@@ -47,7 +47,7 @@ export function SavedSetsList({ rows, disabledReason, enterError, onEnter, onDel
   };
 
   return (
-    <div className="saved-sets">
+    <div className="saved-sets" data-tutorial="saved-sets">
       {enterError !== null && <p role="alert" className="saved-sets__error">{enterError}</p>}
       {disabledReason !== null && <p className="saved-sets__hint">{disabledReason}</p>}
       {rows.length === 0 && <p className="saved-sets__hint">No projection sets yet. Use Generate.</p>}

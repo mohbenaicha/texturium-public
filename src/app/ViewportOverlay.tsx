@@ -64,6 +64,7 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
           <>
             <IconButton
               testId="viewport-edit-mesh"
+              tutorial="viewport-edit-mesh"
               label="Edit mesh"
               icon={<Icon name="edit-mesh" />}
               pressed={meshEdit.running !== null}

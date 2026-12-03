@@ -122,6 +122,13 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
     }
   };
 
+  const finishPlacing = (cameras: UserCameraRecord[]): void => {
+    if (placed === null) return;
+    placed.drawing.abort();
+    setPlaced(null);
+    placed.done(cameras);
+  };
+
   return (
     <>
       <SetupOverlay
@@ -136,6 +143,7 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
           },
           onShow: showPlan,
           onPlace: (room) => new Promise((resolve) => setPlaced({ room, done: resolve, drawing: new AbortController() })),
+          onCancelPlace: () => finishPlacing([]),
         }}
         catalog={catalog}
         hasKey={hasKey}
@@ -161,11 +169,7 @@ export function SetupOverlayHost({ viewport, engineModel, onClose, capture = cap
           refuse={refuseCamera}
           room={placed.room}
           picture={(camera) => pictureOf(camera, placed.drawing.signal)}
-          onDone={(cameras) => {
-            placed.drawing.abort();
-            setPlaced(null);
-            placed.done(cameras);
-          }}
+          onDone={finishPlacing}
         />
       )}
     </>

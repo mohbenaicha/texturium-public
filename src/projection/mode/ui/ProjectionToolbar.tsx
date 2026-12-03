@@ -141,24 +141,30 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
     <>
       {locked && <div className="projection-toolbar__blocker" data-testid="projection-blocker" />}
       <div className="projection-toolbar" role="toolbar" aria-label="Projection tools">
-        <div className="projection-toolbar__row">
+        <div className="projection-toolbar__row" data-tutorial="blend-mode">
           <span className="projection-toolbar__label">Blend mode</span>
           <ModeIndicator mode={mode} onChange={() => state.toggleMode()} disabled={locked} />
           {wording.badge !== null && <span className="projection-toolbar__badge">{wording.badge}</span>}
         </div>
         <OperationToggle mode={mode} operation={operation} kind={snapshot.kind} onSelect={(next) => state.selectOperation(next)} disabled={!editable} />
         {/* R6: Layer mode keeps this space (the same rows, unseen and out of reach), so the toolbar does not change height when the mode does. */}
-        <div className="projection-toolbar__sliders" {...(mode === 'brush' ? {} : { 'data-placeholder': '', 'aria-hidden': true, inert: true })}>
+        <div className="projection-toolbar__sliders" data-tutorial="brush-sliders" {...(mode === 'brush' ? {} : { 'data-placeholder': '', 'aria-hidden': true, inert: true })}>
           <BrushSliders brush={brush} kind={snapshot.kind} onChange={(patch) => state.setBrush(patch)} disabled={!editable || mode !== 'brush'} />
         </div>
-        {wording.hasMaskOpacity && <MaskOpacitySlider opacity={snapshot.maskOpacity} hasUnderlay={snapshot.underlay} onChange={changeMaskOpacity} disabled={!editable} />}
-        {/* R38: the same place, a different value per mode; keyed so a drag in one never carries into the other. */}
-        {mode === 'brush' ? (
-          <MaxAngleSlider key="brush" appliesTo="brush" degrees={brush.maxAngleDeg} onChange={(maxAngleDeg) => state.setBrush({ maxAngleDeg })} disabled={!editable} />
-        ) : (
-          <MaxAngleSlider key="set" appliesTo="set" degrees={snapshot.maxAngleDeg} onChange={changeMaxAngle} disabled={!editable} />
+        {wording.hasMaskOpacity && (
+          <div data-tutorial="mask-opacity">
+            <MaskOpacitySlider opacity={snapshot.maskOpacity} hasUnderlay={snapshot.underlay} onChange={changeMaskOpacity} disabled={!editable} />
+          </div>
         )}
-        <Toggle label="Debug view" hint="Colours each projection layer so you can see which one covers where." checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} dense />
+        {/* R38: the same place, a different value per mode; keyed so a drag in one never carries into the other. */}
+        <div data-tutorial="max-angle">
+          {mode === 'brush' ? (
+            <MaxAngleSlider key="brush" appliesTo="brush" degrees={brush.maxAngleDeg} onChange={(maxAngleDeg) => state.setBrush({ maxAngleDeg })} disabled={!editable} />
+          ) : (
+            <MaxAngleSlider key="set" appliesTo="set" degrees={snapshot.maxAngleDeg} onChange={changeMaxAngle} disabled={!editable} />
+          )}
+        </div>
+        <Toggle tutorial="blend-switches" label="Debug view"hint="Colours each projection layer so you can see which one covers where." checked={snapshot.debugOn} onChange={changeDebug} disabled={!editable} dense />
         <Toggle
           label={wording.existingLabel}
           hint={snapshot.debugOn ? DEBUG_ON_HINT : snapshot.existingAvailable ? wording.existingShownHint : wording.existingMissingHint}
@@ -168,7 +174,7 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
           dense
         />
         <Toggle label="Fill gaps" hint={wording.fillGapsHint} checked={fillGaps} onChange={setFillGaps} disabled={!editable} dense />
-        <div className="projection-toolbar__actions">
+        <div className="projection-toolbar__actions" data-tutorial="blend-finish">
           <Button disabled={!editable} onClick={() => setResetOpen(true)}>
             Reset
           </Button>

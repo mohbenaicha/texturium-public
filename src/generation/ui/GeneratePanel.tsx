@@ -146,14 +146,14 @@ export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, o
       <div className="generate-panel__locked" inert={setupLocked}>
         <Tabs
           label="Generate panel"
-          tabs={[{ value: 'generate', label: 'Generate' }, { value: 'debug', label: 'Debug', icon: 'bug', iconOnly: true }]}
+          tabs={[{ value: 'generate', label: 'Generate' }, { value: 'debug', label: 'Debug', icon: 'bug', iconOnly: true, tutorial: 'generate-debug' }]}
           value={tab}
           onChange={setTab}
         />
       </div>
       <div className="generate-panel__page" role="tabpanel" aria-label="Generate fields" hidden={tab !== 'generate'}>
         <div className="generate-panel__locked" inert={setupLocked}>
-          {fields.prompt && <label className="generate-panel__field">
+          {fields.prompt && <label className="generate-panel__field" data-tutorial="generate-prompt">
             {fields.masks
               ? <Tooltip heading="Describe the materials" text="Added to the request that asks a model to list the materials of the object, for example which parts are metal or wood."><span className="generate-panel__label">Describe the materials (optional)</span></Tooltip>
               : <Tooltip heading="Prompt" text="Describes the texture the image model should paint."><span className="generate-panel__label">Prompt</span></Tooltip>}
@@ -190,11 +190,11 @@ export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, o
           )}
           <ChannelToggle value={state.channel} availability={channelAvailability} onChange={state.setChannel} disabled={state.status === 'running'} />
           {(state.mode === 'standard' || !CHANNEL_PROFILES[state.channel].followsMode) && (
-            <>
+            <div className="generate-panel__model" data-tutorial="generate-model">
               <ModelSelect catalog={state.catalog} hasKey={state.hasKey} provider={state.provider} modelId={state.modelId} today={today} onSelect={state.selectModel} />
               <ResolutionSelect options={options.resolutions} experimental={model?.experimentalResolutions ?? []} value={state.resolutionKey} onChange={state.setResolution} />
               <QualitySelect levels={options.qualityLevels} value={state.quality} onChange={state.setQuality} />
-            </>
+            </div>
           )}
           {fields.detail && <DetailSlider value={state.normalDetail} onChange={state.setNormalDetail} />}
         </div>

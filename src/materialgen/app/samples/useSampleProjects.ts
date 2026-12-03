@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { importMaterialZip, type MaterialImportTarget, type MaterialProjectStore } from '@mat/storage';
 import { BUNDLED_SAMPLES } from '@mat/samples/bundledSamples';
-import { seedSampleProjects, type SampleSource } from '@mat/samples/seedSampleProjects';
+import { seedSampleProjects, type SampleSource } from '@shared/shell';
 import { APP_ID } from '../appIdentity';
 import { estimateFreeBytes } from '../project/estimateFreeBytes';
 

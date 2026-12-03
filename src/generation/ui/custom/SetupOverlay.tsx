@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Provider } from '../../../keys';
+import { useRevealOnTour } from '../../../tutorial';
 import { Button, Icon, Tabs } from '../../../ui-kit';
 import { listPlanCameras } from '../../custom/planCameras';
 import { addSheet, addUserCamera, applySettingsToAll, assignCamera, describePlanProblem, removeSheet, removeUserCamera, reorderSheets, setAuxIncluded, unassignCamera, updateSheetSettings } from '../../custom/planEditing';
@@ -19,13 +20,14 @@ import { CameraThumb } from './CameraThumb';
 import { SheetPreviewCanvas } from './SheetPreviewCanvas';
 import { SheetSettingsFields } from './SheetSettingsFields';
 import { useAuxPreview } from './useAuxPreview';
-import { useSetupDrafts, type SetupTab } from './useSetupDrafts';
+import { REVEAL_SETUP_CUSTOM, REVEAL_SETUP_PLACEMENT, useSetupDrafts, type SetupTab } from './useSetupDrafts';
 
 /** custom-cameras R17, R19: what the overlay needs from the app for the person's own cameras. */
 export interface UserViewPorts {
   picturesOf: (cameras: UserCameraRecord[]) => { snapshots: Blob[] | null; trims: SnapshotTrim[] | null; problem: string | null }; // of exactly these cameras; both null while they are rendered
   onShow: (cameras: UserCameraRecord[] | null, withAux: boolean) => void; // the visible tab's cameras (null on Simple) and whether its plan wants auxiliary views (R27), whenever either changes
   onPlace: (room: number) => Promise<UserCameraRecord[]>; // the person places up to `room` cameras (custom-cameras R28); none when they cancel
+  onCancelPlace: () => void; // ends a placement under way as its Cancel does (app/tutorial R9)
 }
 
 export interface SetupOverlayProps {
@@ -56,9 +58,9 @@ const PRESETS: readonly { id: PresetName; label: string }[] = [
 ];
 
 const FALLBACK_SETTINGS: SheetSettings = { provider: 'openai', modelId: '', resolutionKey: '1K', quality: null };
-const SETUP_TABS: { value: SetupTab; label: string }[] = [
+const SETUP_TABS: { value: SetupTab; label: string; tutorial?: string }[] = [
   { value: 'simple', label: 'Simple' },
-  { value: 'custom', label: 'Custom' },
+  { value: 'custom', label: 'Custom', tutorial: 'setup-tab-custom' },
 ];
 const NO_CAMERA_REASON = 'Add a snapshot first.'; // custom-cameras R15
 
@@ -72,6 +74,8 @@ export function SetupOverlay({ activePlan, snapshots, trims, previewsOf, catalog
   const { tab, plan, showTab, editPlan, openPlan } = useSetupDrafts(activePlan, presetModel === null ? { sheets: [], aux: null } : buildPresetPlan('default', presetModel), defaults);
   const [syncSettings, setSyncSettings] = useState(true); // R5: on at first
   const [placing, setPlacing] = useState(false);
+  useRevealOnTour(REVEAL_SETUP_CUSTOM, { open: () => showTab('custom'), close: () => showTab('simple'), isReady: () => tab === 'custom' });
+  useRevealOnTour(REVEAL_SETUP_PLACEMENT, { open: () => void placeCameras(), close: () => userViews.onCancelPlace() });
   const auxPreview = useAuxPreview(onPreviewAux, placing ? null : plan);
   const fields = { catalog, hasKey, maxTextureSize, today };
 
@@ -123,7 +127,7 @@ export function SetupOverlay({ activePlan, snapshots, trims, previewsOf, catalog
   }, [placing]);
   const full = (cameras?.length ?? 0) >= MAX_USER_CAMERAS;
   const addSnapshot = cameras === null ? undefined : (
-    <div className="setup-add-snapshot" ref={addSlot}>
+    <div className="setup-add-snapshot" data-tutorial="setup-add" ref={addSlot}>
       <Button icon={<Icon name="plus" />} disabled={full} onClick={() => void placeCameras()}>Add snapshot</Button>
       {full && <span>Six cameras at most</span>}
     </div>
@@ -161,7 +165,7 @@ export function SetupOverlay({ activePlan, snapshots, trims, previewsOf, catalog
       suspended={placing} // custom-cameras R17: the viewport is the person's meanwhile
       itemsKey={shownKey} // custom-cameras R16
       labels={{ region: 'Custom generation setup', row: 'Snapshots', emptyDrop: 'Drop a perspective here', ...(busy ? { busy: 'Taking snapshots' } : {}) }}
-      header={<Tabs label="Camera setup" tabs={SETUP_TABS} value={tab} onChange={showTab} />}
+      header={<Tabs tutorial="setup-tabs" label="Camera setup" tabs={SETUP_TABS} value={tab} onChange={showTab} />}
       rowLead={addSnapshot}
       items={items}
       cards={cards}

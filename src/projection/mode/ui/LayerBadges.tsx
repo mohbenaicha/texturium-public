@@ -34,7 +34,7 @@ export function LayerBadges({ session, handle, viewDirections, names, store = mo
   const near = nearestLayers({ orbitViewDirection: cameraDirection, viewDirections, enabledLayers });
   const off = disabled || phase !== 'ready';
   return (
-    <div className="layer-badges">
+    <div className="layer-badges" data-tutorial="layer-badges">
       {LAYER_NAMES.map((canonical, layer) => {
         const name = names?.[layer] ?? canonical;
         const noImage = enabledLayers[layer] === false;

@@ -7,6 +7,8 @@ import { generateStore, type CustomPlanRecord, type UserCameraRecord } from '../
 import { KNOWN_MODELS } from '../../../src/generation/catalog/knownModels';
 import type { LoadedModel } from '../../../src/projection/engine';
 import { createCameraRig, type Projection } from '../../../src/viewport/cameraRig';
+import { REVEAL_SETUP_PLACEMENT } from '../../../src/generation/ui/custom/useSetupDrafts';
+import { closeReveal, openReveal } from '../../../src/tutorial';
 
 const settings = { provider: 'openai' as const, modelId: 'gpt-image-2.5-sunburst', resolutionKey: '1K' as const, quality: 'low' as const };
 const camera: UserCameraRecord = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
@@ -50,6 +52,19 @@ beforeEach(() => {
   });
 });
 afterEach(cleanup);
+
+describe('SetupOverlayHost placement in the tour (app/tutorial R9)', () => {
+  it('TestR9_the_tour_opens_placement_and_leaves_it_without_keeping_a_snapshot', async () => {
+    mount();
+    await ready();
+    await act(async () => void openReveal(REVEAL_SETUP_PLACEMENT));
+    expect(screen.getByRole('region', { name: 'Camera placement' })).toBeTruthy();
+    await press('Add');
+    await act(async () => void closeReveal(REVEAL_SETUP_PLACEMENT));
+    expect(screen.queryByRole('region', { name: 'Camera placement' })).toBeNull();
+    expect(rowNames()).toEqual(['Camera 1']);
+  });
+});
 
 describe('SetupOverlayHost user cameras (custom-cameras R17, R19, R20, R25)', () => {
   it('custom-cameras R19 R20 a plan with user cameras has its pictures rendered from them', async () => {

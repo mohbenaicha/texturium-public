@@ -17,13 +17,13 @@ interface GenerateActionRowProps {
 // Custom is on, the Exit custom setup X. The row wraps, so the icon buttons drop to a second row before the first button's text would be clipped.
 export function GenerateActionRow({ generateButton, running, runStep, onCancel, customGear, customOn, onSetUpCustom, onExitCustom }: GenerateActionRowProps): React.JSX.Element {
   return (
-    <div className="generate-panel__actions">
+    <div className="generate-panel__actions" data-tutorial="generate-button">
       {running && runStep !== null ? (
         <div className="generate-button">
           <Button variant="danger" onClick={onCancel}>{runStep === 'generate' ? 'Cancel (may still be billed)' : 'Cancel'}</Button>
         </div>
       ) : generateButton}
-      {customGear && <IconButton label="Custom setup" icon={<Icon name="gear" />} disabled={running} onClick={onSetUpCustom} />}
+      {customGear && <IconButton tutorial="generate-custom" label="Custom setup"icon={<Icon name="gear" />} disabled={running} onClick={onSetUpCustom} />}
       {customGear && customOn && <IconButton label="Exit custom setup" icon={<Icon name="close" />} disabled={running} onClick={onExitCustom} />}
     </div>
   );

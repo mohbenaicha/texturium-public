@@ -26,7 +26,7 @@ interface ItemRowProps {
 /** Custom R3, R54: the items in order, each with its name and marks over its picture. One is dragged onto a card; the row is also where an assigned item is dropped to unassign it. A click or Space picks one up for the keyboard path. */
 export function ItemRow({ label, busy, items, assigned, assignedNote, picked, lead, extra, onPick, onUnassign, onRemove, onDragStart, onDrop, onDragEnter, onDragLeave, targeted, onKeyDown, onKeyUp }: ItemRowProps): React.JSX.Element {
   return (
-    <div className="setup-snapshots" role="group" aria-label={label} data-target={targeted ? 'true' : 'false'} onDragEnter={onDragEnter} onDragOver={(event) => event.preventDefault()} onDragLeave={onDragLeave} onDrop={onDrop}>
+    <div className="setup-snapshots" data-tutorial="setup-items" role="group" aria-label={label} data-target={targeted ? 'true' : 'false'} onDragEnter={onDragEnter} onDragOver={(event) => event.preventDefault()} onDragLeave={onDragLeave} onDrop={onDrop}>
       {lead}
       {items.map((item) => {
         const pickButton = (

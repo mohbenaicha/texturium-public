@@ -21,13 +21,13 @@ export function AppShell({ topBar, left, viewport, right, locked = false, rightL
       <div className="app-shell__top" data-testid="shell-top" inert={locked}>
         {topBar}
       </div>
-      <div className="app-shell__left" data-testid="shell-left" inert={locked}>
+      <div className="app-shell__left" data-testid="shell-left" data-tutorial="work-left" inert={locked}>
         {left}
       </div>
-      <main className="app-shell__viewport" data-testid="shell-viewport">
+      <main className="app-shell__viewport" data-testid="shell-viewport" data-tutorial="work-viewport">
         {viewport}
       </main>
-      <div className="app-shell__right" data-testid="shell-right" inert={rightLocked}>
+      <div className="app-shell__right" data-testid="shell-right" data-tutorial="work-right"inert={rightLocked}>
         {right}
       </div>
       {(['left', 'right'] as const).map((side) => (

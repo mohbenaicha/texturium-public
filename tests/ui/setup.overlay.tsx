@@ -57,6 +57,7 @@ function Page(): React.JSX.Element {
           picturesOf: (list) => ({ snapshots: snapshots?.slice(0, list.length) ?? null, trims: TRIMS.slice(0, list.length), problem: null }),
           onShow: () => undefined,
           onPlace: async () => [camera],
+          onCancelPlace: () => undefined,
         }}
         snapshots={snapshots}
         trims={TRIMS}

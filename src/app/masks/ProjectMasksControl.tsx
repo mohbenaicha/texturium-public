@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BaseMaterialTable } from '../../materialMasks';
 import { loadBaseMaterials } from '../../materialMasks/table/loadBaseMaterials';
-import { MasksPanel, type RowLabels } from '../../materialMasks/ui';
+import { MasksPanel, type PanelRevealHandlers, type RowLabels } from '../../materialMasks/ui';
+import { useRevealOnTour } from '../../tutorial';
+import { REVEAL_MASK_SELECT } from '../tutorial/revealIds';
 import { MaskDisplayControl, SET_OPEN_REASON } from './MaskDisplayControl';
 import type { MasksUi } from './useMasksController';
 
@@ -30,6 +32,8 @@ export function ProjectMasksControl({ masks, hasRecord, setOpen, canWrite }: Pro
       cancelled = true;
     };
   }, []);
+  const panelReveal = useRef<PanelRevealHandlers | null>(null);
+  useRevealOnTour(REVEAL_MASK_SELECT, { open: () => panelReveal.current?.open(), close: () => panelReveal.current?.close() }); // the first swatch, for its properties block
   if (!hasRecord && state === null) return null;
   const message = state?.message ?? controller.message();
   return (
@@ -42,6 +46,7 @@ export function ProjectMasksControl({ masks, hasRecord, setOpen, canWrite }: Pro
       lockedReason={setOpen ? SET_OPEN_REASON : null}
       controls={
         <MasksPanel
+          revealRef={panelReveal}
           record={state?.record.core ?? null}
           table={table}
           tableProblem={tableProblem}

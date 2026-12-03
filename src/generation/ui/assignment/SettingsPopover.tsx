@@ -34,6 +34,7 @@ export function SettingsPopover({ name, summary, children }: SettingsPopoverProp
   return (
     <div
       className="setup-settings"
+      data-tutorial="setup-settings"
       ref={region}
       onPointerEnter={() => {
         hovered.current = true;
