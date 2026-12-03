@@ -2,6 +2,7 @@ import type { RunError } from '../../generation';
 import type { createSession, EngineError, ExistingLabelsInput, LoadedModel, ProjectionSession, SetImages } from '../../projection/engine';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
+import type { TextureSize } from '../../textureSize/textureSize';
 import { runErrorFromEngine, runErrorFromStore } from '../generateRunErrors';
 import type { StartImage } from './buildAlbedoStart';
 import { setKindStepsOf } from './setKindSteps';
@@ -15,6 +16,7 @@ export interface EnterSetDeps {
   decodeImage: (blob: Blob) => Promise<ImageBitmap>;
   /** Engine R56: an albedo set's start (the albedo in force on every material, at the set's bake size); null when there is none. Optional: without it the start stays unset. */
   readAlbedoStart?: (sizePx: number) => Promise<StartImage | null>;
+  textureSizePx?: TextureSize; // projects R18: the size the start is built at; absent reads as 2048
   /** Engine R57: a mask set's existing masks for the Existing masks view; null when there are none. */
   readExistingLabels?: () => Promise<ExistingLabelsInput | null>;
   waitForPaint: () => Promise<void>; // viewport-layout R35: the projecting overlay is on screen before the engine blocks the page
@@ -43,7 +45,7 @@ function stockSetImages(projectId: string, set: SavedSetRecord, deps: EnterSetDe
 }
 
 // Engine R56, R57: the resident start of an albedo set, or the existing labels of a mask set. A read that fails leaves it unset: the set still opens.
-export type StartHandoverDeps = Pick<EnterSetDeps, 'renderer' | 'readAlbedoStart' | 'readExistingLabels'>;
+export type StartHandoverDeps = Pick<EnterSetDeps, 'renderer' | 'readAlbedoStart' | 'readExistingLabels' | 'textureSizePx'>;
 
 // Every way a set opens goes through here (a set from the list, a set Generate just made), so no session can bake without its start.
 export async function handStartToSession(set: SavedSetRecord, session: ProjectionSession, deps: StartHandoverDeps): Promise<void> {

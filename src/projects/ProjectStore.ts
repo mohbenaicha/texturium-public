@@ -9,6 +9,7 @@ import type { ProjectRecordStore } from './contract/ProjectRecordStore';
 import type { PictureChannel, PictureOrigin } from './records/pictureRecords';
 import type { GenerateSettingsRecord, ProjectRecord } from './records/projectRecords';
 import type { SavedSetRecord } from './records/savedSetRecord';
+import type { TextureSize } from '../textureSize/textureSize';
 import type { SharedProjectStore } from './SharedProjectStore';
 import type { StoreError, StoreResult } from './storeError';
 
@@ -17,6 +18,7 @@ export interface NewProjectInput {
   mesh: MeshRecord;
   model: Blob; // the GLB: the only copy of the model's own textures
   generate: GenerateSettingsRecord;
+  textureSizePx?: TextureSize; // projects R18
 }
 
 /** A material a picture is applied to, as the app listed it when the model was loaded. */

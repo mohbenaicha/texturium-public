@@ -10,8 +10,8 @@ import { dilateIslandBorders } from './dilateIslandBorders';
 import { keepRendererState } from './keepRendererState';
 import { createLiveBlendMaterial, setLayerValue } from './liveBlendMaterial';
 
-const MIN_BAKE_SIZE_PX =1024;
-const MAX_BAKE_SIZE_PX =4096;
+const MIN_BAKE_SIZE_PX = 512;
+const MAX_BAKE_SIZE_PX = 8192;
 
 // The finished bake: sRGB-encoded RGBA bytes, row 0 is v = 0 (the order a GL readback and a three.js DataTexture use).
 export interface BakeResult {

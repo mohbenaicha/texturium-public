@@ -77,6 +77,7 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
         slots: [],
         generate: input.generate,
         setIds: [],
+        ...(input.textureSizePx === undefined ? {} : { textureSizePx: input.textureSizePx }),
       };
       // File first, record last: a project is listed only once everything it points to is stored.
       const written = await blobs.put(id, MODEL_BLOB_KEY, input.model);
@@ -117,6 +118,8 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
         else next.thumbnailKey = stored.thumbnailKey;
         if (stored.originalModelBlobKey === undefined) delete next.originalModelBlobKey;
         else next.originalModelBlobKey = stored.originalModelBlobKey;
+        if (stored.textureSizePx === undefined) delete next.textureSizePx; // projects R18: set only at creation and by an unwrap
+        else next.textureSizePx = stored.textureSizePx;
         await tx.put('projects', next);
       }),
 
@@ -134,6 +137,7 @@ export function createProjectOperations(context: StoreContext): ProjectMethods {
           mesh: model.mesh,
           slots: model.slots === 'keep' ? stored.slots : [], // the pictures were made for the old UVs (textures R19); they stay as Previously generated
           updatedAt: timestampOf(context),
+          ...(model.textureSizePx === undefined ? {} : { textureSizePx: model.textureSizePx }),
         };
         if (originalKey === undefined) delete next.originalModelBlobKey;
         else next.originalModelBlobKey = originalKey;

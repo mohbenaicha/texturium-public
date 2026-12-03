@@ -4,6 +4,7 @@ import type { NormalRecipeRecord } from './normalRecipeRecord';
 import type { PictureRecord, SlotRecord } from './pictureRecords';
 import type { ProjectMasksRecord } from './projectMasksRecord';
 import type { StoredProvider } from './storedProviders';
+import type { TextureSize } from '../../textureSize/textureSize';
 
 // The version of the set and settings records. The project record has its own, below: it moved to 2 with pictures and slots (specs/app/textures).
 export const CURRENT_SCHEMA_VERSION = 1;
@@ -54,6 +55,7 @@ export interface ProjectRecord {
   pictures: PictureRecord[]; // generated pictures, oldest first
   slots: SlotRecord[]; // overrides only
   generate: GenerateSettingsRecord;
+  textureSizePx?: TextureSize; // projects R18; absent reads as 2048. Store-owned like mesh.
   masks?: ProjectMasksRecord; // the project's one set of material masks; absent until a mask set is baked
   normalRecipes?: NormalRecipeRecord[]; // one per generated normal picture that has a recipe; absent until the first one (normal-reauthor R19)
   setIds: string[]; // newest last

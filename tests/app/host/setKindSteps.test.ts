@@ -34,6 +34,15 @@ describe('SET_KIND_STEPS (mode R31, mask-mode R1, R9, R25)', () => {
     expect(deps.store.loadProject).not.toHaveBeenCalled();
   });
 
+  it('projects R18 an albedo start is read at the project texture size, within the renderer maximum', async () => {
+    const readAlbedoStart = vi.fn(async () => null);
+    const session = { setStart: vi.fn() } as never;
+    const renderer = { capabilities: { maxTextureSize: 4096 } } as never;
+    await SET_KIND_STEPS.albedo.handStart(ALBEDO, session, { renderer, readAlbedoStart, textureSizePx: 512 });
+    await SET_KIND_STEPS.albedo.handStart(ALBEDO, session, { renderer, readAlbedoStart, textureSizePx: 8192 });
+    expect(readAlbedoStart.mock.calls).toEqual([[512], [4096]]);
+  });
+
   it('mask-mode R9 a mask entry releases the underlay it read only when asked to', async () => {
     const bitmap = { close: vi.fn() };
     const project = { pictures: [{ id: 'a', channel: 'albedo', blobKey: 'pictures/a.png' }], slots: [{ materialIndex: 0, materialName: 'm', channel: 'albedo', pictureId: 'a' }] };

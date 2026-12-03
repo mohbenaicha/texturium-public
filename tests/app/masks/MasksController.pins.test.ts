@@ -90,14 +90,14 @@ const settled = async <T>(answer: Promise<T>): Promise<T> => {
 };
 
 describe('MasksController Bake (mask-mode R11, R14)', () => {
-  it('mask-mode R11 a set baked at 1024 into a record of 2048 keeps 2048, and the record is written once, after both pictures', async () => {
+  it('mask-mode R11 a set baked at 1024 into a record of 2048 makes it 1024, and the record is written once, after both pictures', async () => {
     const h = harness();
     expect(await h.controller.bake(bakeInput(2048))).toEqual({ ok: true, value: undefined });
     h.store.saveMasks.mockClear();
     h.log.length = 0;
     expect(await h.controller.bake(bakeInput(1024, PLAN, 'set-2'))).toEqual({ ok: true, value: undefined });
-    expect(h.controller.state()!.record.size).toBe(2048);
-    expect(h.controller.state()!.labels).toHaveLength(2048 * 2048);
+    expect(h.controller.state()!.record.size).toBe(1024);
+    expect(h.controller.state()!.labels).toHaveLength(1024 * 1024);
     expect(h.store.saveMasks).toHaveBeenCalledTimes(1);
     expect(h.log).toEqual(['picture pic-rough', 'picture pic-metal', 'saveMasks']);
   });

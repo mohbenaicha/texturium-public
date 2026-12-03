@@ -48,6 +48,7 @@ export interface AuxBaseResources {
 
 interface AuxBaseOptions {
   sizePx?: number; // T, default 2048
+  ledgerName?: string; // default 'aux base'; a second base beside the resident one takes its own name
 }
 
 const FLAGS_LEDGER_NAME = 'aux flags (transient)';
@@ -102,7 +103,8 @@ export async function accumulateAuxBase(
     minFilter: NearestFilter,
     magFilter: NearestFilter,
   });
-  ledger.track('aux base', { width: sizePx, height: sizePx, format: 'RGBA16F' });
+  const ledgerName = options.ledgerName ?? 'aux base';
+  ledger.track(ledgerName, { width: sizePx, height: sizePx, format: 'RGBA16F' });
   ledger.track(FLAGS_LEDGER_NAME, { width: sizePx, height: sizePx, format: 'RGBA8' });
 
   const stage = createUvStage(geometry);
@@ -221,7 +223,7 @@ export async function accumulateAuxBase(
 
   if (failure) {
     accumulation.dispose();
-    ledger.untrack('aux base');
+    ledger.untrack(ledgerName);
     return failure;
   }
   return {
@@ -232,7 +234,7 @@ export async function accumulateAuxBase(
       views,
       dispose() {
         accumulation.dispose();
-        ledger.untrack('aux base');
+        ledger.untrack(ledgerName);
       },
     },
   };

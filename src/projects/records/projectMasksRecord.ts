@@ -6,7 +6,7 @@ import { MIN_MASK_COMPONENTS, readComponentId } from './maskPlanRecord';
 export interface ProjectMasksRecord {
   setId: string; // the latest mask set baked into it (it may no longer exist)
   albedoPictureId: string | null; // the albedo the latest bake was painted from (copied from the set's plan; null: the model's own albedo): the stale check and the colour mixin use it
-  size: number; // side of the labels file, 1024 to 4096
+  size: number; // side of the labels file, 512 to 8192
   labelsBlobKey: string; // masks/<id>.png
   roughPictureId: string | null; // owned pictures; null when the user deleted one
   metalPictureId: string | null;
@@ -15,8 +15,8 @@ export interface ProjectMasksRecord {
   createdAt: number;
 }
 
-export const MIN_MASKS_SIZE = 1024;
-export const MAX_MASKS_SIZE = 4096;
+export const MIN_MASKS_SIZE = 512;
+export const MAX_MASKS_SIZE = 8192;
 export const MASKS_PREFIX = 'masks/';
 
 export const masksBlobKey = (labelsId: string): string => `${MASKS_PREFIX}${labelsId}.png`;
@@ -31,7 +31,7 @@ function readComponentIds(value: unknown, path: string, setId: string, rows: num
   return ids;
 }
 
-/** Strict: a bad field, a size outside 1024..4096, a key outside `masks/`, rows outside 2..32, a palette that is not the record palette's first N entries, or ids that do not match the rows is a FieldProblem. */
+/** Strict: a bad field, a size outside 512..8192, a key outside `masks/`, rows outside 2..32, a palette that is not the record palette's first N entries, or ids that do not match the rows is a FieldProblem. */
 export function readProjectMasks(value: unknown, path: string): ProjectMasksRecord {
   const raw = readObject(value, path);
   const size = readCount(raw['size'], `${path}.size`, MIN_MASKS_SIZE);

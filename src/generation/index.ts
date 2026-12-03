@@ -10,6 +10,7 @@ export { makeImagePreview } from './makeImagePreview';
 export { scaleImageToMaxSide } from './imageScaling/scaleImageToMaxSide';
 export { runLogStore, type RunLogActions, type RunLogRecord, type RunLogSheet, type RunLogState } from './runLogStore';
 export type { UvOptions } from './ui/UvOptionsDialog';
+export { TextureSizeSelect } from './ui/TextureSizeSelect';
 export { chooseQualityLevel, optionsForModel } from './catalog/optionsForModel';
 export { listAtlasSizes } from './catalog/atlasSizes';
 export type { AtlasRender } from './atlasRender';

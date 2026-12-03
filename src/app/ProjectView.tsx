@@ -5,6 +5,7 @@ import { meshEditSaveStore } from '../meshEdit/apply/saveState';
 import { useMasksPackagePrompt } from '../materialMasks/ui';
 import { loadModel } from '../projection/engine';
 import type { ProjectStore } from '../projects/ProjectStore';
+import { readTextureSizeOf } from '../textureSize/textureSize';
 import { AppShell, rememberOpenProject, usePanelWidths, useProjectLock, useStorageWarning } from '../shell';
 import { ViewportCanvas, type Viewport } from '../viewport';
 import { shortcutSetFor } from './shortcutSetFor';
@@ -61,7 +62,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   const engine = useEngineModel({ store, project: shownProject, loadModel });
   const taskRunning = useStore(generateStore, (state) => state.status === 'running' || state.unwrap.status === 'running');
   const masks = useMasksController({ store, projectId, viewport, project: shownProject, materials, engineModel: engine.model });
-  const host = useProjectionHost({ store, projectId, viewport, engineModel: engine.model, canWrite, taskRunning, reportFull: storage.reportFull, materials, masks: masks.controller, onPicturesChanged: () => void refreshProject() });
+  const host = useProjectionHost({ store, projectId, viewport, engineModel: engine.model, canWrite, taskRunning, reportFull: storage.reportFull, materials, masks: masks.controller, onPicturesChanged: () => void refreshProject(), textureSizePx: readTextureSizeOf(project) });
   const confirmReplace = useConfirmMasksReplace({ controller: masks.controller });
   const normal = useNormalReauthor({ store, projectId, viewport, project: shownProject, engineModel: engine.model, canWrite, projectionOpen: host.open !== null, taskRunning: taskRunning || host.busy, onSaved: () => void refreshProject() }); // a set being entered or left is a running task for the rows, as for the sets' own Enter (R2 row 5)
   const flushMasks = useCallback(async (): Promise<void> => {
@@ -147,7 +148,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
         <ProjectReveals shell={shell} host={host} setup={engine.model === null || !canWrite ? null : customSetup} normal={normal} />
         </>
       }
-      right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} {...(uvNotice === null ? {} : { uvNotice })} setupLocked={customSetup.open} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: customSetup.show })} storage={storage} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
+      right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} {...(uvNotice === null ? {} : { uvNotice })} setupLocked={customSetup.open} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: customSetup.show })} storage={storage} textureSizePx={readTextureSizeOf(project)} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
     />
   );
 }

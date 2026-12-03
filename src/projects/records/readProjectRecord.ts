@@ -5,13 +5,14 @@ import { readNormalRecipes } from './normalRecipeRecord';
 import { readPictures, readSlots, type PictureRecord } from './pictureRecords';
 import { readProjectMasks, type ProjectMasksRecord } from './projectMasksRecord';
 import { STORED_PROVIDERS } from './storedProviders';
+import { TEXTURE_SIZES } from '../../textureSize/textureSize';
 import { PROJECT_SCHEMA_VERSION, normalizeProjectName, type GenerateSettingsRecord, type ProjectRecord, type ReferenceImageRecord } from './projectRecords';
 
 function readUnwrap(value: unknown, path: string): UnwrapReport {
   const raw = readObject(value, path);
   const options = readObject(raw['options'], `${path}.options`);
   return {
-    options: { resolution: readChoice(options['resolution'], `${path}.options.resolution`, [1024, 2048, 4096] as const), paddingTexels: readCount(options['paddingTexels'], `${path}.options.paddingTexels`) },
+    options: { resolution: readChoice(options['resolution'], `${path}.options.resolution`, TEXTURE_SIZES), paddingTexels: readCount(options['paddingTexels'], `${path}.options.paddingTexels`) },
     vertsBefore: readCount(raw['vertsBefore'], `${path}.vertsBefore`),
     vertsAfter: readCount(raw['vertsAfter'], `${path}.vertsAfter`),
     ms: readDuration(raw['ms'], `${path}.ms`),
@@ -106,6 +107,8 @@ export function readProjectRecord(raw: RawRecord): ProjectRecord {
     generate: readGenerateSettings(raw['generate'], 'generate'),
     setIds: readList(raw['setIds'], 'setIds', readNonEmptyText),
   };
+  const textureSizePx = readOptional(raw['textureSizePx'], (present) => readChoice(present, 'textureSizePx', TEXTURE_SIZES));
+  if (textureSizePx !== undefined) record.textureSizePx = textureSizePx;
   const activeSetId = readOptional(raw['activeSetId'], (present) => readNonEmptyText(present, 'activeSetId'));
   if (activeSetId !== undefined) record.activeSetId = activeSetId;
   const originalModelBlobKey = readOptional(raw['originalModelBlobKey'], (present) => readBlobKey(present, 'originalModelBlobKey'));

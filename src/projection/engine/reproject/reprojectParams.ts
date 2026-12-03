@@ -12,6 +12,7 @@ export const REACH_CAP_FRACTION = 0.1; // Rmax = 10% of the map size (architectu
 export const AUX_VIEW_WEIGHT = 0.01; // R16: aux views enter the blend at this fixed weight (times cos^4)
 export const AUX_SKIP_COVERED_FRACTION = 0.99; // R17: skip an aux view when more than this share of its usable texels is covered
 export const AUX_BASE_SIZE_PX = 2048; // T, the side of the aux base (data-model)
+export const MAX_BAKE_AUX_SIZE_PX = 4096; // R30: the largest base built for one bake above T
 
 const REACH_STORAGE_MAX = 255; // a reach value is one byte
 const MAP_SIZE_SHARE = 0.4;

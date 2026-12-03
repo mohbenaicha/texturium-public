@@ -1,6 +1,7 @@
 import type { RunError } from '../../generation';
-import { atlasSidePx, type BakeResult, type createSession, type ProjectionSession, type ProjectionSetRecord } from '../../projection/engine';
+import { type BakeResult, type createSession, type ProjectionSession, type ProjectionSetRecord } from '../../projection/engine';
 import type { SavedSetRecord, SetKind } from '../../projects/records/savedSetRecord';
+import { DEFAULT_TEXTURE_SIZE } from '../../textureSize/textureSize';
 import { runErrorFromStore } from '../generateRunErrors';
 import { bakeMasksFlow } from '../masks/bakeMasksFlow';
 import type { StartImage } from './buildAlbedoStart';
@@ -66,11 +67,11 @@ async function saveBakeFlow(set: SavedSetRecord, bake: BakeResult, deps: LeaveDe
 const albedoSteps: SetKindSteps = {
   prepareEntry: async (_projectId, set) => ({ engineSet: set, sessionTail: [], releaseUnused: () => undefined }),
   // Engine R56: the resident start. A read that fails sets none.
-  async handStart(set, session, deps) {
+  async handStart(_set, session, deps) {
     if (deps.readAlbedoStart === undefined) return;
     let start: StartImage | null = null;
     try {
-      start = await deps.readAlbedoStart(computeBakeSizePx(Math.max(...set.atlases.map(atlasSidePx)), deps.renderer.capabilities.maxTextureSize));
+      start = await deps.readAlbedoStart(computeBakeSizePx(deps.textureSizePx ?? DEFAULT_TEXTURE_SIZE, deps.renderer.capabilities.maxTextureSize));
     } catch {
       start = null;
     }

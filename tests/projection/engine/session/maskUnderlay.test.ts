@@ -12,9 +12,9 @@ describe('createUnderlayTexture', () => {
     expect([texture.minFilter, texture.magFilter, texture.generateMipmaps, texture.flipY]).toEqual([LinearFilter, LinearFilter, false, false]);
   });
 
-  it('mask-mode R9 a picture larger than 4096 on a side is refused, so the opacity control stays off', () => {
-    expect(createUnderlayTexture(bitmap(4096, 4096), 16384)).not.toBeNull();
-    expect(createUnderlayTexture(bitmap(4097, 100), 16384)).toBeNull();
+  it('mask-mode R9 a picture larger than 8192 on a side is refused, so the opacity control stays off', () => {
+    expect(createUnderlayTexture(bitmap(8192, 8192), 16384)).not.toBeNull(); // projects R18: an 8K project's albedo
+    expect(createUnderlayTexture(bitmap(8193, 100), 16384)).toBeNull();
   });
 
   it('mask-mode R9 a picture larger than the GPU texture limit is refused', () => {

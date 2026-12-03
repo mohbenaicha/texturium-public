@@ -14,4 +14,5 @@ export async function createProjectFromModel(page: Page, file: PickedFile, proje
   const chooser = page.waitForEvent('filechooser');
   await dialog.getByRole('button', { name: 'Upload model' }).click();
   await (await chooser).setFiles(file);
+  await dialog.getByRole('button', { name: 'Create project' }).click(); // projects R18: the texture size step, left at its default
 }
