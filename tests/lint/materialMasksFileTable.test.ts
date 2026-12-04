@@ -8,7 +8,7 @@ const repoRoot = path.resolve(__dirname, '../..');
 const src = path.join(repoRoot, 'src');
 const ROOTS = ['materialMasks', 'workerJob'].map((name) => path.join(src, name));
 /** What src/materialMasks and src/workerJob may import by `@shared/<folder>` (material-masks-core R9). */
-const ALLOWED_SHARED = ['ui-kit', 'generation', 'materialMasks', 'workerJob'];
+const ALLOWED_SHARED = ['ui-kit', 'generation', 'materialMasks', 'workerJob', 'modelPackage'];
 
 interface TableRow { source: string; decision: string; target: string }
 

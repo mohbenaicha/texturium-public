@@ -50,6 +50,7 @@ const wiring = vi.hoisted(() => {
     generate: {} as Record<string, unknown>,
     exportState: { exporting: false, error: null as string | null },
     exportStart: vi.fn(async () => undefined),
+    bakeUpscale: { prepareBake: vi.fn(async () => null), chooseUpscale: vi.fn() },
     exportProjectArg: undefined as unknown,
     leave: { showProjectList: vi.fn(async () => undefined), showSettings: vi.fn(async () => undefined), leavingForList: false },
     normal: { panelOpen: false, flush: vi.fn(async () => undefined) },
@@ -65,20 +66,23 @@ const wiring = vi.hoisted(() => {
 
 vi.mock('../../src/generation', () => ({
   generateStore: wiring.generateStore,
-  GeneratePanel: (props: { marker?: string; projectId: string; onSetUpCustom?: () => void; setupLocked?: boolean }) => (
+  GeneratePanel: (props: { marker?: string; projectId: string; onSetUpCustom?: () => void; setupLocked?: boolean; onUpscaleChange?: (choice: '2x') => void }) => (
     <>
       <div data-testid="generate-panel" data-project-id={props.projectId} data-setup-locked={String(props.setupLocked === true)}>{props.marker}</div>
+      <button onClick={() => props.onUpscaleChange?.('2x')}>choose 2x</button>
       {props.onSetUpCustom && <button onClick={props.onSetUpCustom}>open custom setup</button>}
     </>
   ),
 }));
-vi.mock('../../src/app/generate/SetupOverlayHost', () => ({ SetupOverlayHost: () => <div data-testid="setup-overlay" /> }));
+vi.mock('../../src/app/host/useBakeUpscale', () => ({ useBakeUpscale: () => ({ ...wiring.bakeUpscale, dialog: <div data-testid="upscale-dialog" /> }) }));
+vi.mock('../../src/app/generate/SetupOverlayHost',() => ({ SetupOverlayHost: () => <div data-testid="setup-overlay" /> }));
 vi.mock('../../src/projection/engine', () => ({ checkUvOverlap: vi.fn(), loadModel: vi.fn() }));
 vi.mock('../../src/projection/mode', () => ({
-  ProjectionModeView: (props: { session: unknown; viewport: unknown; layers: unknown; bakeSizePx: number; inputLocked: boolean; confirmBake?: () => Promise<boolean>; onEdited: () => void; onExit: () => Promise<void>; onBake: (result: unknown) => Promise<void>; onError: (message: string) => void }) => (
+  ProjectionModeView: (props: { prepareBake?: () => Promise<unknown>; session: unknown;viewport: unknown; layers: unknown; bakeSizePx: number; inputLocked: boolean; confirmBake?: () => Promise<boolean>; onEdited: () => void; onExit: () => Promise<void>; onBake: (result: unknown) => Promise<void>; onError: (message: string) => void }) => (
     <div data-testid="mode-view">
       {`bake=${props.bakeSizePx} locked=${String(props.inputLocked)} session=${String(props.session === wiring.session)} viewport=${String(props.viewport === wiring.viewport)} layers=${String(props.layers === wiring.layerViews.layers)}`}
       <span data-testid="mode-confirm">{String(props.confirmBake !== undefined)}</span>
+      <button onClick={() => void props.prepareBake?.()}>mode prepare</button>
       <button onClick={props.onEdited}>mode edited</button>
       <button onClick={() => void props.onExit()}>mode exit</button>
       <button onClick={() => void props.onBake({ baked: true })}>mode bake</button>
@@ -327,6 +331,16 @@ describe('ProjectView', () => {
     expect(screen.queryByTestId('textures-tab')).toBeNull();
     expect(screen.getByTestId('projections-tab').textContent).toBe('session=true layers=true');
     expect(screen.queryByTestId('saved-sets')).toBeNull();
+  });
+
+  it('TestR5_upscale_the_choice_the_step_before_bake_and_its_dialog_are_wired', () => {
+    wiring.host = OPEN_HOST;
+    render(view());
+    fireEvent.click(button('choose 2x'));
+    expect(wiring.bakeUpscale.chooseUpscale).toHaveBeenCalledWith('2x');
+    fireEvent.click(button('mode prepare'));
+    expect(wiring.bakeUpscale.prepareBake).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('upscale-dialog')).toBeTruthy();
   });
 
   it('mask-mode R25 only a mask set that replaces the current masks asks "Replace the current material masks?" before a bake', () => {

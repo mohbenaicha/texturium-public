@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from 'zustand';
 import { generateStore } from '../generation';
-import type { LoadedModel } from '../projection/engine';
+import type { LoadedModel, SetImages } from '../projection/engine';
 import { ProjectionModeView } from '../projection/mode';
 import type { ProjectStore } from '../projects/ProjectStore';
 import { meshEditStore } from '../meshEdit/meshEditStore';
@@ -41,11 +41,12 @@ interface ViewportOverlayProps {
   hasMasksRecord: boolean; // the project has a masks record, so the Material Masks button is shown
   canWrite: boolean; // false while another tab holds the project: the masks can be seen, not changed
   confirmBake?: () => Promise<boolean>; // asked before a mask set's Bake replaces edited masks (mask-mode R13)
+  prepareBake?: () => Promise<{ images?: SetImages } | null>; // upscales the images before the bake when asked to (upscale R5)
   normal: Pick<NormalReauthorView, 'panelOpen' | 'state' | 'message' | 'session' | 'sharpenable'>; // the normal map tools (normal-reauthor R3)
 }
 
 // What is drawn over the viewport: the corner with the gear popover and the model's counts, the projection tools of the open set, the leave-failure message and, while something is loading (the model, UVs or a projection set being built), the loading overlay.
-export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount, engineModel, setupOpen, onSetupClose, loadMaskAlbedo, meshEdit, masks, hasMasksRecord, canWrite, confirmBake, normal }: ViewportOverlayProps): React.JSX.Element {
+export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked, modelLoading, triangleCount, vertexCount, engineModel, setupOpen, onSetupClose, loadMaskAlbedo, meshEdit, masks, hasMasksRecord, canWrite, confirmBake, prepareBake, normal }: ViewportOverlayProps): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { settings, change } = useViewportSettings(store, viewport);
   const unwrap = useStore(generateStore, (state) => state.unwrap);
@@ -90,6 +91,7 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
           onBake={async (result, hiddenTexels) => void (await host.leave('bake', result, hiddenTexels))}
           onError={host.reportModeError}
           {...(confirmBake === undefined ? {} : { confirmBake })}
+          {...(prepareBake === undefined ? {} : { prepareBake })}
           inputLocked={inputLocked}
         />
       )}

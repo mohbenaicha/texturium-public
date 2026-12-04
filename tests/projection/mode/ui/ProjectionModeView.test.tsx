@@ -372,6 +372,15 @@ describe('ProjectionModeView: after a rebuild or a bake', () => {
     expect(onBake).not.toHaveBeenCalled();
   });
 
+  it('TestR5_upscale_the_step_before_a_bake_is_the_toolbars', async () => {
+    const prepareBake = vi.fn(async () => null);
+    const session = createFakeProjectionSession();
+    render(<ProjectionModeView session={session} viewport={createFakeViewport()} layers={LAYERS} bakeSizePx={512} store={createModeStore()} onEdited={vi.fn()} onExit={vi.fn()} onBake={vi.fn()} onError={vi.fn()} prepareBake={prepareBake} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Bake' })));
+    expect(prepareBake).toHaveBeenCalledOnce();
+    expect(session.callsTo('bake')).toHaveLength(0);
+  });
+
   it('R2 Exit calls onExit once', async () => {
     const { button, onExit } = setup();
     await act(async () => void fireEvent.click(button('Exit')));

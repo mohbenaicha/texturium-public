@@ -33,7 +33,8 @@ export async function uploadCoreAtlas(
   maxSidePx = Number.POSITIVE_INFINITY,
   signal?: AbortSignal,
   palette?: ReadonlyArray<PaletteColours>, // given for a mask set (policy upload 'palette-snap', mask-mode R10); absent: the smooth path
-): Promise<Result<DataArrayTexture>> {
+  ledgerName = 'core atlas', // a second atlas beside the resident one takes its own name
+):Promise<Result<DataArrayTexture>> {
   const core = cameras.slice(0, CORE_LAYER_COUNT);
   const sizePx = computeLayerSidePx(core, atlases, source, maxSidePx);
   const snap = palette !== undefined;
@@ -76,6 +77,6 @@ export async function uploadCoreAtlas(
   texture.magFilter = snap ? NearestFilter : LinearFilter;
   releaseDataAfterUpload(texture);
   texture.needsUpdate = true;
-  ledger.track('core atlas', spec);
+  ledger.track(ledgerName, spec);
   return { ok: true, value: texture };
 }

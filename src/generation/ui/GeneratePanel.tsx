@@ -28,6 +28,8 @@ import { ReferenceStrip } from './ReferenceStrip';
 import { ResolutionSelect } from './ResolutionSelect';
 import { RunErrorBlock } from './RunErrorBlock';
 import { UnwrapStatusBlock } from './UnwrapStatusBlock';
+import { UpscaleSelect } from './UpscaleSelect';
+import type { UpscaleChoice } from '../upscaleChoice';
 import { UvOptionsDialog, type UvOptions } from './UvOptionsDialog';
 import './GeneratePanel.css';
 
@@ -45,6 +47,7 @@ interface GeneratePanelProps {
   onKeepWithout?: () => void; // Keep without image N in the error block (custom R29)
   uvNotice?: string; // shown in the Generate UV dialog (mesh edit R32)
   textureSizePx?: TextureSize; // the project's texture size, preselected in the Generate UV dialog (projects R18)
+  onUpscaleChange?: (choice: UpscaleChoice) => void; // the app takes the choice (upscale R4); without it the panel keeps it itself
   store?: StoreApi<GenerateState>;
   logStore?: StoreApi<RunLogState>;
   readImageFile?: (file: File) => Promise<ReferenceImage>;
@@ -66,7 +69,7 @@ const carriesFiles = (event: React.DragEvent): boolean => Array.from(event.dataT
 
 // R1, R23: the Generate panel: a Generate tab (prompt, references, channel, model, resolution, quality, Generate) and a Debug tab (the run log).
 // The handlers run the flows (G9, G10); this panel only shows state and reports clicks. Both tabs stay mounted so a visit to the other loses nothing.
-export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, onRetry, onPreviewAtlas, onSetUpCustom, setupLocked = false, onKeepWithout, uvNotice, textureSizePx, store = generateStore, logStore = runLogStore, readImageFile: readFile = readImageFile, today = new Date().toISOString().slice(0, 10) }: GeneratePanelProps): React.JSX.Element {
+export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, onRetry, onPreviewAtlas, onSetUpCustom, setupLocked = false, onKeepWithout, uvNotice, textureSizePx, onUpscaleChange, store = generateStore, logStore = runLogStore, readImageFile: readFile = readImageFile, today = new Date().toISOString().slice(0, 10) }: GeneratePanelProps): React.JSX.Element {
   const state = useStore(store);
   const records = useStore(logStore, (log) => log.records);
   const activeId = useStore(logStore, (log) => log.activeId);
@@ -143,6 +146,9 @@ export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, o
     else store.getState().setNotice(outcome.error);
   };
 
+  // Upscale R1: only an albedo bake upscales; the choice stands in standard and in Custom mode.
+  const upscaleSelect = state.channel === 'albedo' ? <UpscaleSelect value={state.upscale} disabled={state.status === 'running'} onChange={onUpscaleChange ?? state.setUpscale} /> : null;
+
   return (
     <section className="generate-panel" aria-label="Generate">
       <div className="generate-panel__locked" inert={setupLocked}>
@@ -191,13 +197,16 @@ export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, o
             />
           )}
           <ChannelToggle value={state.channel} availability={channelAvailability} onChange={state.setChannel} disabled={state.status === 'running'} />
-          {(state.mode === 'standard' || !CHANNEL_PROFILES[state.channel].followsMode) && (
+          {(state.mode === 'standard' || !CHANNEL_PROFILES[state.channel].followsMode) ? (
             <div className="generate-panel__model" data-tutorial="generate-model">
               <ModelSelect catalog={state.catalog} hasKey={state.hasKey} provider={state.provider} modelId={state.modelId} today={today} onSelect={state.selectModel} />
-              <ResolutionSelect options={options.resolutions} experimental={model?.experimentalResolutions ?? []} value={state.resolutionKey} onChange={state.setResolution} />
+              <div className="generate-panel__pair">
+                <ResolutionSelect options={options.resolutions} experimental={model?.experimentalResolutions ?? []} value={state.resolutionKey} onChange={state.setResolution} />
+                {upscaleSelect}
+              </div>
               <QualitySelect levels={options.qualityLevels} value={state.quality} onChange={state.setQuality} />
             </div>
-          )}
+          ) : upscaleSelect}
           {fields.detail && <DetailSlider value={state.normalDetail} onChange={state.setNormalDetail} />}
         </div>
         {fields.atlas && <AdditionalSettings

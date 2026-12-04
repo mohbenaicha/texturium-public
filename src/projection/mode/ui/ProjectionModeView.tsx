@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StoreApi } from 'zustand';
 import { Vector3 } from 'three';
-import type { BakeResult, EngineError } from '../../engine';
+import type { BakeResult, EngineError, SetImages } from '../../engine';
 import { createModePointer } from '../input/attachModePointer';
 import { applyEntryLayers } from '../input/applyEntryLayers';
 import { attachModeKeys } from '../input/handleModeKeys';
@@ -25,6 +25,7 @@ interface ProjectionModeViewProps {
   hiddenTexelsFor?: (sizePx: number) => Uint8Array | null; // the texels under hidden triangles at the bake's size (mesh edit R30)
   onBake: (result: BakeResult, hiddenTexels: Uint8Array | null) => Promise<void>;
   confirmBake?: () => Promise<boolean>; // asked before the bake starts (mask-mode R13)
+  prepareBake?: () => Promise<{ images?: SetImages } | null>; // the images to bake with, or null for no bake (upscale R5)
   onError: (error: EngineError) => void;
   inputLocked?: boolean; // the app is saving this set to leave for another view: nothing may edit meanwhile (R30)
   store?: StoreApi<ModeState>;
@@ -36,7 +37,7 @@ interface ProjectionModeViewProps {
  * with the keys, the pointer router and the display material attached while it is mounted. Mounting runs the entry step; unmounting closes any
  * open stroke. The app places it where the canvas is and shows `ProjectionsTab` beside it.
  */
-export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEdited, onExit, hiddenTexelsFor, onBake, confirmBake, onError, inputLocked = false, store = modeStore, clock = window }: ProjectionModeViewProps): React.JSX.Element {
+export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEdited, onExit, hiddenTexelsFor, onBake, confirmBake, prepareBake, onError, inputLocked = false, store = modeStore, clock = window }: ProjectionModeViewProps): React.JSX.Element {
   const { phase } = useSessionSnapshot(session);
   const [pending, setPending] = useState(0); // Exit or Bake handled by the app and not finished (R30)
   const blocked = phase === 'baking' || pending > 0 || inputLocked;
@@ -125,6 +126,7 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
         onBake={onBake}
         {...(hiddenTexelsFor === undefined ? {} : { hiddenTexelsFor })}
         {...(confirmBake === undefined ? {} : { confirmBake })}
+        {...(prepareBake === undefined ? {} : { prepareBake })}
         onError={onError}
         onBusyChange={changeBusy}
         locked={inputLocked}

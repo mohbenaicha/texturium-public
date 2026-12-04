@@ -8,6 +8,7 @@ import type { ProjectionSession } from '../../../../src/projection/engine/Projec
 import type { BakeOptions } from '../../../../src/projection/engine/reproject/bakeTexture';
 import type { SetImages } from '../../../../src/projection/engine/reproject/imageSource';
 import { createSession } from '../../../../src/projection/engine/session/createSession';
+import { ResidentGpuSet } from '../../../../src/projection/engine/session/residentGpuSet';
 import { createDefaultLayerValues } from '../../../../src/projection/engine/weights/layerValues';
 import { createCameraRecord, createFakeRenderer } from '../../../support/fakeRenderer';
 
@@ -355,6 +356,16 @@ describe('the order in which the display and the GPU set are freed and made agai
 
 describe('what a bake of the session starts from (engine R56)', () => {
   const START = new Uint8ClampedArray(4 * 4 * 4).map((_, k) => k);
+
+  it('TestR10_upscale_the_replacement_images_reach_the_resident_set', async () => {
+    const { session } = await enter('albedo');
+    const bake = vi.spyOn(ResidentGpuSet.prototype, 'bake').mockResolvedValue({ ok: true, value: {} } as never);
+    const images = { sizes: [], open: vi.fn() } as unknown as SetImages;
+    await session.bake({ sizePx: 4, images });
+    expect(bake.mock.calls[0]![3]).toMatchObject({ images });
+    bake.mockRestore();
+    session.dispose();
+  });
 
   it("engine R56 a bake at the start's own size is given the resident start itself", async () => {
     const { session } = await enter('albedo');

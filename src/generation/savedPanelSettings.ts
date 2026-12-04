@@ -7,6 +7,7 @@ import type { GenerateChannel } from './channels/describeChannelAvailability';
 import type { CustomPlanRecord } from './custom/planTypes';
 import type { GenerateMode, ReferenceImage } from './generateStore';
 import type { NormalDetail } from './normal/detailLevels';
+import type { UpscaleChoice } from './upscaleChoice';
 
 /** What the project saves of the panel (R22). */
 export interface SavedPanelSettings {
@@ -25,6 +26,7 @@ export interface SavedPanelSettings {
   // normal-map R1, R5: left out, the panel keeps what it has.
   channel?: GenerateChannel;
   normalDetail?: NormalDetail;
+  upscale?: UpscaleChoice; // upscale R2
 }
 
 // Typed by every field, optional ones too: a field added above without a line here does not type-check.
@@ -42,6 +44,7 @@ export const SAVED_KEYS: Record<keyof Required<SavedPanelSettings>, true> = {
   customPlan: true,
   channel: true,
   normalDetail: true,
+  upscale: true,
 };
 
 const savedKeys = Object.keys(SAVED_KEYS) as (keyof SavedPanelSettings)[];

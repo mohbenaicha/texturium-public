@@ -15,6 +15,7 @@ import type { CustomPlanRecord, NamedPlanRecord } from './custom/planTypes';
 import type { ProviderErrorCategory } from './providers/providerTypes';
 import { addToReferences, findReferenceLimitingModel, replaceInReferences, restoreInReferences } from './references/editReferences';
 import type { SavedPanelSettings } from './savedPanelSettings';
+import type { UpscaleChoice } from './upscaleChoice';
 
 export interface ReferenceImage {
   id: string;
@@ -79,6 +80,8 @@ export interface PanelSettingsSlice {
   atlasRender: AtlasRender; // how the atlas snapshots are drawn (R37); independent of everything else in the panel
   tileBorder: boolean; // a white border around every atlas tile (R40)
   quality: string | null;
+  upscale: UpscaleChoice; // upscale R1: used by Bake
+  setUpscale: (choice: UpscaleChoice) => void;
   mode: GenerateMode; // custom R1: Standard is the one-image flow, Custom the per-image plan
   customPlan: CustomPlanRecord | null; // the confirmed plan (R7); null until the first Confirm
   customSetups: NamedPlanRecord[]; // saved setups, oldest first (R6)
@@ -179,6 +182,8 @@ export function createGenerateStore() {
       atlasKey: DEFAULT_ATLAS_KEY,
       atlasRender: DEFAULT_ATLAS_RENDER,
       tileBorder: true,
+      upscale: 'none',
+      setUpscale: (upscale) => set({ upscale }),
       mode: 'standard',
       customPlan: null,
       customSetups: [],

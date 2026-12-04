@@ -46,6 +46,7 @@ export function recordFromPanelSettings(panel: SavedPanelSettings, stored: Gener
     mode: panel.mode ?? stored.mode,
     customPlan: panel.customPlan === undefined ? stored.customPlan : panel.customPlan,
     customSetups: stored.customSetups, // custom-cameras R7: app-wide, so the project keeps what it holds until it is opened (R6)
+    ...((panel.upscale ?? stored.upscale) === '2x' ? { upscale: '2x' as const } : {}), // upscale R2
   };
 }
 
@@ -74,6 +75,7 @@ export function panelSettingsFromRecord(record: GenerateSettingsRecord, readFile
     quality: record.quality,
     mode: record.mode,
     customPlan: record.customPlan,
+    upscale: record.upscale ?? 'none',
   };
   return { settings, missing };
 }

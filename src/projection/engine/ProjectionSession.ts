@@ -2,6 +2,7 @@ import type { ShaderMaterial, WebGLRenderer } from 'three';
 import { engineFailure, type EngineError, type Result } from './errors';
 import type { ProgressHooks } from './hooks';
 import type { BakeResult } from './reproject/bakeTexture';
+import type { SetImages } from './reproject/imageSource';
 import { setLayerValue } from './reproject/liveBlendMaterial';
 import { resolveMaxAngleDeg } from './reproject/maxAngle';
 import { BrushMapStore } from './session/brushMapStore';
@@ -28,6 +29,7 @@ interface BakeOptions {
   fill?: boolean; // R56: fill the visible texels no view reaches (R18); default false
   hiddenTexels?: Uint8Array | null; // R56: sizePx squared, 1 under a hidden triangle; never written, filled or dilated
   signal?: AbortSignal;
+  images?: SetImages; // upscale R10: the set's images made larger, read by this bake only
 }
 
 const OK: Result<void> = { ok: true, value: undefined };
@@ -293,7 +295,7 @@ export class ProjectionSession {
     try {
       const signal = options.signal ? AbortSignal.any([options.signal, this.stopBake.signal]) : this.stopBake.signal;
       const hooks: ProgressHooks = { onProgress: (update) => this.events.emitProgress(update), signal };
-      const baked = await this.gpuSet.bake(this.weights.values.v, options.sizePx, hooks, { ...(options.fill === undefined ? {} : { fill: options.fill }), ...(options.hiddenTexels === undefined ? {} : { hiddenTexels: options.hiddenTexels }) }, this.display.startAtSize(options.sizePx) ?? undefined);
+      const baked = await this.gpuSet.bake(this.weights.values.v, options.sizePx, hooks, { ...(options.fill === undefined ? {} : { fill: options.fill }), ...(options.hiddenTexels === undefined ? {} : { hiddenTexels: options.hiddenTexels }), ...(options.images === undefined ? {} : { images: options.images }) }, this.display.startAtSize(options.sizePx) ?? undefined);
       return this.lifecycle.is('disposed') ? this.abortedError() : baked;
     } catch (error) {
       return this.lifecycle.is('disposed') ? this.abortedError() : engineFailure('internal', 'The bake failed.', error);

@@ -13,6 +13,7 @@ import { describeSetLayers } from './host/describeSetLayers';
 import { setKindStepsOf } from './host/setKindSteps';
 import { useEngineModel } from './host/useEngineModel';
 import { createLayerPictureDeps, useLayerPictures } from './host/useLayerPictures';
+import { useBakeUpscale } from './host/useBakeUpscale';
 import { useGenerateWiring } from './host/useGenerateWiring';
 import { useMeshEditMode } from './meshEdit/useMeshEditMode';
 import { useConfirmMasksReplace } from './masks/useConfirmMasksReplace';
@@ -78,6 +79,7 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
   useOrphanSetFileSweep({ store, projectId, enabled: modelShown && canWrite });
   const masksPackage = useMasksPackagePrompt(); // mask-generation R5: asked before the first paid call of a mask run; its dialog is drawn with the viewport
   const generate = useGenerateWiring({ store, projectId, viewport, engineModel: engine.model, project: shownProject, materials, textures, onPicturesChanged: () => void refreshProject(), host, canWrite, reloadModel, reportFull: storage.reportFull, ensureMasksPackage: masksPackage.ensure, normalPanelOpen: normal.panelOpen });
+  const bakeUpscale = useBakeUpscale({ store, projectId, open: host.open }); // upscale R4, R5: its dialog is drawn with the viewport
   useEffect(() => {
     if (host.open !== null) setLeftTab('projections');
   }, [host.open, setLeftTab]);
@@ -139,16 +141,18 @@ export function ProjectView({ store, projectId }: { store: ProjectStore; project
               hasMasksRecord={project?.masks !== undefined || masks.state !== null}
               canWrite={canWrite}
               normal={normal}
+              prepareBake={bakeUpscale.prepareBake}
               {...(host.open !== null && setKindStepsOf(host.open.set).confirmsReplace(host.open.set) ? { confirmBake: confirmReplace.confirm } : {})}
             />
           )}
         />
         {masksPackage.dialog}
         {confirmReplace.dialog}
+        {bakeUpscale.dialog}
         <ProjectReveals shell={shell} host={host} setup={engine.model === null || !canWrite ? null : customSetup} normal={normal} />
         </>
       }
-      right={<ProjectRightPanel projectId={projectId} readOnly={lock === 'read-only'} generate={generate} {...(uvNotice === null ? {} : { uvNotice })} setupLocked={customSetup.open} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: customSetup.show })} storage={storage} textureSizePx={readTextureSizeOf(project)} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
+      right={<ProjectRightPanel onUpscaleChange={bakeUpscale.chooseUpscale} projectId={projectId}readOnly={lock === 'read-only'} generate={generate} {...(uvNotice === null ? {} : { uvNotice })} setupLocked={customSetup.open} {...(engine.model === null || !canWrite ? {} : { onSetUpCustom: customSetup.show })} storage={storage} textureSizePx={readTextureSizeOf(project)} hasProject={project !== null} projectExport={projectExport} exportDisabledReason={exportBlock} modelError={error} modeError={host.modeError} downloadError={modelDownload.message} />}
     />
   );
 }

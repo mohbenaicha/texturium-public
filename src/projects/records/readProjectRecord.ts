@@ -75,6 +75,7 @@ function readGenerateSettings(value: unknown, path: string): GenerateSettingsRec
     mode: raw['mode'] === undefined ? 'standard' : readChoice(raw['mode'], `${path}.mode`, ['standard', 'custom'] as const), // absent in projects saved before custom generation (custom R28)
     customPlan: raw['customPlan'] === undefined || raw['customPlan'] === null ? null : readCustomPlan(raw['customPlan'], `${path}.customPlan`),
     customSetups: raw['customSetups'] === undefined ? [] : readCustomSetups(raw['customSetups'], `${path}.customSetups`),
+    ...(raw['upscale'] === '2x' ? { upscale: '2x' as const } : {}), // upscale R2: anything else reads as none
   };
 }
 

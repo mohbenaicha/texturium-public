@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { StoreApi } from 'zustand';
-import type { BakeResult, EngineError, Result } from '../../engine';
+import type { BakeResult, EngineError, Result, SetImages } from '../../engine';
 import { Button, Spinner, Toggle } from '../../../ui-kit';
 import type { ModeSession } from '../modeSession';
 import { modeStore, type ModeState } from '../modeStore';
@@ -29,6 +29,8 @@ interface ProjectionToolbarProps {
   onBake: (result: BakeResult, hiddenTexels: Uint8Array | null) => Promise<void>;
   /** Asked before the bake starts (mask-mode R13: "Replace the current material masks?"); false leaves everything as it is. */
   confirmBake?: () => Promise<boolean>;
+  /** Run after Bake is confirmed (upscale R5, R9): the images to bake with, `{}` for the set's own, or null to bake nothing. */
+  prepareBake?: () => Promise<{ images?: SetImages } | null>;
   onError: (error: EngineError) => void;
   onBusyChange?: (busy: boolean) => void; // true from the click on Exit or Bake, false once the app has settled it (the view blocks input meanwhile)
   locked?: boolean; // the app is leaving for another view: every button is off, like during Exit
@@ -38,7 +40,7 @@ const DEBUG_ON_HINT = 'Turn off Debug view to see it.'; // the debug view replac
 const PROGRESS_FALLBACK = { rebuilding: 'Rebuilding graphics', baking: 'Baking' } as const;
 
 // R6-R8, R13, R14, R26, R28, R29: the floating toolbar, a column of compact rows at the bottom right of the free part of the viewport (layout in ProjectionToolbar.css).
-export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, hiddenTexelsFor, onBake, confirmBake, onError, onBusyChange, locked: appLocked = false }: ProjectionToolbarProps): React.JSX.Element {
+export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, hiddenTexelsFor, onBake, confirmBake, prepareBake, onError, onBusyChange, locked: appLocked = false }: ProjectionToolbarProps): React.JSX.Element {
   const mode = useModeSelector(store, (state) => state.mode);
   const operation = useModeSelector(store, (state) => state.operation);
   const brush = useModeSelector(store, (state) => state.brush);
@@ -104,8 +106,10 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
     setBaking(true);
     onBusyChange?.(true);
     try {
+      const prepared = prepareBake === undefined ? {} : await prepareBake();
+      if (prepared === null) return;
       const hiddenTexels = hiddenTexelsFor?.(bakeSizePx) ?? null;
-      const result = await session.bake({ sizePx: bakeSizePx, fill: fillGaps, hiddenTexels });
+      const result = await session.bake({ sizePx: bakeSizePx, fill: fillGaps, hiddenTexels, ...(prepared.images === undefined ? {} : { images: prepared.images }) });
       if (result.ok) await onBake(result.value, hiddenTexels);
       else onError(result.error);
     } finally {

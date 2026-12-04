@@ -41,6 +41,7 @@ export interface GenerateSettingsRecord {
   mode: 'standard' | 'custom'; // custom R28: absent in older projects, which read as standard
   customPlan: CustomPlanStoredRecord | null; // the confirmed plan; null until the first Confirm
   customSetups: NamedPlanStoredRecord[]; // saved setups, oldest first
+  upscale?: '2x'; // Bake upscales the returned images first (upscale R2); absent: it does not
 }
 
 export interface ProjectRecord {

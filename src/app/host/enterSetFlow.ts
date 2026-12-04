@@ -29,7 +29,7 @@ const storageFailure = (message: string): EnterOutcome => failure({ category: 's
 const unreadable = (message: string): { ok: false; error: EngineError } => ({ ok: false, error: { code: 'image-unreadable', message } });
 
 // Custom R21: the stored images of a set, opened one at a time when the engine asks; a missing or undecodable file is a failed open.
-function stockSetImages(projectId: string, set: SavedSetRecord, deps: EnterSetDeps): SetImages {
+export function stockSetImages(projectId: string, set: Pick<SavedSetRecord, 'images'>, deps: { store: Pick<ProjectStore, 'readBlob'>; decodeImage: EnterSetDeps['decodeImage'] }): SetImages {
   return {
     sizes: set.images.map((image) => ({ width: image.width, height: image.height })),
     async open(index) {

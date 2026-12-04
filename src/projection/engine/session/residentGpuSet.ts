@@ -3,11 +3,10 @@ import type { AllocationLedger } from '../budget/allocationLedger';
 import type { AtlasRecord, CameraRecord } from '../capture/captureTypes';
 import type { Result } from '../errors';
 import type { ProgressHooks } from '../hooks';
-import { accumulateAuxBase, type AuxBaseResources } from '../reproject/accumulateAuxBase';
 import { bakeTexture, type BakeResult } from '../reproject/bakeTexture';
-import { AUX_BASE_SIZE_PX, MAX_BAKE_AUX_SIZE_PX } from '../reproject/reprojectParams';
+import { buildBakeColour } from '../reproject/buildBakeColour';
 import type { CoreResources } from '../reproject/buildCoreResources';
-import type { ImageSource } from '../reproject/imageSource';
+import type { ImageSource, SetImages } from '../reproject/imageSource';
 import type { BrushMaps } from '../weights/brushMaps';
 import type { OverlapTable } from '../weights/overlapTable';
 import { releaseDrag, warmReleaseDrag, type LayerRect, type OpenDrag } from '../weights/releaseDrag';
@@ -90,24 +89,24 @@ export class ResidentGpuSet {
   // R30: the blend of the six layers (with their brushes and the aux base) written into a texture of sizePx.
   // Asynchronous so the session stays in `baking` across at least one await, as the contract has it.
   // R56: `start` is what a texel keeps when the bake does not write it, at the bake's size; without it the bake starts from opaque black.
-  async bake(layerValues: number[], sizePx: number, hooks: ProgressHooks, options: { fill?: boolean; hiddenTexels?: Uint8Array | null } = {}, start?: Uint8ClampedArray): Promise<Result<BakeResult>> {
+  // Upscale R10: `images` are the set's images made larger, which this bake reads in place of the stored ones.
+  async bake(layerValues: number[], sizePx: number, hooks: ProgressHooks, options: { fill?: boolean; hiddenTexels?: Uint8Array | null; images?: SetImages } = {}, start?: Uint8ClampedArray): Promise<Result<BakeResult>> {
     const { renderer, geometry, cameras, atlases, images, ledger } = this.inputs;
-    // R30: close-ups would be upscaled from the resident base in a larger bake, so one is built for this bake and freed after it.
-    const auxCameras = cameras.slice(6);
-    let large: AuxBaseResources | undefined;
-    if (sizePx > AUX_BASE_SIZE_PX && auxCameras.length > 0) {
-      const built = await accumulateAuxBase(renderer, geometry, this.current.core, auxCameras, atlases, images, ledger, { sizePx: Math.min(sizePx, MAX_BAKE_AUX_SIZE_PX), ledgerName: 'aux base (transient)' }, hooks);
-      if (!built.ok) return built;
-      large = built.value;
-    }
+    const colour = await buildBakeColour(
+      { renderer, geometry, cameras, atlases, images, ledger, core: this.current.core, residentAuxBase: this.current.aux.target.texture },
+      sizePx,
+      options.images,
+      hooks,
+    );
+    if (!colour.ok) return colour;
     try {
-      return await bakeTexture(renderer, geometry, this.current.core, (large ?? this.current.aux).target.texture, layerValues, sizePx, ledger, hooks, this.current.brush, this.inputs.policy, {
+      return await bakeTexture(renderer, geometry, colour.value.core, colour.value.auxBase, layerValues, sizePx, ledger, hooks, this.current.brush, this.inputs.policy, {
         ...(options.fill === undefined ? {} : { fill: options.fill }),
         ...(options.hiddenTexels === undefined ? {} : { hiddenTexels: options.hiddenTexels }),
         ...(start === undefined ? {} : { start }),
       });
     } finally {
-      large?.dispose();
+      colour.value.dispose();
     }
   }
 

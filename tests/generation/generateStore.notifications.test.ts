@@ -124,7 +124,7 @@ describe('generateStore: the members it starts with', () => {
       'normalDetail', 'normalPanelOpen', 'notice', 'prompt', 'provider', 'quality', 'readOnly', 'references', 'removeReference', 'replaceCurrentMasks', 'replaceReference', 'resolutionKey',
       'restoreReference', 'restoreSettings', 'saveCustomSetup', 'selectModel', 'setAtlasKey', 'setAtlasRender', 'setBusy', 'setCatalog', 'setChannel', 'setEnhancer', 'setEnhancerSnapshot',
       'setHasKey', 'setMaxTextureSize', 'setMode', 'setNormalDetail', 'setNotice', 'setOpen', 'setPrompt', 'setQuality', 'setReplaceCurrentMasks', 'setResolution', 'setSceneState', 'setStep',
-      'setTileBorder', 'setUnwrapProgress', 'sourceIsSquare', 'status', 'step', 'tileBorder', 'unwrap',
+      'setTileBorder', 'setUnwrapProgress', 'setUpscale', 'sourceIsSquare', 'status', 'step', 'tileBorder', 'unwrap', 'upscale',
     ]);
   });
 });
