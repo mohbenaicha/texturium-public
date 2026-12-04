@@ -12,6 +12,13 @@ const recipe = recipeForChannel('albedo');
 const sheet = { recipe, description: 'A robot.', referenceCount: 0, leadCameras: null, tiles: [{ camera: 0, centerX: 0.5, centerY: 0.5 }] };
 
 describe('view marks wording', () => {
+  it('R7 forbids only the strips and letters, and asks for the grid to be preserved', () => {
+    const note = describeViewMarks();
+    expect(note).toContain('The strips and letters are guides only: they must not appear in the result');
+    expect(note).toContain('The generated textures must project pixel by pixel onto the meshes. Preserve the grid and its measurements.');
+    expect(note).toContain('each mesh must stay proportional to it, covering exactly the same grid cells as in image 1. Never resize, rescale or move a mesh.');
+  });
+
   it('R7 names every side with its colour and letter, and forbids the marks in the result', () => {
     const note = describeViewMarks();
     for (const side of OBJECT_SIDES) expect(note).toContain(`${side.colourName} = ${side.name}`);
