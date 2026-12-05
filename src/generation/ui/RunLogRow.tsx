@@ -26,7 +26,7 @@ function RunLogBody({ record }: { record: RunLogRecord }): React.JSX.Element {
   // Custom R27: a custom row shows its snapshots and returned images as grids in place of the single atlas and image.
   const snapshots = record.sheets.flatMap((sheet) => (sheet.snapshot === null ? [] : [{ number: sheet.index + 1, label: sheet.label, blob: sheet.snapshot }]));
   const returned = record.sheets.flatMap((sheet) => (sheet.image === null ? [] : [{ number: sheet.index + 1, label: sheet.label, blob: sheet.image }]));
-  const { normal } = record; // normal-map R12: the picture sent is the upright sheet, the one returned the height map, then the normal map made; the settings are shown, there is no enhanced prompt
+  const { normal } = record; // normal-map R12: the picture sent is the layout sheet, the one returned the height map, then the normal map made; the settings are shown, there is no enhanced prompt
   const levelName = normal === undefined ? '' : (DETAIL_LEVELS.find((level) => level.level === normal.detail)?.name ?? '');
   return (
     <div className="run-log-row__body">
@@ -38,7 +38,7 @@ function RunLogBody({ record }: { record: RunLogRecord }): React.JSX.Element {
         </p>
       )}
       {record.masks !== undefined && <RunLogMaskPart masks={record.masks} />}
-      {record.atlas !== null && (normal === undefined ? <RunLogPicture blob={record.atlas} label="Atlas" alt="Atlas sent to the model" fileStem="atlas" /> : <RunLogPicture blob={record.atlas} label="Upright sheet sent" alt="Upright sheet sent to the model" fileStem="upright-sheet-sent" />)}
+      {record.atlas !== null && (normal === undefined ? <RunLogPicture blob={record.atlas} label="Atlas" alt="Atlas sent to the model" fileStem="atlas" /> : <RunLogPicture blob={record.atlas} label="Sheet sent" alt="Sheet sent to the model" fileStem="sheet-sent" />)}
       {snapshots.length > 0 && <RunLogPictureGrid title="Snapshots" fileStem="snapshot" cells={snapshots} />}
       {record.masks === undefined
         ? <div className="run-log-row__part"><Tooltip heading="Prompt" text="The text you wrote for this run."><span className="run-log-row__caption">Prompt</span></Tooltip><p className="run-log-row__text">{record.prompt}</p></div>

@@ -48,7 +48,7 @@ export interface NormalRunDeps {
   readModelAlbedo?: AlbedoReaders['readModelAlbedo']; // the model's own albedo of a material, when no picture overrides it (textures R25)
   signal: AbortSignal;
   report: (step: RunStep, fraction: number) => void;
-  onSourceRead: (png: Blob) => void; // the upright sheet about to be sent: the run log row keeps a preview of it (R12)
+  onSourceRead: (png: Blob) => void; // the layout sheet about to be sent: the run log row keeps a preview of it (R12)
   onImageReturned: (image: GeneratedImage) => void; // the height map the model returned, before it is checked (R12)
   onNormalMade: (png: Blob) => void; // the normal map built from it, before it is stored (R12)
 }
@@ -64,8 +64,8 @@ function pickSquareCanvas(canvases: CanvasRule | undefined, resolutionKey: Resol
 }
 
 /**
- * normal-map R7-R12, R15-R19: the islands of the albedo picture in force are turned upright on one sheet, one provider call turns the sheet into a height map,
- * the app derives the normals from it and puts them back in the albedo's layout, and the result is stored as a generated picture and applied to every material.
+ * normal-map R7-R12, R15, R21: the islands of the albedo picture in force are drawn where they are on one black sheet, one provider call turns the sheet into a
+ * height map, the app derives the normals from it in that same layout, and the result is stored as a generated picture and applied to every material.
  * Nothing is stored unless the answer was checked; a result that arrives after Cancel is dropped. Retry runs this again from the start.
  */
 export async function runNormalGenerate(inputs: NormalRunInputs, deps: NormalRunDeps): Promise<NormalOutcome> {
@@ -86,7 +86,7 @@ export async function runNormalGenerate(inputs: NormalRunInputs, deps: NormalRun
   const albedoPng = source.blob;
   if (deps.signal.aborted) return cancelled();
 
-  // R15-R17: the upright sheet. Refusals (no baked area, no fit) come back before any provider call.
+  // R15, R21: the layout sheet. Refusals (no baked area, layout outside the picture) come back before any provider call.
   let sheetPng: Blob;
   let sheet;
   try {
@@ -124,7 +124,7 @@ export async function runNormalGenerate(inputs: NormalRunInputs, deps: NormalRun
   if (deps.signal.aborted) return cancelled();
   if (!checked.ok) return checked;
 
-  // R18-R19: the height map to normals on the sheet, then back to the albedo's layout.
+  // R21, normal-height-edit R12: the islands' height, then the normals from it, both already in the albedo's layout.
   deps.report('derive', 0);
   // normal-height-edit R12: the returned height, in the albedo's layout, is the base the recipe keeps; the picture stored is the normal made from it at the default params.
   let basePng: Blob;

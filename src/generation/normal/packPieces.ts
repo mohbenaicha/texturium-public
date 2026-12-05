@@ -39,6 +39,7 @@ function tryScale(boxes: readonly PieceBox[], order: readonly number[], side: nu
 }
 
 /**
+ * @deprecated 2026-12-03: kept with the upright sheet; a run no longer packs islands (normal-map R21).
  * normal-map R17: rows filled left to right, tallest piece first, PIECE_GAP_PX between pieces and at the edges. One scale for all pieces,
  * the largest at most 1 (steps of SCALE_STEP down to MIN_SCALE) at which everything fits; null when none does.
  */

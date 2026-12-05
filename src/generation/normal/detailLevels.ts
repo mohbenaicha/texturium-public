@@ -6,7 +6,7 @@ export interface DetailLevel {
   sentence: string;
 }
 
-// normal-map R7, contracts.md: the common part comes first, joined to the level sentence by one blank line. It asks for a HEIGHT map of the upright sheet;
+// normal-map R7, contracts.md: the common part comes first, joined to the level sentence by one blank line. It asks for a HEIGHT map of the sheet sent (R21);
 // the app derives the normals from it (R18).
 export const NORMAL_COMMON_PROMPT =
   'The picture is a texture sheet: separate pieces of a 3D model laid flat on a black background. Make a greyscale HEIGHT map of it. Pure black is the lowest point, pure white is the highest point, and mid grey (128) is a flat surface at neutral height. Read the relief from the visible features, the way the real surface would stand out or sink in. Colour patterns are paint, not relief: stripes, checkers, stains and colour differences on a flat surface stay flat. Do not paint lighting or shadows. Keep every piece exactly where it is, with the same outline, size and rotation. Fill the empty background with flat mid grey. Output greyscale only, no colour, no text.';

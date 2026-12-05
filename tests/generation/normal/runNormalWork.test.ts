@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { handleNormalWork } from '../../../src/generation/normal/handleNormalWork';
 import { createNormalWork, type NormalWorkerLike } from '../../../src/generation/normal/runNormalWork';
-import { buildUprightSheet } from '../../../src/generation/normal/buildUprightSheet';
+import { buildLayoutSheet } from '../../../src/generation/normal/buildLayoutSheet';
 import type { PixelPicture } from '../../../src/generation/normal/uprightTypes';
 import { quadMesh, solidPicture } from './meshFixtures';
 
@@ -32,7 +32,7 @@ const flatHeight = (): PixelPicture => ({ side: 64, rgba: new Uint8ClampedArray(
 describe('runNormalWork', () => {
   it('normal-map R20 the worker answers the same as calling the pure functions directly', async () => {
     const work = createNormalWork(() => new FakeWorker());
-    const direct = buildUprightSheet(SOURCE, MESH);
+    const direct = buildLayoutSheet(SOURCE, MESH);
     const prepared = await work.prepare(SOURCE, MESH, new AbortController().signal);
     if (!direct.ok || !prepared.ok) throw new Error('expected sheets');
     expect(Array.from(prepared.value.picture.rgba)).toEqual(Array.from(direct.value.picture.rgba));
@@ -99,7 +99,7 @@ describe('runNormalWork', () => {
       post(message);
     };
     const work = createNormalWork(() => worker);
-    const built = buildUprightSheet(SOURCE, MESH);
+    const built = buildLayoutSheet(SOURCE, MESH);
     if (!built.ok) throw new Error('expected a sheet');
     await work.finish(flatHeight(), built.value, MESH, new AbortController().signal);
     const sent = posted[0]!;
@@ -113,7 +113,7 @@ describe('runNormalWork', () => {
     const worker = new FakeWorker();
     worker.postMessage = () => queueMicrotask(() => worker.onerror?.({ message: 'out of memory' }));
     const work = createNormalWork(() => worker);
-    await expect(work.finish(flatHeight(), (buildUprightSheet(SOURCE, MESH) as { ok: true; value: never }).value, MESH, new AbortController().signal)).rejects.toThrow('out of memory');
+    await expect(work.finish(flatHeight(), (buildLayoutSheet(SOURCE, MESH) as { ok: true; value: never }).value, MESH, new AbortController().signal)).rejects.toThrow('out of memory');
     expect(worker.terminated).toBe(true);
   });
 });

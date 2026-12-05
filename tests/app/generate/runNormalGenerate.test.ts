@@ -7,7 +7,7 @@ import { makeInputs, setupNormalRun, SOURCE, SOURCE_SIDE, TOO_MANY } from './nor
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('runNormalGenerate (normal-map R7 to R12)', () => {
-  it('normal-map R7 makes one provider call with the upright sheet as the only image, no references and the height prompt', async () => {
+  it('normal-map R7 makes one provider call with the layout sheet as the only image, no references and the height prompt', async () => {
     const run = setupNormalRun();
     const result = await runNormalGenerate(makeInputs({ detail: 3, quality: 'low' }), run.deps);
     expect(result.ok).toBe(true);
@@ -82,11 +82,11 @@ describe('runNormalGenerate (normal-map R7 to R12)', () => {
     expect(run.sent).toEqual([]);
   });
 
-  it('normal-map R17 islands that do not fit the sheet are refused with the exact message before any call', async () => {
+  it('normal-map R21 islands that overflow an upright sheet are no longer refused: the layout sheet is sent', async () => {
     const run = setupNormalRun({ mesh: TOO_MANY });
     const result = await runNormalGenerate(makeInputs(), run.deps);
-    expect(result).toEqual({ ok: false, error: { category: 'validation', retryable: false, message: 'The islands do not fit one sheet.' } });
-    expect(run.generate).not.toHaveBeenCalled();
+    expect(result.ok).toBe(true);
+    expect(run.generate).toHaveBeenCalledTimes(1);
   });
 
   it('normal-map R9 a file that cannot be read as an image stores nothing and fails with the returned-image message', async () => {
