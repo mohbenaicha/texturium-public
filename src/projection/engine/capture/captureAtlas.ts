@@ -16,7 +16,7 @@ const MIN_ATLAS_PX = 1024;
 const MAX_ATLAS_PX = 4096;
 const CORE_COUNT = 6;
 
-// R4, R9, R10, R45, R49: renders the grey snapshots of the chosen cameras (with `options.wireframe` also their triangle edges; with `options.look` that scene drawn instead), each trimmed to
+// R4, R9, R10, R45, R49: renders the snapshots of the chosen cameras in `options.style` (grey when omitted), each trimmed to
 // its silhouette and scaled up, into one square atlas PNG.
 export async function captureAtlas(
   renderer: WebGLRenderer,

@@ -200,11 +200,14 @@ const CASES: PassCase[] = [
     name: 'engine R10 renderGreySnapshots',
     run: ({ renderer, calls }) =>
       renderGreySnapshots(renderer, geometry(), [createCameraRecord('core-0')], [{ cameraIndex: 0, content: { x: 0, y: 0, w: 4, h: 4 }, cropRect: wholeSquare, trimRect: wholeSquare, window: wholeSquare, squarePx: 4 }], 4, {}, {
-        look: {
-          scene: new Scene(),
-          enter: () => {
-            calls.push('look entered');
-            return () => void calls.push('look left');
+        style: {
+          kind: 'look',
+          look: {
+            scene: new Scene(),
+            enter: () => {
+              calls.push('look entered');
+              return () => void calls.push('look left');
+            },
           },
         },
       }),

@@ -49,7 +49,7 @@ describe('previewMaskAtlas (mask-generation R23)', () => {
     expect((call[2] as { cameras: unknown[] }).cameras).toHaveLength(6);
     expect(call[3]).toBe(2048);
     expect(call[5]).toMatchObject({ background: MASK_ATLAS_BACKGROUND, tileBorder: false });
-    expect(call[5].albedo).toBeDefined();
+    expect(call[5].style.kind).toBe('albedo');
   });
 
   it('mask-generation R23 closes the decoded albedo afterwards, and calls no provider', async () => {

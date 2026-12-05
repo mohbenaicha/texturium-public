@@ -1,9 +1,10 @@
-import { BufferAttribute, BufferGeometry, Vector3, type WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, MeshBasicMaterial, Vector3, type Mesh, type Scene, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import { captureLabelledSheet, paintLabelBands, SHEET_LABELS } from '../../../../src/projection/engine/capture/captureLabelledSheet';
+import { MASK_ATLAS_BACKGROUND } from '../../../../src/projection/engine/capture/captureTypes';
 import { computeLabelledSheetLayout } from '../../../../src/projection/engine/capture/layout/labelledSheetLayout';
 import type { LoadedModel } from '../../../../src/projection/engine/model/modelTypes';
-import { createCameraRecord } from '../../../support/fakeRenderer';
+import { createCameraRecord, createFakeRenderer } from '../../../support/fakeRenderer';
 
 const renderer = { capabilities: { maxTextureSize: 8192 } } as unknown as WebGLRenderer;
 const bitmap = { width: 4, height: 4, close: () => undefined } as unknown as ImageBitmap;
@@ -59,6 +60,21 @@ describe('captureLabelledSheet (mask-generation R6)', () => {
     expect(!result.ok && result.error.code).toBe('internal');
     const labels = await captureLabelledSheet(renderer, modelWith('file'), bitmap, cameras, ['front'], { maxSidePx: 1024 });
     expect(!labels.ok && labels.error.code).toBe('internal');
+  });
+
+  it('mask-generation R6 the six views are drawn unlit from the albedo image on mid grey', async () => {
+    const drawn: Mesh[] = [];
+    const clears: number[] = [];
+    const { renderer: fake } = createFakeRenderer();
+    fake.capabilities = { maxTextureSize: 8192 } as typeof fake.capabilities;
+    fake.setClearColor = ((color: number) => void clears.push(color)) as typeof fake.setClearColor;
+    fake.render = ((scene: Scene) => void drawn.push(scene.children[0] as Mesh)) as typeof fake.render;
+    await captureLabelledSheet(fake, modelWith('file'), bitmap, cameras, SHEET_LABELS, { maxSidePx: 1024 }); // encoding fails here: no OffscreenCanvas
+    expect(drawn).toHaveLength(6);
+    const material = drawn[0]!.material as MeshBasicMaterial;
+    expect(material).toBeInstanceOf(MeshBasicMaterial);
+    expect(material.map?.image).toBe(bitmap);
+    expect(clears[0]).toBe(MASK_ATLAS_BACKGROUND);
   });
 
   it('mask-generation R6 a sheet larger than the graphics card can draw is refused', async () => {

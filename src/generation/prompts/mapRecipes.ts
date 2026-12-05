@@ -22,13 +22,17 @@ const ALBEDO_FOCUS: Record<AtlasRender, string> = {
   depth: GREY_FOCUS, // no wording of its own yet (R39)
   'depth-wireframe': GREY_FOCUS,
   wireframe: `${ALBEDO_FOCUS_START} The snapshots are plain grey renders with the mesh's wireframe drawn over them as thin dark lines; the lines only show the geometry, so never report the grey, its shading or the lines as a colour, a pattern or surface detail. ${ALBEDO_FOCUS_END}`,
+  outlines: `${ALBEDO_FOCUS_START} The snapshots are plain grey renders with thin dark lines on its silhouettes and creases; the lines only show the shape, so never report the grey, its shading or the lines as a colour, a pattern or surface detail. ${ALBEDO_FOCUS_END}`,
   viewport: `${ALBEDO_FOCUS_START} The snapshots show the model as it looked in the user's viewport, so the colours, textures or wireframe lines they show are really on the model and may be described; where they disagree with the user's prompt, the prompt decides. ${ALBEDO_FOCUS_END}`,
 };
 
 const ALBEDO_TEXT_AFTER = 'Flat unlit albedo texture, no shadows, no highlights, no specular, no ambient occlusion, no depth or perspective.';
 
+// R39: the image model is told what the outlines render's lines are.
+const OUTLINES_NOTE = 'The thin dark lines on the model only show its shape: follow them, and do not draw them as outlines in the result.';
+
 const RECIPES: Record<RecipeChannel, (render: AtlasRender) => MapRecipe> = {
-  albedo: (render) => ({ channel: 'albedo', enhancerFocus: ALBEDO_FOCUS[render], textBefore: '', textAfter: ALBEDO_TEXT_AFTER }),
+  albedo: (render) => ({ channel: 'albedo', enhancerFocus: ALBEDO_FOCUS[render], textBefore: render === 'outlines' ? OUTLINES_NOTE : '', textAfter: ALBEDO_TEXT_AFTER }),
 };
 
 export const RECIPE_CHANNELS: readonly RecipeChannel[] = ['albedo'];

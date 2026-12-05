@@ -54,7 +54,7 @@ export async function captureLabelledSheet(
     return engineFailure('atlas-size-unsupported', `The labelled sheet is ${layout.canvas.width}x${layout.canvas.height}, more than this graphics card can draw.`);
   }
   const placements: TilePlacement[] = layout.cells.map((cell, cameraIndex) => ({ cameraIndex, content: cell.content, cropRect: FULL_SQUARE, trimRect: FULL_SQUARE, window: FULL_SQUARE, squarePx: layout.cellPx }));
-  const pixels = renderGreySnapshots(renderer, model.geometry, [...cameras], placements, layout.canvas, hooks, { albedo, background: MASK_ATLAS_BACKGROUND });
+  const pixels = renderGreySnapshots(renderer, model.geometry, [...cameras], placements, layout.canvas, hooks, { style: { kind: 'albedo', image: albedo }, background: MASK_ATLAS_BACKGROUND });
   if (!pixels.ok) return pixels;
   try {
     const surface = new OffscreenCanvas(layout.canvas.width, layout.canvas.height);

@@ -13,13 +13,11 @@ export interface SnapshotLookSummary {
   darkPixelsWireframe?: number; // the same in the wireframe atlas: the lines
   wireframeSameLayout?: boolean;
   wireframeNonGreyPixels?: number;
-  wireframeIgnoredWithLook?: boolean; // asked together with a look, the wireframe adds nothing
   depthNonGreyPixels?: number; // pixels of the depth atlas that are not grey (R=G=B)
   depthDarkest?: number; // the smallest and largest grey value among the depth atlas's pixels that differ from the background
   depthBrightest?: number;
   depthSameLayout?: boolean;
   depthWireframeDifferentPixels?: number; // pixels where the depth + wireframe atlas differs from the depth atlas: the lines
-  depthIgnoredWithLook?: boolean; // asked together with a look, depth and wireframe add nothing
   borderGrey?: TileBorderStats; // the tile border on the grey, the wireframe and the look render (R10)
   borderWireframe?: TileBorderStats;
   borderViewport?: TileBorderStats;
@@ -115,25 +113,19 @@ export async function snapshotLookFixture(fileName: string, atlasPx: number): Pr
 
     const grey = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx);
     if (!grey.ok) return { ok: false, errorCode: grey.error.code };
-    const viewport = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { look });
+    const viewport = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { style: { kind: 'look', look } });
     if (!viewport.ok) return { ok: false, errorCode: viewport.error.code };
-    const wireframe = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { wireframe: true });
+    const wireframe = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { style: { kind: 'wireframe' } });
     if (!wireframe.ok) return { ok: false, errorCode: wireframe.error.code };
-    const both = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { look: { scene, enter: () => () => undefined }, wireframe: true });
-    if (!both.ok) return { ok: false, errorCode: both.error.code };
     const greyPixels = await decode(grey.value.png);
     const viewportPixels = await decode(viewport.value.png);
     const wireframePixels = await decode(wireframe.value.png);
-    const bothPixels = await decode(both.value.png);
-    const depth = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { depth: true });
+    const depth = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { style: { kind: 'depth' } });
     if (!depth.ok) return { ok: false, errorCode: depth.error.code };
-    const depthWireframe = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { depth: true, wireframe: true });
+    const depthWireframe = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { style: { kind: 'depth-wireframe' } });
     if (!depthWireframe.ok) return { ok: false, errorCode: depthWireframe.error.code };
-    const depthWithLook = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, {}, { look: { scene, enter: () => () => undefined }, depth: true, wireframe: true });
-    if (!depthWithLook.ok) return { ok: false, errorCode: depthWithLook.error.code };
     const depthPixels = await decode(depth.value.png);
     const depthWireframePixels = await decode(depthWireframe.value.png);
-    const depthWithLookPixels = await decode(depthWithLook.value.png);
     let depthDarkest = 255;
     let depthBrightest = 0;
     let depthWireframeDifferentPixels = 0;
@@ -150,14 +142,14 @@ export async function snapshotLookFixture(fileName: string, atlasPx: number): Pr
       return compareBorder(plainPixels, await decode(bordered.value.png), plainAtlas.value.cameras, bordered.value.cameras, atlasPx);
     };
     const borderGrey = await borderStats(grey, greyPixels, {});
-    const borderWireframe = await borderStats(wireframe, wireframePixels, { wireframe: true });
-    const borderViewport = await borderStats(viewport, viewportPixels, { look: { scene, enter: () => () => undefined } });
+    const borderWireframe = await borderStats(wireframe, wireframePixels, { style: { kind: 'wireframe' } });
+    const borderViewport = await borderStats(viewport, viewportPixels, { style: { kind: 'look', look: { scene, enter: () => () => undefined } } });
 
     const controller = new AbortController();
     const abortedEvents: string[] = [];
     // The cancel arrives once the look is entered, before the first tile: the look must still be left.
     const abortedLook = { scene, enter: () => { abortedEvents.push('enter'); controller.abort(); return () => abortedEvents.push('leave'); } };
-    const aborted = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, { signal: controller.signal }, { look: abortedLook });
+    const aborted = await captureAtlas(renderer, withUvs.value, chosen.value, atlasPx, { signal: controller.signal }, { style: { kind: 'look', look: abortedLook } });
 
     return {
       ok: true,
@@ -169,13 +161,11 @@ export async function snapshotLookFixture(fileName: string, atlasPx: number): Pr
       darkPixelsWireframe: countDarkerThanBackground(wireframePixels),
       wireframeSameLayout: JSON.stringify(wireframe.value.cameras) === JSON.stringify(grey.value.cameras),
       wireframeNonGreyPixels: countNonGrey(wireframePixels),
-      wireframeIgnoredWithLook: countDarkerThanBackground(bothPixels) === 0 && countRed(bothPixels) === countRed(viewportPixels),
       depthNonGreyPixels: countNonGrey(depthPixels),
       depthDarkest,
       depthBrightest,
       depthSameLayout: JSON.stringify(depth.value.cameras) === JSON.stringify(grey.value.cameras),
       depthWireframeDifferentPixels,
-      depthIgnoredWithLook: countRed(depthWithLookPixels) === countRed(viewportPixels) && countNonGrey(depthWithLookPixels) === countNonGrey(viewportPixels),
       ...(borderGrey ? { borderGrey } : {}),
       ...(borderWireframe ? { borderWireframe } : {}),
       ...(borderViewport ? { borderViewport } : {}),

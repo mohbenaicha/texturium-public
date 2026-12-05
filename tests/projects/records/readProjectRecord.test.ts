@@ -142,7 +142,7 @@ describe('readProjectRecord: the wireframe atlas render (generate R37)', () => {
 describe('readProjectRecord: the depth atlas renders (generate R37)', () => {
   it('generate R37 a stored depth or depth-wireframe render is kept', () => {
     const raw = rawSample();
-    for (const render of ['depth', 'depth-wireframe'] as const) {
+    for (const render of ['depth', 'depth-wireframe', 'outlines'] as const) { // R37: outlines is kept like the others
       (raw['generate'] as RawRecord)['atlasRender'] = render;
       expect(readProjectRecord(raw).generate.atlasRender).toBe(render);
     }

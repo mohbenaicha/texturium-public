@@ -18,7 +18,7 @@ describe('the Atlas render dropdown in the setup toolbar (custom R52)', () => {
     setupOverlay();
     fireEvent.click(renderBox());
     const labels = within(screen.getByRole('listbox')).getAllByRole('option').map((option) => option.textContent);
-    expect(labels).toEqual(['Default (grey)', 'Wireframe', 'Depth', 'Depth + wireframe', 'Current viewport']);
+    expect(labels).toEqual(['Default (grey)', 'Wireframe', 'Depth', 'Depth + wireframe', 'Outlines', 'Current viewport']);
   });
 
   it('custom R52 picking a render tells the host', () => {

@@ -49,7 +49,7 @@ describe('captureSetupPreview (custom R3)', () => {
   it('custom R3 draws them with the render and the tile border the run would use', async () => {
     const engine = fakeEngine();
     await captureSetupPreview(deps(engine), { atlasRender: 'wireframe', tileBorder: true }, hooks);
-    expect(engine.captureSnapshots.mock.calls[0]![5]).toEqual({ wireframe: true, tileBorder: true, viewMarks: false }); // snapshot-orientation R6: no marks on thumbnails
+    expect(engine.captureSnapshots.mock.calls[0]![5]).toEqual({ style: { kind: 'wireframe' }, tileBorder: true, viewMarks: false }); // snapshot-orientation R6: no marks on thumbnails
   });
 
   it('custom R3 returns the measurements the sheet canvases are worked out from', async () => {
@@ -177,6 +177,6 @@ describe('captureSetupPreview with the albedo of a mask run (mask-generation R23
     const engine = fakeEngine();
     const albedo = { width: 8, height: 8 } as unknown as ImageBitmap;
     await captureSetupPreview(deps(engine), { atlasRender: 'wireframe', tileBorder: true, albedo }, hooks);
-    expect(engine.captureSnapshots.mock.calls[0]![5]).toEqual({ albedo, background: 0x808080, tileBorder: false });
+    expect(engine.captureSnapshots.mock.calls[0]![5]).toEqual({ style: { kind: 'albedo', image: albedo }, background: 0x808080, tileBorder: false });
   });
 });

@@ -18,7 +18,7 @@ export { isMarkableView } from './capture/describeMarkedViews';
 export { fitAuxGrid, fitSheet, type SheetFit, type SheetTile, type SheetTrim } from './capture/layout/fitSheet';
 export type { CanvasSize, FractionRect } from './capture/layout/layoutTypes';
 export { atlasSidePx } from './capture/captureTypes';
-export type { AtlasRecord, CameraRecord, CapturedAtlas, CropRect, ReturnedImageRecord, SnapshotLook, SnapshotOptions } from './capture/captureTypes';
+export type { AtlasRecord, CameraRecord, CapturedAtlas, CropRect, ReturnedImageRecord, SnapshotLook, SnapshotOptions, SnapshotStyle } from './capture/captureTypes';
 export { chooseCameras } from './rig/chooseCameras';
 export { DEFAULT_SELECTION_OPTIONS } from './rig/rigTypes';
 export type { RigCameraRecord, SelectionOptions, SelectionRecord, SelectionResult } from './rig/rigTypes';

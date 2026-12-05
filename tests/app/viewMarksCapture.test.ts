@@ -20,8 +20,8 @@ const measure = (trim: { x: number; y: number; w: number; h: number }) => {
 
 describe('view marks in captures (snapshot-orientation)', () => {
   it('R6 colour runs ask for the marks, whatever the render', () => {
-    expect(buildSnapshotOptions('grey', false, look)).toEqual({ viewMarks: true });
-    expect(buildSnapshotOptions('depth', true, look)).toEqual({ depth: true, tileBorder: true, viewMarks: true });
+    expect(buildSnapshotOptions('grey', false, look)).toEqual({ style: { kind: 'grey' }, viewMarks: true });
+    expect(buildSnapshotOptions('depth', true, look)).toEqual({ style: { kind: 'depth' }, tileBorder: true, viewMarks: true });
   });
 
   it('R6 mask pictures do not', () => {

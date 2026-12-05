@@ -51,6 +51,7 @@ import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, over
 import { bakeStartFixture } from './bakeStartHarness';
 import { liveTexturePatchFixture, liveTextureReplaceFixture } from './maskLiveTextureHarness';
 import { compareDepthStorage } from './depthStorageHarness';
+import { compareOutlineRender } from './outlineHarness';
 import { exportAtlasFixture } from './atlasExportHarness';
 import { bakeMaterialBalls } from './materialBallBakeHarness';
 import { snapshotLookFixture } from './snapshotLookHarness';
@@ -642,6 +643,7 @@ declare global {
       selectFixture: typeof selectFixture;
       accumulateAuxFixture: typeof accumulateAuxFixture;
       compareDepthStorage: typeof compareDepthStorage;
+      compareOutlineRender: typeof compareOutlineRender;
       bakeFixture: typeof bakeFixture;
       bakeStartFixture: typeof bakeStartFixture;
       liveTextureReplaceFixture: typeof liveTextureReplaceFixture;
@@ -722,6 +724,7 @@ window.harness = {
   measureVisibility,
   accumulateAuxFixture,
   compareDepthStorage,
+  compareOutlineRender,
   bakeFixture,
   bakeStartFixture,
   liveTextureReplaceFixture,

@@ -68,6 +68,21 @@ describe('mapRecipes: the depth renders (R39)', () => {
   });
 });
 
+describe('mapRecipes: the outlines render (R39)', () => {
+  it('R39 the outlines focus says the thin dark lines only show the shape', () => {
+    const focus = recipeForChannel('albedo', 'outlines').enhancerFocus;
+    expect(focus).toMatch(/plain grey renders/);
+    expect(focus).toMatch(/thin dark lines on its silhouettes and creases; the lines only show the shape/);
+    expect(focus).toMatch(/never report the grey, its shading or the lines as a colour, a pattern or surface detail/);
+    expect(focus).toMatch(/Say nothing about lighting, shadows, shine or reflections/);
+  });
+
+  it('R39 only the outlines recipe has a text before the description, telling the image model not to draw the lines', () => {
+    expect(recipeForChannel('albedo', 'outlines').textBefore).toBe('The thin dark lines on the model only show its shape: follow them, and do not draw them as outlines in the result.');
+    for (const render of ['grey', 'wireframe', 'depth', 'depth-wireframe', 'viewport'] as const) expect(recipeForChannel('albedo', render).textBefore, render).toBe('');
+  });
+});
+
 describe('mapRecipes: the wireframe render (R39)', () => {
   it('R39 the wireframe focus says the snapshots are grey with thin dark wireframe lines that only show the geometry', () => {
     const focus = recipeForChannel('albedo', 'wireframe').enhancerFocus;

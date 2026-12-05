@@ -31,7 +31,7 @@ describe('runCustomGenerate: the run', () => {
     await runCustomGenerate(inputs(plan(), { atlasRender: 'wireframe' }), deps);
     const sheets = calls.captures.filter((capture) => capture.label !== OVERVIEW);
     expect(sheets.map((capture) => [capture.imageIndex, capture.label])).toEqual([[0, LEAD], [1, SECOND], [2, THIRD], [3, AUX]]);
-    expect(sheets.every((capture) => capture.options?.wireframe === true && capture.options.tileBorder === true)).toBe(true);
+    expect(sheets.every((capture) => capture.options?.style?.kind === 'wireframe' &&capture.options.tileBorder === true)).toBe(true);
     expect(calls.captured).toEqual([0, 1, 2, 3]);
   });
 

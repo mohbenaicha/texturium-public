@@ -23,7 +23,7 @@ describe('runMaskCustomGenerate: capture (mask-generation R19, R20)', () => {
     await runMaskCustomGenerate(inputs(plan()), deps);
     expect(calls.captures.map((capture) => capture.label)).toEqual([SHEET_A, SHEET_B, SHEET_C]);
     for (const capture of calls.captures) {
-      expect(capture.options?.albedo).toBeDefined();
+      expect(capture.options?.style?.kind).toBe('albedo');
       expect(capture.options?.background).toBe(MASK_ATLAS_BACKGROUND);
       expect(capture.options?.tileBorder).toBe(false);
     }
@@ -169,7 +169,7 @@ describe('runMaskCustomGenerate: the set, Retry and Cancel (mask-generation R22)
     expect(retried.ok).toBe(true);
     expect(again.mask.describeCalls).toHaveLength(0);
     expect(again.calls.requests.map((entry) => entry.label)).toEqual([SHEET_B]);
-    expect(again.calls.captures.filter((capture) => capture.options?.albedo !== undefined)).toHaveLength(0);
+    expect(again.calls.captures.filter((capture) => capture.options?.style?.kind === 'albedo')).toHaveLength(0);
   });
 
   it('mask-generation R22 Retry runs with the plan and prompt the failed run used, not the panel\'s later edits', async () => {
