@@ -35,7 +35,7 @@ describe('buildGeminiImageBody (R7)', () => {
     expect(ratioOf(2048, 1365)).toBe('3:2');
     expect(ratioOf(1365, 2048)).toBe('2:3');
     expect(ratioOf(2048, 2048)).toBe('1:1');
-    expect(ratioOf(2048, 878)).toBe('21:9');
+    expect(ratioOf(2048, 869)).toBe('21:9');
     expect(ratioOf(1152, 2048)).toBe('9:16');
   });
 

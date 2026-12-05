@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KNOWN_MODELS } from '../../../src/generation/catalog/knownModels';
-import { listCanvases, type CanvasRule } from '../../../src/generation/catalog/canvasRules';
+import { findGeminiAspectRatio, listCanvases, type CanvasRule } from '../../../src/generation/catalog/canvasRules';
 
 const model = (id: string) => {
   const entry = KNOWN_MODELS.find((candidate) => candidate.id === id);
@@ -96,6 +96,17 @@ describe('the model table canvases', () => {
     expect(canvases).toContainEqual({ width: 1152, height: 2048 });
     for (const { width, height } of canvases) expect(Math.max(width, height)).toBe(2048);
     expect(canvases).toHaveLength(10);
+  });
+
+  it('custom R12 the Gemini 21:9 canvas has the shape Gemini returns, so the answer passes the 1% check', () => {
+    const rule = model('gemini-nano-banana-2.1');
+    for (const [key, scale] of [['1K', 1], ['2K', 2], ['4K', 4]] as const) {
+      const canvas = listCanvases(rule, key).find((candidate) => findGeminiAspectRatio(candidate) === '21:9');
+      expect(canvas, key).toBeDefined();
+      const returned = (1584 * scale) / (672 * scale);
+      expect(Math.abs(returned / (canvas!.width / canvas!.height) - 1), key).toBeLessThanOrEqual(0.01);
+    }
+    expect(listCanvases(rule, '2K')).toContainEqual({ width: 2048, height: 869 });
   });
 
   it('custom R12 the Flash Lite image model offers 1K only', () => {
