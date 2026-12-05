@@ -26,6 +26,7 @@ interface ProjectionModeViewProps {
   onBake: (result: BakeResult, hiddenTexels: Uint8Array | null) => Promise<void>;
   confirmBake?: () => Promise<boolean>; // asked before the bake starts (mask-mode R13)
   prepareBake?: () => Promise<{ images?: SetImages } | null>; // the images to bake with, or null for no bake (upscale R5)
+  waitForPaint?: () => Promise<void>; // resolves once the Baking overlay is drawn (R29)
   onError: (error: EngineError) => void;
   inputLocked?: boolean; // the app is saving this set to leave for another view: nothing may edit meanwhile (R30)
   store?: StoreApi<ModeState>;
@@ -37,7 +38,7 @@ interface ProjectionModeViewProps {
  * with the keys, the pointer router and the display material attached while it is mounted. Mounting runs the entry step; unmounting closes any
  * open stroke. The app places it where the canvas is and shows `ProjectionsTab` beside it.
  */
-export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEdited, onExit, hiddenTexelsFor, onBake, confirmBake, prepareBake, onError, inputLocked = false, store = modeStore, clock = window }: ProjectionModeViewProps): React.JSX.Element {
+export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEdited, onExit, hiddenTexelsFor, onBake, confirmBake, prepareBake, waitForPaint, onError, inputLocked = false, store = modeStore, clock = window }: ProjectionModeViewProps): React.JSX.Element {
   const { phase } = useSessionSnapshot(session);
   const [pending, setPending] = useState(0); // Exit or Bake handled by the app and not finished (R30)
   const blocked = phase === 'baking' || pending > 0 || inputLocked;
@@ -127,6 +128,7 @@ export function ProjectionModeView({ session, viewport, layers, bakeSizePx, onEd
         {...(hiddenTexelsFor === undefined ? {} : { hiddenTexelsFor })}
         {...(confirmBake === undefined ? {} : { confirmBake })}
         {...(prepareBake === undefined ? {} : { prepareBake })}
+        {...(waitForPaint === undefined ? {} : { waitForPaint })}
         onError={onError}
         onBusyChange={changeBusy}
         locked={inputLocked}

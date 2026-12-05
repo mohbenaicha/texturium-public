@@ -218,11 +218,9 @@ describe('ProjectionToolbar: debug, exit, bake', () => {
     expect(props.onBake).not.toHaveBeenCalled();
   });
 
-  it('R29 while baking the progress shows, every control is off, a blocker covers the page and the stroke is closed once', () => {
+  it('R29 while baking every control is off, a blocker covers the page and the stroke is closed once', () => {
     const { session, props, button } = setup();
     act(() => session.setSnapshot({ phase: 'baking' }));
-    act(() => session.emit('progress', { phase: 'Baking', fraction: 0.5 }));
-    expect(screen.getByTestId('projection-progress').textContent).toMatch(/Baking.*50%/);
     for (const name of ['Reset', 'Exit', 'Bake']) expect(button(name)).toHaveProperty('disabled', true);
     for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveProperty('disabled', true);
     expect(screen.getByRole('switch', { name: 'Debug view' })).toHaveProperty('disabled', true);

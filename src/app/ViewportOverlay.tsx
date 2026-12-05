@@ -22,6 +22,7 @@ import type { MasksUi } from './masks/useMasksController';
 import type { MeshEditMode } from './meshEdit/useMeshEditMode';
 import { useViewportSettings } from '../shell';
 import { ViewportStats } from './ViewportStats';
+import { waitForPaint } from './waitForPaint';
 
 interface ViewportOverlayProps {
   viewport: Viewport;
@@ -92,6 +93,7 @@ export function ViewportOverlay({ viewport, store, host, layerViews, inputLocked
           onError={host.reportModeError}
           {...(confirmBake === undefined ? {} : { confirmBake })}
           {...(prepareBake === undefined ? {} : { prepareBake })}
+          waitForPaint={waitForPaint}
           inputLocked={inputLocked}
         />
       )}

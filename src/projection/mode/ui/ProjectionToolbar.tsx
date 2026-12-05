@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { StoreApi } from 'zustand';
 import type { BakeResult, EngineError, Result, SetImages } from '../../engine';
-import { Button, Spinner, Toggle } from '../../../ui-kit';
+import { Button, LoadingOverlay, Spinner, Toggle } from '../../../ui-kit';
 import type { ModeSession } from '../modeSession';
 import { modeStore, type ModeState } from '../modeStore';
 import { SET_KIND_WORDING } from '../setKindWording';
@@ -31,16 +31,17 @@ interface ProjectionToolbarProps {
   confirmBake?: () => Promise<boolean>;
   /** Run after Bake is confirmed (upscale R5, R9): the images to bake with, `{}` for the set's own, or null to bake nothing. */
   prepareBake?: () => Promise<{ images?: SetImages } | null>;
+  /** Resolves once the page has been drawn (R29): the Baking overlay is on screen before the engine blocks the page. */
+  waitForPaint?: () => Promise<void>;
   onError: (error: EngineError) => void;
   onBusyChange?: (busy: boolean) => void; // true from the click on Exit or Bake, false once the app has settled it (the view blocks input meanwhile)
   locked?: boolean; // the app is leaving for another view: every button is off, like during Exit
 }
 
 const DEBUG_ON_HINT = 'Turn off Debug view to see it.'; // the debug view replaces the blend the existing view draws on (mode R39)
-const PROGRESS_FALLBACK = { rebuilding: 'Rebuilding graphics', baking: 'Baking' } as const;
 
 // R6-R8, R13, R14, R26, R28, R29: the floating toolbar, a column of compact rows at the bottom right of the free part of the viewport (layout in ProjectionToolbar.css).
-export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, hiddenTexelsFor, onBake, confirmBake, prepareBake, onError, onBusyChange, locked: appLocked = false }: ProjectionToolbarProps): React.JSX.Element {
+export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, closeOpenStroke, onEdited, onExit, hiddenTexelsFor, onBake, confirmBake, prepareBake, waitForPaint, onError, onBusyChange, locked: appLocked = false }: ProjectionToolbarProps): React.JSX.Element {
   const mode = useModeSelector(store, (state) => state.mode);
   const operation = useModeSelector(store, (state) => state.operation);
   const brush = useModeSelector(store, (state) => state.brush);
@@ -50,6 +51,7 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
   const [resetOpen, setResetOpen] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [baking, setBaking] = useState(false);
+  const [covering, setCovering] = useState(false); // R29: the Baking overlay, from the answered questions until the app has applied the bake
   const [fillGaps, setFillGaps] = useState(false); // mode R40: off at every entry, never kept
 
   const wording = SET_KIND_WORDING[snapshot.kind];
@@ -108,11 +110,14 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
     try {
       const prepared = prepareBake === undefined ? {} : await prepareBake();
       if (prepared === null) return;
+      setCovering(true);
+      if (waitForPaint !== undefined) await waitForPaint();
       const hiddenTexels = hiddenTexelsFor?.(bakeSizePx) ?? null;
       const result = await session.bake({ sizePx: bakeSizePx, fill: fillGaps, hiddenTexels, ...(prepared.images === undefined ? {} : { images: prepared.images }) });
       if (result.ok) await onBake(result.value, hiddenTexels);
       else onError(result.error);
     } finally {
+      setCovering(false);
       setBaking(false);
       onBusyChange?.(false);
     }
@@ -189,13 +194,14 @@ export function ProjectionToolbar({ session, store = modeStore, bakeSizePx, clos
             {wording.bakeLabel}
           </Button>
         </div>
-        {working && (
+        {phase === 'rebuilding' && (
           <div className="projection-toolbar__progress" role="status" data-testid="projection-progress">
             <Spinner decorative />
-            <span>{progress === null ? `${PROGRESS_FALLBACK[phase]}...` : `${progress.phase} ${Math.round(progress.fraction * 100)}%`}</span>
+            <span>{progress === null ? 'Rebuilding graphics...' : `${progress.phase} ${Math.round(progress.fraction * 100)}%`}</span>
           </div>
         )}
       </div>
+      {covering && <LoadingOverlay label="Baking" progress={progress?.fraction ?? 0} />}
       <ResetDialog open={resetOpen} activeLayerCount={activeIndexes.length} onResetActive={() => reset(activeIndexes)} onResetAll={() => reset('all')} onCancel={() => setResetOpen(false)} />
     </>
   );

@@ -381,6 +381,15 @@ describe('ProjectionModeView: after a rebuild or a bake', () => {
     expect(session.callsTo('bake')).toHaveLength(0);
   });
 
+  it('TestR29_the_wait_for_paint_before_a_bake_is_the_toolbars', async () => {
+    const waitForPaint = vi.fn(() => new Promise<void>(() => undefined));
+    const session = createFakeProjectionSession();
+    render(<ProjectionModeView session={session} viewport={createFakeViewport()} layers={LAYERS} bakeSizePx={512} store={createModeStore()} onEdited={vi.fn()} onExit={vi.fn()} onBake={vi.fn()} onError={vi.fn()} waitForPaint={waitForPaint} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Bake' })));
+    expect(waitForPaint).toHaveBeenCalledOnce();
+    expect(session.callsTo('bake')).toHaveLength(0);
+  });
+
   it('R2 Exit calls onExit once', async () => {
     const { button, onExit } = setup();
     await act(async () => void fireEvent.click(button('Exit')));
