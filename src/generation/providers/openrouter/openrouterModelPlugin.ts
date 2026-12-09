@@ -26,7 +26,11 @@ interface OpenRouterPluginSpec {
 // R44, R47: the plug-in of a model from its documented facts: sizes limited to 1K, 2K and 4K, canvases from the ratio list, no quality levels.
 export function buildOpenRouterPlugin(spec: OpenRouterPluginSpec): OpenRouterModelPlugin {
   const keys: ResolutionKey[] = Object.keys(spec.resolutionValues).length === 0 ? ['1K'] : (Object.keys(spec.resolutionValues) as ResolutionKey[]);
-  const sizes = keys.map((key) => ({ key, sizePx: SIZE_PX[key] ?? 1024 }));
+  const sizes = keys.map((key) => {
+    const sizePx = SIZE_PX[key];
+    if (sizePx === undefined) throw new Error(`OpenRouter plug-in ${spec.id}: no pixel size is known for the key ${key}`);
+    return { key, sizePx };
+  });
   return {
     row: {
       provider: 'openrouter',

@@ -2,11 +2,13 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { forgetOpenProject } from '../../shell';
 import { closeReveal, createTourSeenStorage, isRevealReady, openReveal, parseTutorialText, TourController, TourLayer, WelcomeFrame } from '../../tutorial';
 import type { ProjectStore } from '../../projects/ProjectStore';
-import { AGENT_SETUP_PROMPT } from './agentSetupPrompt';
+import { Icon } from '../../ui-kit';
+import { buildAgentSetupPrompt } from './agentSetupPrompt';
 import { findDemoProjectId, seedDemoProject, type DemoImport } from './demoProject';
 import { createProjectionTourStage } from './projectionTourStage';
 import { NEED_ENV_KEYS, REVEAL_NEW_PROJECT } from './revealIds';
 import { TUTORIAL_SECTIONS } from './tutorialSteps';
+import { GITHUB_URL, WEB_APP_URL, WELCOME_LINKS } from './welcomeLinks';
 import tutorialSource from './tutorial-text.md?raw';
 import welcomeSource from './welcome-text.md?raw';
 
@@ -14,6 +16,7 @@ import welcomeSource from './welcome-text.md?raw';
 export const TUTORIAL_SEEN_KEY = 'texturium.tutorial.done';
 
 const WELCOME_TEXTS = parseTutorialText(welcomeSource);
+const AGENT_SETUP_PROMPT_TEXT = buildAgentSetupPrompt(GITHUB_URL);
 
 export interface TutorialLauncher {
   start(): void;
@@ -101,11 +104,19 @@ export function ProjectionTutorial({ store, onList, importDemo, onDemoImported, 
       <WelcomeFrame
         open={welcomeOpen}
         texts={WELCOME_TEXTS}
-        partsBeforeLinks={['what', 'needs']}
+        partsBeforeLinks={['what', 'needs', 'where']}
         partsAfterLinks={['privacy']}
-        markupLinks={{}}
-        links={null}
-        agentPrompt={AGENT_SETUP_PROMPT}
+        markupLinks={WELCOME_LINKS}
+        links={
+          <>
+            <a className="welcome__link" href={WEB_APP_URL} target="_blank" rel="noopener noreferrer">www.texturium.com</a>
+            <a className="welcome__link" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+              <Icon name="github" size={18} />
+              GitHub
+            </a>
+          </>
+        }
+        agentPrompt={AGENT_SETUP_PROMPT_TEXT}
         secondaryLabel="New project"
         onStartTour={launcher.start}
         onSecondary={() => {

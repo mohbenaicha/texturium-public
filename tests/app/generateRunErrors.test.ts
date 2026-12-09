@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore } from '../../src/app/generateRunErrors';
+import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromRejectedImage, runErrorFromStore } from '../../src/app/generateRunErrors';
 
 describe('runErrorFromProvider (R9)', () => {
   it('R9 keeps the category, retry flag, text, details and wait', () => {
@@ -19,8 +19,8 @@ describe('runErrorFromEngine (R9, R10)', () => {
     expect(runErrorFromEngine({ code: 'atlas-size-unsupported', message: 'Size.' })).toMatchObject({ category: 'engine', retryable: false });
   });
 
-  it('R9 a returned image that is the wrong shape or unreadable is a retryable validation error', () => {
-    expect(runErrorFromEngine({ code: 'aspect-mismatch', message: 'Not square.' })).toEqual({ category: 'validation', retryable: true, message: 'Not square.' });
+  it('R9 a returned image the engine cannot read is a retryable validation error', () => {
+    expect(runErrorFromRejectedImage({ code: 'internal', message: 'The returned file is not a readable image.' })).toEqual({ category: 'validation', retryable: true, message: 'The returned file is not a readable image.' });
   });
 
   it('custom-cameras R11 a camera that sees none of the model is a validation error that cannot be retried', () => {

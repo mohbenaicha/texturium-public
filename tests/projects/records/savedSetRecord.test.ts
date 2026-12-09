@@ -177,6 +177,11 @@ describe('stored projection set records with several images (custom R25, R26)', 
   const oneWithDisabled = (patch: Record<string, unknown> = {}) =>
     two({ atlases: [atlasOf({ cameraIds: CORE_IDS.slice(0, 5), squarePx: [900, 900, 900, 900, 900] })], cameras: cores([0, 0, 0, 0, 0, null]), images: [image(0)], sheetRequests: [request], ...patch });
 
+  it('generate R53 a stored set accepts the 8K output size in a sheet request', () => {
+    const raw = two({ sheetRequests: [{ ...request, resolutionKey: '8K' }, request] });
+    expect(migrateSavedSetRecord(raw)).toEqual({ ok: true, value: raw });
+  });
+
   it('custom R25 a two-image set reads back equal: every image, request, canvas and camera image', () => {
     const raw = two();
     expect(migrateSavedSetRecord(raw)).toEqual({ ok: true, value: raw });

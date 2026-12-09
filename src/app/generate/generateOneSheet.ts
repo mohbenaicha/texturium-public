@@ -37,7 +37,7 @@ function nameSheet(job: SheetJob, names: readonly PlanCameraName[], error: RunEr
   return { ...error, message: `Image ${job.index + 1} (${describeSheetCaption(job.cameras, job.kind, names)}): ${error.message}` };
 }
 
-// R12-R14, R17-R19: asks the sheet's model for the sheet's image and checks the answer against the sheet's canvas. What was already done is
+// R12-R14, R17-R19: asks the sheet's model for the sheet's image and checks that the answer decodes. What was already done is
 // kept in `progress` (a validated image; an answer that was not yet checked) and not asked again; only a failed check drops the answer. A result
 // that arrives after Cancel is dropped: it is neither kept nor reported.
 export async function generateOneSheet(job: SheetJob, progress: SheetProgress, context: SheetCallContext, deps: SheetCallDeps): Promise<SheetOutcome> {
