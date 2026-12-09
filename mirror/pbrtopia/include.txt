@@ -17,6 +17,8 @@ src/normalRecipe
 src/uvCoverage
 src/viewMarks
 src/referenceEditor
+src/modelPackage
+src/textureSize
 src/vite-env.d.ts
 # Their tests, fixtures and the split scripts.
 tests/materialgen
@@ -31,6 +33,7 @@ tests/keys
 tests/storage-desktop
 tests/tutorial
 tests/materialMasks
+tests/modelPackage
 tests/workerJob
 tests/normalRecipe
 tests/uvCoverage
