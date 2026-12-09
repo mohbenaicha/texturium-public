@@ -1,0 +1,18 @@
+# Paths kept in the texturium mirror (git filter-repo --paths-from-file; specs/app/mirror R2, R8). One path or folder per line.
+# texturium is the whole app, so the mirror keeps every top-level tracked path except .github (the central repo's workflows: in the public repo they would run on the mirror's own pushes); mirror/texturium/exclude.txt drops the test models.
+.githooks
+.gitignore
+eslint.config.js
+index.html
+mirror
+package-lock.json
+package.json
+playwright.config.ts
+playwright.manual.config.ts
+public
+scripts
+src
+src-tauri
+tests
+tsconfig.json
+vite.config.ts
