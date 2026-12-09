@@ -8,6 +8,7 @@ import type { Canvas, ResolutionKey } from '@shared/generation';
 // Gemini: a price per image by resolution key.
 const GEMINI_PER_IMAGE: Readonly<Record<string, Partial<Record<ResolutionKey, number>>>> = {
   'gemini-nano-banana-2.1': { '1K': 0.0336, '2K': 0.0504, '4K': 0.113 },
+  'gemini-nano-banana-3': { '1K': 0.0336, '2K': 0.0504, '4K': 0.1134, '8K': 0.3402 }, // R56: tokens x $30 per million (1,120 / 1,680 / 3,780 / 11,340)
   'gemini-3.1-flash-image': { '1K': 0.067, '2K': 0.101, '4K': 0.151 },
   'gemini-3.1-flash-lite-image': { '1K': 0.0336 },
   'gemini-3-pro-image': { '1K': 0.134, '2K': 0.134, '4K': 0.24 },

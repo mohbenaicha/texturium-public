@@ -67,7 +67,7 @@ function readGenerateSettings(value: unknown, path: string): GenerateSettingsRec
     normalDetail: readNormalDetail(raw['normalDetail']),
     provider: readChoice(raw['provider'], `${path}.provider`, STORED_PROVIDERS),
     modelId: readText(raw['modelId'], `${path}.modelId`),
-    resolutionKey: readChoice(raw['resolutionKey'], `${path}.resolutionKey`, ['1K', '2K', '2.8K', '4K'] as const),
+    resolutionKey: readChoice(raw['resolutionKey'], `${path}.resolutionKey`, ['1K', '2K', '2.8K', '4K', '8K'] as const),
     atlasKey: raw['atlasKey'] === undefined ? '2K' : readChoice(raw['atlasKey'], `${path}.atlasKey`, ['1K', '2K', '4K'] as const), // absent in projects saved before generate R16
     atlasRender: raw['atlasRender'] === undefined ? 'grey' : readChoice(raw['atlasRender'], `${path}.atlasRender`, ['grey', 'wireframe', 'depth', 'depth-wireframe', 'outlines', 'viewport'] as const), // absent in projects saved before generate R37
     tileBorder: raw['tileBorder'] === undefined ? true : readFlag(raw['tileBorder'], `${path}.tileBorder`), // absent in projects saved before generate R40

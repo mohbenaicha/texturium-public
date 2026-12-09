@@ -6,7 +6,7 @@ import { STORED_PROVIDERS, type StoredProvider } from './storedProviders';
 export interface SheetSettingsRecord {
   provider: StoredProvider;
   modelId: string; // a model the catalog may no longer list: kept, the panel marks it unavailable (R28)
-  resolutionKey: '1K' | '2K' | '2.8K' | '4K';
+  resolutionKey: '1K' | '2K' | '2.8K' | '4K' | '8K';
   quality: string | null;
 }
 
@@ -45,7 +45,7 @@ function readSheetSettings(value: unknown, path: string): SheetSettingsRecord {
   return {
     provider: readChoice(raw['provider'], `${path}.provider`, STORED_PROVIDERS),
     modelId: readText(raw['modelId'], `${path}.modelId`),
-    resolutionKey: readChoice(raw['resolutionKey'], `${path}.resolutionKey`, ['1K', '2K', '2.8K', '4K'] as const),
+    resolutionKey: readChoice(raw['resolutionKey'], `${path}.resolutionKey`, ['1K', '2K', '2.8K', '4K', '8K'] as const),
     quality,
   };
 }

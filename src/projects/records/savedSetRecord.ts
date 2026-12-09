@@ -8,7 +8,7 @@ import { STORED_PROVIDERS } from './storedProviders';
 
 const LAYER_COUNT = 6;
 const FRACTION_SLACK = 1e-6; // rectangles are stored as fractions that were rounded when written
-const RESOLUTION_KEYS: readonly GenerateSettingsRecord['resolutionKey'][] = ['1K', '2K', '2.8K', '4K'];
+const RESOLUTION_KEYS: readonly GenerateSettingsRecord['resolutionKey'][] = ['1K', '2K', '2.8K', '4K', '8K'];
 
 /** The set schema: 2 holds several images (custom R25); 3 adds `kind` and `maskPlan` (mask-mode R21); 4 lets a camera carry `relief` (bas-relief R11); 5 adds `blendRule` (engine R69). It is separate from the app-settings and project versions. */
 export const SET_SCHEMA_VERSION = 5;

@@ -1,12 +1,19 @@
-import { findGeminiAspectRatio, type Canvas } from '../../catalog/canvasRules';
+import { findAspectRatio, GEMINI_RATIOS, type Canvas, type RatioList } from '../../catalog/canvasRules';
 import type { ResolutionKey } from '../../catalog/modelTypes';
 import type { EncodedImage } from '../base64';
 import { makeProviderError } from '../classifyProviderError';
 import type { ProviderError, Result } from '../providerTypes';
+import { NANO_BANANA_3_RATIOS, NANO_BANANA_3_SIZES } from './nanoBanana3Canvases';
 
 export const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 export const INLINE_LIMIT_BYTES = 20 * 1024 * 1024;
 const GEMINI_SIZES: ReadonlySet<ResolutionKey> = new Set<ResolutionKey>(['1K', '2K', '4K']);
+const NANO_BANANA_3_ID = 'gemini-nano-banana-3';
+
+// The sizes and aspect ratios a Gemini model takes (generate R53, R55): Nano Banana 3 has 8K and its own ratio list, the others the shared ones.
+function limitsOf(model: string): { sizes: ReadonlySet<ResolutionKey>; ratios: RatioList } {
+  return model === NANO_BANANA_3_ID ? { sizes: NANO_BANANA_3_SIZES, ratios: NANO_BANANA_3_RATIOS } : { sizes: GEMINI_SIZES, ratios: GEMINI_RATIOS };
+}
 
 type GeminiPart = { type: 'text'; text: string } | { type: 'image'; mime_type: string; data: string };
 
@@ -29,8 +36,9 @@ const imagePart = (image: EncodedImage): GeminiPart => ({ type: 'image', mime_ty
 // square unless a canvas is given (custom R12), because without an aspect ratio the answer is 1408x768. A size or a canvas shape Gemini
 // has no name for is refused here, before anything is sent.
 export function buildGeminiImageBody(input: { model: string; prompt: string; resolutionKey: ResolutionKey; quality: string | null; images: EncodedImage[]; canvas?: Canvas }): Result<GeminiImageBody, ProviderError> {
-  if (!GEMINI_SIZES.has(input.resolutionKey)) return { ok: false, error: makeProviderError('bad-request') };
-  const aspectRatio = input.canvas === undefined ? '1:1' : findGeminiAspectRatio(input.canvas);
+  const limits = limitsOf(input.model);
+  if (!limits.sizes.has(input.resolutionKey)) return { ok: false, error: makeProviderError('bad-request') };
+  const aspectRatio = input.canvas === undefined ? '1:1' : findAspectRatio(input.canvas, limits.ratios);
   if (aspectRatio === undefined) return { ok: false, error: makeProviderError('bad-request') };
   return {
     ok: true,

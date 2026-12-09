@@ -12,7 +12,7 @@ function readSettings(value: unknown, path: string): SheetSettings {
   return {
     provider: readChoice(raw['provider'], `${path}.provider`, PROVIDERS),
     modelId: readText(raw['modelId'], `${path}.modelId`),
-    resolutionKey: readChoice(raw['resolutionKey'], `${path}.resolutionKey`, ['1K', '2K', '2.8K', '4K'] as const),
+    resolutionKey: readChoice(raw['resolutionKey'], `${path}.resolutionKey`, ['1K', '2K', '2.8K', '4K', '8K'] as const),
     quality,
   };
 }

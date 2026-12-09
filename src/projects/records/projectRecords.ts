@@ -33,7 +33,7 @@ export interface GenerateSettingsRecord {
   normalDetail: 1 | 2 | 3 | 4; // how much fine relief a normal map asks for (normal-map R5)
   provider: StoredProvider;
   modelId: string;
-  resolutionKey: '1K' | '2K' | '2.8K' | '4K'; // the output size asked of the image model
+  resolutionKey: '1K' | '2K' | '2.8K' | '4K' | '8K'; // the output size asked of the image model
   atlasKey: '1K' | '2K' | '4K'; // the size of the atlas sent in (generate R16)
   atlasRender: 'grey' | 'wireframe' | 'depth' | 'depth-wireframe' | 'outlines' | 'viewport'; // how the atlas snapshots are drawn (generate R37)
   tileBorder: boolean; // a white border around every atlas tile (generate R40)

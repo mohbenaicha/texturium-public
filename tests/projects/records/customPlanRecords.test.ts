@@ -36,7 +36,7 @@ describe('readCustomPlan (custom R28)', () => {
 
   it('custom R28 a wrong provider, resolution or quality type is refused with its path', () => {
     expect(refused(() => readCustomPlan({ sheets: [{ cameras: [0], settings: { ...settings, provider: 'x' } }], aux: null }, 'plan'))).toBe('plan.sheets[0].settings.provider');
-    expect(refused(() => readCustomPlan({ sheets: [{ cameras: [0], settings: { ...settings, resolutionKey: '8K' } }], aux: null }, 'plan'))).toBe('plan.sheets[0].settings.resolutionKey');
+    expect(refused(() => readCustomPlan({ sheets: [{ cameras: [0], settings: { ...settings, resolutionKey: '3K' } }], aux: null }, 'plan'))).toBe('plan.sheets[0].settings.resolutionKey');
     expect(refused(() => readCustomPlan({ sheets: [{ cameras: [0], settings: { ...settings, quality: 5 } }], aux: null }, 'plan'))).toBe('plan.sheets[0].settings.quality');
     expect(refused(() => readCustomPlan({ sheets: [], aux: undefined }, 'plan'))).toBe('plan.aux');
   });

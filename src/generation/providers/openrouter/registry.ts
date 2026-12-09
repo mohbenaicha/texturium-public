@@ -1,6 +1,7 @@
 import { flux3ImagePlugin } from './models/flux3Image';
 import { kreaK3EditPlugin } from './models/kreaK3Edit';
 import { maiImage27Plugin } from './models/maiImage27';
+import { miniMaxH3ImagePlugin } from './models/miniMaxH3Image';
 import { seedream55Plugin } from './models/seedream55';
 import type { OpenRouterModelPlugin } from './openrouterModelPlugin';
 
@@ -10,6 +11,7 @@ export const OPENROUTER_MODELS: readonly OpenRouterModelPlugin[] = [
   maiImage27Plugin,
   flux3ImagePlugin,
   kreaK3EditPlugin,
+  miniMaxH3ImagePlugin,
 ];
 
 export const findOpenRouterPlugin = (id: string, plugins: readonly OpenRouterModelPlugin[] = OPENROUTER_MODELS): OpenRouterModelPlugin | null =>

@@ -121,7 +121,7 @@ describe('migrateProjectRecord', () => {
     ['pictures[0].createdAt', ['pictures', 0, 'createdAt'], 'long ago'],
     ['generate', ['generate'], REMOVE],
     ['generate.provider', ['generate', 'provider'], 'stability'],
-    ['generate.resolutionKey', ['generate', 'resolutionKey'], '8K'],
+    ['generate.resolutionKey', ['generate', 'resolutionKey'], '3K'],
     ['generate.atlasKey', ['generate', 'atlasKey'], '8K'],
     ['generate.atlasKey', ['generate', 'atlasKey'], '2.8K'], // an output size only (generate R16)
     ['generate.quality', ['generate', 'quality'], ''],
