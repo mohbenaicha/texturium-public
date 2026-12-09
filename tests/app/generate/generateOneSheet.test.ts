@@ -105,10 +105,10 @@ describe('generateOneSheet', () => {
     expect(sheet.image).toBeUndefined();
   });
 
-  it('custom R17 the engine was asked for the aspect of the sheet canvas', async () => {
+  it('custom R17 the engine is asked to decode the returned image only, with no canvas aspect (amended 2026-12-10)', async () => {
     const { deps } = setup();
     await generateOneSheet(job(), progress(), context(), deps);
-    expect(deps.engine.validateReturned).toHaveBeenCalledWith(expect.any(Blob), { aspect: 1.5 });
+    expect(deps.engine.validateReturned).toHaveBeenCalledWith(expect.any(Blob));
   });
 
   it('custom R18 a provider failure keeps the category, names the sheet and leaves the checkpoint without an image', async () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CanvasRule } from '@shared/generation/catalog/canvasRules';
 import type { PixelImage } from '@mat/maps';
 import { chooseLayout, type PackedLayout } from '@mat/generation/layout/chooseLayout';
-import { checkReturnedSize, computeTileCrop, describeAspect, labelImage, splitReturnedImage, type CropRect } from '@mat/generation/split/splitReturnedImage';
+import { computeTileCrop, labelImage, splitReturnedImage, type CropRect } from '@mat/generation/split/splitReturnedImage';
 
 const listRule = (canvases: Array<[number, number]>): CanvasRule => ({ kind: 'list', byResolution: { '1K': canvases.map(([width, height]) => ({ width, height })) } });
 const layoutOf = (count: number, canvas: [number, number]): PackedLayout => {
@@ -17,31 +17,27 @@ const coordinates = (width: number, height: number): PixelImage => {
   return { width, height, channels: 3, data };
 };
 
-describe('materialgen/generation R47 validating a returned image', () => {
-  it('R47 an aspect off by more than 1% fails, naming the image and the canvas aspect', () => {
+describe('materialgen/generation R47 returned images', () => {
+  it('R47 a returned image of any size splits: a 2912 x 1440 answer for a 2:1 canvas gives two tiles', () => {
+    const layout = layoutOf(2, [2048, 1024]);
+    const outcome = splitReturnedImage('Image 1 (Albedo, Height)', layout, coordinates(2912, 1440));
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) expect(outcome.tiles).toHaveLength(2);
+  });
+
+  it('R47 a square answer for a 2:1 canvas is not refused for its aspect', () => {
     const layout = layoutOf(2, [1024, 512]);
-    expect(checkReturnedSize('Image 2 (Height)', layout, 1024, 1024)).toBe('Image 2 (Height): the returned image is not 2:1.');
-    expect(checkReturnedSize('Image 2 (Height)', layout, 1024, 512)).toBeNull();
-    expect(checkReturnedSize('Image 2 (Height)', layout, 1024, 516)).toBeNull(); // 0.8% off
-    expect(checkReturnedSize('Image 2 (Height)', layout, 1024, 524)).not.toBeNull(); // 2.3% off
+    expect(splitReturnedImage('Image 2 (Height)', layout, coordinates(1024, 1024)).ok).toBe(true);
   });
 
-  it('R47 R52 a Gemini image 1376x768 for a 16:9 canvas of 1024x576 passes', () => {
-    const layout = layoutOf(1, [1024, 576]);
-    expect(checkReturnedSize('Image 1 (Albedo)', layout, 1376, 768)).toBeNull();
-  });
-
-  it('R47 a tile under 64 returned pixels fails', () => {
+  it('R47 a tiny answer splits without a minimum size', () => {
     const layout = layoutOf(2, [600, 300]);
-    const problem = checkReturnedSize('Image 1 (Albedo, Height)', layout, 120, 60);
-    expect(problem).toContain('too small');
+    expect(splitReturnedImage('Image 1 (Albedo, Height)', layout, coordinates(120, 60)).ok).toBe(true);
   });
 
   it('R47 an image is named by position and maps', () => {
     expect(labelImage(2, ['Height'])).toBe('Image 2 (Height)');
     expect(labelImage(1, ['Albedo', 'Height'])).toBe('Image 1 (Albedo, Height)');
-    expect(describeAspect(1024, 576)).toBe('16:9');
-    expect(describeAspect(932, 300)).toBe('3.11:1');
   });
 });
 
@@ -93,12 +89,6 @@ describe('materialgen/generation R48 R49 R53 splitting', () => {
       expect(rect.x + rect.width).toBeLessThanOrEqual(1999);
       expect(rect.y + rect.height).toBeLessThanOrEqual(1000);
     }
-  });
-
-  it('R47 R53 an image that fails validation gives no tile at all', () => {
-    const layout = layoutOf(2, [1024, 512]);
-    const outcome = splitReturnedImage('Image 1 (Albedo, Height)', layout, coordinates(512, 512));
-    expect(outcome).toEqual({ ok: false, message: 'Image 1 (Albedo, Height): the returned image is not 2:1.' });
   });
 
   it('R53 a tile that cannot be cut fails the whole image', () => {

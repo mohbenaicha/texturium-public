@@ -196,7 +196,7 @@ async function validateAndKeep(
   image: GeneratedImage,
   checkpoint: GenerateCheckpoint,
 ): Promise<KeepResult> {
-  const returned = await deps.engine.validateReturned(image.blob, captured.atlas.atlas);
+  const returned = await deps.engine.validateReturned(image.blob);
   if (!returned.ok) {
     delete checkpoint.image;
     return failure(runErrorFromRejectedImage(returned.error));

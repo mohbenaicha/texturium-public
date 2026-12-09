@@ -7,7 +7,7 @@ export { loadModel } from './model/loadModel';
 export { ensureUvs } from './model/ensureUvs';
 export { exportModelGlb } from './model/exportModelGlb';
 export { captureAtlas } from './capture/captureAtlas';
-export { validateReturned, type ExpectedAspect } from './capture/validateReturned';
+export { validateReturned } from './capture/validateReturned';
 export { captureSheet, type CapturedSheet, type SheetToCapture } from './capture/captureSheet';
 export { captureLabelledSheet, SHEET_LABELS } from './capture/captureLabelledSheet';
 export { MASK_ATLAS_BACKGROUND } from './capture/captureTypes';

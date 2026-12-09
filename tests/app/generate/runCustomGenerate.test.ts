@@ -115,12 +115,12 @@ describe('runCustomGenerate: the run', () => {
     expect(generating.every((fraction) => fraction * 4 === Math.round(fraction * 4))).toBe(true); // always a whole number of the four sheets
   });
 
-  it('custom R17 each returned image is checked against its own sheet', async () => {
+  it('custom R17 each returned image is decoded once, one call per sheet (no aspect is passed)', async () => {
     const { deps, inputs } = makeRun();
     await runCustomGenerate(inputs(plan()), deps);
-    const aspects = (deps.engine.validateReturned as unknown as { mock: { calls: [Blob, { aspect: number }][] } }).mock.calls.map((call) => call[1].aspect);
-    expect(aspects).toHaveLength(4);
-    expect(aspects.every((aspect) => aspect > 0)).toBe(true);
+    const calls = (deps.engine.validateReturned as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    expect(calls).toHaveLength(4);
+    expect(calls.every((call) => call.length === 1)).toBe(true);
   });
 
   it('custom R20 files first, then the record, then the session; the set holds every image and the unassigned camera is off', async () => {

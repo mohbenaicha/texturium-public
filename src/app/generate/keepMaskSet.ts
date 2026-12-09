@@ -49,7 +49,7 @@ const failure = (error: RunError, dropImage = false): KeepMaskSetOutcome => ({ o
  * then open the session. Every failure after the record was saved deletes the set again; a failed validation says the image is to be asked for anew.
  */
 export async function keepMaskSet(request: KeepMaskSetRequest, deps: KeepMaskSetDeps): Promise<KeepMaskSetOutcome> {
-  const returned = await deps.engine.validateReturned(request.image.blob, request.captured.atlas.atlas);
+  const returned = await deps.engine.validateReturned(request.image.blob);
   if (!returned.ok) {
     return failure(runErrorFromRejectedImage(returned.error), true);
   }

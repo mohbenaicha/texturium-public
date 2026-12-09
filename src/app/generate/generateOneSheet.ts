@@ -72,7 +72,7 @@ export async function generateOneSheet(job: SheetJob, progress: SheetProgress, c
 
   const returned = progress.returned;
   deps.onSheetReturned(job.index, returned);
-  const checked = await deps.engine.validateReturned(returned.blob, { aspect: job.expectedAspect });
+  const checked = await deps.engine.validateReturned(returned.blob);
   if (deps.signal.aborted) return cancelled();
   if (!checked.ok) {
     delete progress.returned;
