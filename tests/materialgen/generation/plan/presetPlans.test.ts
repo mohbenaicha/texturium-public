@@ -48,6 +48,12 @@ describe('materialgen/generation R2 R3 presets', () => {
     expect(plan.images[1]!.settings.modelId).toBe('gpt-image-2.5-sunburst');
   });
 
+  it('generate R58 the Gemini presets keep Nano Banana 2.1 as their model although the catalog lists Nano Banana 3 with 8K', () => {
+    const gemini = buildPresetPlan('preset-1', full, MAX_TEXTURE)!;
+    expect(gemini.images.every((image) => image.settings.modelId === 'gemini-nano-banana-2.1')).toBe(true);
+    expect(model('gemini-nano-banana-3').resolutions.map((option) => option.key)).toContain('8K');
+  });
+
   it('R3 a provider the catalog does not list is still applied, from the shipped table, so the cards show the problem', () => {
     const noOpenai: ModelCatalog = { gemini: full.gemini, openai: [], openrouter: [] };
     const plan = buildPresetPlan('preset-2', noOpenai, MAX_TEXTURE)!;

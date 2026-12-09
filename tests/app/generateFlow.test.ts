@@ -416,7 +416,7 @@ describe('runGenerate: a failing step creates nothing (R9)', () => {
   });
 
   it('R9 a validation failure is a retryable validation error that drops the image', async () => {
-    const h = harness({ engine: { validateReturned: vi.fn(async () => ({ ok: false, error: engineError('aspect-mismatch') })) as never } });
+    const h = harness({ engine: { validateReturned: vi.fn(async () => ({ ok: false, error: engineError('internal') })) as never } });
     const result = await runGenerate(inputs(), h.deps);
     expect(result).toMatchObject({ ok: false, step: 'validate', error: { category: 'validation', retryable: true } });
     expect(!result.ok && result.checkpoint.image).toBeUndefined();
@@ -519,7 +519,7 @@ describe('runGenerate: Retry reuses what was produced (R9)', () => {
   });
 
   it('R9 Retry after a validation failure asks for a new image but reuses the enhanced prompt', async () => {
-    const first = harness({ engine: { validateReturned: vi.fn(async () => ({ ok: false, error: engineError('aspect-mismatch') })) as never } });
+    const first = harness({ engine: { validateReturned: vi.fn(async () => ({ ok: false, error: engineError('internal') })) as never } });
     const failed = await runGenerate(inputs(), first.deps);
     if (failed.ok) throw new Error('expected a failure');
     const second = harness();

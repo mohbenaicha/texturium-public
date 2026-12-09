@@ -183,10 +183,10 @@ describe('runMaskGenerate: the source albedo and the errors (mask-generation R4,
     expect(h.describeCalls).toHaveLength(0);
   });
 
-  it('mask-generation R16 a returned image of the wrong shape is a validation failure; the image is dropped from the checkpoint and nothing is saved', async () => {
-    const h = maskHarness({ engine: { validateReturned: (async () => ({ ok: false, error: { code: 'aspect-mismatch', message: 'wrong aspect' } })) as never } });
+  it('mask-generation R16 an unreadable returned image is a validation failure; the image is dropped from the checkpoint and nothing is saved', async () => {
+    const h = maskHarness({ engine: { validateReturned: (async () => ({ ok: false, error: { code: 'internal', message: 'The returned file is not a readable image.' } })) as never } });
     const outcome = await runMaskGenerate(inputs(), h.deps);
-    expect(!outcome.ok && outcome.error).toMatchObject({ category: 'validation', message: 'wrong aspect' });
+    expect(!outcome.ok && outcome.error).toMatchObject({ category: 'validation', message: 'The returned file is not a readable image.' });
     expect(!outcome.ok && outcome.checkpoint.image).toBeUndefined();
     expect(!outcome.ok && outcome.checkpoint.components).toHaveLength(2);
     expect(h.raw.store.saveSet).not.toHaveBeenCalled();

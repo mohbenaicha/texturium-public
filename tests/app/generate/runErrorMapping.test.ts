@@ -148,11 +148,7 @@ const VALIDATORS: { flow: string; spec: string; run: (validate: Validator) => Er
 describe.each(VALIDATORS)('a rejected returned picture in the $flow', ({ flow, spec, run }) => {
   const named = (message: string) => (flow === 'custom sheet' ? `Image 2 (Right, Left): ${message}` : message);
 
-  it(`${spec} a wrong shape is a validation error that can be retried`, async () => {
-    expect(await run(rejecting('aspect-mismatch'))).toEqual({ category: 'validation', retryable: true, message: named('engine aspect-mismatch') });
-  });
-
-  it(`${spec} a picture the engine cannot take for another reason is also a retryable validation error`, async () => {
+  it(`${spec} a picture the engine cannot read is a validation error that can be retried`, async () => {
     expect(await run(rejecting('internal'))).toEqual({ category: 'validation', retryable: true, message: named('engine internal') });
   });
 

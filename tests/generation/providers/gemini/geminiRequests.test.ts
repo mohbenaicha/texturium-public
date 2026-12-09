@@ -30,6 +30,18 @@ describe('Nano Banana 3 requests (R53, R55)', () => {
     expect(result.ok && result.value.response_format.aspect_ratio).toBe('1:8');
   });
 
+  it('R53 a size outside Nano Banana 3\'s set is refused as bad-request', () => {
+    const result = buildGeminiImageBody({ ...nano, resolutionKey: '2.8K' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.category).toBe('bad-request');
+  });
+
+  it('R55 a shape Nano Banana 3 has no name for (10:1) is refused as bad-request', () => {
+    const result = buildGeminiImageBody({ ...nano, resolutionKey: '1K', canvas: { width: 1024, height: 102 } });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.category).toBe('bad-request');
+  });
+
   it('R55 a 1:8 canvas is refused as bad-request for a model whose list does not hold it', () => {
     const result = buildGeminiImageBody({ ...base, resolutionKey: '1K', canvas: { width: 352, height: 2816 } });
     expect(result.ok).toBe(false);

@@ -158,7 +158,7 @@ describe('runCustomGenerate: failure, Retry and cancel', () => {
     expect(calls.log).toEqual([]);
   });
 
-  it('custom R17 a wrong-shaped answer names its sheet and is a retryable validation failure', async () => {
+  it('custom R17 an unreadable answer names its sheet and is a retryable validation failure', async () => {
     const { deps, inputs } = makeRun({ failValidationOf: [THIRD] });
     const outcome = await runCustomGenerate(inputs(plan()), deps);
     expect(outcome).toMatchObject({ ok: false, step: 'validate', failedSheets: [2], error: { category: 'validation', retryable: true } });
@@ -184,7 +184,7 @@ describe('runCustomGenerate: failure, Retry and cancel', () => {
     expect(retry.calls.captured).toEqual([0, 1, 2, 3]);
   });
 
-  it('custom R18 Retry after a wrong-shaped answer asks that sheet again', async () => {
+  it('custom R18 Retry after an unreadable answer asks that sheet again', async () => {
     const first = makeRun({ failValidationOf: [THIRD] });
     const failed = await runCustomGenerate(first.inputs(plan()), first.deps);
     if (failed.ok) throw new Error('expected a failure');

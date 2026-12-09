@@ -28,7 +28,7 @@ const job = (over: Partial<SheetJob> = {}): SheetJob => ({
 });
 const context = (over: Partial<SheetCallContext> = {}): SheetCallContext => ({ description: 'rusty steel', channel: 'albedo', atlasRender: 'grey', references: [], leadCameras: null, names: listPlanCameras({ sheets: [], aux: null }), ...over });
 
-function setup(answer: 'ok' | 'provider-error' | 'wrong-aspect' = 'ok', keyed = true) {
+function setup(answer: 'ok' | 'provider-error' | 'unreadable' = 'ok', keyed = true) {
   const requests: GenerateRequest[] = [];
   const generate = vi.fn(async (request: GenerateRequest) => {
     requests.push(request);
@@ -41,7 +41,7 @@ function setup(answer: 'ok' | 'provider-error' | 'wrong-aspect' = 'ok', keyed = 
     createImageGenerator: () => ({ generate }),
     keys: { resolveKey: async () => resolved(keyed ? 'secret' : null) },
     engine: {
-      validateReturned: vi.fn(async () => (answer === 'wrong-aspect' ? { ok: false as const, error: { code: 'aspect-mismatch' as const, message: 'The returned image is 1024x1024, which is not the 3:2 that was sent.' } } : { ok: true as const, value: { blobKey: 'k', sha256: 'abc', width: 1536, height: 1024, mime: 'image/png' } })),
+      validateReturned: vi.fn(async () => (answer === 'unreadable' ? { ok: false as const, error: { code: 'internal' as const, message: 'The returned file is not a readable image.' } } : { ok: true as const, value: { blobKey: 'k', sha256: 'abc', width: 1536, height: 1024, mime: 'image/png' } })),
     },
     signal: new AbortController().signal,
     onSheetReturned: (index, image) => returned.push([index, image.blob]),
@@ -95,8 +95,8 @@ describe('generateOneSheet', () => {
     expect(requests[0]!.prompt).toContain('extra viewpoints');
   });
 
-  it('custom R17 a wrong-shaped answer fails the sheet, names it and drops the returned image from the checkpoint', async () => {
-    const { deps } = setup('wrong-aspect');
+  it('custom R17 an unreadable answer fails the sheet, names it and drops the returned image from the checkpoint', async () => {
+    const { deps } = setup('unreadable');
     const sheet = progress();
     const result = await generateOneSheet(job(), sheet, context(), deps);
     expect(result).toMatchObject({ ok: false, step: 'validate', error: { category: 'validation', retryable: true } });
@@ -105,7 +105,7 @@ describe('generateOneSheet', () => {
     expect(sheet.image).toBeUndefined();
   });
 
-  it('custom R17 the engine is asked to decode the returned image only, with no canvas aspect (amended 2026-12-10)', async () => {
+  it('custom R17 the engine is asked to decode the returned image only, with no canvas aspect (amended 2026-12-09)', async () => {
     const { deps } = setup();
     await generateOneSheet(job(), progress(), context(), deps);
     expect(deps.engine.validateReturned).toHaveBeenCalledWith(expect.any(Blob));
@@ -177,7 +177,7 @@ describe('generateOneSheet', () => {
   });
 
   it('custom R27 the returned image is reported for the run log before it is validated', async () => {
-    const { deps, returned } = setup('wrong-aspect');
+    const { deps, returned } = setup('unreadable');
     await generateOneSheet(job(), progress(), context(), deps);
     expect(returned.map(([index]) => index)).toEqual([1]);
   });

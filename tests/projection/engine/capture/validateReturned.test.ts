@@ -12,7 +12,7 @@ describe('validateReturned', () => {
     if (result.ok) expect([result.value.width, result.value.height, result.value.mime]).toEqual([1024, 1024, 'image/png']);
   });
 
-  it('R11 accepts an image of any aspect: the size is not checked against the sent canvas (amended 2026-12-10)', async () => {
+  it('R11 accepts an image of any aspect: the size is not checked against the sent canvas (amended 2026-12-09)', async () => {
     expect((await validateReturned(blobOf(1), sizeOf(1536, 1024))).ok).toBe(true);
     expect((await validateReturned(blobOf(1), sizeOf(2912, 1440))).ok).toBe(true);
     expect((await validateReturned(blobOf(1), sizeOf(1024, 1024))).ok).toBe(true);

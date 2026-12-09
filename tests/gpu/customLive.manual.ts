@@ -9,7 +9,6 @@ import { expect, test } from '@playwright/test';
 const PRESETS = (process.env['PRESETS'] ?? 'default,two-two-two,three-images').split(',') as ('default' | 'two-two-two' | 'three-images')[];
 const RUN = process.env['LIVE_RUN'] ?? new Date().toISOString().replace(/[:.]/g, '-');
 const OUT = `research/live/custom/${RUN}`;
-const ASPECT_TOLERANCE = 0.01; // the same as validateReturned's: a returned image's aspect may differ from the sent canvas's by 1%, relative
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/tests/gpu/harness.html');
@@ -36,8 +35,7 @@ for (const preset of PRESETS) {
     expect(result.ok).toBe(true);
     expect(result.sessionPhase).toBe('ready');
     for (const sheet of result.sheets) {
-      const sentAspect = sheet.canvas.width / sheet.canvas.height;
-      expect(Math.abs(sheet.imageWidth / sheet.imageHeight - sentAspect) / sentAspect).toBeLessThanOrEqual(ASPECT_TOLERANCE); // the app's own rule (validateReturned): relative difference at most 1%
+      expect(sheet.imageWidth).toBeGreaterThan(0); // the app no longer checks the returned size (custom R17); the providers return their own sizes
     }
   });
 }

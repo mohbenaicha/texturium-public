@@ -18,8 +18,8 @@ export default defineConfig({
   publicDir: path.resolve(sharedRoot, '../public'), // the HDRI files, resolved from the shared root
   plugins: [react(), dropOrtWasm()],
   assetsInclude: ['**/*.bin'], // the material ball's packed mesh is imported as an asset
-  // Both imported only by workers (the MiniLM embedder, the mask model): found up front, so Vite does not reload the page on the first download (as the projection app's config does, commit 888dc4c)
-  optimizeDeps: { include: ['@huggingface/transformers', 'onnxruntime-web/webgpu'] },
+  // Imported only by a worker (the MiniLM embedder, embedWorker): found up front, so Vite does not reload the page on the first download (as the projection app's config does, commit 888dc4c). The upscaler's onnxruntime-web is not used by this app.
+  optimizeDeps: { include: ['@huggingface/transformers'] },
   // The MiniLM model and the onnx runtime are not part of the build: they are downloaded after approval (masks-package R2)
   resolve: { alias: { '@shared': sharedRoot, '@mat': materialRoot }, dedupe: DEDUPED_PACKAGES },
   build: { outDir: path.resolve(repoRoot, 'builds/web/material'), emptyOutDir: true },

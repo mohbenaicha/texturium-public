@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { findAspectRatio } from '../../../src/generation/catalog/canvasRules';
 import { findKnownModel, findStaleKnownModels, KNOWN_MODELS, warnAboutStaleKnownModels } from '../../../src/generation/catalog/knownModels';
+import { NANO_BANANA_3_RATIOS, NANO_BANANA_3_SIZES } from '../../../src/generation/providers/gemini/nanoBanana3Canvases';
 
 const TODAY = '2026-10-19';
 const ids = (provider: string): string[] => KNOWN_MODELS.filter((entry) => entry.provider === provider).map((entry) => entry.id).sort();
@@ -129,7 +131,17 @@ describe('knownModels', () => {
     expect(row?.maxReferenceImages).toBe(14);
   });
 
-  it('R53 a Nano Banana 3 request can name 8K only through its own row; no other Gemini row lists it', () => {
+  it('R55 the Nano Banana 3 row lists the same keys and ratios as the request builder\'s table, so the two cannot drift', () => {
+    const row = findKnownModel('gemini', 'gemini-nano-banana-3')!;
+    expect([...NANO_BANANA_3_SIZES].sort()).toEqual(row.resolutions.map((option) => option.key).sort());
+    const canvases = (row.canvases as { kind: 'list'; byResolution: Record<string, { width: number; height: number }[]> }).byResolution;
+    expect(canvases['8K']).toContainEqual({ width: 22528, height: 2816 });
+    for (const key of NANO_BANANA_3_SIZES) {
+      for (const canvas of canvases[key]!) expect(findAspectRatio(canvas, NANO_BANANA_3_RATIOS), `${key} ${canvas.width}x${canvas.height}`).toBeDefined();
+    }
+  });
+
+  it('R53 only the Nano Banana 3 row lists 8K; no other Gemini row does', () => {
     const with8K = KNOWN_MODELS.filter((entry) => entry.provider === 'gemini' && entry.resolutions.some((option) => option.key === '8K')).map((entry) => entry.id);
     expect(with8K).toEqual(['gemini-nano-banana-3']);
   });

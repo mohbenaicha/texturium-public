@@ -26,7 +26,7 @@ const BUDGET_ASPECTS = [1 / 3, 1 / 2, 9 / 16, 2 / 3, 3 / 4, 1, 4 / 3, 3 / 2, 16 
 export type RatioList = readonly (readonly [number, number, (readonly [number, number])?])[];
 
 // The documented Gemini aspect ratios (width:height); the long side of a canvas is the resolution key's size.
-export const GEMINI_RATIOS: RatioList =[[1, 1], [3, 2], [2, 3], [3, 4], [4, 3], [4, 5], [5, 4], [9, 16], [16, 9], [21, 9, [1584, 672]]];
+export const GEMINI_RATIOS: RatioList = [[1, 1], [3, 2], [2, 3], [3, 4], [4, 3], [4, 5], [5, 4], [9, 16], [16, 9], [21, 9, [1584, 672]]];
 
 // The ratio ("w:h") a canvas has in `ratios`, within 1%; undefined when the list has none, so the request is refused.
 export function findAspectRatio(canvas: Canvas, ratios: RatioList): string | undefined {

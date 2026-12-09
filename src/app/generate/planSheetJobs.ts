@@ -49,7 +49,7 @@ function listAuxCandidateCanvases(settings: SheetSettings, count: number, listCa
 }
 
 // Custom R9-R12: one job per sheet of the plan, core sheets in plan order and the aux sheet last, each with its canvas, tile placement and the
-// aspect its returned image must have. Pure: the measurements and the canvas lists are given.
+// aspect of the canvas asked for. Pure: the measurements and the canvas lists are given.
 export function planSheetJobs(plan: CustomPlanRecord, measured: RunMeasurements, deps: PlanSheetJobsDeps): Result<SheetJob[], RunError> {
   const jobs: SheetJob[] = [];
   for (const [position, sheet] of plan.sheets.entries()) {

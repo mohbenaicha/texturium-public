@@ -15,7 +15,7 @@ async function computeSha256Hex(image: Blob): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-// R11, R12 (amended 2026-12-10): the returned image must decode; its size and aspect are not checked. The record carries the content
+// R11, R12 (amended 2026-12-09): the returned image must decode; its size and aspect are not checked. The record carries the content
 // hash. The blob is only read, never changed.
 export async function validateReturned(
   image: Blob,

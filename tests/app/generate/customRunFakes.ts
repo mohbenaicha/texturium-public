@@ -87,7 +87,7 @@ export function makeRun(options: RunOptions = {}) {
       }),
       validateReturned: vi.fn(async (blob: Blob) => {
         const label = (await blob.text()).replace('img:', '');
-        if (options.failValidationOf?.includes(label)) return { ok: false, error: { code: 'aspect-mismatch', message: 'The returned image is 100x100, which is not the 3:2 that was sent.' } };
+        if (options.failValidationOf?.includes(label)) return { ok: false, error: { code: 'internal', message: 'The returned file is not a readable image.' } };
         return { ok: true, value: { blobKey: 'x', sha256: `sha(${label})`, width: 100, height: 100, mime: 'image/png' } };
       }),
       createSession: vi.fn(async () => {

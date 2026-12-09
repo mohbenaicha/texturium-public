@@ -103,8 +103,6 @@ export function setupNormalRun(options: SetupOptions = {}) {
   const validateReturned = vi.fn(async () => {
     if (returnedSize === 'unreadable') return { ok: false as const, error: { code: 'internal' as const, message: 'The returned file is not a readable image.' } };
     const { width, height } = returnedSize;
-    const longest = Math.max(width, height);
-    if (Math.abs(width - height) / longest > 0.01) return { ok: false as const, error: { code: 'aspect-mismatch' as const, message: `The returned image is ${width}x${height}, but the atlas that was sent is square.` } };
     return { ok: true as const, value: { blobKey: 'k', sha256: 'abc', width, height, mime: 'image/png' } };
   });
 

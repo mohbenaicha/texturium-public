@@ -97,13 +97,11 @@ describe('runNormalGenerate (normal-map R7 to R12)', () => {
     expect(run.applyPicture).not.toHaveBeenCalled();
   });
 
-  it('normal-map R9 an image 8% off square stores nothing; one 0.5% off is accepted', async () => {
-    const wrong = setupNormalRun({ returnedSize: { width: 1024, height: 944 } });
-    const refused = await runNormalGenerate(makeInputs(), wrong.deps);
-    expect(refused).toMatchObject({ ok: false, error: { category: 'validation', retryable: true } });
-    expect(wrong.saveGeneratedPicture).not.toHaveBeenCalled();
-    const near = setupNormalRun({ returnedSize: { width: 1024, height: 1019 } });
-    expect((await runNormalGenerate(makeInputs(), near.deps)).ok).toBe(true);
+  it('normal-map R9 a non-square answer is accepted and read at the sheet\'s side', async () => {
+    const run = setupNormalRun({ returnedSize: { width: 1024, height: 944 } });
+    expect((await runNormalGenerate(makeInputs(), run.deps)).ok).toBe(true);
+    expect(run.decodes.find((d) => d.name === 'returned-height')).toEqual({ name: 'returned-height', side: SOURCE_SIDE });
+    expect(run.saveGeneratedPicture).toHaveBeenCalledWith('p1', expect.any(Blob), expect.objectContaining({ width: SOURCE_SIDE, height: SOURCE_SIDE }));
   });
 
   it('normal-map R9 reads the answer at the sheet\'s side, whatever size the model returned', async () => {

@@ -18,6 +18,11 @@ describe('readCustomPlan (custom R28)', () => {
     expect(readCustomPlan(plan, 'plan')).toEqual(plan);
   });
 
+  it('generate R53 a stored plan sheet accepts the 8K output size', () => {
+    const eightK = { sheets: [{ cameras: [0], settings: { ...settings, resolutionKey: '8K' } }], aux: null };
+    expect(readCustomPlan(eightK, 'plan')).toEqual(eightK);
+  });
+
   it('custom R28 a plan without an aux sheet reads as null aux; unknown fields are dropped', () => {
     const read = readCustomPlan({ sheets: [{ cameras: [2], settings, extra: 1 }], aux: null, more: 2 }, 'plan');
     expect(read).toEqual({ sheets: [{ cameras: [2], settings }], aux: null });

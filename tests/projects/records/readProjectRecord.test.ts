@@ -17,6 +17,12 @@ function refusedPath(raw: RawRecord): string | undefined {
 }
 
 describe('readProjectRecord', () => {
+  it('generate R53 stored generate settings accept the 8K output size', () => {
+    const sample = sampleProjectRecord();
+    const record = { ...sample, generate: { ...sample.generate!, resolutionKey: '8K' as const } };
+    expect(readProjectRecord(roundTripped(record) as RawRecord).generate?.resolutionKey).toBe('8K');
+  });
+
   it('projects R3 a complete stored project reads back equal, with the current schema version', () => {
     expect(readProjectRecord(rawSample())).toEqual(sampleProjectRecord());
   });

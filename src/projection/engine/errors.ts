@@ -4,7 +4,6 @@ export type EngineErrorCode =
   | 'float-targets-missing'
   | 'model-invalid'
   | 'no-uvs'
-  | 'aspect-mismatch'
   | 'atlas-size-unsupported'
   | 'out-of-memory'
   | 'context-lost'
