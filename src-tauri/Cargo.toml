@@ -1,6 +1,6 @@
 [package]
 name = "texturium"
-version = "0.1.0"
+version = "0.2.0"
 description = "The desktop shell of the Texturium apps: one window, the library folder, and the commands that reach it."
 edition = "2021"
 

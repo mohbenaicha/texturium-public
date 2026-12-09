@@ -20,5 +20,6 @@
       "@mat/*": ["./src/materialgen/*"]
     }
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests"],
+  "exclude": ["tests/ui/poc"]
 }
