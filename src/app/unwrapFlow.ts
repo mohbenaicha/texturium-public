@@ -45,14 +45,14 @@ export async function runUnwrap(projectId: string, options: UnwrapOptions, deps:
     const modelBlobKey = unwrappedModelBlobKey(deps.newId());
     const written = await deps.store.writeBlob(projectId, modelBlobKey, new Blob([glb.value], { type: MODEL_MIME }));
     if (!written.ok) return failure(runErrorFromStore(written.error));
-    const replaced = await deps.store.replaceProjectModel(projectId, { modelBlobKey, mesh: unwrapped.value.meshRecord });
+    const replaced = await deps.store.replaceProjectModel(projectId, { modelBlobKey, mesh: unwrapped.value.meshRecord, textureSizePx: options.resolution }); // projects R18
     if (!replaced.ok) return failure(runErrorFromStore(replaced.error));
     deps.report(1);
     // The record as the store now holds it, so an edit saved during the unwrap is kept. If it cannot be read back, the one computed here: the
     // slots were made for the old UVs and are cleared, the pictures stay (textures R19).
     const committed = await deps.store.loadProject(projectId);
     if (committed.ok) return { ok: true, value: committed.value };
-    return { ok: true, value: { ...project, mesh: unwrapped.value.meshRecord, modelBlobKey, slots: [] } };
+    return { ok: true, value: { ...project, mesh: unwrapped.value.meshRecord, modelBlobKey, slots: [], textureSizePx: options.resolution } };
   } catch (error) {
     return failure({ category: 'engine', retryable: false, message: 'UV generation failed unexpectedly.', details: error instanceof Error ? error.message : String(error) });
   } finally {

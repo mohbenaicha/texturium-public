@@ -1,3 +1,4 @@
+import { PROJECT_FILE_OWNERS } from '../records/projectFiles';
 import type { ProjectRecord } from '../records/projectRecords';
 import type { SavedSetRecord } from '../records/savedSetRecord';
 
@@ -5,9 +6,7 @@ import type { SavedSetRecord } from '../records/savedSetRecord';
 export function referencedBlobKeys(project: ProjectRecord, sets: readonly SavedSetRecord[]): string[] {
   const keys = new Set<string>([project.modelBlobKey]);
   if (project.originalModelBlobKey !== undefined) keys.add(project.originalModelBlobKey);
-  for (const picture of project.pictures) keys.add(picture.blobKey);
-  if (project.masks !== undefined) keys.add(project.masks.labelsBlobKey);
-  for (const recipe of project.normalRecipes ?? []) keys.add(recipe.baseBlobKey);
+  for (const owner of PROJECT_FILE_OWNERS) for (const key of owner.listKeys(project)) keys.add(key);
   for (const reference of project.generate.referenceImages) {
     keys.add(reference.blobKey);
     if (reference.originalBlobKey !== undefined) keys.add(reference.originalBlobKey);

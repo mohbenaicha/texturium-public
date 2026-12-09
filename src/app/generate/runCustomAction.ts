@@ -1,12 +1,14 @@
 import type { StoreApi } from 'zustand';
-import { countImages, describeGenerateAvailability, describeSheetCaption, type CustomPlanRecord, type GenerateState, type RunLogActions } from '../../generation';
+import { countImages, describeGenerateAvailability, describeSheetCaption, listPlanCameras, type CustomPlanRecord, type GenerateState, type RunLogActions } from '../../generation';
 import type { ProjectionSession } from '../../projection/engine';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { ImageSizeCaps } from '../buildGenerateInputs';
-import { describeRunError, IMAGE_PREVIEW_SIDE, SAVED_NOT_OPENED, waitForPreviews } from '../generateAction';
 import { buildCustomGenerateInputs } from './buildCustomGenerateInputs';
-import type { CustomCheckpoint, CustomGenerateDeps, CustomGenerateInputs, CustomOutcome } from './customTypes';
+import { collectRunPreviews, IMAGE_PREVIEW_SIDE } from './collectRunPreviews';
+import type { CustomCheckpoint, CustomGenerateDeps, CustomGenerateInputs } from './customTypes';
+import { openGeneratedSet } from './openGeneratedSet';
 import type { runCustomGenerate } from './runCustomGenerate';
+import { trackGenerationRun } from './trackGenerationRun';
 
 // What Retry and Keep without need: the failed run's checkpoint, the run log row it wrote and the images that failed (custom R18, R29).
 export interface RetryCustomState {
@@ -31,7 +33,7 @@ export interface CustomActionDeps {
 
 const sheetLabelOf = (plan: CustomPlanRecord, index: number): string => {
   const core = plan.sheets[index];
-  return core === undefined ? describeSheetCaption([], 'aux') : describeSheetCaption(core.cameras);
+  return core === undefined ? describeSheetCaption([], 'aux') : describeSheetCaption(core.cameras, 'core', listPlanCameras(plan));
 };
 
 // Custom R25: the row a run writes: the one a Retry continues, or a new one (also when that row was deleted or dropped meanwhile).
@@ -67,25 +69,21 @@ export async function runCustomAction(projectId: string, deps: CustomActionDeps)
 
   const plan = resume?.checkpoint.used?.plan ?? inputs.plan; // Retry runs with the plan the failed run used
   const logId = openLogRow(projectId, plan, resume?.checkpoint.used?.prompt ?? state.prompt, deps, runDeps.now().getTime());
-  const previews: Promise<void>[] = [];
-  let rowEnded = false; // a preview that finishes after the row ended is dropped
   // R18: what arrives after Cancel, or from a replaced run, is kept nowhere (the run log and the panel).
   const isLive = (): boolean => isCurrentRun() && !signal.aborted;
-  const keepPicture = (index: number, kind: 'snapshot' | 'image', picture: Blob): void => {
-    if (!isLive()) return;
-    previews.push(makePreview(picture, IMAGE_PREVIEW_SIDE).then((preview) => {
-      if (!rowEnded && isLive()) log.setSheetPicture(logId, { index, label: sheetLabelOf(plan, index) }, kind, preview);
-    }));
-  };
-  state.beginRun();
-  let outcome: CustomOutcome;
-  try {
-    outcome = await run(inputs, {
+  const previews = collectRunPreviews(makePreview, { before: isLive, after: isLive });
+  const keepPicture = (index: number, kind: 'snapshot' | 'image', picture: Blob): void =>
+    previews.keep(picture, IMAGE_PREVIEW_SIDE, (preview) => log.setSheetPicture(logId, { index, label: sheetLabelOf(plan, index) }, kind, preview));
+  const failure = await trackGenerationRun({
+    panel,
+    log,
+    logId,
+    isCurrentRun,
+    previews,
+    execute: (report) => run(inputs, {
       ...runDeps,
       signal,
-      report: (step, fraction) => {
-        if (isCurrentRun()) panel.getState().setStep(step, fraction);
-      },
+      report,
       onEnhancedPrompt: (text) => {
         if (isLive()) log.setEnhancedPrompt(logId, text);
       },
@@ -94,35 +92,9 @@ export async function runCustomAction(projectId: string, deps: CustomActionDeps)
       },
       onSheetCaptured: (index, png) => keepPicture(index, 'snapshot', png),
       onSheetReturned: (index, image) => keepPicture(index, 'image', image.blob),
-    });
-  } catch (error) {
-    // an unexpected throw ends the row and shows the panel's failure; it does not reject, so the host's run state is always cleaned up
-    await waitForPreviews(previews);
-    rowEnded = true;
-    const message = error instanceof Error ? error.message : 'The run failed unexpectedly.';
-    log.finish(logId, 'failed', { message });
-    if (isCurrentRun()) panel.getState().failRun({ category: 'engine', retryable: false, message });
-    return null;
-  }
-  await waitForPreviews(previews);
-  rowEnded = true;
-  if (outcome.ok) log.finish(logId, 'done');
-  else log.finish(logId, outcome.error.category === 'aborted' ? 'cancelled' : 'failed', outcome.error.category === 'aborted' ? undefined : describeRunError(outcome.error));
-
-  if (!isCurrentRun()) {
-    if (outcome.ok) outcome.value.session.dispose(); // the set stays saved; nobody is left to show it
-    return null;
-  }
-  const after = panel.getState();
-  if (outcome.ok) {
-    after.clearRun();
-    if (!enterGenerated(outcome.value.set, outcome.value.session)) after.setNotice(SAVED_NOT_OPENED);
-    return null;
-  }
-  if (outcome.error.category === 'aborted') {
-    after.clearRun();
-    return null;
-  }
-  after.failRun(outcome.error, outcome.failedSheets);
-  return { checkpoint: outcome.checkpoint, logId, failedSheets: outcome.failedSheets };
+    }),
+    onSuccess: (value, isCurrent) => openGeneratedSet(value, isCurrent, enterGenerated),
+    failedSheetsOf: ({ failedSheets }) => failedSheets,
+  });
+  return failure === null ? null : { checkpoint: failure.checkpoint, logId, failedSheets: failure.failedSheets };
 }

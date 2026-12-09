@@ -8,6 +8,7 @@ export interface SetPolicy {
   fill: 'average' | 'pick'; // the bake's fill and dilation: pick keeps every texel one existing colour
   maxActiveLayers: number;
   underlay: boolean; // an albedo picture shown under the masks, with an opacity control
+  levelRule?: boolean; // engine R60-R68: set per set, not per kind (an albedo set whose record says so)
 }
 
 // One table entry per kind: data, not branches (mask-mode architecture). Albedo equals the behaviour from before masks existed.

@@ -48,7 +48,7 @@ describe('set operations on a context', () => {
     const input = { ...sampleNewSet('set-1'), projectId: 'liar', schemaVersion: 7 };
     await sets.saveSet(projectId, input);
     const loaded = await sets.loadSet('set-1');
-    expect(loaded.ok && [loaded.value.projectId, loaded.value.schemaVersion]).toEqual([projectId, 3]);
+    expect(loaded.ok && [loaded.value.projectId, loaded.value.schemaVersion]).toEqual([projectId, 5]);
   });
 
   it('projects R4 a set id that is already used by another project is refused and that project keeps its set', async () => {

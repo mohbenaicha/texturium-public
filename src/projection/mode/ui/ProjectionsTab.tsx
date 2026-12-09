@@ -14,6 +14,7 @@ import './ProjectionsTab.css';
 export interface LayerViewSnapshot {
   pictureUrl: string | null; // the layer's picture (the square the layer projects from), once the app has made it
   viewDirection: Direction; // the way that camera looks: target minus position
+  name?: string; // the camera's name in the set (custom-cameras R24); the canonical name of the layer when left out
 }
 
 interface ProjectionsTabProps {
@@ -29,14 +30,14 @@ export function ProjectionsTab({ session, store = modeStore, layers }: Projectio
   const snapshot = useSessionSnapshot(session);
   const previews = useWeightPreview(session);
   return (
-    <div className="projections-tab">
+    <div className="projections-tab" data-tutorial="layer-cards">
       <ul className="projections-tab__grid">
-        {LAYER_NAMES.map((name, layer) =>
+        {LAYER_NAMES.map((canonical, layer) =>
           snapshot.enabledLayers[layer] === false ? null : (
-            <li key={name}>
+            <li key={canonical}>
               <LayerCard
                 layer={layer}
-                name={name}
+                name={layers[layer]?.name ?? canonical}
                 pictureUrl={layers[layer]?.pictureUrl ?? null}
                 active={active[layer] === true}
                 disabled={snapshot.phase !== 'ready'}

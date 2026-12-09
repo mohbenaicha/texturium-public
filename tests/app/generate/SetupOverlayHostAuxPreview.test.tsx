@@ -33,8 +33,11 @@ afterEach(cleanup);
 
 describe('SetupOverlayHost aux preview (custom R51)', () => {
   it('custom R51 the aux card button asks for the aux sheet of the plan with the panel render and border, and shows the picture', async () => {
-    const previewAux = vi.fn(async () => ({ ok: true as const, value: new Blob(['aux sheet']) }));
-    render(<SetupOverlayHost viewport={{ renderer: {} as never, snapshotLook: () => ({}) as never }} engineModel={{} as LoadedModel} onClose={vi.fn()} capture={capture as never} describePreviews={previews as never} waitForPaint={async () => undefined} previewAux={previewAux as never} />);
+    const previewAux = vi.fn(async (_request: unknown, _deps: unknown, runHooks: { onProgress: (update: { fraction: number }) => void }) => {
+      runHooks.onProgress({ fraction: 0.5 }); // the preview shows no progress: reporting it changes nothing
+      return { ok: true as const, value: new Blob(['aux sheet']) };
+    });
+    render(<SetupOverlayHost viewport={{ renderer: {}, snapshotLook: () => ({}) } as never} engineModel={{} as LoadedModel} onClose={vi.fn()} capture={capture as never} describePreviews={previews as never} waitForPaint={async () => undefined} previewAux={previewAux as never} />);
     const button = await waitFor(() => {
       const found = within(screen.getByRole('group', { name: 'Auxiliary image' })).getByRole('button', { name: 'Preview atlas' });
       expect((found as HTMLButtonElement).disabled).toBe(false);
@@ -51,7 +54,7 @@ describe('SetupOverlayHost aux preview (custom R51)', () => {
 
   it('custom R52 picking an Atlas render in the toolbar sets the panel value and takes the snapshots again with it', async () => {
     const take = vi.fn(capture);
-    render(<SetupOverlayHost viewport={{ renderer: {} as never, snapshotLook: () => ({}) as never }} engineModel={{} as LoadedModel} onClose={vi.fn()} capture={take as never} describePreviews={previews as never} waitForPaint={async () => undefined} />);
+    render(<SetupOverlayHost viewport={{ renderer: {}, snapshotLook: () => ({}) } as never} engineModel={{} as LoadedModel} onClose={vi.fn()} capture={take as never} describePreviews={previews as never} waitForPaint={async () => undefined} />);
     await waitFor(() => expect(take).toHaveBeenCalledTimes(1));
     fireEvent.click(within(document.querySelector('.setup-toolbar') as HTMLElement).getByRole('combobox', { name: 'Atlas render' }));
     fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Depth' }));
@@ -63,7 +66,7 @@ describe('SetupOverlayHost aux preview (custom R51)', () => {
   it('custom R52 while the snapshots are taken again after a render change, the row shows Taking snapshots', async () => {
     let release: () => void = () => undefined;
     const take = vi.fn(async () => { if (take.mock.calls.length > 1) await new Promise<void>((resolve) => { release = resolve; }); return capture(); });
-    render(<SetupOverlayHost viewport={{ renderer: {} as never, snapshotLook: () => ({}) as never }} engineModel={{} as LoadedModel} onClose={vi.fn()} capture={take as never} describePreviews={previews as never} waitForPaint={async () => undefined} />);
+    render(<SetupOverlayHost viewport={{ renderer: {}, snapshotLook: () => ({}) } as never} engineModel={{} as LoadedModel} onClose={vi.fn()} capture={take as never} describePreviews={previews as never} waitForPaint={async () => undefined} />);
     await waitFor(() => expect(within(screen.getByRole('group', { name: 'Snapshots' })).queryByRole('status')).toBeNull());
     fireEvent.click(within(document.querySelector('.setup-toolbar') as HTMLElement).getByRole('combobox', { name: 'Atlas render' }));
     fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Depth' }));
@@ -74,7 +77,7 @@ describe('SetupOverlayHost aux preview (custom R51)', () => {
 
   it('custom R51 Metal-Roughness has no aux card, so no button', async () => {
     generateStore.setState({ channel: 'metal-rough' });
-    render(<SetupOverlayHost viewport={{ renderer: {} as never, snapshotLook: () => ({}) as never }} engineModel={{} as LoadedModel} onClose={vi.fn()} capture={capture as never} describePreviews={previews as never} waitForPaint={async () => undefined} loadAlbedo={async () => ({ ok: true as const, value: { close: vi.fn() } as never })} />);
+    render(<SetupOverlayHost viewport={{ renderer: {}, snapshotLook: () => ({}) } as never} engineModel={{} as LoadedModel} onClose={vi.fn()} capture={capture as never} describePreviews={previews as never} waitForPaint={async () => undefined} loadAlbedo={async () => ({ ok: true as const, value: { close: vi.fn() } as never })} />);
     await waitFor(() => expect(within(screen.getByRole('group', { name: 'Snapshots' })).getAllByRole('figure')).toHaveLength(6));
     expect(screen.queryByRole('button', { name: 'Preview atlas' })).toBeNull();
   });

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { discoverModels } from '../../../src/generation/catalog/discoverModels';
+import type { OpenRouterModelPlugin } from '../../../src/generation/providers/openrouter/openrouterModelPlugin';
+import { OPENROUTER_MODELS } from '../../../src/generation/providers/openrouter/registry';
+import { PROVIDERS, type Provider } from '../../../src/keys/vaultTypes';
 
 const TODAY = '2026-10-19';
 const KEY = 'test-key-98765';
@@ -142,5 +145,73 @@ describe('discoverModels: failures', () => {
       const result = await discover('openai', fetchOf(json(200, odd)));
       expect(result).toEqual({ ok: true, value: [] });
     }
+  });
+});
+
+// One row per provider: a provider added to PROVIDERS does not type-check until it has a row.
+const LIST_REQUESTS: Record<Provider, { host: string; url: string; headers: Record<string, string> }> = {
+  gemini: { host: 'generativelanguage.googleapis.com', url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', headers: { 'x-goog-api-key': KEY } },
+  openai: { host: 'api.openai.com', url: 'https://api.openai.com/v1/models', headers: { Authorization: `Bearer ${KEY}` } },
+  openrouter: { host: 'openrouter.ai', url: 'https://openrouter.ai/api/v1/key', headers: { Authorization: `Bearer ${KEY}` } },
+};
+
+const PLUGIN_IDS = OPENROUTER_MODELS.map((plugin) => plugin.row.id);
+const geminiList = (...names: string[]) => ({ models: names.map((name) => ({ name: `models/${name}` })) });
+const openAiList = (...names: string[]) => ({ data: names.map((id) => ({ id })) });
+
+const OFFERED_UNKNOWN: Record<Provider, { body: unknown; ids: string[] }> = {
+  gemini: { body: geminiList('gemini-future-image'), ids: ['gemini-future-image'] },
+  openai: { body: openAiList('gpt-image-9-mystery'), ids: ['gpt-image-9-mystery'] },
+  openrouter: { body: openAiList('vendor/unknown-image'), ids: PLUGIN_IDS },
+};
+
+// A dated, a preview, a tts and a banana id each; the expected order is the offered order (OpenRouter: the plug-ins as registered).
+const OFFERED_FROM_LIST: Record<Provider, { body: unknown; offered: string[] }> = {
+  gemini: {
+    body: geminiList('gemini-3.9-pro-preview', 'gemini-3.8-flash-001', 'gemini-3.8-flash', 'gemini-3.8-flash-tts', 'gemini-nano-banana-2.1', 'gemini-future-image', 'gemini-3.1-flash-image', 'nano-banana-x'),
+    offered: ['image:gemini-3.1-flash-image', 'image:gemini-nano-banana-2.1', 'image:gemini-future-image', 'vision-text:gemini-3.8-flash', 'vision-text:gemini-3.9-pro-preview'],
+  },
+  openai: {
+    body: openAiList('gpt-6-luna', 'gpt-image-9-preview', 'gpt-image-2.5-sunburst-2026-09-08', 'gpt-image-2.5-sunburst', 'gpt-4o-mini-tts', 'nano-banana-x'),
+    offered: ['image:gpt-image-2.5-sunburst', 'image:gpt-image-9-preview', 'vision-text:gpt-6-luna'],
+  },
+  openrouter: { body: openAiList('vendor/banana-image-preview', 'vendor/tts-2026-09-08'), offered: PLUGIN_IDS.map((id) => `image:${id}`) },
+};
+
+const discoverAny = (provider: Provider, fetchImpl: ReturnType<typeof fetchOf>, openRouterPlugins?: readonly OpenRouterModelPlugin[]) =>
+  discoverModels(provider, KEY, signal, { fetchImpl: fetchImpl as unknown as typeof fetch, today: TODAY, ...(openRouterPlugins ? { openRouterPlugins } : {}) });
+
+describe('discoverModels: every provider', () => {
+  it.each(PROVIDERS)('generate R14 %s: one GET, to its own host only, with the key in a header and in no URL', async (provider) => {
+    const { host, url, headers } = LIST_REQUESTS[provider];
+    const fetchImpl = fetchOf(json(200, {}));
+    await discoverAny(provider, fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [sentUrl, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(sentUrl).toBe(url);
+    expect(new URL(sentUrl).host).toBe(host);
+    expect(sentUrl).not.toContain(KEY);
+    expect(init.method).toBe('GET');
+    expect(init.headers).toEqual(headers);
+  });
+
+  it.each(PROVIDERS)('generate R48 %s: a 200 gives its own models (OpenRouter: exactly the plug-ins), a 401 is auth', async (provider) => {
+    const { body, ids } = OFFERED_UNKNOWN[provider];
+    const accepted = await discoverAny(provider, fetchOf(json(200, body)));
+    expect(accepted.ok && accepted.value.map((model) => model.id)).toEqual(ids);
+    const rejected = await discoverAny(provider, fetchOf(json(401, { error: { message: 'bad key' } })));
+    expect(rejected).toMatchObject({ ok: false, error: { category: 'auth', status: 401 } });
+  });
+
+  it('generate R48 OpenRouter keeps the order of the plug-in list: not sorted, not filtered', async () => {
+    const reversed = [...OPENROUTER_MODELS].reverse();
+    const result = await discoverAny('openrouter', fetchOf(json(200, {})), reversed);
+    expect(result.ok && result.value.map((model) => model.id)).toEqual(reversed.map((plugin) => plugin.row.id));
+  });
+
+  it.each(PROVIDERS)('generate R4 %s: a fixed list gives the same ids and roles, in the same order', async (provider) => {
+    const { body, offered } = OFFERED_FROM_LIST[provider];
+    const result = await discoverAny(provider, fetchOf(json(200, body)));
+    expect(result.ok && result.value.map((model) => `${model.role}:${model.id}`)).toEqual(offered);
   });
 });

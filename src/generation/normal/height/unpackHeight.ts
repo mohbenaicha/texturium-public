@@ -2,6 +2,7 @@ import type { IslandPiece, PixelPicture, UprightSheet } from '../uprightTypes';
 import { sampleFloatBilinear } from './sampleFloatBilinear';
 
 /**
+ * @deprecated 2026-12-03: kept with the upright sheet; a run uses keepIslandHeight (normal-map R21).
  * normal-height-edit R1: puts the height of the upright sheet (luma 0 to 1, at the sheet's side) back into the source albedo's layout. For each texel an island owns, the
  * sheet position it was turned to is sampled bilinearly (a height is a scalar: no rotation) and rounded to 8 bits. Texels of no island, and of an island the sheet left out
  * as empty, are 0. Result: grey RGBA, alpha 255, at the albedo's side.

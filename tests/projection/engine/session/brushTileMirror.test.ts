@@ -113,6 +113,37 @@ describe('BrushTileMirror listTiles', () => {
     expect(mirror.keysOfLayer(2)).toEqual([{ layer: 2, tx: 0, ty: 1 }]);
     expect(mirror.keysOfLayer(0)).toEqual([]);
   });
+
+  it('engine R68 peek and export hand out the stored tile without copying, and a later write leaves it as it was', () => {
+    const mirror = new BrushTileMirror(MAP_PX);
+    const key = { layer: 0, tx: 0, ty: 0 };
+    const taken = tile(PAINTED);
+    mirror.adopt(key, taken);
+    expect(mirror.peek(key)).toBe(taken);
+    expect(mirror.exportChanges()[0]!.halfFloats).toBe(taken);
+    mirror.set(key, tile(0x4000));
+    expect(taken[0]).toBe(PAINTED);
+    expect(mirror.exportChanges()[0]!.halfFloats[0]).toBe(0x4000);
+  });
+
+  it('engine R68 a tile written again with the same contents is not exported', () => {
+    const mirror = new BrushTileMirror(MAP_PX);
+    mirror.seed([record(0, 0, 0, PAINTED)]);
+    mirror.set({ layer: 0, tx: 0, ty: 0 }, tile(PAINTED));
+    expect(mirror.exportChanges()).toEqual([]);
+  });
+
+  it('engine R65 highest is the largest brush value of a tile inside the map; negative values do not count; unbrushed is 1', () => {
+    const mirror = new BrushTileMirror(MAP_PX);
+    expect(mirror.highest({ layer: 0, tx: 0, ty: 0 })).toBe(1);
+    const halves = tile(0xbc00); // -1
+    halves[70] = 0x4100; // 2.5
+    halves[64 * 63 + 63] = 0x4200; // 3, in the padding of tile (1, 1)
+    mirror.set({ layer: 0, tx: 1, ty: 1 }, halves);
+    expect(mirror.highest({ layer: 0, tx: 1, ty: 1 })).toBe(2.5);
+    mirror.set({ layer: 0, tx: 0, ty: 0 }, tile(PAINTED));
+    expect(mirror.highest({ layer: 0, tx: 0, ty: 0 })).toBe(0.5);
+  });
 });
 
 describe('findInvalidTileRecord', () => {

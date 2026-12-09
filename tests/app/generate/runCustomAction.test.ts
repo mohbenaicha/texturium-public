@@ -306,4 +306,15 @@ describe('runCustomAction: Retry and Keep without (custom R18, R29)', () => {
     await runCustomAction('p1', h.deps);
     expect(h.panel.getState().notice).toBeNull();
   });
+
+  it('custom-cameras R21 the run log captions each image with the camera labels', async () => {
+    const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+    const h = setup(async (_inputs, deps) => {
+      deps.onSheetCaptured(0, new Blob(['s0']));
+      return success({});
+    });
+    h.panel.getState().confirmCustomPlan({ sheets: [{ ...PLAN.sheets[0]!, cameras: [0] }], aux: null, userCameras: [camera] });
+    await runCustomAction('p1', h.deps);
+    expect(rows(h)[0]!.sheets[0]!.label).toBe('Camera 1');
+  });
 });

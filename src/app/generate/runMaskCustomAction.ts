@@ -1,11 +1,13 @@
 import type { StoreApi } from 'zustand';
-import { describeGenerateAvailability, describeSheetCaption, findCatalogModel, pickEnhancerModel, type CustomPlanRecord, type GenerateState, type RunLogActions } from '../../generation';
+import { describeGenerateAvailability, describeSheetCaption, findCatalogModel, listPlanCameras, pickEnhancerModel, type CustomPlanRecord, type GenerateState, type RunLogActions } from '../../generation';
 import type { ProjectionSession } from '../../projection/engine';
 import type { SourceMaterial } from './readAlbedoInForce';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { ImageSizeCaps } from '../buildGenerateInputs';
-import { describeRunError, IMAGE_PREVIEW_SIDE, SAVED_NOT_OPENED, waitForPreviews } from '../generateAction';
-import type { MaskCustomCheckpoint, MaskCustomDeps, MaskCustomInputs, MaskCustomOutcome, runMaskCustomGenerate } from './runMaskCustomGenerate';
+import { collectRunPreviews, IMAGE_PREVIEW_SIDE } from './collectRunPreviews';
+import { openGeneratedSet } from './openGeneratedSet';
+import type { MaskCustomCheckpoint, MaskCustomDeps, MaskCustomInputs, runMaskCustomGenerate } from './runMaskCustomGenerate';
+import { trackGenerationRun } from './trackGenerationRun';
 
 // What Retry needs: the failed run's checkpoint and the run log row that run wrote (mask-generation R22).
 export interface RetryMaskCustomState {
@@ -55,7 +57,7 @@ function buildMaskCustomInputs(projectId: string, state: GenerateState, sizes: I
 // R22: Keep without is offered only when an image came back (the same test keepCustomSet uses to write one).
 const hasKeepableSheet = (checkpoint: MaskCustomCheckpoint): boolean => checkpoint.sheets.some((sheet) => sheet?.image !== undefined && sheet.captured !== undefined);
 
-const sheetLabelOf = (plan: CustomPlanRecord, index: number): string => describeSheetCaption(plan.sheets[index]?.cameras ?? []);
+const sheetLabelOf = (plan: CustomPlanRecord, index: number): string => describeSheetCaption(plan.sheets[index]?.cameras ?? [], 'core', listPlanCameras(plan));
 
 /**
  * mask-generation R17-R22: the panel's Generate masks / Retry in custom mode. Runs one custom mask run with the panel's plan, drives the panel around the
@@ -87,61 +89,29 @@ export async function runMaskCustomAction(projectId: string, deps: MaskCustomAct
   const logId = resume !== undefined && log.resume(resume.logId)
     ? resume.logId
     : log.begin({ projectId, modelLabel: `Custom (${plan.sheets.length} images)`, prompt, startedAt: deps.now(), masks: true });
-  const previews: Promise<void>[] = [];
-  let rowEnded = false; // a preview that finishes after the row ended is dropped
   const isLive = (): boolean => isCurrentRun() && !signal.aborted; // what arrives after Cancel, or from a replaced run, is kept nowhere
-  const keepPicture = (picture: Blob, maxSide: number, keep: (preview: Blob) => void): void => {
-    if (!isLive()) return;
-    previews.push(makePreview(picture, maxSide).then((preview) => {
-      if (!rowEnded && isLive()) keep(preview);
-    }));
-  };
+  const previews = collectRunPreviews(makePreview, { before: isLive, after: isLive });
   const keepSheetPicture = (index: number, kind: 'snapshot' | 'image', picture: Blob): void =>
-    keepPicture(picture, IMAGE_PREVIEW_SIDE, (preview) => log.setSheetPicture(logId, { index, label: sheetLabelOf(plan, index) }, kind, preview));
-  state.beginRun();
-  let outcome: MaskCustomOutcome;
-  try {
-    outcome = await run(inputs, {
+    previews.keep(picture, IMAGE_PREVIEW_SIDE, (preview) => log.setSheetPicture(logId, { index, label: sheetLabelOf(plan, index) }, kind, preview));
+  const failure = await trackGenerationRun({
+    panel,
+    log,
+    logId,
+    isCurrentRun,
+    previews,
+    execute: (report) => run(inputs, {
       ...runDeps,
       signal,
-      report: (step, fraction) => {
-        if (isCurrentRun()) panel.getState().setStep(step, fraction);
-      },
-      onLabelledSheet: (sheet) => keepPicture(sheet, ATLAS_PREVIEW_SIDE, (preview) => log.setMaskSheet(logId, preview)),
+      report,
+      onLabelledSheet: (sheet) => previews.keep(sheet, ATLAS_PREVIEW_SIDE, (preview) => log.setMaskSheet(logId, preview)),
       onComponents: (components) => {
         if (isLive()) log.setMaskComponents(logId, components.map((component) => ({ name: component.name, description: component.description, location: component.location, hex: component.hex })));
       },
       onSheetCaptured: (index, png) => keepSheetPicture(index, 'snapshot', png),
       onSheetReturned: (index, image) => keepSheetPicture(index, 'image', image.blob),
-    });
-  } catch (error) {
-    // an unexpected throw ends the row and shows the panel's failure; it does not reject, so the host's run state is always cleaned up
-    await waitForPreviews(previews);
-    rowEnded = true;
-    const message = error instanceof Error ? error.message : 'The run failed unexpectedly.';
-    log.finish(logId, 'failed', { message });
-    if (isCurrentRun()) panel.getState().failRun({ category: 'engine', retryable: false, message });
-    return null;
-  }
-  await waitForPreviews(previews);
-  rowEnded = true;
-  if (outcome.ok) log.finish(logId, 'done');
-  else log.finish(logId, outcome.error.category === 'aborted' ? 'cancelled' : 'failed', outcome.error.category === 'aborted' ? undefined : describeRunError(outcome.error));
-
-  if (!isCurrentRun()) {
-    if (outcome.ok) outcome.value.session.dispose(); // the set stays saved; nobody is left to show it
-    return null;
-  }
-  const after = panel.getState();
-  if (outcome.ok) {
-    after.clearRun();
-    if (!enterGenerated(outcome.value.set, outcome.value.session)) after.setNotice(SAVED_NOT_OPENED);
-    return null;
-  }
-  if (outcome.error.category === 'aborted') {
-    after.clearRun();
-    return null;
-  }
-  after.failRun(outcome.error, hasKeepableSheet(outcome.checkpoint) ? outcome.failedSheets : []); // R22: the failed sheets make the panel offer Keep without, once an image came back
-  return { checkpoint: outcome.checkpoint, logId };
+    }),
+    onSuccess: (value, isCurrent) => openGeneratedSet(value, isCurrent, enterGenerated),
+    failedSheetsOf: ({ checkpoint, failedSheets }) => (hasKeepableSheet(checkpoint) ? failedSheets : []), // R22: the failed sheets make the panel offer Keep without, once an image came back
+  });
+  return failure === null ? null : { checkpoint: failure.checkpoint, logId };
 }

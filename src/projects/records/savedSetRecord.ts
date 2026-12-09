@@ -8,10 +8,13 @@ import { STORED_PROVIDERS } from './storedProviders';
 
 const LAYER_COUNT = 6;
 const FRACTION_SLACK = 1e-6; // rectangles are stored as fractions that were rounded when written
-const RESOLUTION_KEYS: readonly GenerateSettingsRecord['resolutionKey'][] = ['1K', '2K', '2.8K', '4K'];
+const RESOLUTION_KEYS: readonly GenerateSettingsRecord['resolutionKey'][] = ['1K', '2K', '2.8K', '4K', '8K'];
 
-/** The set schema: 2 holds several images (custom R25); 3 adds `kind` and `maskPlan` (mask-mode R21). It is separate from the app-settings and project versions. */
-export const SET_SCHEMA_VERSION = 3;
+/** The set schema: 2 holds several images (custom R25); 3 adds `kind` and `maskPlan` (mask-mode R21); 4 lets a camera carry `relief` (bas-relief R11); 5 adds `blendRule` (engine R69). It is separate from the app-settings and project versions. */
+export const SET_SCHEMA_VERSION = 5;
+const MIN_RELIEF_SCALE_AT_FAR = 0.25; // bas-relief R11: a stored view keeps at least this share of its scale at its far plane
+const RELIEF_SCALE_SLACK = 1e-9; // a fit at the smallest depth multiple lands a rounding error below the quarter
+const UP_SLACK = 1e-6; // custom-cameras R12: how far an up axis may be from unit length, or from lying across the view
 
 /** Which kind of projection this set is: the albedo colours of today, or flat material colours that become masks (mask-mode). */
 export type SetKind = 'albedo' | 'mask';
@@ -44,6 +47,7 @@ export interface SavedSetRecord {
   sheetRequests: SheetRequestRecord[];
   layerValues: LayerValues;
   maxAngleDeg?: number; // engine R55: 10 to 90; absent (a set from before the setting) reads as 90
+  blendRule?: 'level'; // engine R60, R69: absent keeps the older rule
   status: 'ready' | 'needs-rebake';
   baked?: { sizePx: number; at: string }; // the picture this made is found through PictureRecord.origin, not from here
 }
@@ -64,7 +68,13 @@ function upgradeSetFromV1(record: RawRecord): RawRecord {
 // 2 -> 3 (mask-mode R21): every earlier set is an albedo set with no plan.
 const upgradeSetFromV2 = (record: RawRecord): RawRecord => ({ ...record, kind: 'albedo' });
 
-const SET_MIGRATION_STEPS: MigrationSteps = { 1: upgradeSetFromV1, 2: upgradeSetFromV2 };
+// 3 -> 4 (bas-relief R11): every earlier camera is orthographic, so nothing is added.
+const upgradeSetFromV3 = (record: RawRecord): RawRecord => record;
+
+// 4 -> 5 (engine R69): every earlier set uses the older blend rule, which an absent field means.
+const upgradeSetFromV4 = (record: RawRecord): RawRecord => record;
+
+const SET_MIGRATION_STEPS: MigrationSteps = { 1: upgradeSetFromV1, 2: upgradeSetFromV2, 3: upgradeSetFromV3, 4: upgradeSetFromV4 };
 
 function readCanvas(value: unknown, path: string): AtlasRecord['canvas'] {
   const raw = readObject(value, path);
@@ -97,6 +107,35 @@ function readFractionRect(value: unknown, path: string): void {
   if (!inside) throw new FieldProblem(path);
 }
 
+// bas-relief R11: a relief the shaders can divide by: it shrinks, the frustum is centred on its axis, and the scale stays up to `far`.
+function checkRelief(camera: RawRecord, path: string): void {
+  const relief = readObject(camera['relief'], `${path}.relief`);
+  const planeDistance = readNumber(relief['planeDistance'], `${path}.relief.planeDistance`);
+  const shrinkPerUnit = readNumber(relief['shrinkPerUnit'], `${path}.relief.shrinkPerUnit`);
+  const frustum = readObject(camera['frustum'], `${path}.relief.frustum`);
+  const [left, right, bottom, top, far] = ['left', 'right', 'bottom', 'top', 'far'].map((key) => readNumber(frustum[key], `${path}.relief.frustum.${key}`)) as [number, number, number, number, number];
+  if (!(right > 0 && top === right && left === -right && bottom === -right)) throw new FieldProblem(`${path}.relief.frustum`);
+  const scaleAtFar = 1 - shrinkPerUnit * (far - planeDistance);
+  if (!(shrinkPerUnit > 0 && scaleAtFar >= MIN_RELIEF_SCALE_AT_FAR - RELIEF_SCALE_SLACK)) throw new FieldProblem(`${path}.relief.shrinkPerUnit`);
+}
+
+const readTriple = (value: unknown, path: string): [number, number, number] => {
+  const numbers = readList(value, path, readNumber);
+  if (numbers.length !== 3) throw new FieldProblem(path);
+  return numbers as [number, number, number];
+};
+
+// custom-cameras R12: an up axis the camera can be rebuilt from: unit length and not along the view.
+function checkUp(camera: RawRecord, path: string): void {
+  const up = readTriple(camera['up'], `${path}.up`);
+  const position = readTriple(camera['position'], `${path}.position`);
+  const target = readTriple(camera['target'], `${path}.target`);
+  const view = position.map((coordinate, axis) => coordinate - target[axis]!);
+  const length = Math.hypot(...up);
+  const alongView = Math.abs(up.reduce((sum, component, axis) => sum + component * view[axis]!, 0)) / Math.hypot(...view);
+  if (!(Math.abs(length - 1) <= UP_SLACK && alongView < 1 - UP_SLACK)) throw new FieldProblem(`${path}.up`);
+}
+
 // The engine owns the details of a camera or selection; the store only makes sure there is something it can hand back.
 function readCamera(value: unknown, path: string): CameraRecord {
   const raw = readObject(value, path);
@@ -104,6 +143,8 @@ function readCamera(value: unknown, path: string): CameraRecord {
   readFractionRect(raw['trimRect'], `${path}.trimRect`);
   readFractionRect(raw['cropRect'], `${path}.cropRect`);
   if (raw['imageIndex'] !== null) readCount(raw['imageIndex'], `${path}.imageIndex`); // null: the camera is on no image (custom R22)
+  if (raw['relief'] !== undefined) checkRelief(raw, path);
+  if (raw['up'] !== undefined) checkUp(raw, path);
   return raw as unknown as CameraRecord;
 }
 
@@ -212,6 +253,8 @@ function readSavedSetRecord(raw: RawRecord): SavedSetRecord {
   if (baked) record.baked = baked;
   const maxAngleDeg = readOptional(raw['maxAngleDeg'], (present) => Math.min(MAX_ANGLE_RANGE_DEG.max, Math.max(MAX_ANGLE_RANGE_DEG.min, readNumber(present, 'maxAngleDeg')))); // pulled into the range, like the layer values on load
   if (maxAngleDeg !== undefined) record.maxAngleDeg = maxAngleDeg;
+  const blendRule = readOptional(raw['blendRule'], (present) => readChoice(present, 'blendRule', ['level'] as const));
+  if (blendRule) record.blendRule = blendRule;
   const maskPlan = readOptional(raw['maskPlan'], (present) => readMaskPlan(present, 'maskPlan', readNonEmptyText(raw['id'], 'id')));
   if (maskPlan) record.maskPlan = maskPlan;
   checkKindAgrees(record);

@@ -1,0 +1,11 @@
+/* The two progress bars of upscaling: the download and the work, in the look of the other progress dialogs. */
+.upscale-dialog__progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.upscale-dialog__progress progress {
+  width: 100%;
+  accent-color: var(--accent);
+}

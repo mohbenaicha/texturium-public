@@ -53,6 +53,12 @@ describe('uploadCoreAtlas', () => {
     expect(ledger.entries().map((entry) => entry.bytes)).toEqual([bytesForTexture({ width: 400, height: 400, layers: 6, format: 'RGBA8', mips: true })]);
   });
 
+  it('TestR10_upscale_a_second_atlas_is_counted_under_its_own_name', async () => {
+    const ledger = new AllocationLedger();
+    await uploadCoreAtlas(image(), cameras, [createAtlasRecord([400, 300, 360, 300, 200, 200, 100], 2048)], ledger, undefined, undefined, undefined, 'core atlas (transient)');
+    expect(ledger.entries().map((entry) => entry.name)).toEqual(['core atlas (transient)']);
+  });
+
   // Restored from computeTileDestination.test.ts (computeColorSizePx, engine R49), which the multi-image change removed from src:
   // the layer side is now computed inside uploadCoreAtlas, so the same two rules are checked through its observable result.
   it('TestR49_the_colour_layer_side_is_the_largest_core_square_side', async () => {

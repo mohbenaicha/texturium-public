@@ -3,6 +3,7 @@
 # five of them import the projection engine's types, the rest depend on those five.
 src/projects/createBrowserProjectStore.ts
 src/projects/ProjectStore.ts
+src/projects/contract
 src/projects/operations
 src/projects/records/savedSetRecord.ts
 src/projects/storage/indexedDbRecords.ts
@@ -24,6 +25,7 @@ tests/projects/store
 tests/projects/ui/ProjectListView.lazy.test.tsx
 tests/projects/zip
 tests/projects/referenceOriginals.test.ts
+tests/fixtures/projects
 tests/viewMarks/markedSheet.ts
 tests/viewMarks/paintViewMarks.test.ts
 tests/keys/KeyVault.storedKeyScan.test.ts

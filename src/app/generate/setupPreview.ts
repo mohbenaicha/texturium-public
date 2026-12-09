@@ -1,9 +1,10 @@
 import type { WebGLRenderer } from 'three';
-import { CORE_CAMERA_COUNT, type AtlasRender, type CustomPlanRecord, type RunError, type SheetPreview } from '../../generation';
+import { CORE_CAMERA_COUNT, type AtlasRender, type CustomPlanRecord, type RunError, type SheetPreview, type UserCameraRecord } from '../../generation';
 import { addTileMargin, DEFAULT_SELECTION_OPTIONS } from '../../projection/engine';
 import type { captureSnapshots, chooseCameras, LoadedModel, measureTrimRects, SnapshotLook } from '../../projection/engine';
 import { buildSnapshotOptions } from '../captureViews';
 import { runErrorFromEngine } from '../generateRunErrors';
+import { buildAuxSelection } from './captureCustomSheets';
 import { maskSnapshotOptions } from './captureMaskViews';
 import type { RunMeasurements } from './customTypes';
 import { planSheetJobs, type PlanSheetJobsDeps } from './planSheetJobs';
@@ -20,16 +21,18 @@ export interface SetupPreviewDeps {
 }
 
 export interface SetupPreview {
-  snapshots: Blob[]; // the six core cameras, in core order (custom R3)
+  snapshots: Blob[]; // the six core cameras, in core order (custom R3), or the user cameras in theirs (custom-cameras R19)
   measured: RunMeasurements; // what the sheet canvases of the overlay's cards are worked out from (custom R5)
 }
 
 // Custom R3, R5: what the setup overlay shows before any edit: one snapshot per core camera, drawn like a run's sheets, and the measurements behind the cards' canvas boxes.
 // With `albedo` (Metal-Roughness, mask-generation R23) the snapshots are drawn the way a mask run draws a sheet, whatever render and border the panel has.
-export async function captureSetupPreview(deps: SetupPreviewDeps, request: { atlasRender: AtlasRender; tileBorder: boolean; albedo?: ImageBitmap }, hooks: Hooks): Promise<{ ok: true; value: SetupPreview } | { ok: false; error: RunError }> {
-  const selection = deps.engine.chooseCameras(deps.renderer, deps.model, { ...DEFAULT_SELECTION_OPTIONS, maxAux: 20, minAux: 10 }, hooks);
+// custom-cameras R27: auxiliary views are chosen only when `withAux` asks for them.
+export async function captureSetupPreview(deps: SetupPreviewDeps, request: { atlasRender: AtlasRender; tileBorder: boolean; albedo?: ImageBitmap; coreViews?: UserCameraRecord[]; withAux?: boolean }, hooks: Hooks): Promise<{ ok: true; value: SetupPreview } | { ok: false; error: RunError }> {
+  const { coreViews, withAux = false } = request; // custom-cameras R20: the plan's own cameras stand in for the core views
+  const selection = deps.engine.chooseCameras(deps.renderer, deps.model, { ...DEFAULT_SELECTION_OPTIONS, ...buildAuxSelection(withAux), ...(coreViews ? { coreViews } : {}) }, hooks);
   if (!selection.ok) return { ok: false, error: runErrorFromEngine(selection.error) };
-  const cores = selection.value.cameras.slice(0, CORE_CAMERA_COUNT);
+  const cores = selection.value.cameras.slice(0, coreViews?.length ?? CORE_CAMERA_COUNT);
   const trims = deps.engine.measureTrimRects(deps.renderer, deps.model.geometry, cores, hooks);
   if (!trims.ok) return { ok: false, error: runErrorFromEngine(trims.error) };
   // Snapshot-orientation R6: the overlay's thumbnails carry no view marks.

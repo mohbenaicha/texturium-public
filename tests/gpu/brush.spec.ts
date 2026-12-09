@@ -228,7 +228,7 @@ test('R25 equalize sets each seeing layer to mean weight over G times m, directl
   expect(seeing).toHaveLength(2); // front and right see this point
   const probes = seeing.map(({ layer }) => ({ layer, point: at(40) }));
   const { values } = await run(page, [step('equalize', 1, at(40))], { probes });
-  const g = seeing.map(({ cosine, taper }) => cosine * taper); // G = cos * edge taper (R13)
+  const g = seeing.map(({ cosine, taper }) => cosine * cosine * taper); // G = cos^2 * edge taper (R13)
   const mean = (g[0]! + g[1]!) / 2; // layer values are neutral: m = 1 and b = 1
   // The engine takes normals from the depth map, which follow the flat faces of the sphere mesh, so allow 10% on G.
   g.forEach((weight, i) => expect(Math.abs(values![i]! - targetFor(mean / weight)) / targetFor(mean / weight)).toBeLessThan(0.1));
@@ -247,7 +247,7 @@ test('R25 equalize uses the layer multipliers: the weights G * m * beta(b) agree
   values[facingLess.layer] = 0.8; // m = 1.6
   const probes = seeing.map(({ layer }) => ({ layer, point: at(40) }));
   const gains = (await run(page, [step('equalize', 1, at(40))], { probes, layerValues: values })).values!;
-  const weights = seeing.map(({ layer, cosine, taper }, i) => cosine * taper * 2 * values[layer]! * beta(gains[i]!));
+  const weights = seeing.map(({ layer, cosine, taper }, i) => cosine * cosine * taper * 2 * values[layer]! * beta(gains[i]!));
   const mean = (weights[0]! + weights[1]!) / 2;
   expect(Math.abs(weights[0]! - weights[1]!) / mean).toBeLessThan(0.15);
   // The multiplier matters: neutral values would leave the gains at different numbers.
@@ -303,6 +303,24 @@ test('R24 the gain scales a layer weight in the live blend: gain 0 leaves the au
   result.erased!.forEach((channel, i) => expect(Math.abs(channel - [40, 40, 220][i]!)).toBeLessThanOrEqual(4));
   expect(result.halfErased![0]).toBeGreaterThan(150); // gain 0.5: mostly the layer again
   expect(result.halfErased![2]).toBeLessThan(120);
+});
+
+test('R42 R52 a layer painted to the top and then removed to value 0 leaves a texel another core layer covers to that layer, not to aux', async ({ page }) => {
+  // Known bug: the brush takeover stays on at layer value 0, so aux shows. Remove this line with the fix.
+  test.fail();
+  test.setTimeout(120_000);
+  const result = await page.evaluate(() => window.harness.paintedThenRemovedFixture());
+  expect(result.ok).toBe(true);
+  const near = (pixel: number[] | undefined, colour: number[]): void => {
+    expect(pixel).toHaveLength(3);
+    pixel!.forEach((channel, i) => expect(Math.abs(channel - colour[i]!), `pixel ${pixel} expected near ${colour}`).toBeLessThanOrEqual(9));
+  };
+  // The setup holds: the stroke reached the top gain, the drag reached value 0, and each step alone behaves.
+  expect(result.frontGain).toBe(2);
+  expect(result.frontValue).toBe(0);
+  near(result.painted, [220, 40, 40]); // painted: red Front alone (R52)
+  near(result.removedUnpainted, [40, 40, 220]); // removed: blue Right alone (R40)
+  near(result.paintedThenRemoved, [40, 40, 220]); // blue Right still covers the texel, so green aux must not show (R42)
 });
 
 test('R35 brush maps are tracked in the ledger, the scratch only while painting, and everything is freed on dispose', async ({ page }) => {

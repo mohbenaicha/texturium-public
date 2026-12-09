@@ -1,4 +1,5 @@
-import { isRawRecord, type RawRecord } from './fieldReaders';
+import { readCustomSetups, type NamedPlanStoredRecord } from './customPlanRecords';
+import { FieldProblem, isRawRecord, type RawRecord } from './fieldReaders';
 import { CURRENT_SCHEMA_VERSION } from './projectRecords';
 import { STORED_PROVIDERS, type StoredProvider } from './storedProviders';
 
@@ -38,6 +39,7 @@ export interface AppSettingsRecord {
   viewport: Record<string, unknown>;
   panels: PanelWidthsRecord;
   maskOverlayOpacity: number; // 0 to 1: how strongly the mask overlay covers the model (mask-mode R18)
+  customSetups: NamedPlanStoredRecord[]; // the saved custom-generation setups, the same in every project (custom-cameras R5)
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettingsRecord = {
@@ -50,7 +52,23 @@ export const DEFAULT_APP_SETTINGS: AppSettingsRecord = {
   viewport: {},
   panels: { leftPx: null, rightPx: null },
   maskOverlayOpacity: 0.5,
+  customSetups: [],
 };
+
+// Each entry is read on its own, so one that does not read is left out and the others stay (custom-cameras R5).
+function readSavedSetups(value: unknown): NamedPlanStoredRecord[] {
+  if (!Array.isArray(value)) return [];
+  const readable = value.filter((entry) => {
+    try {
+      readCustomSetups([entry], 'customSetups');
+      return true;
+    } catch (problem) {
+      if (problem instanceof FieldProblem) return false;
+      throw problem;
+    }
+  });
+  return readCustomSetups(readable, 'customSetups');
+}
 
 const nonEmptyText = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 
@@ -96,5 +114,6 @@ export function readAppSettings(raw: unknown): AppSettingsRecord {
     viewport: isRawRecord(stored['viewport']) ? structuredClone(stored['viewport']) : {},
     panels: readPanels(stored['panels']),
     maskOverlayOpacity: readUnit(stored['maskOverlayOpacity']) ?? DEFAULT_APP_SETTINGS.maskOverlayOpacity,
+    customSetups: readSavedSetups(stored['customSetups']),
   };
 }

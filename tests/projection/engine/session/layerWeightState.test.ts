@@ -83,6 +83,39 @@ describe('LayerWeightState', () => {
     expect(state.values).toEqual(reference.values);
   });
 
+  it('engine R63 in a level set an upward drag leaves the values of the layers that are not active', () => {
+    const full = () => ({ v: [0.5, 1, 0.5, 0.5, 0.5, 0.5] });
+    const level = new LayerWeightState(full(), undefined, LAYER_COUNT, true);
+    level.setActive(0, true);
+    expect(level.applyDrag({ op: 'add-remove', amount: 1 }, createEmptyOverlapTable())).toBe(1);
+    expect(level.values.v.slice(0, 2)).toEqual([1, 1]);
+    const older = new LayerWeightState(full());
+    older.setActive(0, true);
+    older.applyDrag({ op: 'add-remove', amount: 1 }, createEmptyOverlapTable());
+    expect(older.values.v[1]).toBe(0.9); // the older rule holds the other layer down
+  });
+
+  it('engine R63 the active layers of a level set move as an older set moves them', () => {
+    const start = () => ({ v: [0.05, 0.5, 0.95, 0.5, 0.5, 0.5] });
+    for (const amount of [0.3, -0.3]) {
+      const level = new LayerWeightState(start(), undefined, LAYER_COUNT, true);
+      const older = new LayerWeightState(start());
+      for (const state of [level, older]) {
+        for (let layer = 0; layer < LAYER_COUNT; layer += 1) state.setActive(layer, true);
+        state.applyDrag({ op: 'add-remove', amount }, createEmptyOverlapTable());
+      }
+      older.values.v.forEach((value, layer) => expect(level.values.v[layer]).toBeCloseTo(value, 9));
+    }
+  });
+
+  it('engine R66 applyDrag says how far it applied, or nothing when it did not', () => {
+    const state = new LayerWeightState({ v: new Array<number>(LAYER_COUNT).fill(0.5) });
+    state.setActive(0, true);
+    expect(state.applyDrag({ op: 'add-remove', amount: -7 }, createEmptyOverlapTable())).toBe(-1);
+    const alone = new LayerWeightState({ v: new Array<number>(LAYER_COUNT).fill(0.5) }, [true, false, false, false, false, false]);
+    expect(alone.applyDrag({ op: 'add-remove', amount: 0.2 }, createEmptyOverlapTable())).toBeUndefined();
+  });
+
   it('engine R43 a positive equalize drag moves the active layers to the overlap-based target and leaves inactive layers alone', () => {
     const table = createEmptyOverlapTable();
     table.area[0]![1] = table.area[1]![0] = 1000;

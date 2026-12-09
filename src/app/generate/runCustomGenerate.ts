@@ -1,6 +1,6 @@
-import { CUSTOM_OVERVIEW_SIZE_PX, type RunError, type RunStep } from '../../generation';
+import { CUSTOM_OVERVIEW_SIZE_PX, listPlanCameras, type RunError, type RunStep } from '../../generation';
 import { buildSnapshotOptions } from '../captureViews';
-import { runErrorFromKey } from '../generateRunErrors';
+import { runErrorCancelled, runErrorFromKey } from '../generateRunErrors';
 import { captureJob, captureOverview, gatherMeasurements } from './captureCustomSheets';
 import { collectSheetFailures, type SheetsFailure } from './collectSheetFailures';
 import type { CustomCheckpoint, CustomGenerateDeps, CustomGenerateInputs, CustomOutcome, RunMeasurements, SheetJob } from './customTypes';
@@ -11,7 +11,6 @@ import { planSheetJobs } from './planSheetJobs';
 import { runSheetsTogether } from './runSheetsTogether';
 import { scaleReferences } from './scaleReferences';
 
-const CANCELLED: RunError = { category: 'aborted', retryable: false, message: 'Cancelled.' };
 const MEASURE_SHARE = 0.2; // of the capture bar: choosing the cameras and measuring the silhouettes
 
 const hasImage = (checkpoint: CustomCheckpoint, job: SheetJob): boolean => checkpoint.sheets[job.index]?.image !== undefined;
@@ -27,7 +26,7 @@ export async function runCustomGenerate(given: CustomGenerateInputs, deps: Custo
   const stop = (error: RunError, failedSheets: number[] = []): CustomOutcome => ({ ok: false, error, step, failedSheets, checkpoint: { ...checkpoint, sheets: checkpoint.sheets.map((sheet) => ({ ...sheet })) } });
   const begin = (next: RunStep): RunError | null => {
     step = next;
-    if (deps.signal.aborted) return CANCELLED;
+    if (deps.signal.aborted) return runErrorCancelled();
     deps.report(next, 0);
     return null;
   };
@@ -59,7 +58,7 @@ export async function runCustomGenerate(given: CustomGenerateInputs, deps: Custo
     if (progress.captured === undefined) {
       const captured = await captureJob(job, measurements, snapshotOptions, deps, hooks(1 - MEASURE_SHARE, MEASURE_SHARE + ((1 - MEASURE_SHARE) * position) / jobs.length));
       if (!captured.ok) return stop(captured.error);
-      if (deps.signal.aborted) return stop(CANCELLED); // R18: nothing is written to the checkpoint or reported once Cancel was pressed
+      if (deps.signal.aborted) return stop(runErrorCancelled()); // R18: nothing is written to the checkpoint or reported once Cancel was pressed
       progress.captured = captured.value;
     }
     deps.onSheetCaptured(job.index, progress.captured.png);
@@ -76,10 +75,10 @@ export async function runCustomGenerate(given: CustomGenerateInputs, deps: Custo
     if (!overview.ok) return stop(overview.error);
     const answer = await enhanceFromImage(overview.value, { ...inputs, enhancer: inputs.enhancer, atlasSizePx: CUSTOM_OVERVIEW_SIZE_PX, scope: 'object', overviewCameras: inputs.plan.sheets.flatMap((sheet) => sheet.cameras) }, deps);
     if (!answer.ok) return stop(answer.error);
-    if (deps.signal.aborted) return stop(CANCELLED);
+    if (deps.signal.aborted) return stop(runErrorCancelled());
     checkpoint.enhancedPrompt = answer.value;
   }
-  if (deps.signal.aborted) return stop(CANCELLED);
+  if (deps.signal.aborted) return stop(runErrorCancelled());
   const enhancedPrompt = checkpoint.enhancedPrompt;
 
   if (inputs.keepWithout === true) {
@@ -105,7 +104,7 @@ export async function runCustomGenerate(given: CustomGenerateInputs, deps: Custo
 // R13, R16, R18: the lead first with the user's references, then every other sheet at once with the lead's image as the only reference.
 async function generateSheets(jobs: SheetJob[], inputs: CustomGenerateInputs, description: string, checkpoint: CustomCheckpoint, deps: CustomGenerateDeps): Promise<SheetsFailure | null> {
   const [lead, ...followers] = jobs as [SheetJob, ...SheetJob[]];
-  const base = { description, channel: inputs.channel, atlasRender: inputs.atlasRender };
+  const base = { description, channel: inputs.channel, atlasRender: inputs.atlasRender, names: listPlanCameras(inputs.plan) }; // custom-cameras R21
   const reportFinished = () => deps.report('generate', jobs.filter((job) => hasImage(checkpoint, job)).length / jobs.length);
 
   if (!hasImage(checkpoint, lead)) {
@@ -120,7 +119,7 @@ async function generateSheets(jobs: SheetJob[], inputs: CustomGenerateInputs, de
   const pending = followers.filter((job) => !hasImage(checkpoint, job));
   // R13: the lead's image is a reference like the user's, so it is scaled to the reference size once for all the other sheets.
   const leadReference = pending.length === 0 ? { ok: true as const, value: [leadImage] } : await scaleReferences([leadImage], inputs.referenceImageMaxPx, deps.scaleImage);
-  if (deps.signal.aborted) return { error: CANCELLED, step: 'generate', sheets: pending.map((job) => job.index) };
+  if (deps.signal.aborted) return { error: runErrorCancelled(), step: 'generate', sheets: pending.map((job) => job.index) };
   if (!leadReference.ok) return { error: { category: 'engine', retryable: true, message: 'The first image could not be resized for the other images.', details: leadReference.error }, step: 'generate', sheets: pending.map((job) => job.index) };
   const context: SheetCallContext = { ...base, references: leadReference.value, leadCameras: lead.cameras };
   const tasks = pending.map((job) => async (): Promise<SheetOutcome> => {

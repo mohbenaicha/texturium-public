@@ -6,7 +6,7 @@ const catalog = { fetchedAt: '2026-10-18T09:00:00.000Z', gemini: [{ id: 'gemini-
 describe('app settings record', () => {
   it('R5 anything missing or not an object gives the defaults', () => {
     for (const raw of [undefined, null, 'text', 5, [], {}]) expect(readAppSettings(raw), String(raw)).toEqual(DEFAULT_APP_SETTINGS);
-    expect(DEFAULT_APP_SETTINGS).toEqual({ schemaVersion: 1, lastOpenProjectId: null, enhancer: null, enhancerImageMaxPx: 1024, referenceImageMaxPx: 1024, catalog: null, viewport: {}, panels: { leftPx: null, rightPx: null }, maskOverlayOpacity: 0.5 });
+    expect(DEFAULT_APP_SETTINGS).toEqual({ schemaVersion: 1, lastOpenProjectId: null, enhancer: null, enhancerImageMaxPx: 1024, referenceImageMaxPx: 1024, catalog: null, viewport: {}, panels: { leftPx: null, rightPx: null }, maskOverlayOpacity: 0.5, customSetups: [] });
   });
 
   it('settings R14 the enhancer image size reads 512, 1024 or 2048 and anything else as 1024', () => {
@@ -31,6 +31,7 @@ describe('app settings record', () => {
       viewport: { hdri: 'studio', wireframe: true },
       panels: { leftPx: 320, rightPx: 300 },
       maskOverlayOpacity: 0.8,
+      customSetups: [],
     };
     expect(readAppSettings(full)).toEqual(full);
   });
@@ -72,6 +73,26 @@ describe('app settings record', () => {
     expect(read.viewport).toEqual(input.viewport);
     (read.viewport as Record<string, unknown>)['hdri'] = 'other';
     expect(input.viewport.hdri).toBe('studio');
+  });
+});
+
+describe('the app-wide saved setups (custom-cameras R5)', () => {
+  const settings = { provider: 'openai', modelId: 'gpt-image-2.5-sunburst', resolutionKey: '1K', quality: 'low' };
+  const good = (name: string, camera: number) => ({ name, plan: { sheets: [{ cameras: [camera], settings }], aux: null } });
+
+  it('custom-cameras R5 stored setups read back equal, and there are none by default', () => {
+    expect(DEFAULT_APP_SETTINGS.customSetups).toEqual([]);
+    expect(readAppSettings({ customSetups: [good('a', 0), good('b', 1)] }).customSetups).toEqual([good('a', 0), good('b', 1)]);
+  });
+
+  it('custom-cameras R5 an entry that does not read is left out and the others stay', () => {
+    const stored = [good('a', 0), good('broken', 9), { name: '', plan: good('x', 0).plan }, null, good('b', 1)];
+    expect(readAppSettings({ customSetups: stored }).customSetups).toEqual([good('a', 0), good('b', 1)]);
+  });
+
+  it('custom-cameras R5 anything but a list reads as no setups, and a name used twice keeps the later one', () => {
+    for (const bad of [undefined, null, 'x', 5, {}]) expect(readAppSettings({ customSetups: bad }).customSetups, String(bad)).toEqual([]);
+    expect(readAppSettings({ customSetups: [good('a', 0), good('a', 1)] }).customSetups).toEqual([good('a', 1)]);
   });
 });
 

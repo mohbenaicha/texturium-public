@@ -23,6 +23,10 @@ describe('runErrorFromEngine (R9, R10)', () => {
     expect(runErrorFromEngine({ code: 'aspect-mismatch', message: 'Not square.' })).toEqual({ category: 'validation', retryable: true, message: 'Not square.' });
   });
 
+  it('custom-cameras R11 a camera that sees none of the model is a validation error that cannot be retried', () => {
+    expect(runErrorFromEngine({ code: 'view-empty', message: 'Camera 2 sees none of the model.' })).toEqual({ category: 'validation', retryable: false, message: 'Camera 2 sees none of the model.' });
+  });
+
   it('R10 an engine abort is aborted and not retryable', () => {
     expect(runErrorFromEngine({ code: 'aborted', message: 'Stopped.' })).toMatchObject({ category: 'aborted', retryable: false });
   });

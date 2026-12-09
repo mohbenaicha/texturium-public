@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import type { RunError } from '../../generation';
-import { atlasSidePx, createSession, type BakeResult, type EngineError, type LoadedModel, type ProjectionSession } from '../../projection/engine';
+import { DEFAULT_TEXTURE_SIZE, type TextureSize } from '../../textureSize/textureSize';
+import { createSession, type BakeResult, type EngineError, type LoadedModel, type ProjectionSession } from '../../projection/engine';
 import { flushOnTabHide } from '../../projects/autosave/flushOnTabHide';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
@@ -38,6 +39,7 @@ export interface ProjectionHostOptions {
   materials: readonly ModelMaterialRecord[] | null; // the shown model's materials: a Bake is applied to all of them (textures R12)
   onPicturesChanged: () => void; // a Bake stored a picture (and applied it): the project's pictures and slots are read again
   deps?: ProjectionHostDeps;
+  textureSizePx?: TextureSize; // projects R18: what Bake and the start image are made at
 }
 
 export interface ProjectionHost {
@@ -75,7 +77,7 @@ interface LiveSet {
  * leaving it (Exit or Bake) and giving it up when the project is left.
  */
 export function useProjectionHost(options: ProjectionHostOptions): ProjectionHost {
-  const { store, masks, projectId, viewport, engineModel, canWrite, taskRunning, reportFull, materials, onPicturesChanged, deps = defaultDeps } = options;
+  const { store, masks, projectId, viewport, engineModel, canWrite, taskRunning, reportFull, materials, onPicturesChanged, deps = defaultDeps, textureSizePx = DEFAULT_TEXTURE_SIZE } = options;
   const [state, dispatch] = useReducer(reduceHostState, initialHostState);
   const live = useRef<LiveSet | null>(null);
   const working = useRef(false); // an Enter or a leave is running: a second one is refused at once
@@ -114,7 +116,12 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
   const openSet = useCallback(
     (set: SavedSetRecord, session: ProjectionSession): void => {
       const autosave = createSetAutosave({ store, onFull: () => latest.current.reportFull() });
-      live.current = { set, session, autosave, stopTabHideFlush: flushOnTabHide(autosave) };
+      // engine R70: a hidden tab cannot wait for a release on its way, so the state is read at once and then written
+      const flushNow = (): Promise<unknown> => {
+        if (session.settling) autosave.noteEdited(set.id, session);
+        return autosave.flush();
+      };
+      live.current = { set, session, autosave, stopTabHideFlush: flushOnTabHide({ flush: flushNow }) };
       dispatch({ type: 'entered', set, session });
     },
     [store],
@@ -130,7 +137,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       working.current = true;
       dispatch({ type: 'entering' });
       await masks?.flush(); // mask-mode R14: the owned pictures are current on disk before a projection opens
-      const outcome = await runEnterSet(projectId, setId, { store, engine: { createSession: deps.createSession }, renderer: viewport.renderer, model: engineModel, ...(materials ? { materials } : {}), decodeImage: deps.decodeImage, waitForPaint: deps.waitForPaint, ...(readers === null ? {} : { readAlbedoStart: readers.readAlbedoStart, readExistingLabels: readers.readExistingLabels }) });
+      const outcome = await runEnterSet(projectId, setId, { store, engine: { createSession: deps.createSession }, renderer: viewport.renderer, model: engineModel, ...(materials ? { materials } : {}), decodeImage: deps.decodeImage, waitForPaint: deps.waitForPaint, textureSizePx, ...(readers === null ? {} : { readAlbedoStart: readers.readAlbedoStart, readExistingLabels: readers.readExistingLabels }) });
       working.current = false;
       if (!alive.current) {
         if (outcome.ok) outcome.value.session.dispose(); // the project was left meanwhile
@@ -139,7 +146,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       if (outcome.ok) openSet(outcome.value.set, outcome.value.session);
       else dispatch({ type: 'enter-failed', error: outcome.error });
     },
-    [canWrite, taskRunning, viewport, engineModel, projectId, store, masks, deps, openSet, materials, readers],
+    [canWrite, taskRunning, viewport, engineModel, projectId, store, masks, deps, openSet, materials, readers, textureSizePx],
   );
 
   const enterGenerated = useCallback(
@@ -153,7 +160,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       dispatch({ type: 'entering' });
       const handover = (async (): Promise<void> => {
         await Promise.resolve(masks?.flush()).catch(() => undefined); // mask-mode R14: the owned pictures are current on disk before a projection opens
-        if (viewport !== null && readers !== null) await handStartToSession(set, session, { renderer: viewport.renderer, readAlbedoStart: readers.readAlbedoStart, readExistingLabels: readers.readExistingLabels });
+        if (viewport !== null && readers !== null) await handStartToSession(set, session, { renderer: viewport.renderer, textureSizePx, readAlbedoStart: readers.readAlbedoStart, readExistingLabels: readers.readExistingLabels });
       })();
       void handover.then(() => {
         working.current = false;
@@ -166,12 +173,18 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
       });
       return true;
     },
-    [canWrite, openSet, refreshRows, viewport, readers, masks],
+    [canWrite, openSet, refreshRows, viewport, readers, masks, textureSizePx],
   );
 
   const noteEdited = useCallback((): void => {
     const current = live.current;
-    if (current !== null) current.autosave.noteEdited(current.set.id, current.session); // a failed export surfaces when leaving
+    if (current === null) return;
+    const note = (): void => {
+      if (live.current !== current) return; // a leave in between reads the state itself
+      if (current.session.settling) void current.session.settled().then(note); // engine R69: also when another release has started since
+      else current.autosave.noteEdited(current.set.id, current.session); // a failed export surfaces when leaving
+    };
+    note();
   }, []);
 
   const reportModeError = useCallback((error: EngineError): void => dispatch({ type: 'mode-error', message: error.message }), []);
@@ -239,7 +252,7 @@ export function useProjectionHost(options: ProjectionHostOptions): ProjectionHos
     void refreshRows();
   }, [refreshRows]);
 
-  const bakeSizePx = state.open === null || viewport === null ? null : computeBakeSizePx(Math.max(...state.open.set.atlases.map(atlasSidePx)), viewport.renderer.capabilities.maxTextureSize);
+  const bakeSizePx = state.open === null || viewport === null ? null : computeBakeSizePx(textureSizePx, viewport.renderer.capabilities.maxTextureSize);
 
   return {
     rows: state.rows,

@@ -68,8 +68,8 @@ describe('the project masks record (mask-mode R22)', () => {
   });
 
   it.each([
-    ['a size under 1024', { size: 512 }],
-    ['a size over 4096', { size: 8192 }],
+    ['a size under 512', { size: 256 }],
+    ['a size over 8192', { size: 16384 }],
     ['a labels key outside masks/', { labelsBlobKey: 'pictures/x.png' }],
     ['a palette and rows of different lengths', { core: { source: 'model', palette: paletteFor(3), feather: 1, rows: [row(0), row(1)] } }],
     ['one material only', { core: { source: 'model', palette: paletteFor(1), feather: 1, rows: [row(0)] } }],

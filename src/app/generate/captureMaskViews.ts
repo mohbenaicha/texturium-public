@@ -27,7 +27,7 @@ export type CaptureMaskAtlasDeps = Pick<CaptureMaskViewsDeps, 'renderer' | 'mode
 const ATLAS_PART = CHOOSE_SHARE + ATLAS_SHARE; // of captureMaskViews's bar; the labelled sheet is the rest
 
 /** mask-generation R4, R19, R23: the one look of every mask picture (the atlas, a custom sheet and the setup snapshots): the albedo unlit on mid grey with no tile border. */
-export const maskSnapshotOptions = (albedo: ImageBitmap): SnapshotOptions => ({ albedo, background: MASK_ATLAS_BACKGROUND, tileBorder: false });
+export const maskSnapshotOptions = (albedo: ImageBitmap): SnapshotOptions => ({ style: { kind: 'albedo', image: albedo }, background: MASK_ATLAS_BACKGROUND, tileBorder: false });
 
 /**
  * mask-generation R4, R23: the six core cameras only (no auxiliary or fill views) and the atlas drawn from them in the look above. A run takes it with the

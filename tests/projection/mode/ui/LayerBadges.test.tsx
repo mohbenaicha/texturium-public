@@ -47,6 +47,12 @@ describe('LayerBadges with a layer that has no image (custom R22)', () => {
 });
 
 describe('LayerBadges', () => {
+  it('custom-cameras R24 a badge is named by its camera in the set, also when the unused slots share a name', () => {
+    const names = ['Camera 1', 'Camera 2', 'Unused', 'Unused', 'Unused', 'Unused'];
+    render(<LayerBadges session={createFakeProjectionSession({ enabledLayers: [true, true, false, false, false, false] })} store={createModeStore()} handle={createFakeViewportHandle()} viewDirections={CORE} names={names} />);
+    expect(screen.getAllByRole('button').map((badge) => badge.getAttribute('aria-label'))).toEqual(['1 Camera 1', '2 Camera 2', '3 Unused', '4 Unused', '5 Unused', '6 Unused']);
+  });
+
   it('R19 shows badges 1 to 6 and marks the active layers', () => {
     const { store, badge } = setup();
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['1', '2', '3', '4', '5', '6']);

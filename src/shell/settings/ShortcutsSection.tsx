@@ -15,7 +15,7 @@ export interface ShortcutGroup {
 // Settings R9: every keyboard and drag shortcut, read-only, in the groups the app gives; the app generates the groups from its one shortcut table.
 export function ShortcutsSection({ groups }: { groups: readonly ShortcutGroup[] }): React.JSX.Element {
   return (
-    <SettingsPage title="Shortcuts">
+    <SettingsPage tutorial="settings-shortcuts" title="Shortcuts">
       {groups.map((group) => (
         <SettingsGroup key={group.heading} title={group.heading}>
           <ul className="shortcut-list">

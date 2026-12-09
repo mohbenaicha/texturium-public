@@ -1,15 +1,17 @@
-import { Color, Mesh, NearestFilter, OrthographicCamera, RGBAFormat, Scene, SRGBColorSpace, UnsignedByteType, WebGLRenderTarget, type BufferGeometry, type Texture, type WebGLRenderer } from 'three';
+import { NearestFilter, RGBAFormat, SRGBColorSpace, UnsignedByteType, WebGLRenderTarget, type BufferGeometry, type Texture, type WebGLRenderer } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
 import type { EngineError, Result } from '../errors';
 import { fillUncoveredTexels, type FillStats } from '../fill/fillUncoveredTexels';
 import type { ProgressHooks } from '../hooks';
 import { SET_KIND_POLICY, type SetPolicy } from '../session/setPolicy';
 import type { CoreResources } from './buildCoreResources';
+import { createUvStage } from './createUvStage';
 import { dilateIslandBorders } from './dilateIslandBorders';
+import { keepRendererState } from './keepRendererState';
 import { createLiveBlendMaterial, setLayerValue } from './liveBlendMaterial';
 
-const MIN_BAKE_SIZE_PX =1024;
-const MAX_BAKE_SIZE_PX =4096;
+const MIN_BAKE_SIZE_PX = 512;
+const MAX_BAKE_SIZE_PX = 8192;
 
 // The finished bake: sRGB-encoded RGBA bytes, row 0 is v = 0 (the order a GL readback and a three.js DataTexture use).
 export interface BakeResult {
@@ -63,7 +65,7 @@ export function bakeTexture(
   ledger: AllocationLedger,
   hooks: ProgressHooks = {},
   brush?: { texture: Texture },
-  policy: Pick<SetPolicy, 'blend' | 'fill'> = SET_KIND_POLICY.albedo, // the set kind's blend and fill (mask-mode R3, R11)
+  policy: Pick<SetPolicy, 'blend' | 'fill' | 'levelRule'> = SET_KIND_POLICY.albedo, // the set's blend, fill and rule (mask-mode R3, R11; engine R60)
   options: BakeOptions = {},
 ): Result<BakeResult> {
   const { fill = false, start, hiddenTexels } = options;
@@ -82,13 +84,10 @@ export function bakeTexture(
   }
   if (hooks.signal?.aborted) return { ok: false, error: { code: 'aborted', message: 'The bake was cancelled.' } };
 
-  const material = createLiveBlendMaterial(core, auxBase, { uvSpace: true, brush, blend: policy.blend });
+  const material = createLiveBlendMaterial(core, auxBase, { uvSpace: true, brush, blend: policy.blend, level: policy.levelRule === true });
   material.uniforms.uUnlit!.value = 1;
   layerValues.forEach((value, layer) => setLayerValue(material, layer, value));
-  const mesh = new Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  const scene = new Scene();
-  scene.add(mesh);
+  const stage = createUvStage(geometry);
 
   const target = new WebGLRenderTarget(sizePx, sizePx, {
     depthBuffer: false,
@@ -101,27 +100,22 @@ export function bakeTexture(
   target.texture.colorSpace = SRGBColorSpace; // the bake stores sRGB bytes, like the returned image
   ledger.track(COLOUR_NAME, { width: sizePx, height: sizePx, format: 'RGBA8' });
 
-  const previousTarget = renderer.getRenderTarget();
-  const previousClearColor = renderer.getClearColor(new Color());
-  const previousClearAlpha = renderer.getClearAlpha();
-  const previousAutoClear = renderer.autoClear;
   const colour = new Uint8ClampedArray(sizePx * sizePx * 4);
   const covered = new Uint8Array(sizePx * sizePx);
   try {
-    renderer.autoClear = false;
-    renderer.setClearColor(0x000000, 0);
-    renderer.setRenderTarget(target);
-    renderer.clear();
-    renderer.render(scene, new OrthographicCamera(-1, 1, 1, -1, 0, 1));
-    hooks.onProgress?.({ phase: 'Baking', fraction: 0.4 });
-    renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, new Uint8Array(colour.buffer));
-    for (let t = 0; t < covered.length; t += 1) covered[t] = colour[t * 4 + 3]! > REACHED_ALPHA ? 1 : 0;
+    keepRendererState(renderer, () => {
+      renderer.autoClear = false;
+      renderer.setClearColor(0x000000, 0);
+      renderer.setRenderTarget(target);
+      renderer.clear();
+      stage.draw(renderer, material);
+      hooks.onProgress?.({ phase: 'Baking', fraction: 0.4 });
+      renderer.readRenderTargetPixels(target, 0, 0, sizePx, sizePx, new Uint8Array(colour.buffer));
+      for (let t = 0; t < covered.length; t += 1) covered[t] = colour[t * 4 + 3]! > REACHED_ALPHA ? 1 : 0;
+    });
   } catch (error) {
     return failedWith('The bake could not be rendered.', error);
   } finally {
-    renderer.setRenderTarget(previousTarget);
-    renderer.setClearColor(previousClearColor, previousClearAlpha);
-    renderer.autoClear = previousAutoClear;
     target.dispose();
     material.dispose();
     ledger.untrack(COLOUR_NAME);

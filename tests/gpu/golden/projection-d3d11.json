@@ -1,0 +1,518 @@
+{
+  "inputs": {
+    "cameras": "1afa6bf4be3fb37be9f930f7495d5be7d89ccc7b865672c9eb76479f505899e9",
+    "atlas": "5c02c2ef1d5fc72c2b70a6ad2ba5b95df84fd315b3b5afc749aff110716548cf",
+    "atlasPixels": "2048x2048:f1b9a6cabb48a74df90e40f38ab15e3212bb678c9703addd2ec98b0aece91058",
+    "cameraCount": 10
+  },
+  "auxEntry": {
+    "ledger": {
+      "core atlas": 42813504,
+      "depth maps": 16098264,
+      "reach maps": 4024566,
+      "brush maps": 8049132,
+      "brush tile buffer": 65536,
+      "aux base": 33554432
+    },
+    "peakBytes": 134797870,
+    "ledgerAfterDispose": {}
+  },
+  "albedo": {
+    "memoryMiB": {
+      "entry": 99.7595157623291,
+      "startHandedOver": 99.7595157623291,
+      "drag": 99.7595157623291,
+      "strokes": 99.7595157623291,
+      "undo": 99.7595157623291,
+      "redo": 99.7595157623291,
+      "maxAngle": 99.7595157623291,
+      "bakeSmall": 99.7595157623291,
+      "bake": 99.7595157623291,
+      "bakeFilled": 99.7595157623291,
+      "coverage512": 99.7595157623291,
+      "coverage1024": 99.7595157623291,
+      "preview": 99.7595157623291,
+      "display": 115.7595157623291
+    },
+    "looks": {
+      "bakeSmall": {
+        "pixels": "2dd0aa24bd6df1e88eb11c58e1d551f2cbb1e9e1ccd8f577a9c01001c2a6eff3",
+        "touched": "5b1158c34995748b9804b52dc71dd965b90b11acd92b4fb2223c1ea65e3f85cb",
+        "fillStats": {
+          "meshTexels": 583664,
+          "coveredPct": 96.23344938183612,
+          "filledPct": 0,
+          "unfilledPct": 3.7665506181638753,
+          "filledByVertexPct": 0,
+          "filledByImagePct": 0,
+          "weldedVertices": 0
+        }
+      },
+      "bake": {
+        "pixels": "0b7f4571d809d8ccd801938ec34903d4b461d8980cb689221ae9c015033701b2",
+        "touched": "4880668bad2e0eafaa591aad61b4c914eff33a7a3a483ccdf1910b70658a71f8",
+        "fillStats": {
+          "meshTexels": 2333995,
+          "coveredPct": 95.86935704660893,
+          "filledPct": 0,
+          "unfilledPct": 4.1306429533910745,
+          "filledByVertexPct": 0,
+          "filledByImagePct": 0,
+          "weldedVertices": 0
+        }
+      },
+      "bakeFilled": {
+        "pixels": "7c7f12e2a721b8f023ef0fb9ed7f21ec8c77f7c523000edb0d8858a771b2e718",
+        "touched": "6dbc28bb94d040631d6eba5e7150d59c80575f71cbb6e39052696313d99edd7a",
+        "fillStats": {
+          "meshTexels": 2333995,
+          "coveredPct": 95.86935704660893,
+          "filledPct": 4.142639551498611,
+          "unfilledPct": 0,
+          "filledByVertexPct": 4.14259670650537,
+          "filledByImagePct": 0.000042844993241202316,
+          "weldedVertices": 9587
+        }
+      },
+      "coverage512": "512x512:1d30c094df3251d85137150e0312952dd48fcf5e5ab75ff2eb79237ebf7d50c8",
+      "coverage1024": "1024x1024:3cc408edd8dd71053836277cd920a27dcd94a3037e901079c3d4a4b09f6320cd",
+      "preview": "192x192:b4d16d1e5603cc97587a5eabc368b11df52d6b501dcc59bfba83aa20672784fe",
+      "display": {
+        "blend": "c1c4559230a11f078006dd1cb0caeb982a128b67d9c00c630d6c9c8e5415ed73",
+        "existing": "d673cfb00d73db1621110bb9c3bb6c39f47ba72c3d9cbdb1b95ccee39e8a4602",
+        "debug": "8bf11792b5cdbe2f2531637cb4d2e143767745c66a2e662296fe508adf4e6833",
+        "layerCoverage1": "bbd05cf6097ac9b1f89ea29d2542c1b7b67ee46848393895f5a9e43fa1f621e5"
+      }
+    },
+    "exported": {
+      "layerValues": [
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3,
+        0.3
+      ],
+      "maxAngleDeg": 60,
+      "tileKeys": [
+        "0/5/5",
+        "0/6/5",
+        "0/7/5",
+        "0/5/6",
+        "0/6/6",
+        "0/7/6",
+        "0/5/7",
+        "0/6/7",
+        "0/7/7",
+        "1/5/5",
+        "1/6/5",
+        "1/5/6",
+        "1/6/6",
+        "1/5/7",
+        "1/6/7",
+        "2/0/5",
+        "2/0/6",
+        "2/1/6",
+        "2/0/7",
+        "2/1/7",
+        "4/11/5",
+        "4/12/5",
+        "4/11/6",
+        "4/12/6",
+        "5/5/7",
+        "5/6/7",
+        "5/7/7"
+      ],
+      "tiles": "b367a1d46983505563f49363d078f27e409c40b916365a5febe89a5f204d3b6e"
+    },
+    "snapshot": {
+      "kind": "albedo",
+      "maxActiveLayers": 6,
+      "underlay": false,
+      "maskOpacity": 1,
+      "maxAngleDeg": 60,
+      "activeLayers": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "enabledLayers": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "layerValues": {
+        "v": [
+          0.3,
+          0.3,
+          0.3,
+          0.3,
+          0.3,
+          0.3
+        ]
+      },
+      "canUndo": true,
+      "canRedo": false,
+      "debugOn": false,
+      "existingOn": true,
+      "existingAvailable": true,
+      "phase": "ready"
+    },
+    "rebuilt": {
+      "asRebuilt": "d673cfb00d73db1621110bb9c3bb6c39f47ba72c3d9cbdb1b95ccee39e8a4602",
+      "looks": {
+        "bakeSmall": {
+          "pixels": "2dd0aa24bd6df1e88eb11c58e1d551f2cbb1e9e1ccd8f577a9c01001c2a6eff3",
+          "touched": "5b1158c34995748b9804b52dc71dd965b90b11acd92b4fb2223c1ea65e3f85cb",
+          "fillStats": {
+            "meshTexels": 583664,
+            "coveredPct": 96.23344938183612,
+            "filledPct": 0,
+            "unfilledPct": 3.7665506181638753,
+            "filledByVertexPct": 0,
+            "filledByImagePct": 0,
+            "weldedVertices": 0
+          }
+        },
+        "bake": {
+          "pixels": "0b7f4571d809d8ccd801938ec34903d4b461d8980cb689221ae9c015033701b2",
+          "touched": "4880668bad2e0eafaa591aad61b4c914eff33a7a3a483ccdf1910b70658a71f8",
+          "fillStats": {
+            "meshTexels": 2333995,
+            "coveredPct": 95.86935704660893,
+            "filledPct": 0,
+            "unfilledPct": 4.1306429533910745,
+            "filledByVertexPct": 0,
+            "filledByImagePct": 0,
+            "weldedVertices": 0
+          }
+        },
+        "bakeFilled": {
+          "pixels": "7c7f12e2a721b8f023ef0fb9ed7f21ec8c77f7c523000edb0d8858a771b2e718",
+          "touched": "6dbc28bb94d040631d6eba5e7150d59c80575f71cbb6e39052696313d99edd7a",
+          "fillStats": {
+            "meshTexels": 2333995,
+            "coveredPct": 95.86935704660893,
+            "filledPct": 4.142639551498611,
+            "unfilledPct": 0,
+            "filledByVertexPct": 4.14259670650537,
+            "filledByImagePct": 0.000042844993241202316,
+            "weldedVertices": 9587
+          }
+        },
+        "coverage512": "512x512:1d30c094df3251d85137150e0312952dd48fcf5e5ab75ff2eb79237ebf7d50c8",
+        "coverage1024": "1024x1024:3cc408edd8dd71053836277cd920a27dcd94a3037e901079c3d4a4b09f6320cd",
+        "preview": "192x192:b4d16d1e5603cc97587a5eabc368b11df52d6b501dcc59bfba83aa20672784fe",
+        "display": {
+          "blend": "c1c4559230a11f078006dd1cb0caeb982a128b67d9c00c630d6c9c8e5415ed73",
+          "existing": "d673cfb00d73db1621110bb9c3bb6c39f47ba72c3d9cbdb1b95ccee39e8a4602",
+          "debug": "8bf11792b5cdbe2f2531637cb4d2e143767745c66a2e662296fe508adf4e6833",
+          "layerCoverage1": "bbd05cf6097ac9b1f89ea29d2542c1b7b67ee46848393895f5a9e43fa1f621e5"
+        }
+      },
+      "exportedTileCount": 0,
+      "snapshot": {
+        "kind": "albedo",
+        "maxActiveLayers": 6,
+        "underlay": false,
+        "maskOpacity": 1,
+        "maxAngleDeg": 60,
+        "activeLayers": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "enabledLayers": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "layerValues": {
+          "v": [
+            0.3,
+            0.3,
+            0.3,
+            0.3,
+            0.3,
+            0.3
+          ]
+        },
+        "canUndo": true,
+        "canRedo": false,
+        "debugOn": false,
+        "existingOn": true,
+        "existingAvailable": true,
+        "phase": "ready"
+      }
+    }
+  },
+  "mask": {
+    "memoryMiB": {
+      "entry": 90.5686206817627,
+      "startHandedOver": 90.5686206817627,
+      "drag": 90.5686206817627,
+      "strokes": 90.5686206817627,
+      "undo": 90.5686206817627,
+      "redo": 90.5686206817627,
+      "maxAngle": 90.5686206817627,
+      "bakeSmall": 90.5686206817627,
+      "bake": 90.5686206817627,
+      "bakeFilled": 90.5686206817627,
+      "coverage512": 90.5686206817627,
+      "coverage1024": 90.5686206817627,
+      "preview": 90.5686206817627,
+      "display": 91.5686206817627
+    },
+    "looks": {
+      "bakeSmall": {
+        "pixels": "5357f050ee8af981ffb054333e3bec0d864a6faf679de01678697c21762359a5",
+        "touched": "0b0ec6acdd6c16bc8f14648d5304d9320597f0f7db197a0788340ca1e7753d7e",
+        "fillStats": {
+          "meshTexels": 583664,
+          "coveredPct": 79.77380821842704,
+          "filledPct": 0,
+          "unfilledPct": 20.22619178157296,
+          "filledByVertexPct": 0,
+          "filledByImagePct": 0,
+          "weldedVertices": 0
+        }
+      },
+      "bake": {
+        "pixels": "0eb35d0c0654334b23e8e69368acfc991e61b4d6ef6eec4e030e51b9d287b9ce",
+        "touched": "437c86ad411093edd1ef557c5f11b4a96d040b09b242b3e0c09d61e4851d64d3",
+        "fillStats": {
+          "meshTexels": 2333995,
+          "coveredPct": 79.76923686640288,
+          "filledPct": 0,
+          "unfilledPct": 20.230763133597115,
+          "filledByVertexPct": 0,
+          "filledByImagePct": 0,
+          "weldedVertices": 0
+        }
+      },
+      "bakeFilled": {
+        "pixels": "93ccdd8e71acd0749bd3f4559ae4d2f5436db5846794e0b18ad279edc42d670c",
+        "touched": "6dbc28bb94d040631d6eba5e7150d59c80575f71cbb6e39052696313d99edd7a",
+        "fillStats": {
+          "meshTexels": 2333995,
+          "coveredPct": 79.76923686640288,
+          "filledPct": 20.242759731704652,
+          "unfilledPct": 0,
+          "filledByVertexPct": 20.24263119672493,
+          "filledByImagePct": 0.00012853497972360696,
+          "weldedVertices": 9587
+        }
+      },
+      "coverage512": "512x512:1d30c094df3251d85137150e0312952dd48fcf5e5ab75ff2eb79237ebf7d50c8",
+      "coverage1024": "1024x1024:3cc408edd8dd71053836277cd920a27dcd94a3037e901079c3d4a4b09f6320cd",
+      "preview": "192x192:ec616b11d1c4cd611ca7e631800ba781074f726decea0aacb7b88bada5ae94ec",
+      "display": {
+        "blendOpaque": "25007235f9a38b1d63d1c3b21c69f747915444e6c053f17c4566fb3a9c0f50da",
+        "blend": "832b837b742cb8bfc56e6158ae66fce87c2f9d145120aaf6b87693d5e238a8cc",
+        "existing": "222c683e0bb293f24822e0e29aee65278831274a8c8c1cea74b44b5bcefa0384",
+        "debug": "8bf11792b5cdbe2f2531637cb4d2e143767745c66a2e662296fe508adf4e6833",
+        "layerCoverage1": "bbd05cf6097ac9b1f89ea29d2542c1b7b67ee46848393895f5a9e43fa1f621e5"
+      }
+    },
+    "exported": {
+      "layerValues": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.3
+      ],
+      "maxAngleDeg": 60,
+      "tileKeys": [
+        "0/5/5",
+        "0/6/5",
+        "0/7/5",
+        "0/12/5",
+        "0/5/6",
+        "0/6/6",
+        "0/7/6",
+        "0/11/6",
+        "0/12/6",
+        "0/5/7",
+        "0/6/7",
+        "0/7/7",
+        "0/11/7",
+        "0/12/7",
+        "1/5/5",
+        "1/6/5",
+        "1/5/6",
+        "1/6/6",
+        "1/5/7",
+        "1/6/7",
+        "2/0/5",
+        "2/0/6",
+        "2/1/6",
+        "2/0/7",
+        "2/1/7",
+        "3/7/5",
+        "3/7/7",
+        "4/5/5",
+        "4/7/5",
+        "4/11/5",
+        "4/12/5",
+        "4/11/6",
+        "4/12/6",
+        "5/11/5",
+        "5/11/6",
+        "5/12/6",
+        "5/5/7",
+        "5/6/7",
+        "5/7/7",
+        "5/11/7",
+        "5/12/7"
+      ],
+      "tiles": "1488353b82ff9e07ede29402036f155b695d0885d8d01eb40f06cc4a01043236"
+    },
+    "snapshot": {
+      "kind": "mask",
+      "maxActiveLayers": 1,
+      "underlay": true,
+      "maskOpacity": 0.5,
+      "maxAngleDeg": 60,
+      "activeLayers": [
+        true,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "enabledLayers": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "layerValues": {
+        "v": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.3
+        ]
+      },
+      "canUndo": true,
+      "canRedo": false,
+      "debugOn": false,
+      "existingOn": true,
+      "existingAvailable": true,
+      "phase": "ready"
+    },
+    "rebuilt": {
+      "asRebuilt": "222c683e0bb293f24822e0e29aee65278831274a8c8c1cea74b44b5bcefa0384",
+      "looks": {
+        "bakeSmall": {
+          "pixels": "5357f050ee8af981ffb054333e3bec0d864a6faf679de01678697c21762359a5",
+          "touched": "0b0ec6acdd6c16bc8f14648d5304d9320597f0f7db197a0788340ca1e7753d7e",
+          "fillStats": {
+            "meshTexels": 583664,
+            "coveredPct": 79.77380821842704,
+            "filledPct": 0,
+            "unfilledPct": 20.22619178157296,
+            "filledByVertexPct": 0,
+            "filledByImagePct": 0,
+            "weldedVertices": 0
+          }
+        },
+        "bake": {
+          "pixels": "0eb35d0c0654334b23e8e69368acfc991e61b4d6ef6eec4e030e51b9d287b9ce",
+          "touched": "437c86ad411093edd1ef557c5f11b4a96d040b09b242b3e0c09d61e4851d64d3",
+          "fillStats": {
+            "meshTexels": 2333995,
+            "coveredPct": 79.76923686640288,
+            "filledPct": 0,
+            "unfilledPct": 20.230763133597115,
+            "filledByVertexPct": 0,
+            "filledByImagePct": 0,
+            "weldedVertices": 0
+          }
+        },
+        "bakeFilled": {
+          "pixels": "93ccdd8e71acd0749bd3f4559ae4d2f5436db5846794e0b18ad279edc42d670c",
+          "touched": "6dbc28bb94d040631d6eba5e7150d59c80575f71cbb6e39052696313d99edd7a",
+          "fillStats": {
+            "meshTexels": 2333995,
+            "coveredPct": 79.76923686640288,
+            "filledPct": 20.242759731704652,
+            "unfilledPct": 0,
+            "filledByVertexPct": 20.24263119672493,
+            "filledByImagePct": 0.00012853497972360696,
+            "weldedVertices": 9587
+          }
+        },
+        "coverage512": "512x512:1d30c094df3251d85137150e0312952dd48fcf5e5ab75ff2eb79237ebf7d50c8",
+        "coverage1024": "1024x1024:3cc408edd8dd71053836277cd920a27dcd94a3037e901079c3d4a4b09f6320cd",
+        "preview": "192x192:ec616b11d1c4cd611ca7e631800ba781074f726decea0aacb7b88bada5ae94ec",
+        "display": {
+          "blendOpaque": "25007235f9a38b1d63d1c3b21c69f747915444e6c053f17c4566fb3a9c0f50da",
+          "blend": "832b837b742cb8bfc56e6158ae66fce87c2f9d145120aaf6b87693d5e238a8cc",
+          "existing": "222c683e0bb293f24822e0e29aee65278831274a8c8c1cea74b44b5bcefa0384",
+          "debug": "8bf11792b5cdbe2f2531637cb4d2e143767745c66a2e662296fe508adf4e6833",
+          "layerCoverage1": "bbd05cf6097ac9b1f89ea29d2542c1b7b67ee46848393895f5a9e43fa1f621e5"
+        }
+      },
+      "exportedTileCount": 0,
+      "snapshot": {
+        "kind": "mask",
+        "maxActiveLayers": 1,
+        "underlay": true,
+        "maskOpacity": 0.5,
+        "maxAngleDeg": 60,
+        "activeLayers": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "enabledLayers": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "layerValues": {
+          "v": [
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.3
+          ]
+        },
+        "canUndo": true,
+        "canRedo": false,
+        "debugOn": false,
+        "existingOn": true,
+        "existingAvailable": true,
+        "phase": "ready"
+      }
+    }
+  }
+}

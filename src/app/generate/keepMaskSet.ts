@@ -5,7 +5,7 @@ import type { createDefaultLayerValues, createSession, LoadedModel, ProjectionSe
 import type { ProjectStore } from '../../projects/ProjectStore';
 import { SET_SCHEMA_VERSION, type SavedSetRecord } from '../../projects/records/savedSetRecord';
 import type { Provider } from '../../keys';
-import { runErrorFromEngine, runErrorFromStore } from '../generateRunErrors';
+import { runErrorCancelled, runErrorFromEngine, runErrorFromRejectedImage, runErrorFromStore } from '../generateRunErrors';
 import { buildMaskSetRecord } from './buildMaskSetRecord';
 import type { CaptureMaskViewsResult } from './captureMaskViews';
 import type { MaskMatching } from './startMaskMatching';
@@ -43,17 +43,15 @@ export interface KeepMaskSetRequest {
 export type KeepMaskSetOutcome = { ok: true; value: { set: SavedSetRecord; session: ProjectionSession } } | { ok: false; error: RunError; dropImage: boolean };
 
 const failure = (error: RunError, dropImage = false): KeepMaskSetOutcome => ({ ok: false, error, dropImage });
-const CANCELLED: RunError = { category: 'aborted', retryable: false, message: 'Cancelled.' };
 
 /**
  * mask-generation R15, R16 and generate R9, R11, R12: validate the returned atlas, decode it and the albedo (the underlay), save the record, then the file,
  * then open the session. Every failure after the record was saved deletes the set again; a failed validation says the image is to be asked for anew.
  */
 export async function keepMaskSet(request: KeepMaskSetRequest, deps: KeepMaskSetDeps): Promise<KeepMaskSetOutcome> {
-  const returned = await deps.engine.validateReturned(request.image.blob, request.captured.atlas.atlas);
+  const returned = await deps.engine.validateReturned(request.image.blob);
   if (!returned.ok) {
-    const error = runErrorFromEngine(returned.error);
-    return failure(error.category === 'aborted' ? error : { ...error, category: 'validation', retryable: true }, true);
+    return failure(runErrorFromRejectedImage(returned.error), true);
   }
   let bitmap: ImageBitmap | null = null;
   let underlay: ImageBitmap | null = null;
@@ -74,7 +72,7 @@ export async function keepMaskSet(request: KeepMaskSetRequest, deps: KeepMaskSet
   }
   if (deps.signal.aborted) {
     closeBoth();
-    return failure(CANCELLED);
+    return failure(runErrorCancelled());
   }
 
   const setId = deps.newId();
@@ -117,7 +115,7 @@ export async function keepMaskSet(request: KeepMaskSetRequest, deps: KeepMaskSet
   if (!session.ok) return abandon(runErrorFromEngine(session.error));
   if (deps.signal.aborted) {
     session.value.dispose();
-    return abandon(CANCELLED);
+    return abandon(runErrorCancelled());
   }
   if (ready === null) request.matching.attach(setId, deps.store.saveMaskMatches); // R12: written when ready, also after the set is open
   return { ok: true, value: { set: { ...newSet, schemaVersion: SET_SCHEMA_VERSION, projectId: request.projectId }, session: session.value } };

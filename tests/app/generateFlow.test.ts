@@ -112,6 +112,12 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
     expect(order).toEqual(['capture', 'enhance', 'generate', 'validate']);
   });
 
+  it('engine R69 an albedo set from a single-sheet run is made with the level rule', async () => {
+    const h = harness();
+    expect((await runGenerate(inputs(), h.deps)).ok).toBe(true);
+    expect([...h.saved.values()]).toEqual([expect.objectContaining({ kind: 'albedo', blendRule: 'level' })]);
+  });
+
   it('viewport-layout R35 waits for a painted frame after the set is saved and before the engine builds it', async () => {
     const h = harness();
     h.raw.waitForPaint.mockImplementation(async () => { h.log.push('waitForPaint'); });
@@ -127,6 +133,13 @@ describe('runGenerate: the order and what each step receives (R7)', () => {
     expect(h.enhanceCalls[0]).toMatchObject({ request: { model: 'gpt-6-luna', prompt: buildEnhancerText(recipe, 'weathered steel') } });
     expect(h.generateCalls[0]).toMatchObject({ model: 'nano-banana', prompt: buildImagePrompt({ recipe, description: 'A scuffed steel plate.', referenceCount: 1 }), images: [captured.png], resolutionKey: '1K', sizePx: 1024, quality: 'minimal' });
     expect((h.generateCalls[0] as { references: Blob[] }).references).toHaveLength(1);
+  });
+
+  it('TestR10_an_atlas_of_bas_relief_views_sends_no_view_marks_note', async () => {
+    const relief = { ...captured, cameras: [{ id: 'c0', relief: { planeDistance: 1, shrinkPerUnit: 0.1 } }] as unknown as CapturedAtlas['cameras'] };
+    const h = harness({ engine: { captureAtlas: vi.fn(async () => ({ ok: true as const, value: relief })) } });
+    await runGenerate(inputs({ references: [] }), h.deps);
+    expect((h.generateCalls[0] as { prompt: string }).prompt).toBe(buildImagePrompt({ recipe: recipeForChannel('albedo'), description: 'A scuffed steel plate.', referenceCount: 0, viewsMarked: false }));
   });
 
   it('R34 the image prompt is built with the number of references the run has, and the stored description is not framed', async () => {
@@ -627,33 +640,33 @@ describe('runGenerate: keys (R14)', () => {
 });
 
 describe('runGenerate: the atlas render (R37, R39)', () => {
-  it('R37 the grey render captures with no option but the view marks', async () => {
+  it('R37 the grey render captures with the grey style and the view marks', async () => {
     const h = harness();
     await runGenerate(inputs({ atlasRender: 'grey' }), h.deps);
-    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ viewMarks: true });
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ style: { kind: 'grey' }, viewMarks: true });
     expect(h.raw.snapshotLook).not.toHaveBeenCalled();
   });
 
-  it('R37 the wireframe render asks the engine for the wireframe and takes no look', async () => {
+  it('R37 the wireframe render asks the engine for the wireframe style and takes no look', async () => {
     const h = harness();
     await runGenerate(inputs({ atlasRender: 'wireframe' }), h.deps);
-    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true, viewMarks: true });
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ style: { kind: 'wireframe' }, viewMarks: true });
     expect(h.raw.snapshotLook).not.toHaveBeenCalled();
   });
 
   it('R40 a run asks the engine for the tile border when it is on, with the chosen render, and not when it is off', async () => {
     const on = harness();
     await runGenerate(inputs({ atlasRender: 'wireframe', tileBorder: true }), on.deps);
-    expect(callsOf(on.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true, tileBorder: true, viewMarks: true });
+    expect(callsOf(on.raw.engine.captureAtlas)[0]?.[5]).toEqual({ style: { kind: 'wireframe' }, tileBorder: true, viewMarks: true });
     const off = harness();
     await runGenerate(inputs({ atlasRender: 'wireframe', tileBorder: false }), off.deps);
-    expect(callsOf(off.raw.engine.captureAtlas)[0]?.[5]).toEqual({ wireframe: true, viewMarks: true });
+    expect(callsOf(off.raw.engine.captureAtlas)[0]?.[5]).toEqual({ style: { kind: 'wireframe' }, viewMarks: true });
   });
 
   it('R37 the viewport render captures with the viewport look', async () => {
     const h = harness();
     await runGenerate(inputs({ atlasRender: 'viewport' }), h.deps);
-    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ look: viewportLook, viewMarks: true });
+    expect(callsOf(h.raw.engine.captureAtlas)[0]?.[5]).toEqual({ style: { kind: 'look', look: viewportLook }, viewMarks: true });
   });
 
   it('R39 the enhancer request carries the focus of the run\'s render', async () => {

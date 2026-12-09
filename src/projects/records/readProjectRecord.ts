@@ -5,13 +5,14 @@ import { readNormalRecipes } from './normalRecipeRecord';
 import { readPictures, readSlots, type PictureRecord } from './pictureRecords';
 import { readProjectMasks, type ProjectMasksRecord } from './projectMasksRecord';
 import { STORED_PROVIDERS } from './storedProviders';
+import { TEXTURE_SIZES } from '../../textureSize/textureSize';
 import { PROJECT_SCHEMA_VERSION, normalizeProjectName, type GenerateSettingsRecord, type ProjectRecord, type ReferenceImageRecord } from './projectRecords';
 
 function readUnwrap(value: unknown, path: string): UnwrapReport {
   const raw = readObject(value, path);
   const options = readObject(raw['options'], `${path}.options`);
   return {
-    options: { resolution: readChoice(options['resolution'], `${path}.options.resolution`, [1024, 2048, 4096] as const), paddingTexels: readCount(options['paddingTexels'], `${path}.options.paddingTexels`) },
+    options: { resolution: readChoice(options['resolution'], `${path}.options.resolution`, TEXTURE_SIZES), paddingTexels: readCount(options['paddingTexels'], `${path}.options.paddingTexels`) },
     vertsBefore: readCount(raw['vertsBefore'], `${path}.vertsBefore`),
     vertsAfter: readCount(raw['vertsAfter'], `${path}.vertsAfter`),
     ms: readDuration(raw['ms'], `${path}.ms`),
@@ -66,14 +67,15 @@ function readGenerateSettings(value: unknown, path: string): GenerateSettingsRec
     normalDetail: readNormalDetail(raw['normalDetail']),
     provider: readChoice(raw['provider'], `${path}.provider`, STORED_PROVIDERS),
     modelId: readText(raw['modelId'], `${path}.modelId`),
-    resolutionKey: readChoice(raw['resolutionKey'], `${path}.resolutionKey`, ['1K', '2K', '2.8K', '4K'] as const),
+    resolutionKey: readChoice(raw['resolutionKey'], `${path}.resolutionKey`, ['1K', '2K', '2.8K', '4K', '8K'] as const),
     atlasKey: raw['atlasKey'] === undefined ? '2K' : readChoice(raw['atlasKey'], `${path}.atlasKey`, ['1K', '2K', '4K'] as const), // absent in projects saved before generate R16
-    atlasRender: raw['atlasRender'] === undefined ? 'grey' : readChoice(raw['atlasRender'], `${path}.atlasRender`, ['grey', 'wireframe', 'depth', 'depth-wireframe', 'viewport'] as const), // absent in projects saved before generate R37
+    atlasRender: raw['atlasRender'] === undefined ? 'grey' : readChoice(raw['atlasRender'], `${path}.atlasRender`, ['grey', 'wireframe', 'depth', 'depth-wireframe', 'outlines', 'viewport'] as const), // absent in projects saved before generate R37
     tileBorder: raw['tileBorder'] === undefined ? true : readFlag(raw['tileBorder'], `${path}.tileBorder`), // absent in projects saved before generate R40
     quality: readNonEmptyText(raw['quality'], `${path}.quality`), // any level a model offers (generate spec R5); an unknown one is kept and the panel falls back
     mode: raw['mode'] === undefined ? 'standard' : readChoice(raw['mode'], `${path}.mode`, ['standard', 'custom'] as const), // absent in projects saved before custom generation (custom R28)
     customPlan: raw['customPlan'] === undefined || raw['customPlan'] === null ? null : readCustomPlan(raw['customPlan'], `${path}.customPlan`),
     customSetups: raw['customSetups'] === undefined ? [] : readCustomSetups(raw['customSetups'], `${path}.customSetups`),
+    ...(raw['upscale'] === '2x' ? { upscale: '2x' as const } : {}), // upscale R2: anything else reads as none
   };
 }
 
@@ -106,6 +108,8 @@ export function readProjectRecord(raw: RawRecord): ProjectRecord {
     generate: readGenerateSettings(raw['generate'], 'generate'),
     setIds: readList(raw['setIds'], 'setIds', readNonEmptyText),
   };
+  const textureSizePx = readOptional(raw['textureSizePx'], (present) => readChoice(present, 'textureSizePx', TEXTURE_SIZES));
+  if (textureSizePx !== undefined) record.textureSizePx = textureSizePx;
   const activeSetId = readOptional(raw['activeSetId'], (present) => readNonEmptyText(present, 'activeSetId'));
   if (activeSetId !== undefined) record.activeSetId = activeSetId;
   const originalModelBlobKey = readOptional(raw['originalModelBlobKey'], (present) => readBlobKey(present, 'originalModelBlobKey'));

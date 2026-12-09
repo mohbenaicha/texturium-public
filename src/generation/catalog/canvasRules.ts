@@ -21,16 +21,17 @@ export type CanvasRule =
 // Aspects offered by a budget rule besides the ideal one: portrait to landscape, extremes first and last.
 const BUDGET_ASPECTS = [1 / 3, 1 / 2, 9 / 16, 2 / 3, 3 / 4, 1, 4 / 3, 3 / 2, 16 / 9, 2, 3];
 
-// The documented Gemini aspect ratios (width:height); the long side of a canvas is the resolution key's size.
-const GEMINI_RATIOS: [number, number][] = [[1, 1], [3, 2], [2, 3], [3, 4], [4, 3], [4, 5], [5, 4], [9, 16], [16, 9], [21, 9]];
+// Aspect ratios as [width, height] pairs, both orientations listed. The third entry, where there is one, is the pixel size the provider
+// returns for that ratio when its shape is more than 1% off the name: the canvases then have that shape.
+export type RatioList = readonly (readonly [number, number, (readonly [number, number])?])[];
 
-// Aspect ratios as [width, height] pairs, both orientations listed.
-export type RatioList = readonly (readonly [number, number])[];
+// The documented Gemini aspect ratios (width:height); the long side of a canvas is the resolution key's size.
+export const GEMINI_RATIOS: RatioList =[[1, 1], [3, 2], [2, 3], [3, 4], [4, 3], [4, 5], [5, 4], [9, 16], [16, 9], [21, 9, [1584, 672]]];
 
 // The ratio ("w:h") a canvas has in `ratios`, within 1%; undefined when the list has none, so the request is refused.
 export function findAspectRatio(canvas: Canvas, ratios: RatioList): string | undefined {
   const aspect = canvas.width / canvas.height;
-  const match = ratios.find(([w, h]) => Math.abs(aspect / (w / h) - 1) <= 0.01);
+  const match = ratios.find(([w, h, returned = [w, h]]) => Math.abs(aspect / (returned[0] / returned[1]) - 1) <= 0.01);
   return match ? `${match[0]}:${match[1]}` : undefined;
 }
 
@@ -50,7 +51,7 @@ export function isOpenAiCanvas(canvas: Canvas): boolean {
 export function buildRatioListRule(longSideByKey: Record<string, number>, ratios: RatioList = GEMINI_RATIOS): CanvasRule {
   const byResolution: Record<string, Canvas[]> = {};
   for (const [key, longSide] of Object.entries(longSideByKey)) {
-    byResolution[key] = ratios.map(([w, h]) => (w >= h ? { width: longSide, height: Math.round((longSide * h) / w) } : { width: Math.round((longSide * w) / h), height: longSide }));
+    byResolution[key] = ratios.map(([nameW, nameH, [w, h] = [nameW, nameH]]) => (w >= h ? { width: longSide, height: Math.round((longSide * h) / w) } : { width: Math.round((longSide * w) / h), height: longSide }));
   }
   return { kind: 'list', byResolution };
 }

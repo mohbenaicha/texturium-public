@@ -7,7 +7,7 @@ import { accumulateAuxBase, type AuxBaseResources } from '../reproject/accumulat
 import { buildCoreResources, type CoreResources } from '../reproject/buildCoreResources';
 import type { ImageSource } from '../reproject/imageSource';
 import type { PaletteColours } from '../reproject/paletteSnap';
-import { createLiveBlendMaterial } from '../reproject/liveBlendMaterial';
+import { createGpuSetUniforms, createLiveBlendMaterial } from '../reproject/liveBlendMaterial';
 import { measureOverlap } from '../reproject/measureOverlap';
 import { createBrushMaps, type BrushMaps } from '../weights/brushMaps';
 import type { OverlapTable } from '../weights/overlapTable';
@@ -87,15 +87,12 @@ export async function buildSessionGpu(renderer: WebGLRenderer, inputs: SessionGp
 }
 
 // The live material for a GPU set. On a rebuild the existing material is kept (the viewport holds it) and only the values of
-// its uniforms are replaced by the new textures.
-export function createOrRefreshLiveMaterial(gpu: SessionGpu, existing?: ShaderMaterial, blend: 'soft' | 'hard' = 'soft'): ShaderMaterial {
-  const fresh = createLiveBlendMaterial(gpu.core, gpu.aux.target.texture, { brush: gpu.brush, blend });
-  if (!existing) return fresh;
-  for (const [name, uniform] of Object.entries(fresh.uniforms)) {
-    if (name === 'uLayerValue' || name === 'uUnderlay' || name === 'uMaskOpacity' || name.startsWith('uExisting')) continue; // the layer values, the underlay and the existing view live in the session, not the GPU set
+// the uniforms that come from the GPU set are replaced by those of the new set.
+export function createOrRefreshLiveMaterial(gpu: SessionGpu, existing?: ShaderMaterial, blend: 'soft' | 'hard' = 'soft', level = false): ShaderMaterial {
+  if (!existing) return createLiveBlendMaterial(gpu.core, gpu.aux.target.texture, { brush: gpu.brush, blend, level });
+  for (const [name, uniform] of Object.entries(createGpuSetUniforms(gpu.core, gpu.aux.target.texture, gpu.brush))) {
     if (existing.uniforms[name]) existing.uniforms[name]!.value = uniform.value;
     else existing.uniforms[name] = uniform;
   }
-  fresh.dispose();
   return existing;
 }

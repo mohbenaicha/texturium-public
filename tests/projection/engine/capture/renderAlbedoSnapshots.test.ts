@@ -31,7 +31,7 @@ const bitmap = { width: 4, height: 4, close: () => undefined } as unknown as Ima
 describe('albedo snapshots (mask-generation R4)', () => {
   it('mask-generation R4 the tiles are drawn unlit from the albedo picture: a basic material with the picture as its map and no lights', () => {
     const spy = createSpyRenderer();
-    const result = renderGreySnapshots(spy.renderer, new BufferGeometry(), [createCameraRecord('c0')], [placement(0)], 8, {}, { albedo: bitmap });
+    const result = renderGreySnapshots(spy.renderer, new BufferGeometry(), [createCameraRecord('c0')], [placement(0)], 8, {}, { style: { kind: 'albedo', image: bitmap } });
     expect(result.ok).toBe(true);
     const scene = spy.scenes[0]!;
     const mesh = scene.children.find((child): child is Mesh => child instanceof Mesh)!;
@@ -45,7 +45,7 @@ describe('albedo snapshots (mask-generation R4)', () => {
 
   it('mask-generation R4 the background is the caller\'s mid grey 0x808080, not the grey render\'s dark one', () => {
     const spy = createSpyRenderer();
-    renderGreySnapshots(spy.renderer, new BufferGeometry(), [createCameraRecord('c0')], [placement(0)], 8, {}, { albedo: bitmap, background: MASK_ATLAS_BACKGROUND });
+    renderGreySnapshots(spy.renderer, new BufferGeometry(), [createCameraRecord('c0')], [placement(0)], 8, {}, { style: { kind: 'albedo', image: bitmap }, background: MASK_ATLAS_BACKGROUND });
     expect(MASK_ATLAS_BACKGROUND).toBe(0x808080);
     expect(spy.clears).toEqual([0x808080]);
   });

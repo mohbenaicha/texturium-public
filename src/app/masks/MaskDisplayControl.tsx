@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useRevealOnTour } from '../../tutorial';
 import { Icon, IconButton, Popover, Slider, Toggle } from '../../ui-kit';
+import { REVEAL_MASK_DISPLAY } from '../tutorial/revealIds';
 import './maskDisplayControl.css';
 
 interface MaskDisplayControlProps {
@@ -27,9 +29,11 @@ export function MaskDisplayControl({ hasLabels, overlay, onOverlayChange, opacit
   useEffect(() => {
     if (lockedReason !== null) setOpen(false);
   }, [lockedReason]);
+  useRevealOnTour(REVEAL_MASK_DISPLAY, { open: () => setOpen(true), close: () => setOpen(false), isReady: () => open && lockedReason === null && hasLabels });
   const trigger = (
     <IconButton
       testId="viewport-masks"
+      tutorial="masks-button"
       label="Material Masks"
       icon={<Icon name="masks" />}
       expanded={open}
@@ -40,7 +44,7 @@ export function MaskDisplayControl({ hasLabels, overlay, onOverlayChange, opacit
   );
   return (
     <Popover open={open && lockedReason === null} onClose={() => setOpen(false)} closeOnOutsideClick={false} label="Mask display" trigger={trigger}>
-      <div className="mask-display">
+      <div className="mask-display" data-tutorial="mask-display">
         <Toggle label="Mask overlay" checked={overlay && hasLabels} onChange={onOverlayChange} disabled={!hasLabels} hint={hasLabels ? 'Colours each material component on the model so you can see the masks.' : NO_MASKS} />
         <Slider label="Overlay opacity" hint="How strongly the mask colours cover the model." layout="row" value={opacity} min={0} max={1} step={0.01} format={(value) => value.toFixed(2)} onChange={onOpacityChange} />
         {hasLabels ? controls : null}

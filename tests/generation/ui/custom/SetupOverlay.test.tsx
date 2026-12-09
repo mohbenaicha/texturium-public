@@ -91,9 +91,9 @@ describe('SetupOverlay: assigning cameras (custom R3)', () => {
     expect(camerasIn('Image 1')).toEqual(['Front']);
   });
 
-  it('custom R3 a camera thumbnail on a card is dragged to another card to move it, or to the snapshot row to unassign it', () => {
+  it('custom R3 R54 a view on a card is dragged to another card to move it, or to the snapshot row to unassign it', () => {
     setupOverlay({ activePlan: planOf([[0, 1], [2]]) });
-    const thumb = (name: string, within_: string): HTMLElement => within(card(within_)).getByText(name).closest('li')!;
+    const thumb = (name: string, within_: string): HTMLElement => within(card(within_)).getByText(name).closest<HTMLElement>('.setup-view')!;
     drag(thumb('Right', 'Image 1'), card('Image 2'));
     expect(camerasIn('Image 1')).toEqual(['Front']);
     expect(camerasIn('Image 2')).toEqual(['Right', 'Back']);
@@ -230,9 +230,9 @@ describe('SetupOverlay: presets (custom R4)', () => {
     expect(within(listbox).getByText('Presets')).toBeTruthy();
     expect(within(listbox).getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Custom',
-      'Default: 4 images + auxiliary',
-      '2-2-2: 3 images of 2 views + auxiliary',
-      '3-3: 2 images of 3 views + auxiliary',
+      'Default: 4 images',
+      '2-2-2: 3 images of 2 views',
+      '3-3: 2 images of 3 views',
     ]);
   });
 
@@ -245,14 +245,14 @@ describe('SetupOverlay: presets (custom R4)', () => {
     setupOverlay();
     chooseOption('Layout preset', /^2-2-2/);
     expect(screen.getByRole('combobox', { name: 'Layout preset' }).textContent).toContain('2-2-2');
-    expect(screen.getByRole('combobox', { name: 'Image 1 model' }).textContent).toContain('GPT Image');
+    expect(screen.getByRole('button', { name: 'Image 1 settings' }).textContent).toContain('GPT Image');
     fireEvent.click(screen.getByRole('button', { name: 'Remove Front from image 1' }));
     expect(screen.getByRole('combobox', { name: 'Layout preset' }).textContent).toContain('Custom');
   });
 });
 
 describe('SetupOverlay: Sync settings (custom R5)', () => {
-  const modelOf = (name: string): string => screen.getByRole('combobox', { name }).textContent ?? '';
+  const modelOf = (name: string): string => screen.getByRole('button', { name: `${name.replace(/ model$/, '')} settings` }).textContent ?? '';
 
   it('custom R5 Sync settings starts on', () => {
     setupOverlay();
@@ -354,7 +354,7 @@ describe('SetupOverlay: drop feedback (custom R3)', () => {
     setupOverlay({ activePlan: planOf([[0], [2]]) });
     const transfer = dataTransfer();
     const row = screen.getByRole('group', { name: 'Snapshots' });
-    fireEvent.dragStart(within(card('Image 1')).getByText('Front').closest('li')!, { dataTransfer: transfer });
+    fireEvent.dragStart(within(card('Image 1')).getByText('Front').closest('.setup-view')!, { dataTransfer: transfer });
     fireEvent.dragEnter(row, { dataTransfer: transfer });
     expect(row.getAttribute('data-drop-hint')).toBe('Take off the image');
   });

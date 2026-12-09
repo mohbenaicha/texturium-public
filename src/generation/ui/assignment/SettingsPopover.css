@@ -1,0 +1,40 @@
+/* Custom R55: the settings line, and its popover above it (inside the card, so the scrolling grid never cuts it off). */
+.setup-settings {
+  position: relative;
+}
+
+.setup-settings__line {
+  width: 100%;
+  padding: var(--space-2);
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--font-size-small);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.setup-settings__line:hover,
+.setup-settings__line[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* No gap to the line: the pointer must be able to go from one to the other without leaving. */
+.setup-settings__panel {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  z-index: var(--layer-popover);
+  padding: var(--space-3);
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-group);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-overlay);
+}

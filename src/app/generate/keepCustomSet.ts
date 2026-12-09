@@ -1,7 +1,7 @@
 import type { RunError } from '../../generation';
 import type { ProjectionSession, SetImages } from '../../projection/engine';
 import { SET_SCHEMA_VERSION, type SavedSetRecord } from '../../projects/records/savedSetRecord';
-import { runErrorFromEngine, runErrorFromStore } from '../generateRunErrors';
+import { runErrorCancelled, runErrorFromEngine, runErrorFromStore } from '../generateRunErrors';
 import type { NewSetInput } from '../../projects/ProjectStore';
 import { buildCustomSetRecord } from './buildCustomSetRecord';
 import { asMaskSetRecord } from './buildMaskSetRecord';
@@ -24,8 +24,6 @@ export interface KeepCustomArgs {
 
 export type KeepCustomResult = { ok: true; value: { set: SavedSetRecord; session: ProjectionSession } } | { ok: false; error: RunError };
 
-const CANCELLED: RunError = { category: 'aborted', retryable: false, message: 'Cancelled.' };
-
 // The images of the new set for the engine: decoded one at a time when it asks, from the validated files in memory.
 function openFromBlobs(blobs: Blob[], sizes: SetImages['sizes'], decodeImage: KeepCustomDeps['decodeImage']): SetImages {
   return {
@@ -44,10 +42,10 @@ function openFromBlobs(blobs: Blob[], sizes: SetImages['sizes'], decodeImage: Ke
 // was written removes the set again, so a failed or cancelled run leaves nothing; a crash in between leaves a record-less folder that
 // the next writer-open sweeps (useOrphanSetFileSweep).
 export async function keepCustomSet(args: KeepCustomArgs, deps: KeepCustomDeps): Promise<KeepCustomResult> {
-  if (deps.signal.aborted) return { ok: false, error: CANCELLED };
+  if (deps.signal.aborted) return { ok: false, error: runErrorCancelled() };
   const setId = deps.newId();
   const custom = buildCustomSetRecord({ ...args, setId, createdAt: deps.now().toISOString(), layerValues: deps.engine.createDefaultLayerValues() });
-  const record = args.mask === undefined ? custom : asMaskSetRecord(custom, args.mask.plan);
+  const record = args.mask === undefined ? { ...custom, blendRule: 'level' as const } : asMaskSetRecord(custom, args.mask.plan); // engine R69
   const blobs = args.jobs.flatMap((job) => {
     const image = args.progress[job.index]?.image;
     return image === undefined || args.progress[job.index]?.captured === undefined ? [] : [image.blob];
@@ -74,7 +72,7 @@ export async function keepCustomSet(args: KeepCustomArgs, deps: KeepCustomDeps):
   if (!session.ok) return abandon(runErrorFromEngine(session.error));
   if (deps.signal.aborted) {
     session.value.dispose();
-    return abandon(CANCELLED);
+    return abandon(runErrorCancelled());
   }
   return { ok: true, value: { set: { ...record, schemaVersion: SET_SCHEMA_VERSION, projectId: args.projectId }, session: session.value } };
 }

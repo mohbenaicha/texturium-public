@@ -11,7 +11,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { createLayerUniforms } from '../../src/projection/engine/reproject/layerUniforms';
-import layerProjectionGlsl from '../../src/projection/engine/reproject/shaders/layerProjection.glsl?raw';
+import { LAYER_PROJECTION_GLSL } from '../../src/projection/engine/reproject/layerProjectionShader';
 import type { CoreResources } from '../../src/projection/engine/reproject/buildCoreResources';
 
 const PROBE_VERTEX = /* glsl */ `
@@ -25,7 +25,7 @@ void main() {
 // Red where any of the six core layers sees the texel's surface point (same test code as the live blend), alpha 1 on mesh texels.
 const PROBE_FRAGMENT = /* glsl */ `
 in vec3 vWorld; in vec3 vN;
-${layerProjectionGlsl}
+${LAYER_PROJECTION_GLSL}
 void main() {
   vec3 N = normalize(vN);
   bool seen = false;

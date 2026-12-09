@@ -1,4 +1,4 @@
-import { MAX_CORE_SHEETS, type CoreSheetPlan, type CustomPlanRecord, type SheetSettings } from './planTypes';
+import { MAX_CORE_SHEETS, MAX_USER_CAMERAS, type CoreSheetPlan, type CustomPlanRecord, type SheetSettings, type UserCameraRecord } from './planTypes';
 
 // Custom generation R3, R5, R7: pure edits of a plan. Each returns a new plan and never changes the one it was given.
 
@@ -57,6 +57,25 @@ export function setAuxIncluded(plan: CustomPlanRecord, included: boolean, defaul
   if (plan.aux !== null) return plan;
   const last = plan.sheets[plan.sheets.length - 1];
   return { ...plan, aux: { settings: { ...(last?.settings ?? defaults) } } };
+}
+
+const roundToTenth = (degrees: number): number => Math.round(degrees * 10) / 10;
+
+// custom-cameras R4: the first user camera replaces the canonical six, so what was assigned no longer means the same and is cleared.
+export function addUserCamera(plan: CustomPlanRecord, camera: UserCameraRecord): CustomPlanRecord {
+  if ((plan.userCameras?.length ?? 0) >= MAX_USER_CAMERAS) return plan;
+  const added = { ...camera, azimuthDeg: roundToTenth(camera.azimuthDeg), elevationDeg: roundToTenth(camera.elevationDeg) };
+  if (plan.userCameras) return { ...plan, userCameras: [...plan.userCameras, added] };
+  return { ...plan, sheets: plan.sheets.map((sheet) => ({ ...sheet, cameras: [] })), userCameras: [added] };
+}
+
+// custom-cameras R4: the indices above the removed camera move down by one.
+export function removeUserCamera(plan: CustomPlanRecord, index: number): CustomPlanRecord {
+  if (!plan.userCameras || index < 0 || index >= plan.userCameras.length) return plan;
+  const sheets = plan.sheets.map((sheet) => ({ ...sheet, cameras: sheet.cameras.filter((camera) => camera !== index).map((camera) => (camera > index ? camera - 1 : camera)) }));
+  const { userCameras, ...rest } = plan;
+  const kept = userCameras!.filter((_, position) => position !== index);
+  return { ...rest, sheets, ...(kept.length > 0 ? { userCameras: kept } : {}) };
 }
 
 // R1: how many images a run of this plan requests.

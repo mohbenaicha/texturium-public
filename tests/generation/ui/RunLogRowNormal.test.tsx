@@ -35,7 +35,7 @@ function open(record: RunLogRecord): void {
 describe('run log row of a normal-map run (normal-map R12)', () => {
   it('normal-map R12 shows the sheet sent, the height map returned, the normal map made, the model, quality, Detail and the prompt sent', () => {
     open(normalRow({ normal: { detail: 3, quality: 'low', made: new Blob(['made']) } }));
-    expect(screen.getByRole('img', { name: 'Upright sheet sent to the model' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Sheet sent to the model' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Height map returned' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Normal map made' })).toBeTruthy();
     expect(screen.getByText('the normal prompt text')).toBeTruthy();

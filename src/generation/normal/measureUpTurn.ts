@@ -12,6 +12,7 @@ const unit = (a: Vec3): Vec3 => scale(a, 1 / (length(a) || 1));
 const MODEL_UP: Vec3 = [0, 1, 0];
 
 /**
+ * @deprecated 2026-12-03: kept with the upright sheet; a run no longer turns islands (normal-map R21).
  * normal-map R16: the turn, in radians (clockwise positive, picture y down), that stands an island upright.
  * For each triangle whose up vector projected into its plane is at least MIN_UP_PROJECTION long, the angle of that projection
  * is measured from the picture's top toward its right; the angles are averaged as a circular mean weighted by 3D area. The turn is minus the mean.

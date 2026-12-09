@@ -44,6 +44,14 @@ describe('previewAuxSheet (custom R51)', () => {
     expect([options.minAux, options.maxAux]).toEqual([10, 20]);
   });
 
+  it('custom-cameras R20 the aux views of a plan with user cameras are chosen with them as the core views', async () => {
+    const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+    const { engine, deps } = makeDeps();
+    await previewAuxSheet(request({ ...planOf([[0]]), userCameras: [camera] }), deps, hooks);
+    expect(engine.chooseCameras).toHaveBeenCalled();
+    expect((engine.chooseCameras.mock.calls[0] as unknown[])[2]).toMatchObject({ coreViews: [camera] });
+  });
+
   it('custom R51 draws one aux sheet of the chosen aux cameras at the aux position, and returns its picture', async () => {
     const { engine, deps } = makeDeps();
     const result = await previewAuxSheet(request(planOf([[0], [1]])), deps, hooks);

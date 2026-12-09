@@ -36,9 +36,53 @@ describe('readCustomPlan (custom R28)', () => {
 
   it('custom R28 a wrong provider, resolution or quality type is refused with its path', () => {
     expect(refused(() => readCustomPlan({ sheets: [{ cameras: [0], settings: { ...settings, provider: 'x' } }], aux: null }, 'plan'))).toBe('plan.sheets[0].settings.provider');
-    expect(refused(() => readCustomPlan({ sheets: [{ cameras: [0], settings: { ...settings, resolutionKey: '8K' } }], aux: null }, 'plan'))).toBe('plan.sheets[0].settings.resolutionKey');
+    expect(refused(() => readCustomPlan({ sheets: [{ cameras: [0], settings: { ...settings, resolutionKey: '3K' } }], aux: null }, 'plan'))).toBe('plan.sheets[0].settings.resolutionKey');
     expect(refused(() => readCustomPlan({ sheets: [{ cameras: [0], settings: { ...settings, quality: 5 } }], aux: null }, 'plan'))).toBe('plan.sheets[0].settings.quality');
     expect(refused(() => readCustomPlan({ sheets: [], aux: undefined }, 'plan'))).toBe('plan.aux');
+  });
+});
+
+const userCamera = { azimuthDeg: 30, elevationDeg: -10, halfInRadii: 0.8, rightInRadii: 0.1, upInRadii: -0.2 };
+const framed = (userCameras: unknown, cameras: number[] = [0]) => ({ sheets: [{ cameras, settings }], aux: null, userCameras });
+
+describe('readCustomPlan with user cameras (custom-cameras)', () => {
+  it('custom-cameras R1 a plan with one to six user cameras reads back equal', () => {
+    expect(readCustomPlan(framed([userCamera]), 'plan')).toEqual(framed([userCamera]));
+    const six = framed(Array.from({ length: 6 }, () => userCamera), [5]);
+    expect(readCustomPlan(six, 'plan')).toEqual(six);
+  });
+
+  it('custom-cameras R1 a camera index must be below the length of the user camera list', () => {
+    expect(refused(() => readCustomPlan(framed([userCamera], [1]), 'plan'))).toBe('plan.sheets[0].cameras[0]');
+    expect(readCustomPlan(framed([userCamera, userCamera], [1]), 'plan').sheets[0]!.cameras).toEqual([1]);
+  });
+
+  it('custom-cameras R2 an empty list, seven entries and a value that is not a list are refused', () => {
+    for (const list of [[], Array.from({ length: 7 }, () => userCamera), 'x', null]) {
+      expect(refused(() => readCustomPlan(framed(list, []), 'plan')), JSON.stringify(list)).toBe('plan.userCameras');
+    }
+  });
+
+  it('custom-cameras R2 each of the five numbers must be finite, elevation within -90..90 and the half above 0', () => {
+    const bad: [string, unknown][] = [
+      ['azimuthDeg', '30'],
+      ['azimuthDeg', Number.POSITIVE_INFINITY],
+      ['elevationDeg', 90.1],
+      ['elevationDeg', -90.1],
+      ['halfInRadii', 0],
+      ['halfInRadii', -1],
+      ['rightInRadii', Number.NaN],
+      ['upInRadii', undefined],
+    ];
+    for (const [field, value] of bad) {
+      const read = () => readCustomPlan(framed([{ ...userCamera, [field]: value }]), 'plan');
+      expect(refused(read), `${field}=${String(value)}`).toBe(`plan.userCameras[0].${field}`);
+    }
+    for (const elevationDeg of [-90, 90]) expect(readCustomPlan(framed([{ ...userCamera, elevationDeg }]), 'plan').userCameras![0]!.elevationDeg).toBe(elevationDeg);
+  });
+
+  it('custom-cameras R2 fields a user camera does not know are dropped', () => {
+    expect(readCustomPlan(framed([{ ...userCamera, extra: 1 }]), 'plan')).toEqual(framed([userCamera]));
   });
 });
 

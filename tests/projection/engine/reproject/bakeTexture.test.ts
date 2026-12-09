@@ -118,7 +118,7 @@ describe('bakeTexture', () => {
     expect(!badHidden.ok && badHidden.error.code).toBe('internal');
   });
 
-  it.each([512, 1023, 4097, 2048.5])('R30 refuses the output size %s without allocating or rendering', (sizePx) => {
+  it.each([256, 511, 8193, 2048.5])('R30 refuses the output size %s without allocating or rendering', (sizePx) => {
     const { renderer, renderCalls } = createFakeRenderer();
     const ledger = new AllocationLedger();
     const result = bakeTexture(renderer, geometry(), fakeCore(), auxBase(), NEUTRAL, sizePx, ledger);

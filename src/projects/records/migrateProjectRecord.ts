@@ -18,7 +18,8 @@ const markRecipesAsNormal = (record: RawRecord): RawRecord => {
   if (!Array.isArray(recipes)) return record;
   return { ...record, normalRecipes: recipes.map((recipe) => (isRawRecord(recipe) ? { ...recipe, baseKind: 'normal' } : recipe)) };
 };
-const PROJECT_MIGRATION_STEPS: MigrationSteps = { 2: (record) => record, 3: (record) => record, 4: (record) => record, 5: (record) => record, 6: markRecipesAsNormal };
+// 7 -> 8 (custom-cameras R2): a custom plan's userCameras is optional and absent in an older project, so it needs no change either.
+const PROJECT_MIGRATION_STEPS: MigrationSteps = { 2: (record) => record, 3: (record) => record, 4: (record) => record, 5: (record) => record, 6: markRecipesAsNormal, 7: (record) => record };
 export const OLDEST_READABLE_PROJECT_VERSION = 2;
 export const SCHEMA_TOO_OLD_MESSAGE = 'This project was made by an older version of the app and cannot be opened. Delete it.';
 

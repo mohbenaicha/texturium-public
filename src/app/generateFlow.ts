@@ -21,8 +21,9 @@ import { SET_SCHEMA_VERSION } from '../projects/records/savedSetRecord';
 import type { SavedSetRecord } from '../projects/records/savedSetRecord';
 import { captureViews } from './captureViews';
 import { enhanceFromImage } from './generate/enhanceFromImage';
+import { resolveRunKey } from './generate/resolveRunKey';
 import { scaleReferences } from './generate/scaleReferences';
-import { runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromStore, runErrorKeyMissing } from './generateRunErrors';
+import { runErrorCancelled, runErrorFromEngine, runErrorFromKey, runErrorFromProvider, runErrorFromRejectedImage, runErrorFromStore } from './generateRunErrors';
 
 export interface GenerateInputs {
   projectId: string;
@@ -89,8 +90,7 @@ export type GenerateOutcome =
 
 type StepFailure = { ok: false; error: RunError };
 const failure = (error: RunError): StepFailure => ({ ok: false, error });
-const cancelled = (): StepFailure => failure({ category: 'aborted', retryable: false, message: 'Cancelled.' });
-const keyMissing = (provider: Provider): StepFailure => failure(runErrorKeyMissing(provider));
+const cancelled = (): StepFailure => failure(runErrorCancelled());
 
 // R7, R9, R10, R11, R12, R14: one Generate run. Steps: capture views, enhance the prompt, generate the image, then validate, store the set
 // and create the session. Any failure ends the run with no set kept and the checkpoint of what was produced; a cancel is an `aborted` failure.
@@ -153,12 +153,13 @@ async function enhance(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blo
 }
 
 async function generate(inputs: GenerateInputs, deps: GenerateDeps, atlasPng: Blob, description: string, checkpoint: GenerateCheckpoint): Promise<StepFailure | null> {
-  const resolved = await deps.keys.resolveKey(inputs.provider, deps.signal);
-  if (!resolved.ok) return resolved.error.code === 'vault-missing' ? keyMissing(inputs.provider) : failure(runErrorFromKey(resolved.error));
+  const resolved = await resolveRunKey(deps.keys, inputs.provider, deps.signal);
+  if (!resolved.ok) return failure(resolved.error);
   const apiKey = resolved.value;
   const references = await scaleReferences(inputs.references, inputs.referenceImageMaxPx, deps.scaleImage);
   if (!references.ok) return failure({ category: 'engine', retryable: true, message: 'A reference image could not be resized.', details: references.error });
-  const prompt = buildImagePrompt({ recipe: recipeForChannel(inputs.channel, inputs.atlasRender), description, referenceCount: references.value.length });
+  const viewsMarked = !checkpoint.captured!.atlas.cameras.some((camera) => camera.relief); // bas-relief R10
+  const prompt = buildImagePrompt({ recipe: recipeForChannel(inputs.channel, inputs.atlasRender), description, referenceCount: references.value.length, viewsMarked });
   logGenerateText('[generate] image prompt', prompt); // R35
   const answer = await deps.createImageGenerator(inputs.provider).generate(
     { model: inputs.modelId, prompt, images: [atlasPng], references: references.value, resolutionKey: inputs.resolutionKey, sizePx: inputs.sizePx, quality: inputs.quality },
@@ -195,11 +196,10 @@ async function validateAndKeep(
   image: GeneratedImage,
   checkpoint: GenerateCheckpoint,
 ): Promise<KeepResult> {
-  const returned = await deps.engine.validateReturned(image.blob, captured.atlas.atlas);
+  const returned = await deps.engine.validateReturned(image.blob);
   if (!returned.ok) {
     delete checkpoint.image;
-    const error = runErrorFromEngine(returned.error);
-    return failure(error.category === 'aborted' ? error : { ...error, category: 'validation', retryable: true });
+    return failure(runErrorFromRejectedImage(returned.error));
   }
   let bitmap: ImageBitmap;
   try {
@@ -229,6 +229,7 @@ async function validateAndKeep(
     sheetRequests: [{ provider: inputs.provider, modelId: inputs.modelId, resolutionKey: inputs.resolutionKey, quality: inputs.quality }],
     layerValues: deps.engine.createDefaultLayerValues(),
     status: 'ready' as const,
+    blendRule: 'level' as const, // engine R69
   };
   const abandon = async (error: RunError): Promise<StepFailure> => {
     bitmap.close();

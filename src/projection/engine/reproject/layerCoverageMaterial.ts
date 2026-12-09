@@ -1,8 +1,8 @@
 import { Color, ShaderMaterial } from 'three';
 import type { CoreResources } from './buildCoreResources';
+import { LAYER_PROJECTION_GLSL } from './layerProjectionShader';
 import { createLayerUniforms } from './layerUniforms';
 import layerCoverageFragment from './shaders/layerCoverage.frag.glsl?raw';
-import layerProjectionGlsl from './shaders/layerProjection.glsl?raw';
 import liveBlendVertex from './shaders/liveBlend.vert.glsl?raw';
 
 const TINT_TOP_STRENGTH = 0.4; // the tint's alpha when the flash is at full opacity: the model's texture always shows through
@@ -19,7 +19,7 @@ export class LayerCoverageMaterials {
     if (!material) {
       material = new ShaderMaterial({
         vertexShader: liveBlendVertex,
-        fragmentShader: `${layerProjectionGlsl}\n${layerCoverageFragment}`,
+        fragmentShader: `${LAYER_PROJECTION_GLSL}\n${layerCoverageFragment}`,
         uniforms: { ...createLayerUniforms(core), uLayer: { value: layer }, uStrength: { value: 0 }, uTint: { value: TINT } },
         transparent: true,
         depthWrite: false,

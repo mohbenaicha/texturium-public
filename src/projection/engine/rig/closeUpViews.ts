@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { createCandidate } from './buildCandidates';
 import type { DirectionSeenFaces } from './pickCloseUps';
-import type { CandidateCamera } from './rigTypes';
+import { FACING_CUTOFF_DEGREES, type CandidateCamera } from './rigTypes';
+import { computeLateralScaleAtDepth } from './viewProjection';
 
 const RADIANS_TO_DEGREES = 180 / Math.PI;
 
@@ -24,18 +25,26 @@ export function buildCloseUpCamera(bounds: { center: Vector3; radius: number }, 
   return { ...whole, position: whole.position.clone().add(shift), target: whole.target.clone().add(shift), half: whole.half * halfRatio };
 }
 
-// R56: the faces a camera sees (flag 1) that are not covered yet, with the place of their centres on its image plane, measured from the model's centre.
-export function projectSeenFaces(seen: Uint8Array, covered: Uint8Array, faceCentres: Float32Array, camera: CandidateCamera, modelCentre: Vector3): DirectionSeenFaces {
+// R56: the faces a camera sees (flag 1) that are not covered yet, with the offset of their centres from the axis, measured from
+// the model's centre. A relief camera also gets what its windows need to follow their own rays (bas-relief R8).
+export function projectSeenFaces(seen: Uint8Array, covered: Uint8Array, faceCentres: Float32Array, camera: CandidateCamera, modelCentre: Vector3, faceNormals: Float32Array): DirectionSeenFaces {
   const faces: number[] = [];
   const u: number[] = [];
   const v: number[] = [];
+  const inverseScale: number[] = [];
   const offset = new Vector3();
+  const forward = camera.direction.clone().negate();
+  const { relief } = camera;
   for (let face = 0; face < seen.length; face += 1) {
     if (seen[face] === 0 || covered[face] === 1) continue;
     offset.fromArray(faceCentres, face * 3).sub(modelCentre);
     faces.push(face);
     u.push(offset.dot(camera.right));
     v.push(offset.dot(camera.up));
+    if (relief) inverseScale.push(1 / computeLateralScaleAtDepth(relief, offset.fromArray(faceCentres, face * 3).sub(camera.position).dot(forward)));
   }
-  return { faces: Int32Array.from(faces), u: Float32Array.from(u), v: Float32Array.from(v) };
+  const onPlane = { faces: Int32Array.from(faces), u: Float32Array.from(u), v: Float32Array.from(v) };
+  if (!relief) return onPlane;
+  const cutoffCosine = Math.cos((FACING_CUTOFF_DEGREES * Math.PI) / 180);
+  return { ...onPlane, rays: { inverseScale: Float32Array.from(inverseScale), faceNormals, right: camera.right, up: camera.up, forward, shrinkPerUnit: relief.shrinkPerUnit, cutoffCosine } };
 }

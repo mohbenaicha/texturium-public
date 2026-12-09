@@ -32,4 +32,9 @@ describe('describeSetLayers (mode R4, R27)', () => {
     expect(Object.keys(described)).toEqual(['layers']);
     expect(described.layers).toHaveLength(1);
   });
+
+  it('custom-cameras R24 each layer carries the name of its camera in the set', () => {
+    const named = { ...(camera('c0', 'core', 0, [1, 0, 0], [0, 0, 0]) as object), name: 'Camera 1' };
+    expect(describeSetLayers(setWith([named]), []).layers[0]!.name).toBe('Camera 1');
+  });
 });

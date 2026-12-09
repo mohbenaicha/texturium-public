@@ -1,8 +1,9 @@
 import type { StoreApi } from 'zustand';
 import { buildNormalPrompt, describeGenerateAvailability, findCatalogModel, optionsForModel, type GenerateState, type RunLogActions } from '../../generation';
 import type { SourceMaterial } from './readAlbedoInForce';
-import { describeRunError, IMAGE_PREVIEW_SIDE, waitForPreviews } from '../generateAction';
-import { NORMAL_SAVED_NOT_APPLIED, type NormalOutcome, type NormalRunDeps, type NormalRunInputs, type runNormalGenerate } from './runNormalGenerate';
+import { collectRunPreviews, IMAGE_PREVIEW_SIDE } from './collectRunPreviews';
+import { NORMAL_SAVED_NOT_APPLIED, type NormalRunDeps, type NormalRunInputs, type runNormalGenerate } from './runNormalGenerate';
+import { trackGenerationRun } from './trackGenerationRun';
 
 // What Retry needs: the run log row the failed run wrote. The call itself is simply made again (normal-map R11).
 export interface RetryNormalState {
@@ -49,54 +50,25 @@ export async function runNormalAction(projectId: string, deps: NormalActionDeps)
   const model = findCatalogModel(state.catalog, state.provider, state.modelId);
   const sent = { modelLabel: model?.displayName ?? inputs.modelId, prompt: buildNormalPrompt(inputs.detail), normal: { detail: inputs.detail, quality: inputs.quality } };
   const logId = resume !== undefined && log.resume(resume.logId, sent) ? resume.logId : log.begin({ projectId, startedAt: deps.now(), ...sent });
-  const previews: Promise<void>[] = [];
-  let rowEnded = false; // a preview that finishes after the row ended is dropped
   const isLive = (): boolean => isCurrentRun() && !signal.aborted; // what arrives after Cancel, or from a replaced run, is kept nowhere
-  const keepPicture = (picture: Blob, keep: (preview: Blob) => void): void => {
-    if (!isLive()) return;
-    previews.push(makePreview(picture, IMAGE_PREVIEW_SIDE).then((preview) => {
-      if (!rowEnded && isLive()) keep(preview);
-    }));
-  };
-  state.beginRun();
-  let outcome: NormalOutcome;
-  try {
-    outcome = await run(inputs, {
+  const previews = collectRunPreviews(makePreview, { before: isLive, after: isLive });
+  const keepPicture = (picture: Blob, write: (preview: Blob) => void): void => previews.keep(picture, IMAGE_PREVIEW_SIDE, write);
+  const failure = await trackGenerationRun({
+    panel,
+    log,
+    logId,
+    isCurrentRun,
+    previews,
+    execute: (report) => run(inputs, {
       ...runDeps,
       signal,
-      report: (step, fraction) => {
-        if (isCurrentRun()) panel.getState().setStep(step, fraction);
-      },
+      report,
       onSourceRead: (png) => keepPicture(png, (preview) => log.setAtlas(logId, preview)),
       onImageReturned: (image) => keepPicture(image.blob, (preview) => log.setImage(logId, preview)),
       onNormalMade: (png) => keepPicture(png, (preview) => log.setNormalMade(logId, preview)),
-    });
-  } catch (error) {
-    // an unexpected throw ends the row and shows the panel's failure; it does not reject, so the host's run state is always cleaned up
-    await waitForPreviews(previews);
-    rowEnded = true;
-    const message = error instanceof Error ? error.message : 'The run failed unexpectedly.';
-    log.finish(logId, 'failed', { message });
-    if (isCurrentRun()) panel.getState().failRun({ category: 'engine', retryable: false, message });
-    return null;
-  }
-  await waitForPreviews(previews);
-  rowEnded = true;
-  if (outcome.ok) log.finish(logId, 'done');
-  else log.finish(logId, outcome.error.category === 'aborted' ? 'cancelled' : 'failed', outcome.error.category === 'aborted' ? undefined : describeRunError(outcome.error));
-
-  if (outcome.ok) deps.onPicturesChanged(); // the picture is stored whether or not this project is still shown
-  if (!isCurrentRun()) return null;
-  const after = panel.getState();
-  if (outcome.ok) {
-    after.clearRun();
-    if (!outcome.value.applied) after.setNotice(NORMAL_SAVED_NOT_APPLIED);
-    return null;
-  }
-  if (outcome.error.category === 'aborted') {
-    after.clearRun();
-    return null;
-  }
-  after.failRun(outcome.error);
-  return { logId };
+    }),
+    afterRowEnd: () => deps.onPicturesChanged(), // the picture is stored whether or not this project is still shown
+    onSuccess: (value) => (value.applied ? null : NORMAL_SAVED_NOT_APPLIED),
+  });
+  return failure === null ? null : { logId };
 }

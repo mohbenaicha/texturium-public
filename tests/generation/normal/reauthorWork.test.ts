@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildUprightSheet } from '../../../src/generation/normal/buildUprightSheet';
+import { buildLayoutSheet } from '../../../src/generation/normal/buildLayoutSheet';
 import { handleNormalWork } from '../../../src/generation/normal/handleNormalWork';
 import { buildOwnerMap } from '../../../src/generation/normal/height/buildOwnerMap';
 import { readSheetHeight } from '../../../src/generation/normal/height/readSheetHeight';
 import { smoothHeight } from '../../../src/generation/normal/height/smoothHeight';
-import { unpackHeight } from '../../../src/generation/normal/height/unpackHeight';
+import { keepIslandHeight } from '../../../src/generation/normal/height/keepIslandHeight';
 import { reauthorFromHeight } from '../../../src/generation/normal/reauthor/reauthorFromHeight';
 import { createNormalWork, type NormalWorkerLike } from '../../../src/generation/normal/runNormalWork';
 import type { PixelPicture } from '../../../src/generation/normal/uprightTypes';
@@ -28,7 +28,7 @@ class FakeWorker implements NormalWorkerLike {
 
 const SIDE = 64;
 const MESH = quadMesh({ centre: [0.5, 0.5], half: 0.25, turnDeg: 33 });
-const built = buildUprightSheet(solidPicture(SIDE, [200, 100, 50]), MESH);
+const built = buildLayoutSheet(solidPicture(SIDE, [200, 100, 50]), MESH);
 if (!built.ok) throw new Error('expected a sheet');
 const SHEET = built.value;
 const rampHeight = (): PixelPicture => {
@@ -38,11 +38,11 @@ const rampHeight = (): PixelPicture => {
 };
 
 describe('the finish request of the normal work (normal-height-edit R12)', () => {
-  it('normal-height-edit R12 the handler returns the unpacked base height and the normal made from it at DEFAULT_PARAMS, exactly', () => {
+  it('normal-height-edit R12 the handler returns the base height of the islands and the normal made from it at DEFAULT_PARAMS, exactly', () => {
     const response = handleNormalWork({ kind: 'finish', height: rampHeight(), sheet: SHEET, mesh: MESH });
     if (response.kind !== 'finish') throw new Error('wrong answer');
     const owner = buildOwnerMap(MESH, SIDE);
-    const baseHeight = unpackHeight(readSheetHeight(rampHeight()), SHEET, owner);
+    const baseHeight = keepIslandHeight(readSheetHeight(rampHeight()), SHEET.islandIds, owner, SIDE);
     expect(Array.from(response.baseHeight.rgba)).toEqual(Array.from(baseHeight.rgba));
     expect(Array.from(response.normal.rgba)).toEqual(Array.from(reauthorFromHeight(smoothHeight(baseHeight, owner), MESH, DEFAULT_PARAMS).rgba));
     expect(response.baseHeight.side).toBe(SIDE);

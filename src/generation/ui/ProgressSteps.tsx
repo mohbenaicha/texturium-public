@@ -1,6 +1,7 @@
 import { Icon } from '../../ui-kit';
+import { CHANNEL_PROFILES } from '../channels/channelProfiles';
+import type { GenerateChannel } from '../channels/describeChannelAvailability';
 import type { RunStep } from '../generateStore';
-import { NORMAL_PROGRESS_LABELS } from '../normal/detailLevels';
 
 interface ProgressStepsProps {
   step: RunStep;
@@ -8,37 +9,16 @@ interface ProgressStepsProps {
   failed: boolean; // the current step is the one that failed
   onViewLog?: () => void; // R27: opens the run's log row; absent when there is no row to point at
   imageCount?: number; // custom R16: images the run requests; above 1 the generate step's fraction is the share finished and its label counts them
-  normal?: boolean; // normal-map R11: a normal-map run shows its three steps (islands, height map, normal map) in place of the four
-  masks?: boolean; // mask-generation R3: a mask run describes the materials in place of enhancing, and paints the masks in place of generating the image
+  channel?: GenerateChannel; // whose steps are listed (normal-map R11, mask-generation R3)
 }
-
-const STEPS: { step: RunStep; label: string }[] = [
-  { step: 'capture', label: 'Capturing views' },
-  { step: 'enhance', label: 'Enhancing prompt' },
-  { step: 'generate', label: 'Generating image' },
-  { step: 'validate', label: 'Validating' },
-];
-
-const MASK_STEPS: { step: RunStep; label: string }[] = [
-  { step: 'capture', label: 'Capturing views' },
-  { step: 'describe', label: 'Describing the materials' },
-  { step: 'generate', label: 'Painting the masks' },
-  { step: 'validate', label: 'Validating' },
-];
-
-const NORMAL_STEPS: { step: RunStep; label: string }[] = [
-  { step: 'prepare', label: NORMAL_PROGRESS_LABELS.prepare },
-  { step: 'generate', label: NORMAL_PROGRESS_LABELS.generate },
-  { step: 'derive', label: NORMAL_PROGRESS_LABELS.derive },
-];
 
 // R10: the four steps with a check on finished ones and a progress bar on the current one. The failed step (R9) is marked. Cancel is the panel's action row's
 // (custom R1, generate R10). R27: the Enhancing prompt item, once done, and the failed item link to the run's log row.
-export function ProgressSteps({ step, fraction, failed, onViewLog, imageCount = 1, normal = false, masks = false }: ProgressStepsProps): React.JSX.Element {
-  const steps = normal ? NORMAL_STEPS : masks ? MASK_STEPS : STEPS;
+export function ProgressSteps({ step, fraction, failed, onViewLog, imageCount = 1, channel = 'albedo' }: ProgressStepsProps): React.JSX.Element {
+  const { steps } = CHANNEL_PROFILES[channel];
   const current = steps.findIndex((entry) => entry.step === step);
   const percent = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
-  const labelOf = (entry: (typeof STEPS)[number]): string => (entry.step === 'generate' && step === 'generate' && imageCount > 1 ? `${entry.label} (${Math.round(Math.min(1, Math.max(0, fraction)) * imageCount)} of ${imageCount})` : entry.label);
+  const labelOf = (entry: (typeof steps)[number]): string => (entry.step === 'generate' && step === 'generate' && imageCount > 1 ? `${entry.label} (${Math.round(Math.min(1, Math.max(0, fraction)) * imageCount)} of ${imageCount})` : entry.label);
   return (
     <div className="progress-steps">
       <ol className="progress-steps__list" aria-label="Progress">

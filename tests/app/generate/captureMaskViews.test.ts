@@ -45,7 +45,7 @@ describe('captureMaskViews (mask-generation R4, R6)', () => {
     const { deps, albedo, calls } = makeDeps();
     await captureMaskViews({ atlasSizePx: 2048, sheetMaxPx: 1024 }, albedo, deps);
     expect(calls.atlas[0]!.size).toBe(2048);
-    expect(calls.atlas[0]!.options).toEqual({ albedo, background: MASK_ATLAS_BACKGROUND, tileBorder: false });
+    expect(calls.atlas[0]!.options).toEqual({ style: { kind: 'albedo', image: albedo }, background: MASK_ATLAS_BACKGROUND, tileBorder: false });
     expect(calls.atlas[0]!.options).toEqual(maskSnapshotOptions(albedo)); // the one look every mask picture uses (mask-generation R23)
   });
 

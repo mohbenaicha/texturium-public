@@ -1,14 +1,35 @@
 import type { Provider } from '../keys';
 import { listCanvases } from './catalog/canvasRules';
+import type { GenerateChannel } from './channels/describeChannelAvailability';
 import { describeImageModelProblem } from './catalog/describeImageModelProblem';
+import { findCatalogModel } from './catalog/findCatalogModel';
 import type { ProviderModelRecord } from './catalog/modelTypes';
 import { countUserReferenceSlots } from './catalog/referenceSlots';
 import { countImages, describePlanProblem } from './custom/planEditing';
-import type { SheetSettings } from './custom/planTypes';
-import { findCatalogModel, type EnhancerChoice, type GenerateState } from './generateStore';
+import type { CustomPlanRecord, SheetSettings } from './custom/planTypes';
+import type { EnhancerChoice, GenerateMode, ModelCatalog, ReferenceImage, RunSlice, UnwrapState } from './generateStore';
 import { describeMaskRunProblem } from './masks/describeMaskRunProblem';
 
-type AvailabilityInput =Pick<GenerateState, 'hasModel' | 'hasUvs' | 'readOnly' | 'setOpen' | 'setBusy' | 'normalPanelOpen' | 'provider' | 'modelId' | 'catalog' | 'hasKey' | 'enhancer' | 'status' | 'unwrap' | 'mode' | 'customPlan' | 'references'> & Partial<Pick<GenerateState, 'channel'>>;
+/** What the Generate button's checks read; the store's state has all of it. */
+export interface AvailabilityInput {
+  hasModel: boolean;
+  hasUvs: boolean;
+  readOnly: boolean;
+  setOpen: boolean;
+  setBusy: boolean;
+  normalPanelOpen: boolean;
+  provider: Provider | null;
+  modelId: string | null;
+  catalog: ModelCatalog;
+  hasKey: Record<Provider, boolean>;
+  enhancer: EnhancerChoice | null;
+  status: RunSlice['status'];
+  unwrap: UnwrapState;
+  mode: GenerateMode;
+  customPlan: CustomPlanRecord | null;
+  references: ReferenceImage[];
+  channel?: GenerateChannel;
+}
 
 export interface GenerateAvailability {
   action: 'generate' | 'generate-uv';
@@ -53,8 +74,20 @@ export function describeGenerateAvailability(input: AvailabilityInput): Generate
   if (input.setBusy) return blocked(action, 'Wait for the current task to finish.');
   // The unwrap sets hasUvs before the viewport shows the new model, so the button stays blocked until the whole unwrap is over.
   if (input.unwrap.status === 'running') return blocked(action, 'UVs are being generated.');
-  if (input.channel === 'metal-rough') return describeMaskAvailability(input, busy);
-  if (input.channel === 'normal') return describeNormalAvailability(input, busy);
+  return AVAILABILITY_BY_CHANNEL[input.channel ?? 'albedo'](input, busy);
+}
+
+export { describeImageModelProblem };
+
+// The checks of each channel, behind the shared gates above.
+const AVAILABILITY_BY_CHANNEL: Record<GenerateChannel, (input: AvailabilityInput, busy: boolean) => GenerateAvailability> = {
+  albedo: describeAlbedoAvailability,
+  normal: describeNormalAvailability,
+  'metal-rough': describeMaskAvailability,
+};
+
+// R6, R15: a projection run needs UVs (without them the button is Generate UV), an image model or a custom plan, and a prompt enhancer.
+function describeAlbedoAvailability(input: AvailabilityInput, busy: boolean): GenerateAvailability {
   if (!input.hasUvs) {
     return busy ? blocked('generate-uv', 'A request is already running.') : { action: 'generate-uv', enabled: true, reason: null };
   }
@@ -68,8 +101,6 @@ export function describeGenerateAvailability(input: AvailabilityInput): Generate
   if (busy) return blocked('generate', 'A request is already running.');
   return { action: 'generate', enabled: true, reason: null };
 }
-
-export { describeImageModelProblem };
 
 // normal-map R4: the Normal run needs a listed model with its key; no prompt enhancer, atlas or UVs of its own (the source albedo is the picture).
 function describeNormalAvailability(input: AvailabilityInput, busy: boolean): GenerateAvailability {

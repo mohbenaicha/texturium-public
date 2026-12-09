@@ -1,0 +1,95 @@
+/* custom-cameras R17: covers the viewport area without taking its pointer, so orbit, zoom and pan work as always. Its size is the canvas's, which the guide's share is measured against. */
+.camera-placement {
+  position: absolute;
+  inset: 0;
+  z-index: var(--layer-setup);
+  container-type: size;
+  pointer-events: none;
+}
+
+.camera-placement__guide {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 2px dashed var(--text);
+  box-shadow: 0 0 0 1px var(--bg-page); /* stays visible over a model of either lightness */
+}
+
+/* The bar with its hint under it, centred at the bottom. */
+.camera-placement__dock {
+  position: absolute;
+  bottom: calc(var(--stage-bottom, 0px) + var(--space-4));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.camera-placement__bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-group);
+  background: var(--bg-panel);
+  color: var(--text);
+  box-shadow: var(--shadow-overlay);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.camera-placement__reason:empty {
+  display: none;
+}
+
+.camera-placement__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.camera-placement__taken {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.camera-placement__taken li {
+  position: relative;
+  width: 4.5rem;
+  container-type: inline-size;
+}
+
+/* Custom R54: the mark grows with its picture. */
+.camera-placement__taken .ui-icon-button[data-compact] {
+  width: clamp(1.75rem, 18cqi, 3rem);
+  height: clamp(1.75rem, 18cqi, 3rem);
+}
+
+.camera-placement__taken .ui-icon-button[data-compact] .ui-icon {
+  width: 60%;
+  height: 60%;
+}
+
+.camera-placement__taken .ui-icon-button__tip {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+.camera-placement__hint {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-over-picture);
+  color: var(--text);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}

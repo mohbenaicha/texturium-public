@@ -1,5 +1,6 @@
 import { Button, Icon, IconButton, Slider } from '../../ui-kit';
 import type { DocumentEventName, ToolId } from '../machine/interaction';
+import type { DocumentCommand } from '../model/documentCommands';
 import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE, clampBrushSize, type EditorSettings } from '../stroke/settings';
 import type { StageHandle } from './CanvasStage';
 
@@ -26,7 +27,7 @@ const TOOLS: Array<{ id: ToolId; label: string; hint: string; icon: 'brush' | 's
 /** The editor's controls. Every control asks the stage first (`accepts`), so nothing changes while a stroke or a pan is in progress. */
 export function Toolbar({ settings, state, stage, onSettings, onChanged }: ToolbarProps): React.JSX.Element {
   const change = (name: DocumentEventName, next: EditorSettings): void => { if (stage.current?.accepts(name) === true) onSettings(next); };
-  const run = (command: 'undo' | 'redo' | 'invert' | 'fill' | 'crop'): void => { stage.current?.run(command); onChanged(); };
+  const run = (command: DocumentCommand): void => { stage.current?.run(command); onChanged(); };
   const needSelection = state.hasSelection ? undefined : NEED_SELECTION;
   return (
     <div className="reference-editor__toolbar" role="toolbar" aria-label="Picture tools">

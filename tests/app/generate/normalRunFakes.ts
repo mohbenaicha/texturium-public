@@ -26,7 +26,7 @@ export const MATERIALS = [
 ];
 
 export const ONE_QUAD: UvMesh = quadMesh({ centre: [0.5, 0.5], half: 0.25, turnDeg: 30 });
-// twenty islands that all want the whole sheet: they cannot fit it even at the smallest scale (normal-map R17)
+// twenty islands that all want the whole picture: an upright sheet could not hold them, the layout sheet does (normal-map R21)
 export const TOO_MANY: UvMesh = (() => {
   const quads = Array.from({ length: 20 }, (_, k) => quadMesh({ centre: [0.5, 0.5], half: 0.5, at: k }));
   const positions = new Float32Array(quads.flatMap((q) => [...q.positions]));

@@ -71,7 +71,7 @@ describe('runUnwrap: success (generate R17)', () => {
     const [key, blob] = callsOf(h.raw.store.writeBlob)[0]!.slice(1) as [string, Blob];
     expect(key).toBe('model-fresh.glb');
     expect(await blob.arrayBuffer()).toEqual(GLB);
-    expect(callsOf(h.raw.store.replaceProjectModel)).toEqual([['p1', { modelBlobKey: 'model-fresh.glb', mesh: unwrapped.meshRecord }]]);
+    expect(callsOf(h.raw.store.replaceProjectModel)).toEqual([['p1', { modelBlobKey: 'model-fresh.glb', mesh: unwrapped.meshRecord, textureSizePx: 1024 }]]); // projects R18
   });
 
   it('R17 returns the project as the store now holds it: new model and mesh, no slots, the pictures and the rest as they were', async () => {
@@ -80,7 +80,9 @@ describe('runUnwrap: success (generate R17)', () => {
     if (!result.ok) throw new Error('unwrap failed');
     expect(result.value).toMatchObject({ modelBlobKey: 'model-fresh.glb', mesh: unwrapped.meshRecord, slots: [] });
     const before = project();
-    expect({ ...result.value, mesh: before.mesh, modelBlobKey: before.modelBlobKey, slots: before.slots }).toEqual(before);
+    expect(result.value.textureSizePx).toBe(OPTIONS.resolution); // projects R18
+    const { textureSizePx: _size, ...kept } = result.value;
+    expect({ ...kept, mesh: before.mesh, modelBlobKey: before.modelBlobKey, slots: before.slots }).toEqual(before);
   });
 
   it('textures R19 when the store cannot be read back, the record built here has no slots and keeps the pictures', async () => {

@@ -21,12 +21,25 @@ export function runErrorKeyMissing(provider: Provider): RunError {
   return { category: 'auth', retryable: false, message: `Add a ${PROVIDER_NAMES[provider]} key in Settings.` };
 }
 
-// R9, R10: an engine failure. An abort is a cancel, a wrong-shaped returned image is a validation error, the rest are engine errors.
+// R9, R10: an engine failure. An abort is a cancel, a wrong-shaped returned image and a user view of nothing (custom-cameras R11)
+// are validation errors, the rest are engine errors.
 export function runErrorFromEngine(error: EngineError): RunError {
   const detail = error.detail === undefined ? {} : { details: error.detail };
   if (error.code === 'aborted') return { category: 'aborted', retryable: false, message: error.message, ...detail };
   if (error.code === 'aspect-mismatch') return { category: 'validation', retryable: true, message: error.message, ...detail };
+  if (error.code === 'view-empty') return { category: 'validation', retryable: false, message: error.message, ...detail };
   return { category: 'engine', retryable: RETRYABLE_ENGINE_CODES.has(error.code), message: error.message, ...detail };
+}
+
+// R9: a returned picture the engine rejects is a validation error that can be asked for anew; an abort stays a cancel.
+export function runErrorFromRejectedImage(error: EngineError): RunError {
+  const run = runErrorFromEngine(error);
+  return run.category === 'aborted' ? run : { ...run, category: 'validation', retryable: true };
+}
+
+// R10: what a run that was cancelled ends with.
+export function runErrorCancelled(): RunError {
+  return { category: 'aborted', retryable: false, message: 'Cancelled.' };
 }
 
 // R9: a storage failure; a full disk or storage that is briefly unavailable can be retried after the person frees space.

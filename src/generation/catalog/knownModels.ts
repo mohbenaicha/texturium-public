@@ -1,4 +1,5 @@
 import type { Provider } from '../../keys';
+import { NANO_BANANA_3_CANVASES } from '../providers/gemini/nanoBanana3Canvases';
 import { OPENROUTER_MODELS } from '../providers/openrouter/registry';
 import { buildRatioListRule, type CanvasRule } from './canvasRules';
 import type { KnownModelEntry, ResolutionOption } from './modelTypes';
@@ -26,7 +27,9 @@ export const DEFAULT_IMAGE_MODEL = { provider: 'openai', id: 'gpt-image-2.5-sunb
 // (gpt-image-1, gemini-2.5-flash-image) are not listed. The Gemini text models are not confirmed to take an image until the live check (G1).
 export const KNOWN_MODELS: readonly KnownModelEntry[] = [
   { provider: 'gemini', id: 'gemini-nano-banana-2.1', role: 'image', displayName: 'Nano Banana 2.1', verified: true, resolutions: GEMINI_SIZES, canvases: GEMINI_CANVASES, qualityLevels: ['minimal', 'medium', 'high'], defaultQuality: 'minimal', maxReferenceImages: 14, verifiedAt: VERIFIED_AT, source: GEMINI_DOCS },
-  { provider: 'gemini', id: 'gemini-3.1-flash-image', role: 'image', displayName: 'Gemini 3.1 Flash Image', verified: true, resolutions: GEMINI_SIZES, canvases: GEMINI_CANVASES, qualityLevels: ['minimal', 'high'], defaultQuality: 'minimal', maxReferenceImages: 14, verifiedAt: VERIFIED_AT, source: GEMINI_DOCS },
+  // generate R52, R54: Nano Banana 3 is the only Gemini model with 8K and the 14-ratio table; its default quality is minimal (the user's choice, 2026-12-09).
+  { provider: 'gemini', id: 'gemini-nano-banana-3', role: 'image', displayName: 'Nano Banana 3', verified: true, resolutions: [{ key: '1K', sizePx: 1024 }, { key: '2K', sizePx: 2048 }, { key: '4K', sizePx: 4096 }, { key: '8K', sizePx: 8192 }], canvases: NANO_BANANA_3_CANVASES, qualityLevels: ['minimal', 'medium', 'high'], defaultQuality: 'minimal', maxReferenceImages: 14, verifiedAt: '2026-12-09', source: ['aistudio.google.com docs image-generation', 'aistudio.google.com docs pricing', 'docs/api/gemini-nano-banana-3.md'] },
+  { provider: 'gemini', id: 'gemini-3.1-flash-image', role: 'image', displayName: 'Gemini 3.1 Flash Image', verified: true, deprecated: true, resolutions: GEMINI_SIZES, canvases: GEMINI_CANVASES, qualityLevels: ['minimal', 'high'], defaultQuality: 'minimal', maxReferenceImages: 14, verifiedAt: VERIFIED_AT, source: GEMINI_DOCS },
   { provider: 'gemini', id: 'gemini-3.1-flash-lite-image', role: 'image', displayName: 'Gemini 3.1 Flash Lite Image', verified: true, resolutions: [{ key: '1K', sizePx: 1024 }], canvases: buildRatioListRule({ '1K': 1024 }), qualityLevels: ['minimal', 'high'], defaultQuality: 'minimal', maxReferenceImages: 14, verifiedAt: VERIFIED_AT, source: GEMINI_DOCS },
   { provider: 'gemini', id: 'gemini-3-pro-image', role: 'image', displayName: 'Gemini 3 Pro Image', verified: true, resolutions: GEMINI_SIZES, canvases: GEMINI_CANVASES, qualityLevels: [], maxReferenceImages: 14, verifiedAt: VERIFIED_AT, source: GEMINI_DOCS },
   // enhancerLevel (spec generate R8): a value the provider accepted in the live probes of 2026-10-23.

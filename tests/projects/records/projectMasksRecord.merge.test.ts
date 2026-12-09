@@ -28,8 +28,8 @@ const withMasks = (maskValue: Json, schemaVersion: number = PROJECT_SCHEMA_VERSI
 const read = (raw: Json) => migrateProjectRecord(raw);
 
 describe('the project masks record at schema 5 and later (mask-mode R13, R22)', () => {
-  it('mask-mode R22 the project schema is 6 (5 added componentIds, 6 added normal recipes)', () => {
-    expect(PROJECT_SCHEMA_VERSION).toBe(7);
+  it('mask-mode R22 the project schema is past 6 (5 added componentIds, 6 added normal recipes)', () => {
+    expect(PROJECT_SCHEMA_VERSION).toBe(8);
   });
 
   it('mask-mode R22 a record of 32 rows with component ids reads back equal', () => {

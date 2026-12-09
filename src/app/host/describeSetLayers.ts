@@ -11,7 +11,8 @@ export function describeSetLayers(set: SavedSetRecord, pictureUrls: readonly (st
   const core = set.cameras
     .filter((camera) => camera.role === 'core' && camera.layerIndex !== undefined)
     .sort((a, b) => (a.layerIndex ?? 0) - (b.layerIndex ?? 0));
-  const layers = core.map(({ position, target, layerIndex }): LayerViewSnapshot => ({
+  const layers = core.map(({ name, position, target, layerIndex }): LayerViewSnapshot => ({
+    name, // custom-cameras R24
     pictureUrl: pictureUrls[layerIndex ?? 0] ?? null,
     viewDirection: { x: target[0] - position[0], y: target[1] - position[1], z: target[2] - position[2] },
   }));

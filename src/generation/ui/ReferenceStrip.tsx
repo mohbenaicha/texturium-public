@@ -72,7 +72,7 @@ export function ReferenceStrip({ references, notice, onFiles, onRemove, onEdit, 
   const [editing, setEditing] = useState<ReferenceImage | null>(null);
 
   return (
-    <div className="reference-strip">
+    <div className="reference-strip" data-tutorial="generate-references">
       <ul className="reference-strip__list">
         {references.map((reference) => (
           <Thumbnail

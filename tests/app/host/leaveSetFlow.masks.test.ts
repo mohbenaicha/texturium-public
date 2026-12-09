@@ -87,6 +87,21 @@ describe('runLeaveSet Bake masks (mask-mode R11-R16)', () => {
     expect(h.deps.store.markSetBaked).not.toHaveBeenCalled();
   });
 
+  it('mode R32 a mask Bake whose edits cannot be saved first merges no masks and leaves the projection open', async () => {
+    const h = harness();
+    h.autosave.flush.mockResolvedValue({ ok: false, error: { code: 'quota-exceeded', message: 'The disk is full.' } } as never);
+    expect(await runLeaveSet('bake', h.context, h.deps as never)).toMatchObject({ ok: false, error: { category: 'storage-failed' } });
+    expect(h.masks.bake).not.toHaveBeenCalled();
+    expect(h.session.dispose).not.toHaveBeenCalled();
+  });
+
+  it('mask-mode R13 a refused mask bake disposes neither the session nor the saver', async () => {
+    const h = harness({ bake: async () => ({ ok: false, error: 'The masks could not be saved.' }) });
+    expect(await runLeaveSet('bake', h.context, h.deps as never)).toMatchObject({ ok: false });
+    expect(h.session.dispose).not.toHaveBeenCalled();
+    expect(h.autosave.dispose).not.toHaveBeenCalled();
+  });
+
   it('mask-mode R11 a mask set with no masks controller cannot bake', async () => {
     const h = harness({ noMasks: true });
     const outcome = await runLeaveSet('bake', h.context, h.deps as never);

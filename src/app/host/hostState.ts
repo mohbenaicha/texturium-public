@@ -47,9 +47,9 @@ export function describeEnterAvailability({ canWrite, busy }: { canWrite: boolea
   return null;
 }
 
-// Mode R32: the bake is as large as the set's atlas, kept within what the renderer can hold.
-export function computeBakeSizePx(atlasSizePx: number, maxTextureSize: number): number {
-  return Math.min(atlasSizePx, maxTextureSize);
+// Mode R32, projects R18: the bake is the project's texture size, kept within what the renderer can hold.
+export function computeBakeSizePx(textureSizePx: number, maxTextureSize: number): number {
+  return Math.min(textureSizePx, maxTextureSize);
 }
 
 export function reduceHostState(state: HostState, action: HostAction): HostState {

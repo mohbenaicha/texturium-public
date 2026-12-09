@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { classifyOkBody, classifyProviderError } from '../../../src/generation/providers/classifyProviderError';
+import { PROVIDERS, type Provider } from '../../../src/keys/vaultTypes';
 
 const body = (error: Record<string, unknown>): unknown => ({ error });
+
+describe('classifyProviderError: 403 per provider', () => {
+  // One row per provider: a provider added to PROVIDERS does not type-check until it has a row.
+  const FORBIDDEN: Record<Provider, 'auth' | 'region'> = { gemini: 'auth', openai: 'region', openrouter: 'auth' };
+
+  it.each(PROVIDERS)('generate R13 %s: a 403 has its provider\'s meaning', (provider) => {
+    expect(classifyProviderError(provider, 403, null)).toMatchObject({ category: FORBIDDEN[provider], status: 403, retryable: false });
+  });
+});
 
 describe('classifyProviderError: the status table', () => {
   it.each([

@@ -1,17 +1,18 @@
-import { Box3, Sphere, type BufferGeometry, type Material, type Object3D, type Scene } from 'three';
-import { removeHiddenTriangles } from '../hiddenMarks';
+import { Box3, type Material, type Object3D, type Scene } from 'three';
 import type { CameraRig } from './cameraRig';
 import { loadModelAsset, type ModelAsset } from './loadModelAsset';
-import { createFlashOverlay, type FlashOverlay } from './flashOverlay';
 import { createLitLook } from './litLook';
-import { createMaskOverlay, type MaskOverlay, type MaskOverlayState } from './maskOverlay';
-import { createMaterialPictures, type GpuPatcher, type GreyRect, type MaterialPictures, type OverrideChannel, type OverridePicture } from './materialPictures';
+import type { MaskOverlayState } from './maskOverlay';
+import type { GpuPatcher, GreyRect, OverrideChannel, OverridePicture } from './materialPictures';
 import { createMapAdjustUniforms, setMapAdjust } from './mapAdjustUniforms';
-import { createModelSmoothing } from './modelSmoothing';
+import { createModelGeometry, type GeometryReplacement } from './modelGeometry';
+import { createModelOverlays } from './modelOverlays';
 import { createShadingModes, type ShadingMode } from './shadingModes';
+import { createShownPictures } from './shownPictures';
 import type { ViewportResult } from './viewportError';
 import { clampViewportSettings, type ViewportSettings } from './viewportSettings';
-import { createWireframeOverlay, type WireframeOverlay } from './wireframeOverlay';
+
+export type { GeometryReplacement } from './modelGeometry';
 
 interface ModelHostOptions {
   scene: Scene;
@@ -20,13 +21,6 @@ interface ModelHostOptions {
   onFramed(): void; // the camera was moved to frame a new model
   onBounds?(box: Box3 | null): void; // the box of the shown model, or null when there is none (the ground grid follows it)
   settings: ViewportSettings;
-}
-
-/** The geometry one mesh of the shown model takes over: every triangle, and the hidden flags per triangle (undefined = none hidden). */
-export interface GeometryReplacement {
-  ordinal: number;
-  full: BufferGeometry;
-  hidden: Uint8Array | undefined;
 }
 
 interface ModelHost {
@@ -49,18 +43,16 @@ interface ModelHost {
   dispose(): void;
 }
 
-// Owns the model in the scene: loading and replacing it, its shading look, wireframe overlay and metal/rough adjustment.
+// Owns the model in the scene: loading and replacing it, its shading look and metal/rough adjustment. Its geometry, overlays and pictures have their own modules.
 export function createModelHost({ scene, rig, invalidate, onFramed, onBounds, settings: initial }: ModelHostOptions): ModelHost {
   let settings = clampViewportSettings(initial);
   let mode: ShadingMode = 'lit';
   const adjust = createMapAdjustUniforms(settings.mapAdjust);
   const modes = createShadingModes(adjust);
   const litLook = createLitLook(adjust);
-  const smoothing = createModelSmoothing();
-  let current: { asset: ModelAsset; overlay: WireframeOverlay; flash: FlashOverlay; masks: MaskOverlay; pictures: MaterialPictures } | undefined;
+  let current: { asset: ModelAsset; overlays: ReturnType<typeof createModelOverlays> } | undefined;
   let maskState: MaskOverlayState | null = null; // kept across models: a reloaded model shows the same masks again
   let projectionMaterial: Material | null = null;
-  let geometryLocked = false;
 
   // What the model shows: the projection material, else the chosen shading mode. A flash is laid over either, not swapped in.
   const showLook = (): void => {
@@ -71,35 +63,32 @@ export function createModelHost({ scene, rig, invalidate, onFramed, onBounds, se
   };
 
   // A picture was laid over (or taken off) a source material: the flat looks copied its maps at build, so they are built again.
-  const showChangedPictures = (): void => {
+  const pictures = createShownPictures(() => {
     if (!current) return;
     modes.refresh(current.asset.root);
     showLook();
-  };
+  });
 
-  // The geometry was swapped by auto smooth: the faceted flag depends on the normals, and the wireframe overlay shares the geometry.
+  // The geometry was swapped by auto smooth: the faceted flag depends on the normals, and the overlays share the geometry.
   const showRebuiltGeometry = (): void => {
     if (!current) return;
     modes.setFlatShading(current.asset.root, settings.flatShading);
-    current.overlay.setVisible(false);
-    current.overlay.setVisible(settings.wireframe);
-    current.masks.set(null); // its copies share the geometry that was swapped: built again
-    current.masks.set(maskState);
+    current.overlays.rebuildGeometryCopies(settings.wireframe, maskState);
     invalidate();
   };
 
+  const geometry = createModelGeometry({ onSwapping: () => current?.overlays.dropGeometryCopies(), onRebuilt: showRebuiltGeometry });
+
   const unload = (): void => {
     if (!current) return;
-    const { asset, overlay, flash, masks, pictures } = current;
+    const { asset, overlays } = current;
     current = undefined;
     scene.remove(asset.root);
-    flash.dispose();
-    masks.dispose();
-    overlay.dispose();
-    smoothing.dispose(asset.root);
+    overlays.dispose();
+    geometry.dispose(asset);
     litLook.detach(asset.root);
     modes.dispose(asset.root);
-    pictures.release(); // the file's own maps go back before the asset frees what is on its materials
+    pictures.detach(); // the file's own maps go back before the asset frees what is on its materials
     asset.dispose();
     onBounds?.(null);
     invalidate();
@@ -111,14 +100,14 @@ export function createModelHost({ scene, rig, invalidate, onFramed, onBounds, se
       if (!result.ok) return result;
       unload();
       const asset = result.value;
-      smoothing.apply(asset.root, settings.smoothAngleDeg);
-      const overlay = createWireframeOverlay(asset.root);
+      geometry.smooth(asset, settings.smoothAngleDeg);
+      const overlays = createModelOverlays(asset.root);
       litLook.attach(asset.root);
-      const masks = createMaskOverlay(asset.root);
-      current = { asset, overlay, flash: createFlashOverlay(asset.root), masks, pictures: createMaterialPictures(asset.sourceMaterials, showChangedPictures) };
-      masks.set(maskState);
+      current = { asset, overlays };
+      pictures.attach(asset.sourceMaterials);
+      overlays.setMasks(maskState);
       scene.add(asset.root);
-      overlay.setVisible(settings.wireframe);
+      overlays.setWireframe(settings.wireframe);
       showLook();
       modes.setFlatShading(asset.root, settings.flatShading);
       const bounds = new Box3().setFromObject(asset.root);
@@ -130,29 +119,8 @@ export function createModelHost({ scene, rig, invalidate, onFramed, onBounds, se
     },
     replaceGeometry(replacements) {
       if (!current) return false;
-      const { asset, flash, masks } = current;
-      const records = replacements.map((replacement) => asset.meshes.find((candidate) => candidate.ordinal === replacement.ordinal));
-      if (records.some((record) => record === undefined)) return false;
-      flash.show(null); // its copies share the geometry that is about to go
-      masks.set(null); // so do the mask overlay's; showRebuiltGeometry builds them again
-      smoothing.cancel();
-      smoothing.dispose(asset.root); // forgets the old geometry the creased copies were built from
-      replacements.forEach((replacement, i) => {
-        const record = records[i]!;
-        const drawn = record.mesh.geometry;
-        const old = record.full;
-        record.full = replacement.full;
-        record.hidden = replacement.hidden;
-        record.mesh.geometry = replacement.hidden ? removeHiddenTriangles(replacement.full, replacement.hidden) : replacement.full;
-        if (drawn !== old) drawn.dispose();
-        old.dispose();
-      });
-      if (!geometryLocked) smoothing.apply(asset.root, settings.smoothAngleDeg);
-      showRebuiltGeometry();
-      const bounds = new Box3().setFromObject(asset.root);
-      const sphere = bounds.getBoundingSphere(new Sphere());
-      asset.bounds.center.copy(sphere.center);
-      asset.bounds.radius = sphere.radius;
+      const bounds = geometry.replace(current.asset, replacements, settings.smoothAngleDeg);
+      if (bounds === null) return false;
       onBounds?.(bounds);
       invalidate();
       return true;
@@ -169,35 +137,31 @@ export function createModelHost({ scene, rig, invalidate, onFramed, onBounds, se
       invalidate();
     },
     setFlashMaterial(material) {
-      current?.flash.show(material);
+      current?.overlays.flash(material);
       invalidate();
     },
     setMaskOverlay(state) {
       maskState = state;
-      current?.masks.set(state);
+      current?.overlays.setMasks(state);
       invalidate();
     },
-    setMaterialPicture(materialIndex, channel, picture) {
-      if (current) current.pictures.set(materialIndex, channel, picture);
-      else picture?.bitmap.close(); // no model to show it on
-    },
-    replacePictureBitmap: (pictureId, bitmap) => current?.pictures.replaceBitmap(pictureId, bitmap) ?? false,
-    patchPictureRects: (pictureId, size, rects, renderer) => current?.pictures.patchRects(pictureId, size, rects, renderer) ?? false,
+    setMaterialPicture: pictures.set,
+    replacePictureBitmap: pictures.replaceBitmap,
+    patchPictureRects: pictures.patchRects,
     root: () => current?.asset.root,
     asset: () => current?.asset,
     refreshGeometry: showRebuiltGeometry,
     lockGeometry(locked) {
-      geometryLocked = locked;
-      if (locked) smoothing.cancel(); // a request already waiting would swap the geometry under the mode
-      if (!locked && current) smoothing.request(current.asset.root, settings.smoothAngleDeg, showRebuiltGeometry);
+      geometry.setLocked(locked);
+      if (!locked && current) geometry.requestSmoothing(current.asset, settings.smoothAngleDeg);
     },
     setSettings(patch) {
       const before = settings;
       settings = clampViewportSettings({ ...settings, ...patch, mapAdjust: { ...settings.mapAdjust, ...patch.mapAdjust } });
       setMapAdjust(adjust, settings.mapAdjust);
-      current?.overlay.setVisible(settings.wireframe);
+      current?.overlays.setWireframe(settings.wireframe);
       if (current && settings.flatShading !== before.flatShading) modes.setFlatShading(current.asset.root, settings.flatShading);
-      if (current && !geometryLocked && settings.smoothAngleDeg !== before.smoothAngleDeg) smoothing.request(current.asset.root, settings.smoothAngleDeg, showRebuiltGeometry);
+      if (current && settings.smoothAngleDeg !== before.smoothAngleDeg) geometry.requestSmoothing(current.asset, settings.smoothAngleDeg);
       invalidate();
     },
     settings: () => settings,

@@ -27,15 +27,16 @@ import { DEFAULT_LAYOUT_POLICY } from '../../src/projection/engine/capture/layou
 import { buildCoreResources } from '../../src/projection/engine/reproject/buildCoreResources';
 import { createLiveBlendMaterial, setLayerValue } from '../../src/projection/engine/reproject/liveBlendMaterial';
 import edgeMultiplierGlsl from '../../src/projection/engine/reproject/shaders/edgeMultiplier.glsl?raw';
-import layerProjectionGlsl from '../../src/projection/engine/reproject/shaders/layerProjection.glsl?raw';
+import { LAYER_PROJECTION_GLSL } from '../../src/projection/engine/reproject/layerProjectionShader';
 import { edgeProfile } from '../../src/projection/engine/weights/edgeProfile';
 import { edgeTaper } from '../../src/projection/engine/weights/edgeTaper';
 import { computeFaceAreasAndNormals } from '../../src/projection/engine/rig/computeFaceCoverage';
 import { createSphereModel } from '../support/sphereModel';
 import { accumulateAuxFixture, createConstantAuxTexture } from './auxBaseHarness';
-import { brushBakeFixture, brushBlendFixture, brushScript, brushUndoFixture } from './brushHarness';
+import { brushBakeFixture, brushBlendFixture, brushScript, brushUndoFixture, paintedThenRemovedFixture } from './brushHarness';
 import { brushBench } from './brushBench';
 import { layerCoverageFixture, layerCoverageRebuildFixture } from './layerCoverageHarness';
+import { reliefDepthFixture, reliefMappingFixture } from './reliefHarness';
 import { layerWeightPreviewFixture } from './layerWeightPreviewHarness';
 import { captureSheetFixture } from './captureSheetHarness';
 import { multiImageSessionFixture } from './multiImageSessionHarness';
@@ -50,6 +51,7 @@ import { bakeFixture, compareBakeToPreview, coverageFixture, dilateFixture, over
 import { bakeStartFixture } from './bakeStartHarness';
 import { liveTexturePatchFixture, liveTextureReplaceFixture } from './maskLiveTextureHarness';
 import { compareDepthStorage } from './depthStorageHarness';
+import { compareOutlineRender } from './outlineHarness';
 import { exportAtlasFixture } from './atlasExportHarness';
 import { bakeMaterialBalls } from './materialBallBakeHarness';
 import { snapshotLookFixture } from './snapshotLookHarness';
@@ -505,7 +507,7 @@ void main() { gl_FragColor = vec4(edgeMultiplier(uV, uR, uRmax), 0.0, 0.0, 1.0);
 async function edgeTaperOnGpu(reaches: number[], width: number): Promise<{ gpu: number[]; cpu: number[] }> {
   const gpu = await runScalarShader(
     `uniform float uR;
-${layerProjectionGlsl}
+${LAYER_PROJECTION_GLSL}
 void main() { gl_FragColor = vec4(edgeTaper(uR), 0.0, 0.0, 1.0); }`,
     { uTaper: width },
     reaches.map((r) => ({ uR: r })),
@@ -641,6 +643,7 @@ declare global {
       selectFixture: typeof selectFixture;
       accumulateAuxFixture: typeof accumulateAuxFixture;
       compareDepthStorage: typeof compareDepthStorage;
+      compareOutlineRender: typeof compareOutlineRender;
       bakeFixture: typeof bakeFixture;
       bakeStartFixture: typeof bakeStartFixture;
       liveTextureReplaceFixture: typeof liveTextureReplaceFixture;
@@ -654,6 +657,7 @@ declare global {
       brushUndoFixture: typeof brushUndoFixture;
       brushBlendFixture: typeof brushBlendFixture;
       brushBakeFixture: typeof brushBakeFixture;
+      paintedThenRemovedFixture: typeof paintedThenRemovedFixture;
       multiImageSessionFixture: typeof multiImageSessionFixture;
       runLiveCustomPreset: typeof runLiveCustomPreset;
       runLiveMasks: typeof runLiveMasks;
@@ -673,6 +677,8 @@ declare global {
       sessionRobustnessFixture: typeof sessionRobustnessFixture;
       sessionStrokeRollbackFixture: typeof sessionStrokeRollbackFixture;
       sessionVramFixture: typeof sessionVramFixture;
+      reliefDepthFixture: typeof reliefDepthFixture;
+      reliefMappingFixture: typeof reliefMappingFixture;
       layerCoverageFixture: typeof layerCoverageFixture;
       layerCoverageRebuildFixture: typeof layerCoverageRebuildFixture;
       layerWeightPreviewFixture: typeof layerWeightPreviewFixture;
@@ -718,6 +724,7 @@ window.harness = {
   measureVisibility,
   accumulateAuxFixture,
   compareDepthStorage,
+  compareOutlineRender,
   bakeFixture,
   bakeStartFixture,
   liveTextureReplaceFixture,
@@ -731,6 +738,7 @@ window.harness = {
   brushUndoFixture,
   brushBlendFixture,
   brushBakeFixture,
+  paintedThenRemovedFixture,
   multiImageSessionFixture,
   runLiveCustomPreset,
   runLiveMasks,
@@ -749,9 +757,11 @@ window.harness = {
   sessionResetUndoFixture,
   sessionRobustnessFixture,
   sessionStrokeRollbackFixture,
+  reliefDepthFixture,
+  reliefMappingFixture,
   layerCoverageFixture,
   layerCoverageRebuildFixture,
-  layerWeightPreviewFixture,
+layerWeightPreviewFixture,
   sessionVramFixture,
   geometryFixture,
   filterFixture,

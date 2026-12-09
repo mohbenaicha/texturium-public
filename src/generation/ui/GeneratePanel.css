@@ -15,6 +15,25 @@
   display: contents;
 }
 
+/* Model, resolution and quality as one group, spaced as the page spaces its fields. */
+.generate-panel__model {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Upscale R1: Resolution and Upscale side by side, each under its own label. */
+.generate-panel__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+/* Without Upscale (another channel) Resolution takes the whole row. */
+.generate-panel__pair > :only-child {
+  grid-column: 1 / -1;
+}
+
 .generate-panel__page[hidden] {
   display: none;
 }

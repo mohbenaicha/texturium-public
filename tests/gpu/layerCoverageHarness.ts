@@ -1,7 +1,7 @@
 import { Color, DoubleSide, Mesh, MeshBasicMaterial, NearestFilter, NoBlending, RGBAFormat, Scene, UnsignedByteType, WebGLRenderTarget, type Material, type WebGLRenderer } from 'three';
 import type { LoadedModel } from '../../src/projection/engine/model/modelTypes';
-import { orthographicCameraFromRecord } from '../../src/projection/engine/rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../../src/projection/engine/rig/rigTypes';
+import { createViewCamera } from '../../src/projection/engine/rig/viewProjection';
 import { prepareInputs } from './sessionHarness';
 
 const VIEW_PX = 128;
@@ -34,7 +34,7 @@ function renderRed(renderer: WebGLRenderer, model: LoadedModel, camera: RigCamer
   renderer.clear();
   const blending = material.blending;
   material.blending = NoBlending; // the tint is translucent in the viewport; here its raw colour shows where it covers
-  renderer.render(scene, orthographicCameraFromRecord(camera));
+  renderer.render(scene, createViewCamera(camera));
   material.blending = blending;
   const pixels = new Uint8Array(VIEW_PX * VIEW_PX * 4);
   renderer.readRenderTargetPixels(target, 0, 0, VIEW_PX, VIEW_PX, pixels);

@@ -24,6 +24,7 @@ export interface ProjectionSetRecord {
   cameras: CameraRecord[]; // core 0-5 in layer order, then aux
   layerValues: LayerValues;
   maxAngleDeg?: number; // R55: 10 to 90; absent reads as 90 (a set from before the setting)
+  blendRule?: 'level'; // R60: layer value and brush make one level (albedo sets); absent keeps the older rule, brush values mean what they did
 }
 
 // Immutable and cached: a new object only when a value changed (contracts: getSnapshot).

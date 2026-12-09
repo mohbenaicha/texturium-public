@@ -29,13 +29,13 @@ describe('materialgen/generation setup overlay', () => {
     expect(describeTooltipOf(chip('Height'))).toMatch(/generate the normal map/i);
   });
 
-  it('R10 from the top: the chip row, the toolbar (Layout preset, Sync settings, Save setup), the image cards, then Cancel and Confirm', () => {
+  it('R10 R77 in order: the chips, the settings (Save setup, Layout preset, Sync settings), the image cards, then Cancel and Confirm', () => {
     open();
     const order = [
       screen.getByRole('group', { name: 'Maps' }),
+      screen.getByRole('button', { name: 'Save setup' }),
       screen.getByRole('combobox', { name: 'Layout preset' }),
       screen.getByRole('switch', { name: 'Sync settings' }),
-      screen.getByRole('button', { name: 'Save setup' }),
       card('Image 1'),
       screen.getByRole('button', { name: 'Cancel' }),
       confirm(),
@@ -49,7 +49,7 @@ describe('materialgen/generation setup overlay', () => {
   it('R11 R13 the chip row shows each map once; Albedo starts on Image 1, which is marked Lead, and every map has a remove button', () => {
     open();
     expect(mapsOf('Image 1')).toEqual(['Albedo']);
-    expect(within(card('Image 1')).getAllByText('Albedo')).toHaveLength(2); // its chip and its tile in the preview
+    expect(within(card('Image 1')).getAllByText('Albedo')).toHaveLength(1); // R77: its tile in the preview, no chip row on the card
     expect(within(card('Image 1')).getByRole('button', { name: 'Remove Albedo from image 1' })).toBeTruthy();
     expect(within(card('Image 1')).getByText('Lead')).toBeTruthy();
     expect(within(card('Image 2')).queryByText('Lead')).toBeNull();
@@ -144,11 +144,12 @@ describe('materialgen/generation setup overlay', () => {
     const { generation } = open();
     const metal = card('Metal-Roughness');
     expect(within(metal).getByRole('checkbox', { name: 'Include' }).matches(':checked')).toBe(true);
+    fireEvent.click(within(metal).getByRole('button', { name: 'Metal-Roughness settings' })); // R77: the fields are behind the settings line
     expect(within(metal).getByRole('combobox', { name: 'Metal-Roughness model' })).toBeTruthy();
     expect(within(metal).getByText(/- 1x1$/)).toBeTruthy();
     expect(within(metal).getByText('Segmentation image used to derive roughness and metal.')).toBeTruthy();
     fireEvent.click(within(metal).getByRole('checkbox', { name: 'Include' }));
-    expect(within(card('Metal-Roughness')).queryByRole('combobox', { name: 'Metal-Roughness model' })).toBeNull();
+    expect(within(card('Metal-Roughness')).queryByRole('button', { name: 'Metal-Roughness settings' })).toBeNull();
     fireEvent.click(confirm());
     expect(confirmedPlan(generation).decomposition).toBeNull();
   });

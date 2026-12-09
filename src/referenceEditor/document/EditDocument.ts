@@ -1,5 +1,6 @@
 import { HistoryStack, type Command, type ReplaceState } from '../history/HistoryStack';
 import { createTileJournal, isJournalEmpty, swapJournal, type TileJournal } from '../history/TileJournal';
+import type { DocumentCommand } from '../model/documentCommands';
 import { isEmptyBounds, type Rect } from '../model/geometry';
 import type { Raster } from '../model/raster';
 import { createSelectionMask, hasSelection, type SelectionMask } from '../model/selectionMask';
@@ -77,7 +78,7 @@ export class EditDocument {
   }
 
   /** Runs one of the toolbar's document commands; null when it had nothing to do. */
-  perform(command: 'undo' | 'redo' | 'invert' | 'fill' | 'crop', colour: number): DocumentChange | null {
+  perform(command: DocumentCommand, colour: number): DocumentChange | null {
     switch (command) {
       case 'undo': return this.undo();
       case 'redo': return this.redo();

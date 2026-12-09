@@ -1,36 +1,16 @@
 import type { RunError } from '../generateStore';
 import type { Result } from '../providers/providerTypes';
-import { findIslands } from './findIslands';
+import { findLitIslands } from './findLitIslands';
 import { isUvInsidePicture } from './isUvInsidePicture';
 import { measureUpTurn } from './measureUpTurn';
 import { packPieces } from './packPieces';
-import { rasterizeIslandMask, type IslandMask } from './rasterizeIslandMask';
+import type { IslandMask } from './rasterizeIslandMask';
 import { readTexelBilinear } from './readTexelBilinear';
-import { BLACK_SUM, EMPTY_ISLAND_SHARE, NO_BAKED_AREA, PIECE_PADDING_PX, SHEET_TOO_SMALL, UV_OUTSIDE_PICTURE, type IslandPiece, type PixelPicture, type UprightSheet, type UvMesh } from './uprightTypes';
+import { NO_BAKED_AREA, PIECE_PADDING_PX, SHEET_TOO_SMALL, UV_OUTSIDE_PICTURE, type IslandPiece, type PixelPicture, type UprightSheet, type UvMesh } from './uprightTypes';
 
 const refuse = (message: string): Result<never, RunError> => ({ ok: false, error: { category: 'validation', retryable: false, message } });
 
-/** normal-map R15: an island is empty when fewer than EMPTY_ISLAND_SHARE of its texels are non-black. */
-export function isEmptyIsland(litTexels: number, totalTexels: number): boolean {
-  return totalTexels === 0 || litTexels / totalTexels < EMPTY_ISLAND_SHARE;
-}
-
-function countLitTexels(source: PixelPicture, area: IslandMask): { lit: number; total: number } {
-  let lit = 0;
-  let total = 0;
-  for (let y = 0; y < area.height; y += 1) {
-    for (let x = 0; x < area.width; x += 1) {
-      if (area.mask[y * area.width + x] === 0) continue;
-      total += 1;
-      const sx = area.minX + x;
-      const sy = area.minY + y;
-      if (sx < 0 || sy < 0 || sx >= source.side || sy >= source.side) continue;
-      const o = (sy * source.side + sx) * 4;
-      if (source.rgba[o]! + source.rgba[o + 1]! + source.rgba[o + 2]! > BLACK_SUM) lit += 1;
-    }
-  }
-  return { lit, total };
-}
+export { isEmptyIsland } from './findLitIslands';
 
 interface TurnedBox {
   originX: number; // the box's corner in the turned frame around the island's centre
@@ -63,6 +43,7 @@ function turnedBoxOf(area: IslandMask, centreX: number, centreY: number, turn: n
 }
 
 /**
+ * @deprecated 2026-12-03: a run sends the layout sheet (normal-map R21, buildLayoutSheet). Kept and tested, not routed.
  * normal-map R15-R17: turns every island of the albedo upright (world up = picture up) and packs the turned islands on a black square sheet of the albedo's side.
  * Refuses, before any call is made, a model with no baked island and a model whose islands do not fit the sheet.
  */
@@ -71,10 +52,7 @@ export function buildUprightSheet(source: PixelPicture, mesh: UvMesh): Result<Up
   if (!isUvInsidePicture(mesh)) return refuse(UV_OUTSIDE_PICTURE);
   const pieces: Omit<IslandPiece, 'sheet'>[] = [];
   const boxes: TurnedBox[] = [];
-  findIslands(mesh).forEach((triangles, index) => {
-    const area = rasterizeIslandMask(mesh, triangles, side);
-    const { lit, total } = countLitTexels(source, area);
-    if (isEmptyIsland(lit, total)) return;
+  findLitIslands(source, mesh).forEach(({ index, triangles, area }) => {
     const turnRad = measureUpTurn(mesh, triangles);
     const centreX = area.minX + area.width / 2;
     const centreY = area.minY + area.height / 2;

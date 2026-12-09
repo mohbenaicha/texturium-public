@@ -116,11 +116,33 @@ describe('runLeaveSet bake (mode R32)', () => {
     expect(h.session.dispose).not.toHaveBeenCalled();
   });
 
+  it('mode R32, mask-mode R11 an albedo Bake never reaches the masks controller or marks the set baked, even when both are there', async () => {
+    const h = harness();
+    const masks = { bake: vi.fn() };
+    const markSetBaked = vi.fn();
+    const deps = { ...h.deps, store: { ...h.deps.store, markSetBaked }, masks };
+    expect(await runLeaveSet('bake', h.context, deps as never)).toEqual({ ok: true });
+    expect(masks.bake).not.toHaveBeenCalled();
+    expect(markSetBaked).not.toHaveBeenCalled();
+  });
+
   it('R32 a bake with no result is refused', async () => {
     const h = harness();
     const withoutBake: LeaveContext = { set: h.context.set, session: h.context.session, autosave: h.context.autosave };
     expect(await runLeaveSet('bake', withoutBake, h.deps as never)).toMatchObject({ ok: false, error: { category: 'engine' } });
     expect(h.session.dispose).not.toHaveBeenCalled();
+  });
+});
+
+describe('runLeaveSet keeps everything when the bake cannot be stored (mode R32)', () => {
+  it('mode R32 a bake that cannot be encoded or stored disposes neither the session nor the saver', async () => {
+    const encode = harness({ encodePng: async () => { throw new Error('canvas lost'); } });
+    const save = harness({ saveBake: async () => storeFailure('storage-unavailable', 'No storage.') });
+    for (const h of [encode, save]) {
+      expect(await runLeaveSet('bake', h.context, h.deps as never)).toMatchObject({ ok: false });
+      expect(h.session.dispose).not.toHaveBeenCalled();
+      expect(h.autosave.dispose).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -141,6 +163,28 @@ describe('runDiscardSet and runSwitchAway (mode R32, R34)', () => {
     release(OK);
     await done;
     expect(h.autosave.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('engine R70 switching away reads the state at once, before the viewport can drop the context', () => {
+    const h = harness();
+    Object.assign(h.session, { settling: true, settled: () => new Promise<void>(() => undefined) });
+    void runSwitchAway(h.context, vi.fn());
+    expect(h.order.slice(0, 2)).toEqual(['note', 'dispose']);
+  });
+
+  it('engine R69 leaving reads the state once a release has come back', async () => {
+    for (const leave of [(h: ReturnType<typeof harness>) => runLeaveSet('exit', h.context, h.deps as never)]) {
+      const h = harness();
+      let arrive = (): void => undefined;
+      Object.assign(h.session, { settling: true, settled: () => new Promise<void>((resolve) => (arrive = resolve)) });
+      const done = leave(h);
+      await Promise.resolve();
+      expect(h.order).toEqual([]); // neither read nor disposed while the tiles are on their way
+      arrive();
+      await done;
+      expect(h.order.slice(0, 1)).toEqual(['note']);
+      expect(h.order).toContain('dispose');
+    }
   });
 
   it('R34 a failed flush after the switch calls reportFull, and the saver is still disposed afterwards', async () => {

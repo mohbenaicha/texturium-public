@@ -13,6 +13,13 @@ describe('materialgen/generation R70 persistence of the plan', () => {
     expect(isSamePlan(back!, plan)).toBe(true);
   });
 
+  it('R53 a plan card set to 8K on Nano Banana 3 reads back from the record', () => {
+    const settings = { provider: 'gemini' as const, modelId: 'gemini-nano-banana-3', resolutionKey: '8K' as const, quality: 'minimal' };
+    const card = { images: [{ maps: ['albedo' as const], settings }], decomposition: null };
+    const back = parseStoredPlan(JSON.parse(JSON.stringify(writePlan(card))) as Record<string, unknown>);
+    expect(back?.images[0]?.settings).toEqual(settings);
+  });
+
   it('R76 a card on an OpenRouter model, no quality, reads back from the project record and from a saved setup', () => {
     const model = KNOWN_MODELS.find((candidate) => candidate.provider === 'openrouter')!;
     const settings = { provider: 'openrouter' as const, modelId: model.id, resolutionKey: '1K' as const, quality: null };

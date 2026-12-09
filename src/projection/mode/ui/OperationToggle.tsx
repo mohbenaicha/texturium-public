@@ -28,5 +28,5 @@ export function OperationToggle({ mode, operation, kind = 'albedo', onSelect, di
   const availability = MODE_AVAILABILITY[kind];
   const isUsed = (option: Operation): boolean => (mode === 'layer' ? availability.layerOperations.includes(layerOperation({ operation: option })) : availability.operations.includes(option));
   const options = (mode === 'layer' ? LAYER_OPTIONS : BRUSH_OPTIONS).map((option) => (isUsed(option.value) ? option : { ...option, disabled: true, hint: NOT_USED_FOR_MASKS }));
-  return <SegmentedControl label="Operation" hint="What the brush or layer drag does to the projection blend." options={options} value={shown} disabled={disabled} onChange={onSelect} />;
+  return <SegmentedControl tutorial="blend-operation" label="Operation" hint="What the brush or layer drag does to the projection blend." options={options} value={shown} disabled={disabled} onChange={onSelect} />;
 }

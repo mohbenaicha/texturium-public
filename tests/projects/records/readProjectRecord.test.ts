@@ -85,7 +85,7 @@ describe('readProjectRecord', () => {
       ['mesh', (raw) => void (raw['mesh'] = [])],
       ['mesh.uvSource', (raw) => void ((raw['mesh'] as RawRecord)['uvSource'] = 'baked')],
       ['mesh.vertexCount', (raw) => void ((raw['mesh'] as RawRecord)['vertexCount'] = -1)],
-      ['mesh.unwrap.options.resolution', (raw) => void ((((raw['mesh'] as RawRecord)['unwrap'] as RawRecord)['options'] as RawRecord)['resolution'] = 512)],
+      ['mesh.unwrap.options.resolution', (raw) => void ((((raw['mesh'] as RawRecord)['unwrap'] as RawRecord)['options'] as RawRecord)['resolution'] = 3000)],
       ['mesh.unwrap.ms', (raw) => void (((raw['mesh'] as RawRecord)['unwrap'] as RawRecord)['ms'] = -5)],
       ['modelBlobKey', (raw) => void (raw['modelBlobKey'] = '../model.glb')],
       ['pictures', (raw) => void (raw['pictures'] = 'none')],
@@ -142,7 +142,7 @@ describe('readProjectRecord: the wireframe atlas render (generate R37)', () => {
 describe('readProjectRecord: the depth atlas renders (generate R37)', () => {
   it('generate R37 a stored depth or depth-wireframe render is kept', () => {
     const raw = rawSample();
-    for (const render of ['depth', 'depth-wireframe'] as const) {
+    for (const render of ['depth', 'depth-wireframe', 'outlines'] as const) { // R37: outlines is kept like the others
       (raw['generate'] as RawRecord)['atlasRender'] = render;
       expect(readProjectRecord(raw).generate.atlasRender).toBe(render);
     }

@@ -1,7 +1,8 @@
 import type { RunError } from '../generateStore';
 import type { Result } from '../providers/providerTypes';
 import type { NormalWorkRequest, NormalWorkResponse } from './handleNormalWork';
-import type { PixelPicture, UprightSheet, UvMesh } from './uprightTypes';
+import type { LayoutSheet } from './buildLayoutSheet';
+import type { PixelPicture, UvMesh } from './uprightTypes';
 
 export interface NormalWorkerLike {
   onmessage: ((event: { data: unknown }) => void) | null;
@@ -13,9 +14,9 @@ export interface NormalWorkerLike {
 
 /** What the run needs from the pixel work: build the sheet, then turn the height map into normals in the albedo's layout. */
 export interface NormalWork {
-  prepare: (source: PixelPicture, mesh: UvMesh, signal: AbortSignal) => Promise<Result<UprightSheet, RunError>>;
+  prepare: (source: PixelPicture, mesh: UvMesh, signal: AbortSignal) => Promise<Result<LayoutSheet, RunError>>;
   /** normal-height-edit R12: the returned height in the albedo's layout (the base a recipe keeps) and the normal made from it at the default params (the picture a run stores). */
-  finish: (height: PixelPicture, sheet: UprightSheet, mesh: UvMesh, signal: AbortSignal) => Promise<{ baseHeight: PixelPicture; normal: PixelPicture }>;
+  finish: (height: PixelPicture, sheet: LayoutSheet, mesh: UvMesh, signal: AbortSignal) => Promise<{ baseHeight: PixelPicture; normal: PixelPicture }>;
 }
 
 const abortError = (signal: AbortSignal): unknown => signal.reason ?? new DOMException('Aborted', 'AbortError');
@@ -58,8 +59,8 @@ function ask(createWorker: () => NormalWorkerLike, request: NormalWorkRequest, s
   });
 }
 
-// The finish step reads only the sheet's layout and side (R18-R19), so its pixels are not sent a second time.
-function withoutSheetPixels(sheet: UprightSheet): UprightSheet {
+// The finish step reads only the sheet's island list and side (R21), so its pixels are not sent a second time.
+function withoutSheetPixels(sheet: LayoutSheet): LayoutSheet {
   return { ...sheet, picture: { side: sheet.picture.side, rgba: new Uint8ClampedArray(0) } };
 }
 

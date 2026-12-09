@@ -26,7 +26,7 @@ export function NormalToolbar({ state, message, session, sharpenable }: NormalTo
   const ready = state.phase === 'open' && state.closing === 'none'; // T26: nothing is edited while the panel closes or saves for an export
   return (
     <div className="normal-toolbar" role="toolbar" aria-label="Normal map tools" ref={region}>
-      <div className="normal-toolbar__sliders">
+      <div className="normal-toolbar__sliders" data-tutorial="normal-sliders">
         <CommitSlider
           layout="row"
           label="Slope strength"
@@ -65,7 +65,7 @@ export function NormalToolbar({ state, message, session, sharpenable }: NormalTo
         />
       </div>
       {message !== null && <p role="alert" className="normal-toolbar__message">{message}</p>}
-      <div className="normal-toolbar__actions">
+      <div className="normal-toolbar__actions" data-tutorial="normal-finish">
         <Button disabled={!ready || (isSameParams(state.draft, state.saved) && isSameParams(state.applied, state.saved))} onClick={() => session.reset()}>
           Reset
         </Button>

@@ -1,4 +1,4 @@
-// normal-map R15-R20, contracts.md: the plain shapes and constants of the upright-island height route. No DOM, no store.
+// normal-map R15-R21, contracts.md: the plain shapes and constants of the height route (the upright-island ones are deprecated). No DOM, no store.
 
 export interface UvMesh {
   positions: Float32Array; // 3 floats per vertex, model space (+Y is up)
@@ -11,6 +11,7 @@ export interface PixelPicture {
   rgba: Uint8ClampedArray; // 4 bytes per texel
 }
 
+/** @deprecated normal-map R16, R17: part of the upright sheet, which a run no longer uses. */
 export interface IslandPiece {
   index: number; // island number, stable for one mesh
   turnRad: number; // R16: the turn that stands the island upright, clockwise positive with the picture's y axis down
@@ -19,6 +20,7 @@ export interface IslandPiece {
   sheet: { x: number; y: number; width: number; height: number; originX: number; originY: number }; // where the turned box sits on the sheet; the origin is the box's corner in the turned frame around the island's centre
 }
 
+/** @deprecated normal-map R17: a run sends the layout sheet (R21, buildLayoutSheet). */
 export interface UprightSheet {
   picture: PixelPicture; // the sheet, black where no piece is
   pieces: readonly IslandPiece[];

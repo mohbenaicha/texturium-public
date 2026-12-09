@@ -11,6 +11,7 @@ export type EngineErrorCode =
   | 'aborted'
   | 'session-active'
   | 'image-unreadable'
+  | 'view-empty' // a view the user framed sees none of the model (generation/custom-cameras R11)
   | 'internal';
 
 export interface EngineError {

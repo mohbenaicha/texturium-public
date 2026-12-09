@@ -340,16 +340,16 @@ describe('materialgen/generation R43 R44 cancel', () => {
 });
 
 describe('materialgen/generation R47 R52 R53 R54 validation failures', () => {
-  it('R52 R53 given GPT returns 1024x1024 for a 2:1 canvas, the image fails with a retryable validation error naming it and none of its maps is committed', async () => {
+  it('R47 given GPT returns 1024x1024 for a 2:1 canvas, the image is not refused for its aspect and its maps are cut from it', async () => {
     const plan = assignMap(preset('preset-2'), 'height', 0);
     const run = start(plan);
     await flush();
     const lead = run.harness.calls[0]!;
     expect(lead.request.canvas!.width).toBeGreaterThan(lead.request.canvas!.height); // a wide canvas for two maps
     lead.settle({ ok: true, value: fakeImage(1024, 1024) });
-    const report = await run.done;
-    expect(report.failures).toEqual([{ jobId: 'image-1', message: expect.stringContaining('Image 1 (Albedo, Height): the returned image is not') as string, retryable: true, category: 'validation' }]);
-    expect(run.harness.commits).toHaveLength(0);
+    await flush();
+    expect(run.harness.commits[0]!.map((map) => map.kind)).toEqual(['albedo', 'height']);
+    run.controller.abort();
   });
 
   it('R47 an image the decoder cannot read fails the same way', async () => {

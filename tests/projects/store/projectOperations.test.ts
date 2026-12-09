@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { blobBytes, bytes, createTestStore, sampleNewProject, sampleNewSet } from './storeFixtures';
+import { describe, expect, it, vi } from 'vitest';
+import { NEW_MESH, storeWithOwnedFiles, without } from './projectFileFixtures';
+import { blobBytes, bytes, createTestStore, refuseNextCommit, sampleNewProject, sampleNewSet } from './storeFixtures';
 
 describe('creating and loading projects', () => {
   it('R3 a created project stores the model only, and loads back equal', async () => {
@@ -8,7 +9,7 @@ describe('creating and loading projects', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const project = created.value;
-    expect(project).toMatchObject({ schemaVersion: 7, id: 'id-1', name: 'Skarrik helmet', modelBlobKey: 'model.glb', setIds: [], pictures: [], slots: [] });
+    expect(project).toMatchObject({ schemaVersion: 8, id: 'id-1', name: 'Skarrik helmet', modelBlobKey: 'model.glb', setIds: [], pictures: [], slots: [] });
     expect(await blobBytes(await blobs.get('id-1', 'model.glb'))).toEqual([1, 2, 3, 4]);
     expect(await blobs.list('id-1')).toEqual(['model.glb']);
     expect(await store.loadProject('id-1')).toEqual({ ok: true, value: project });
@@ -275,5 +276,54 @@ describe('deleting', () => {
     expect(listed.ok && listed.value.map((entry) => entry.id)).toEqual(['id-1']);
     expect(await store.deleteProjects(['id-1'])).toEqual({ ok: true, value: undefined });
     expect(await store.listProjects()).toEqual({ ok: true, value: [] });
+  });
+});
+
+// P4-S0: which files a model replacement removes (the file knowledge P4-S1 gathers in one table).
+describe('what replacing the model removes from a project with every kind of file (mask-mode R26, normal-reauthor R18)', () => {
+  const reunwrap = { modelBlobKey: 'model-new.glb', mesh: NEW_MESH };
+
+  async function ready() {
+    const test = await storeWithOwnedFiles();
+    await test.store.writeBlob(test.projectId, 'model-new.glb', bytes(9));
+    return { ...test, before: await test.files(), stored: await test.record() };
+  }
+
+  it('mask-mode R26 normal-reauthor R18 new UVs remove the labels, then each base, then the replaced edit, and the masks and recipes fields; every other file stays', async () => {
+    const test = await ready();
+    const remove = vi.spyOn(test.blobs, 'delete');
+    expect(await test.store.replaceProjectModel(test.projectId, reunwrap)).toEqual({ ok: true, value: undefined });
+    const removed = [test.labelsKey, test.firstBaseKey, test.secondBaseKey, 'model-edit-1.glb'];
+    expect(remove.mock.calls.map(([, key]) => key)).toEqual(removed);
+    expect(await test.files()).toEqual(without(test.before, ...removed));
+    const record = await test.record();
+    expect(['masks' in record, 'normalRecipes' in record]).toEqual([false, false]);
+    expect(record.pictures).toEqual(test.stored.pictures);
+    expect(record.originalModelBlobKey).toBe('model.glb');
+  });
+
+  it('mask-mode R26 a replacement that keeps the slots removes only the replaced edit and keeps the masks and recipes', async () => {
+    const test = await ready();
+    expect((await test.store.replaceProjectModel(test.projectId, { ...reunwrap, slots: 'keep' })).ok).toBe(true);
+    expect(await test.files()).toEqual(without(test.before, 'model-edit-1.glb'));
+    const record = await test.record();
+    expect([record.masks, record.normalRecipes, record.slots]).toEqual([test.stored.masks, test.stored.normalRecipes, test.stored.slots]);
+  });
+
+  it('mask-mode R26 normal-reauthor R18 a file that will not go does not fail the replacement and the others are still removed', async () => {
+    const test = await ready();
+    test.blobs.failNextWrite('storage-unavailable'); // the first delete: the labels file
+    expect(await test.store.replaceProjectModel(test.projectId, reunwrap)).toEqual({ ok: true, value: undefined });
+    expect(await test.files()).toEqual(without(test.before, test.firstBaseKey, test.secondBaseKey, 'model-edit-1.glb'));
+    expect('masks' in (await test.record())).toBe(false);
+  });
+
+  it('mask-mode R26 normal-reauthor R18 a refused record write removes no file and changes nothing', async () => {
+    const test = await ready();
+    refuseNextCommit(test.database);
+    const result = await test.store.replaceProjectModel(test.projectId, reunwrap);
+    expect(!result.ok && result.error.code).toBe('quota-exceeded');
+    expect(await test.files()).toEqual(test.before);
+    expect(await test.record()).toEqual(test.stored);
   });
 });

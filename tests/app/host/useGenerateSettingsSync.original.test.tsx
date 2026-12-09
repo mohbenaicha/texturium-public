@@ -5,6 +5,7 @@ import { useGenerateSettingsSync, type GenerateSettingsSyncOptions } from '../..
 import { createGenerateStore, KNOWN_MODELS } from '../../../src/generation';
 import type { ReferenceImage } from '../../../src/generation';
 import { referenceBlobKey, referenceOriginalBlobKey } from '../../../src/projects/records/blobKeys';
+import { DEFAULT_APP_SETTINGS } from '../../../src/projects/records/appSettingsRecord';
 import type { GenerateSettingsRecord } from '../../../src/projects/records/projectRecords';
 import { storeFailure, type StoreResult } from '../../../src/projects/storeError';
 import { sampleProjectRecord } from '../../projects/projectFixtures';
@@ -33,6 +34,8 @@ function harness(generate: GenerateSettingsRecord) {
     readBlob: vi.fn(async (_projectId: string, key: string) => blobs.get(key) ?? null),
     writeBlob: vi.fn<(...args: unknown[]) => Promise<StoreResult<void>>>(async (_p, key) => { calls.push(`write ${String(key)}`); return ok; }),
     deleteBlob: vi.fn<(...args: unknown[]) => Promise<StoreResult<void>>>(async (_p, key) => { calls.push(`delete ${String(key)}`); return ok; }),
+    loadAppSettings: vi.fn(async () => DEFAULT_APP_SETTINGS),
+    saveAppSettings: vi.fn(async () => ok),
   };
   const panel = createGenerateStore();
   panel.getState().setMaxTextureSize(8192);

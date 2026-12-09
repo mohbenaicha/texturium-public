@@ -1,4 +1,4 @@
-import type { SampleSource } from './seedSampleProjects';
+import type { SampleSource } from '@shared/shell';
 
 // The sample project zips that ship with the app build (materialgen/default-projects R11): static files, fetched when the first start imports them.
 const URLS = import.meta.glob('../data/default-projects/*.zip', { query: '?url', import: 'default', eager: true }) as Record<string, string>;

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { computeReliefFit } from '../../../src/projection/engine/rig/reliefViews';
 import { migrateSavedSetRecord } from '../../../src/projects/records/savedSetRecord';
 import { omit, roundTripped } from '../projectFixtures';
 import { CORE_IDS, sampleNewSet } from '../store/storeFixtures';
 
 const stored = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
-  schemaVersion: 3,
+  schemaVersion: 5,
   projectId: 'p1',
   ...(roundTripped(sampleNewSet('set-1')) as Record<string, unknown>),
   ...overrides,
@@ -49,6 +50,23 @@ describe('stored projection set records', () => {
     const atlas = atlasOf({ squarePx: [900, 700, 700, 700, 700, 700], layout: 'square', shrinkShare: 0.5, droppedAuxIds: ['aux-3'] });
     const result = migrateSavedSetRecord(stored({ atlases: [atlas] }));
     expect(result.ok && result.value.atlases[0]).toEqual(atlas);
+  });
+
+  const withUp = (up: unknown) => stored({ cameras: baseCameras().map((camera, index) => (index === 1 ? { ...camera, position: [0, 0, 5], target: [0, 0, 0], up } : camera)) });
+
+  it('custom-cameras R12 a camera may carry an up axis of unit length across its view', () => {
+    for (const up of [[0, 1, 0], [-1, 0, 0], [0.6, 0.8, 0]]) {
+      const raw = withUp(up);
+      expect(migrateSavedSetRecord(raw), String(up)).toEqual({ ok: true, value: raw });
+    }
+  });
+
+  it('custom-cameras R12 an up axis that is not three finite numbers of unit length across the view is refused, naming the camera', () => {
+    for (const up of ['up', [0, 1], [0, 1, 0, 0], [0, Number.NaN, 0], [0, 2, 0], [0, 0, 0], [0, 0, 1], [0, 0, -1]]) {
+      const result = migrateSavedSetRecord(withUp(up));
+      expect(result.ok, String(up)).toBe(false);
+      expect(!result.ok && result.error.message, String(up)).toContain('cameras[1].up');
+    }
   });
 
   it('R49 the shrink share is pulled back into 0..1 on load', () => {
@@ -266,6 +284,98 @@ describe('stored projection set records with several images (custom R25, R26)', 
   });
 });
 
+describe('bas-relief cameras in a stored set (bas-relief R11)', () => {
+  // the sample frustum is symmetric with near 0.1 and far 10, so w(far) = 1 - k * (10 - planeDistance)
+  const relief = { planeDistance: 2, shrinkPerUnit: 0.05 };
+  const withFirstCamera = (patch: Record<string, unknown>) => {
+    const cameras = baseCameras();
+    return stored({ cameras: [{ ...cameras[0], ...patch }, ...cameras.slice(1)] });
+  };
+
+  it('TestR11_a_set_with_a_relief_camera_reads_back_equal_under_the_current_version', () => {
+    const raw = withFirstCamera({ relief });
+    expect(migrateSavedSetRecord(raw)).toEqual({ ok: true, value: { ...raw, schemaVersion: 5 } });
+  });
+
+  it('TestR11_a_version_3_set_is_upgraded_with_its_cameras_unchanged', () => {
+    const result = migrateSavedSetRecord(stored({ schemaVersion: 3 }));
+    expect(result.ok && result.value.schemaVersion).toBe(5);
+    expect(result.ok && result.value.cameras).toEqual(baseCameras());
+  });
+
+  it('TestR11_a_lateral_scale_of_exactly_a_quarter_at_far_is_accepted_and_less_is_refused', () => {
+    // far 10, plane 2: w(far) = 1 - 8k
+    expect(migrateSavedSetRecord(withFirstCamera({ relief: { planeDistance: 2, shrinkPerUnit: 0.09375 } })).ok).toBe(true);
+    expect(migrateSavedSetRecord(withFirstCamera({ relief: { planeDistance: 2, shrinkPerUnit: 0.0938 } })).ok).toBe(false);
+  });
+
+  it('TestR11_a_relief_that_is_not_two_finite_numbers_with_a_positive_shrink_is_corrupt_and_names_the_camera', () => {
+    const bad: unknown[] = [
+      null,
+      'deep',
+      {},
+      { planeDistance: 2 },
+      { shrinkPerUnit: 0.05 },
+      { planeDistance: Number.NaN, shrinkPerUnit: 0.05 },
+      { planeDistance: Number.POSITIVE_INFINITY, shrinkPerUnit: 0.05 },
+      { planeDistance: 2, shrinkPerUnit: 0 },
+      { planeDistance: 2, shrinkPerUnit: -0.05 },
+      { planeDistance: 2, shrinkPerUnit: '0.05' },
+    ];
+    for (const value of bad) {
+      const result = migrateSavedSetRecord(withFirstCamera({ relief: value }));
+      expect(!result.ok && result.error.message, JSON.stringify(value)).toContain('cameras[0].relief');
+    }
+  });
+
+  it('TestR11_a_relief_camera_needs_a_symmetric_frustum', () => {
+    const frustum = baseCameras()[0]!['frustum'] as Record<string, number>;
+    for (const patch of [{ left: -0.5 }, { top: 2 }, { left: 1, right: -1 }, { bottom: 1, top: -1 }, { far: 'deep' }]) {
+      const result = migrateSavedSetRecord(withFirstCamera({ relief, frustum: { ...frustum, ...patch } }));
+      expect(!result.ok && result.error.code, JSON.stringify(patch)).toBe('corrupt');
+    }
+    expect(migrateSavedSetRecord(withFirstCamera({ relief, frustum: undefined })).ok).toBe(false);
+  });
+
+  it('TestR11_the_fit_the_app_makes_at_the_smallest_depth_multiple_reads_back_despite_rounding', () => {
+    // far - near is 1.04 * 1.6, so w(far) is exactly a quarter on paper and 0.2499999999999999 in floats
+    const fit = computeReliefFit({ near: 2.2, far: 3.8 }, 1, 4 / 3);
+    expect(1 - fit.shrinkPerUnit * (fit.far - fit.planeDistance)).toBeLessThan(0.25);
+    const frustum = { left: -1, right: 1, bottom: -1, top: 1, near: fit.near, far: fit.far };
+    const result = migrateSavedSetRecord(withFirstCamera({ frustum, relief: { planeDistance: fit.planeDistance, shrinkPerUnit: fit.shrinkPerUnit } }));
+    expect(result.ok).toBe(true);
+  });
+
+  it('TestR11_a_relief_camera_needs_one_half_size_for_both_axes', () => {
+    const frustum = baseCameras()[0]!['frustum'] as Record<string, number>;
+    const result = migrateSavedSetRecord(withFirstCamera({ relief, frustum: { ...frustum, left: -1, right: 1, bottom: -2, top: 2 } }));
+    expect(!result.ok && result.error.message).toContain('cameras[0].relief');
+  });
+
+  it('TestR11_a_set_of_a_newer_version_is_refused_as_too_new', () => {
+    const result = migrateSavedSetRecord(stored({ schemaVersion: 6 }));
+    expect(!result.ok && result.error.code).toBe('schema-too-new');
+  });
+});
+
+describe('the blend rule of a stored set (engine R69)', () => {
+  it('engine R69 a level set reads back with its rule', () => {
+    const raw = stored({ blendRule: 'level' });
+    expect(migrateSavedSetRecord(raw)).toEqual({ ok: true, value: { ...raw, schemaVersion: 5 } });
+  });
+
+  it('engine R69 a version 4 set becomes version 5 with no rule', () => {
+    const result = migrateSavedSetRecord(stored({ schemaVersion: 4 }));
+    expect(result.ok && result.value.schemaVersion).toBe(5);
+    expect(result.ok && result.value).not.toHaveProperty('blendRule');
+  });
+
+  it('engine R69 any other rule is corrupt', () => {
+    const result = migrateSavedSetRecord(stored({ blendRule: 'sum' }));
+    expect(!result.ok && result.error.message).toContain('blendRule');
+  });
+});
+
 describe('a version 1 set migrates to version 2 (custom R26)', () => {
   const v1 = () => {
     const current = roundTripped(sampleNewSet('set-1')) as Record<string, unknown>;
@@ -283,7 +393,7 @@ describe('a version 1 set migrates to version 2 (custom R26)', () => {
     const result = migrateSavedSetRecord(v1());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.schemaVersion).toBe(3);
+    expect(result.value.schemaVersion).toBe(5);
     expect(result.value.images).toEqual([{ blobKey: 'sets/set-1/returned.png', sha256: 'abc123', width: 1024, height: 1024, mime: 'image/png' }]);
     expect(result.value.atlases).toHaveLength(1);
     expect(result.value.atlases[0]).toMatchObject({ canvas: { width: 2048, height: 2048 }, kind: 'core', cameraIds: CORE_IDS, squarePx: CORE_IDS.map(() => 820) });

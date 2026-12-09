@@ -47,6 +47,15 @@ function setup() {
 }
 
 describe('ProjectionModeView: entry', () => {
+  it('custom-cameras R24 the badges are named by the layers of the set', () => {
+    const viewport = createFakeViewport();
+    const layers = LAYERS.map((layer, i) => ({ ...layer, name: i < 2 ? `Camera ${i + 1}` : 'Unused' }));
+    const session = createFakeProjectionSession({ enabledLayers: [true, true, false, false, false, false] });
+    render(<ProjectionModeView session={session} viewport={viewport} layers={layers} bakeSizePx={512} store={createModeStore()} onEdited={vi.fn()} onExit={vi.fn()} onBake={vi.fn()} onError={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '1 Camera 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '2 Camera 2' })).toBeTruthy();
+  });
+
   it('R27 on mount only the layer closest to the orbit camera is active, in the store and in the session', () => {
     const { store, session } = setup(); // the fake camera looks down -z: layer 1
     expect(store.getState().activeLayers).toEqual([true, false, false, false, false, false]);
@@ -361,6 +370,24 @@ describe('ProjectionModeView: after a rebuild or a bake', () => {
     await act(async () => void fireEvent.click(button('Bake')));
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onBake).not.toHaveBeenCalled();
+  });
+
+  it('TestR5_upscale_the_step_before_a_bake_is_the_toolbars', async () => {
+    const prepareBake = vi.fn(async () => null);
+    const session = createFakeProjectionSession();
+    render(<ProjectionModeView session={session} viewport={createFakeViewport()} layers={LAYERS} bakeSizePx={512} store={createModeStore()} onEdited={vi.fn()} onExit={vi.fn()} onBake={vi.fn()} onError={vi.fn()} prepareBake={prepareBake} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Bake' })));
+    expect(prepareBake).toHaveBeenCalledOnce();
+    expect(session.callsTo('bake')).toHaveLength(0);
+  });
+
+  it('TestR29_the_wait_for_paint_before_a_bake_is_the_toolbars', async () => {
+    const waitForPaint = vi.fn(() => new Promise<void>(() => undefined));
+    const session = createFakeProjectionSession();
+    render(<ProjectionModeView session={session} viewport={createFakeViewport()} layers={LAYERS} bakeSizePx={512} store={createModeStore()} onEdited={vi.fn()} onExit={vi.fn()} onBake={vi.fn()} onError={vi.fn()} waitForPaint={waitForPaint} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Bake' })));
+    expect(waitForPaint).toHaveBeenCalledOnce();
+    expect(session.callsTo('bake')).toHaveLength(0);
   });
 
   it('R2 Exit calls onExit once', async () => {

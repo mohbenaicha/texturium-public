@@ -1,8 +1,8 @@
 import { LinearFilter, SRGBColorSpace, Texture } from 'three';
 import type { AllocationLedger } from '../budget/allocationLedger';
 
-// mask-mode R9: the albedo picture shown under the masks. One texture of at most 4096 x 4096 (64 MB), sampled in UV by the live blend.
-export const MAX_UNDERLAY_SIDE_PX = 4096;
+// mask-mode R9: the albedo picture shown under the masks. One texture of at most 8192 x 8192 (256 MiB, the largest bake), sampled in UV by the live blend.
+export const MAX_UNDERLAY_SIDE_PX = 8192;
 export const UNDERLAY_LEDGER_NAME = 'mask underlay';
 
 /** The texture for the picture, or null when it is too large for the engine or the GPU (then the opacity control stays off). */

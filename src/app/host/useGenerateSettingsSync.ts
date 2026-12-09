@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import type { StoreApi } from 'zustand';
-import type { GenerateState, SavedPanelSettings } from '../../generation';
+import { hasSavedSettingChanged, selectSavedSettings, type GenerateState, type SavedPanelSettings } from '../../generation';
 import { createDebouncedSaver, type DebouncedSaver } from '../../projects/autosave/debouncedSaver';
 import { flushOnTabHide } from '../../projects/autosave/flushOnTabHide';
 import { REFERENCE_ORIGINALS_PREFIX, referenceBlobKey, referenceOriginalBlobKey } from '../../projects/records/blobKeys';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import { panelSettingsFromRecord, recordFromPanelSettings, runAfterEarlierWrites } from './generateSettingsSync';
+import { adoptProjectSetups, watchSavedSetups } from './savedSetupsSync';
 
 export interface GenerateSettingsSyncOptions {
-  store: Pick<ProjectStore, 'loadProject' | 'saveProject' | 'readBlob' | 'writeBlob' | 'deleteBlob'>;
+  store: Pick<ProjectStore, 'loadProject' | 'saveProject' | 'readBlob' | 'writeBlob' | 'deleteBlob' | 'loadAppSettings' | 'saveAppSettings'>;
   projectId: string;
   panel: StoreApi<GenerateState>;
   ready: boolean; // the model list has been set (useGeneratePanelFeed), so a saved model can be settled against it
@@ -16,24 +17,6 @@ export interface GenerateSettingsSyncOptions {
   onFull: () => void; // the disk is full or unavailable: the app shows the quota warning
   delayMs?: number;
 }
-
-const WATCHED = ['prompt', 'references', 'channel', 'normalDetail', 'provider', 'modelId', 'resolutionKey', 'atlasKey', 'atlasRender', 'tileBorder', 'quality', 'mode', 'customPlan', 'customSetups'] as const;
-const snapshotOf = (state: GenerateState): SavedPanelSettings => ({
-  prompt: state.prompt,
-  references: state.references,
-  channel: state.channel,
-  normalDetail: state.normalDetail,
-  provider: state.provider,
-  modelId: state.modelId,
-  resolutionKey: state.resolutionKey,
-  atlasKey: state.atlasKey,
-  atlasRender: state.atlasRender,
-  tileBorder: state.tileBorder,
-  quality: state.quality,
-  mode: state.mode,
-  customPlan: state.customPlan,
-  customSetups: state.customSetups,
-});
 
 /**
  * Generate R22: fills the panel from the project's saved prompt, references and settings when the project opens (after the model list is set),
@@ -56,6 +39,8 @@ export function useGenerateSettingsSync({ store, projectId, panel, ready, canWri
     let stopped: (() => void) | null = null;
 
     const start = async (): Promise<void> => {
+      const setups = await adoptProjectSetups(store, projectId, canWriteNow.current); // custom-cameras R6: before the project is read and the panel filled
+      if (!live) return;
       const loaded = await store.loadProject(projectId);
       if (!live) return;
       if (!loaded.ok) {
@@ -77,7 +62,7 @@ export function useGenerateSettingsSync({ store, projectId, panel, ready, canWri
       const state = panel.getState();
       state.clearRun();
       state.clearUnwrap();
-      state.restoreSettings(settings);
+      state.restoreSettings({ ...settings, customSetups: setups });
       state.setNotice(missing.length === 0 ? null : 'Some saved reference images could not be read and are not shown.');
       setSeeded(true);
 
@@ -119,9 +104,11 @@ export function useGenerateSettingsSync({ store, projectId, panel, ready, canWri
       saver.current = debounced;
       const stopHideFlush = flushOnTabHide(debounced);
       const stopWatching = panel.subscribe((next, previous) => {
-        if (WATCHED.some((field) => next[field] !== previous[field])) debounced.queue('generate', snapshotOf(next));
+        if (hasSavedSettingChanged(next, previous)) debounced.queue('generate', selectSavedSettings(next));
       });
+      const stopSetups = watchSavedSetups(store, panel, () => onFullNow.current());
       stopped = () => {
+        stopSetups();
         stopWatching();
         stopHideFlush();
         saver.current = null;

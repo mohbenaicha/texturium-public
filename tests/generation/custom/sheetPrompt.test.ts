@@ -1,9 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { IMAGE_CLOSING, IMAGE_OPENING } from '../../../src/generation/prompts/framePrompt';
 import { recipeForChannel } from '../../../src/generation/prompts/mapRecipes';
+import { describeViewMarks } from '../../../src/generation/prompts/viewMarksWording';
 import { buildSheetImagePrompt, describeSheetCaption, describeTilePlace } from '../../../src/generation/custom/sheetPrompt';
+import { listPlanCameras } from '../../../src/generation/custom/planCameras';
 
 const recipe = recipeForChannel('albedo');
+
+describe('camera names from the plan', () => {
+  const camera = (azimuthDeg: number) => ({ azimuthDeg, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 });
+  const names = listPlanCameras({ sheets: [], aux: null, userCameras: [camera(45), camera(180)] });
+  const base = { recipe, description: 'A knight.', referenceCount: 0, leadCameras: null, aux: false };
+
+  it('custom-cameras R21 a caption uses the camera labels', () => {
+    expect(describeSheetCaption([1, 0], 'core', names)).toBe('Camera 1, Camera 2');
+  });
+
+  it('custom-cameras R21 the prompt uses the prompt names, for tiles and for the lead views', () => {
+    const tiles = [{ camera: 0, centerX: 0.5, centerY: 0.5 }];
+    const text = buildSheetImagePrompt({ ...base, leadCameras: [1], tiles, names });
+    expect(text).toContain('one tile: the front-right view');
+    expect(text).toContain('the back view');
+    expect(text).not.toContain('Camera 1');
+  });
+});
 
 describe('describeSheetCaption', () => {
   it('custom R14 names the cameras in core order, joined', () => {
@@ -30,6 +50,12 @@ describe('describeTilePlace', () => {
 
 describe('buildSheetImagePrompt', () => {
   const base = { recipe, description: 'A knight in plate armour.', referenceCount: 0, leadCameras: null, aux: false };
+
+  it('TestR10_a_core_sheet_of_unmarked_views_leaves_out_the_view_marks_note', () => {
+    const tiles = [{ camera: 0, centerX: 0.5, centerY: 0.5 }];
+    expect(buildSheetImagePrompt({ ...base, tiles })).toContain(describeViewMarks().trim());
+    expect(buildSheetImagePrompt({ ...base, tiles, viewsMarked: false })).not.toContain(describeViewMarks().trim());
+  });
 
   it('custom R14 names each tile and its place', () => {
     const text = buildSheetImagePrompt({ ...base, tiles: [{ camera: 3, centerX: 0.25, centerY: 0.5 }, { camera: 1, centerX: 0.75, centerY: 0.5 }] });

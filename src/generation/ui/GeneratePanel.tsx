@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore, type StoreApi } from 'zustand';
+import type { TextureSize } from '../../textureSize/textureSize';
 import { Tabs, Tooltip } from '../../ui-kit';
 import { listAtlasSizes } from '../catalog/atlasSizes';
+import { findCatalogModel } from '../catalog/findCatalogModel';
+import { CHANNEL_PROFILES } from '../channels/channelProfiles';
 import { channelPanelFields, describeChannelAvailability } from '../channels/describeChannelAvailability';
 import { optionsForModel } from '../catalog/optionsForModel';
 import { countImages } from '../custom/planEditing';
 import { buildPanelEnhancerKey, isSameEnhancerKey } from '../enhancerSnapshot';
 import { describeGenerateAvailability } from '../generateAvailability';
-import { findCatalogModel, generateStore, type GenerateState, type ReferenceImage } from '../generateStore';
+import { generateStore, type GenerateState, type ReferenceImage } from '../generateStore';
 import { runLogStore, type RunLogState } from '../runLogStore';
 import { AdditionalSettings } from './AdditionalSettings';
 import { AtlasPreviewViewer } from './AtlasPreviewViewer';
@@ -25,6 +28,8 @@ import { ReferenceStrip } from './ReferenceStrip';
 import { ResolutionSelect } from './ResolutionSelect';
 import { RunErrorBlock } from './RunErrorBlock';
 import { UnwrapStatusBlock } from './UnwrapStatusBlock';
+import { UpscaleSelect } from './UpscaleSelect';
+import type { UpscaleChoice } from '../upscaleChoice';
 import { UvOptionsDialog, type UvOptions } from './UvOptionsDialog';
 import './GeneratePanel.css';
 
@@ -41,6 +46,8 @@ interface GeneratePanelProps {
   setupLocked?: boolean; // the setup overlay is open (custom R30): everything but Additional settings is inert
   onKeepWithout?: () => void; // Keep without image N in the error block (custom R29)
   uvNotice?: string; // shown in the Generate UV dialog (mesh edit R32)
+  textureSizePx?: TextureSize; // the project's texture size, preselected in the Generate UV dialog (projects R18)
+  onUpscaleChange?: (choice: UpscaleChoice) => void; // the app takes the choice (upscale R4); without it the panel keeps it itself
   store?: StoreApi<GenerateState>;
   logStore?: StoreApi<RunLogState>;
   readImageFile?: (file: File) => Promise<ReferenceImage>;
@@ -62,7 +69,7 @@ const carriesFiles = (event: React.DragEvent): boolean => Array.from(event.dataT
 
 // R1, R23: the Generate panel: a Generate tab (prompt, references, channel, model, resolution, quality, Generate) and a Debug tab (the run log).
 // The handlers run the flows (G9, G10); this panel only shows state and reports clicks. Both tabs stay mounted so a visit to the other loses nothing.
-export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, onRetry, onPreviewAtlas, onSetUpCustom, setupLocked = false, onKeepWithout, uvNotice, store = generateStore, logStore = runLogStore, readImageFile: readFile = readImageFile, today = new Date().toISOString().slice(0, 10) }: GeneratePanelProps): React.JSX.Element {
+export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, onRetry, onPreviewAtlas, onSetUpCustom, setupLocked = false, onKeepWithout, uvNotice, textureSizePx, onUpscaleChange, store = generateStore, logStore = runLogStore, readImageFile: readFile = readImageFile, today = new Date().toISOString().slice(0, 10) }: GeneratePanelProps): React.JSX.Element {
   const state = useStore(store);
   const records = useStore(logStore, (log) => log.records);
   const activeId = useStore(logStore, (log) => log.activeId);
@@ -139,19 +146,22 @@ export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, o
     else store.getState().setNotice(outcome.error);
   };
 
+  // Upscale R1: only an albedo bake upscales; the choice stands in standard and in Custom mode.
+  const upscaleSelect = state.channel === 'albedo' ? <UpscaleSelect value={state.upscale} disabled={state.status === 'running'} onChange={onUpscaleChange ?? state.setUpscale} /> : null;
+
   return (
     <section className="generate-panel" aria-label="Generate">
       <div className="generate-panel__locked" inert={setupLocked}>
         <Tabs
           label="Generate panel"
-          tabs={[{ value: 'generate', label: 'Generate' }, { value: 'debug', label: 'Debug', icon: 'bug', iconOnly: true }]}
+          tabs={[{ value: 'generate', label: 'Generate' }, { value: 'debug', label: 'Debug', icon: 'bug', iconOnly: true, tutorial: 'generate-debug' }]}
           value={tab}
           onChange={setTab}
         />
       </div>
       <div className="generate-panel__page" role="tabpanel" aria-label="Generate fields" hidden={tab !== 'generate'}>
         <div className="generate-panel__locked" inert={setupLocked}>
-          {fields.prompt && <label className="generate-panel__field">
+          {fields.prompt && <label className="generate-panel__field" data-tutorial="generate-prompt">
             {fields.masks
               ? <Tooltip heading="Describe the materials" text="Added to the request that asks a model to list the materials of the object, for example which parts are metal or wood."><span className="generate-panel__label">Describe the materials (optional)</span></Tooltip>
               : <Tooltip heading="Prompt" text="Describes the texture the image model should paint."><span className="generate-panel__label">Prompt</span></Tooltip>}
@@ -187,13 +197,16 @@ export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, o
             />
           )}
           <ChannelToggle value={state.channel} availability={channelAvailability} onChange={state.setChannel} disabled={state.status === 'running'} />
-          {(state.mode === 'standard' || state.channel === 'normal') && (
-            <>
+          {(state.mode === 'standard' || !CHANNEL_PROFILES[state.channel].followsMode) ? (
+            <div className="generate-panel__model" data-tutorial="generate-model">
               <ModelSelect catalog={state.catalog} hasKey={state.hasKey} provider={state.provider} modelId={state.modelId} today={today} onSelect={state.selectModel} />
-              <ResolutionSelect options={options.resolutions} experimental={model?.experimentalResolutions ?? []} value={state.resolutionKey} onChange={state.setResolution} />
+              <div className="generate-panel__pair">
+                <ResolutionSelect options={options.resolutions} experimental={model?.experimentalResolutions ?? []} value={state.resolutionKey} onChange={state.setResolution} />
+                {upscaleSelect}
+              </div>
               <QualitySelect levels={options.qualityLevels} value={state.quality} onChange={state.setQuality} />
-            </>
-          )}
+            </div>
+          ) : upscaleSelect}
           {fields.detail && <DetailSlider value={state.normalDetail} onChange={state.setNormalDetail} />}
         </div>
         {fields.atlas && <AdditionalSettings
@@ -213,7 +226,7 @@ export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, o
           onReplaceCurrentMasksChange={state.setReplaceCurrentMasks}
         />}
         <div className="generate-panel__locked" inert={setupLocked}>
-          {state.step !== null && state.status !== 'idle' && <ProgressSteps step={state.step} fraction={state.fraction} failed={state.status === 'failed'} imageCount={state.mode === 'custom' && state.customPlan !== null ? (fields.masks ? state.customPlan.sheets.length : countImages(state.customPlan)) : 1} {...(viewLog === undefined ? {} : { onViewLog: viewLog })} normal={state.channel === 'normal'} masks={fields.masks} />}
+          {state.step !== null && state.status !== 'idle' && <ProgressSteps step={state.step} fraction={state.fraction} failed={state.status === 'failed'} imageCount={state.mode === 'custom' && state.customPlan !== null ? (fields.masks ? state.customPlan.sheets.length : countImages(state.customPlan)) : 1} {...(viewLog === undefined ? {} : { onViewLog: viewLog })} channel={state.channel} />}
           {state.status === 'failed' && state.error !== null && state.error.category !== 'aborted' && <RunErrorBlock error={state.error} onRetry={onRetry} failedSheets={state.failedSheets} firstImageRequired={!fields.masks} {...(onKeepWithout === undefined ? {} : { onKeepWithout })} />}
           {state.notice !== null && <p className="generate-panel__notice" role="status">{state.notice}</p>}
           <UnwrapStatusBlock unwrap={state.unwrap} onDismissError={state.clearUnwrap} />
@@ -235,6 +248,8 @@ export function GeneratePanel({ projectId, onGenerate, onGenerateUv, onCancel, o
       {previewPng !== null && <AtlasPreviewViewer png={previewPng} onClose={() => setPreviewPng(null)} />}
       <UvOptionsDialog
         open={uvDialogOpen}
+        maxTextureSize={state.maxTextureSize}
+        {...(textureSizePx === undefined ? {} : { textureSizePx })}
         {...(uvNotice === undefined ? {} : { notice: uvNotice })}
         onCancel={() => setUvDialogOpen(false)}
         onConfirm={(uvOptions) => {

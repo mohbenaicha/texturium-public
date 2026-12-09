@@ -5,14 +5,14 @@ import type { ProjectRecord } from '../../projects/records/projectRecords';
 import type { Viewport } from '../../viewport';
 import { findSourceAlbedo, toPictureTargets } from '../generate/findSourceAlbedo';
 import { makeMapBitmap } from './greyPng';
-import { createMasksController, type MasksController, type MasksControllerState } from './MasksController';
+import { createMasksController, type MasksController, type MasksControllerPorts, type MasksControllerState } from './MasksController';
 import { createMasksPorts } from './createMasksPorts';
 import { createLiveMapPresenter } from './liveMapPresenter';
 import { DEFAULT_APP_SETTINGS } from '../../projects/records/appSettingsRecord';
 import type { OwnedMaps } from './ownedPictureWriter';
 
 interface Options {
-  store: ProjectStore;
+  store: MasksControllerPorts['store'] & Pick<ProjectStore, 'loadAppSettings' | 'saveAppSettings'>; // the app settings hold the overlay opacity
   projectId: string;
   viewport: Viewport | null;
   project: ProjectRecord | null; // the shown project; null while none is shown

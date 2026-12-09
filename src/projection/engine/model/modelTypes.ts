@@ -4,7 +4,7 @@ import type { BufferGeometry, Vector3 } from 'three';
 type UvSource ='file' | 'generated' | 'none';
 
 export interface UnwrapOptions {
-  resolution: 1024 | 2048 | 4096;
+  resolution: 512 | 1024 | 2048 | 4096 | 8192;
   paddingTexels: number;
 }
 

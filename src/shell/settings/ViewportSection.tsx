@@ -24,7 +24,7 @@ interface ViewportSectionProps {
 export function ViewportSection({ store, renderControls, saveDelayMs, onResetExtra }: ViewportSectionProps): React.JSX.Element {
   const { settings, loaded, change } = useViewportSettings(store, null, saveDelayMs === undefined ? {} : { saveDelayMs });
   return (
-    <SettingsPage title="Viewport" description="These are the defaults every project starts with. They apply when you next open a project.">
+    <SettingsPage tutorial="settings-viewport" title="Viewport"description="These are the defaults every project starts with. They apply when you next open a project.">
       {loaded && renderControls({ settings, onChange: change })}
       <SettingsGroup
         title="Defaults"

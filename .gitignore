@@ -43,3 +43,11 @@ coverage/
 /*.zip
 /*.jpg
 /*.png
+
+# One-off checks, experiments and proofs
+/.head-check/
+/specs/
+/tests/proof/
+/tests/gpu/proof/
+/tests/ui/poc/
+/tests/perf/bakeCandidate*.ts

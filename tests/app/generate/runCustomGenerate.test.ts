@@ -31,8 +31,28 @@ describe('runCustomGenerate: the run', () => {
     await runCustomGenerate(inputs(plan(), { atlasRender: 'wireframe' }), deps);
     const sheets = calls.captures.filter((capture) => capture.label !== OVERVIEW);
     expect(sheets.map((capture) => [capture.imageIndex, capture.label])).toEqual([[0, LEAD], [1, SECOND], [2, THIRD], [3, AUX]]);
-    expect(sheets.every((capture) => capture.options?.wireframe === true && capture.options.tileBorder === true)).toBe(true);
+    expect(sheets.every((capture) => capture.options?.style?.kind === 'wireframe' &&capture.options.tileBorder === true)).toBe(true);
     expect(calls.captured).toEqual([0, 1, 2, 3]);
+  });
+
+  it('custom-cameras R20 a plan with user cameras has its cameras chosen as the core views, with or without an aux sheet; another plan passes none', async () => {
+    const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+    for (const user of [planOf([[0]]), planOf([[0]], null)]) {
+      const run = makeRun();
+      await runCustomGenerate(run.inputs({ ...user, userCameras: [camera] }), run.deps);
+      expect(run.calls.chooseOptions[0]).toMatchObject({ coreViews: [camera], enabledCores: [0] });
+    }
+    const canonical = makeRun();
+    await runCustomGenerate(canonical.inputs(plan()), canonical.deps);
+    expect(canonical.calls.chooseOptions[0]).not.toHaveProperty('coreViews');
+  });
+
+  it('custom-cameras R21 a failed sheet of a plan with user cameras is named by them', async () => {
+    const camera = { azimuthDeg: 45, elevationDeg: 0, halfInRadii: 1, rightInRadii: 0, upInRadii: 0 };
+    const run = makeRun({ failGenerationOf: ['core:core-0'] });
+    const outcome = await runCustomGenerate(run.inputs({ ...planOf([[0]], null), userCameras: [camera] }), run.deps);
+    expect(outcome).toMatchObject({ ok: false });
+    if (!outcome.ok) expect(outcome.error.message).toMatch(/^Image 1 \(Camera 1\): /);
   });
 
   it('custom R15 the enhancer runs once, on one overview image of the assigned perspectives', async () => {
@@ -95,12 +115,12 @@ describe('runCustomGenerate: the run', () => {
     expect(generating.every((fraction) => fraction * 4 === Math.round(fraction * 4))).toBe(true); // always a whole number of the four sheets
   });
 
-  it('custom R17 each returned image is checked against its own sheet', async () => {
+  it('custom R17 each returned image is decoded once, one call per sheet (no aspect is passed)', async () => {
     const { deps, inputs } = makeRun();
     await runCustomGenerate(inputs(plan()), deps);
-    const aspects = (deps.engine.validateReturned as unknown as { mock: { calls: [Blob, { aspect: number }][] } }).mock.calls.map((call) => call[1].aspect);
-    expect(aspects).toHaveLength(4);
-    expect(aspects.every((aspect) => aspect > 0)).toBe(true);
+    const calls = (deps.engine.validateReturned as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    expect(calls).toHaveLength(4);
+    expect(calls.every((call) => call.length === 1)).toBe(true);
   });
 
   it('custom R20 files first, then the record, then the session; the set holds every image and the unassigned camera is off', async () => {

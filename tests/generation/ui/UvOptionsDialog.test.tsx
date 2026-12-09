@@ -33,16 +33,16 @@ describe('UvOptionsDialog (R15)', () => {
 
   it('R15 opens with the engine defaults: 2K and 3 texels', () => {
     const { onConfirm } = setup();
-    expect(screen.getByRole('combobox', { name: 'Atlas resolution' }).textContent).toMatch(/2K/);
+    expect(screen.getByRole('combobox', { name: 'Texture size' }).textContent).toMatch(/2K/);
     expect(padding().value).toBe('3');
     fireEvent.click(confirm());
     expect(onConfirm).toHaveBeenCalledWith({ resolution: 2048, paddingTexels: 3 });
   });
 
-  it('R15 offers 1K, 2K and 4K and passes the chosen size as pixels', () => {
+  it('R15 offers 512 up to the device maximum and passes the chosen size as pixels', () => {
     const { onConfirm } = setup();
-    fireEvent.click(screen.getByRole('combobox', { name: 'Atlas resolution' }));
-    expect(screen.getAllByRole('option').map((option) => option.textContent?.split(' ')[0])).toEqual(['1K', '2K', '4K']);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Texture size' }));
+    expect(screen.getAllByRole('option').map((option) => option.textContent?.split(' ')[0])).toEqual(['512', '1K', '2K', '4K']);
     fireEvent.click(screen.getByRole('option', { name: /^4K/ }));
     fireEvent.click(confirm());
     expect(onConfirm).toHaveBeenCalledWith({ resolution: 4096, paddingTexels: 3 });

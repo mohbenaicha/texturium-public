@@ -147,3 +147,29 @@ describe('importModelFlow', () => {
     expect(seen[0]).not.toBe(seen[1]);
   });
 });
+
+describe('importModelFlow texture size (projects R18)', () => {
+  it('projects R18 asks for the size after the model is read and stores the answer', async () => {
+    const { store, created, createProject } = fakeStore();
+    const chooseTextureSize = vi.fn(async () => {
+      expect(createProject).not.toHaveBeenCalled();
+      return 4096 as const;
+    });
+    await importModelFlow(fileOf('a.glb', buildGlb([QUAD])), depsWith(store, { chooseTextureSize }));
+    expect(created[0]!.textureSizePx).toBe(4096);
+  });
+
+  it('projects R18 no answer creates nothing', async () => {
+    const { store, createProject } = fakeStore();
+    const result = await importModelFlow(fileOf('a.glb', buildGlb([QUAD])), depsWith(store, { chooseTextureSize: async () => null }));
+    expect(result).toMatchObject({ ok: false, error: { code: 'cancelled' } });
+    expect(createProject).not.toHaveBeenCalled();
+  });
+
+  it('projects R18 a file that is not a model never asks', async () => {
+    const { store } = fakeStore();
+    const chooseTextureSize = vi.fn(async () => 2048 as const);
+    await importModelFlow(fileOf('bad.glb', new ArrayBuffer(8)), depsWith(store, { chooseTextureSize }));
+    expect(chooseTextureSize).not.toHaveBeenCalled();
+  });
+});

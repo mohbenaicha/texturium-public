@@ -48,3 +48,12 @@ describe('shared/materialgen-prep plan toolbar', () => {
     expect(screen.queryByLabelText('Name')).toBeNull();
   });
 });
+
+describe('custom-cameras plan toolbar', () => {
+  it('custom-cameras R15 with a reason, Save setup is off and gives it', () => {
+    render(<PlanToolbar presets={[]} activePreset="custom" chosenSetup={null} presetsEnabled={false} savedSetups={[]} syncSettings={false} namePlaceholder="Name it" saveBlockedReason="Nothing yet." onSyncSettingsChange={vi.fn()} onPreset={vi.fn()} onLoad={vi.fn()} onDelete={vi.fn()} onSave={vi.fn()} />);
+    const save = screen.getByRole('button', { name: 'Save setup' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(save.getAttribute('aria-description')).toBe('Nothing yet.');
+  });
+});

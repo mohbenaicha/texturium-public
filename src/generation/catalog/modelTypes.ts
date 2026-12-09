@@ -1,7 +1,7 @@
 import type { Provider } from '../../keys';
 import type { CanvasRule } from './canvasRules';
 
-export type ResolutionKey = '1K' | '2K' | '2.8K' | '4K';
+export type ResolutionKey = '1K' | '2K' | '2.8K' | '4K' | '8K';
 
 export interface ResolutionOption {
   key: ResolutionKey;

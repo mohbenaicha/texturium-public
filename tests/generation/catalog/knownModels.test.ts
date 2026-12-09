@@ -6,7 +6,7 @@ const ids = (provider: string): string[] => KNOWN_MODELS.filter((entry) => entry
 
 describe('knownModels', () => {
   it('R4 the shipped table is the verified table of providers.md 4.4 without the models past or at their shutdown', () => {
-    expect(ids('gemini')).toEqual(['gemini-3-pro-image', 'gemini-3.1-flash-image', 'gemini-3.1-flash-lite-image', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-nano-banana-2.1']);
+    expect(ids('gemini')).toEqual(['gemini-3-pro-image', 'gemini-3.1-flash-image', 'gemini-3.1-flash-lite-image', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-nano-banana-2.1', 'gemini-nano-banana-3']);
     expect(ids('openai')).toEqual(['gpt-5.6-luna', 'gpt-6-luna', 'gpt-image-2', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst']);
     expect(findKnownModel('openai', 'gpt-image-1')).toBeNull();
     expect(findKnownModel('gemini', 'gemini-2.5-flash-image')).toBeNull();
@@ -117,7 +117,25 @@ describe('knownModels', () => {
 
   it('R4 GPT Image 2 is marked deprecated (still listed, not selectable) and no other model is', () => {
     expect(findKnownModel('openai', 'gpt-image-2')?.deprecated).toBe(true);
-    expect(KNOWN_MODELS.filter((entry) => entry.deprecated === true).map((entry) => entry.id)).toEqual(['gpt-image-2']);
+    expect(KNOWN_MODELS.filter((entry) => entry.deprecated === true).map((entry) => entry.id).sort()).toEqual(['gemini-3.1-flash-image', 'gpt-image-2']);
+  });
+
+  it('R52 Nano Banana 3 is a Gemini image model with 1K, 2K, 4K and 8K, minimal as its default quality, and 14 reference images', () => {
+    const row = findKnownModel('gemini', 'gemini-nano-banana-3');
+    expect(row?.role).toBe('image');
+    expect(row?.resolutions.map((option) => option.key)).toEqual(['1K', '2K', '4K', '8K']);
+    expect(row?.defaultQuality).toBe('minimal');
+    expect(row?.qualityLevels).toEqual(['minimal', 'medium', 'high']);
+    expect(row?.maxReferenceImages).toBe(14);
+  });
+
+  it('R53 a Nano Banana 3 request can name 8K only through its own row; no other Gemini row lists it', () => {
+    const with8K = KNOWN_MODELS.filter((entry) => entry.provider === 'gemini' && entry.resolutions.some((option) => option.key === '8K')).map((entry) => entry.id);
+    expect(with8K).toEqual(['gemini-nano-banana-3']);
+  });
+
+  it('R57 Gemini 3.1 Flash Image is marked deprecated and stays listed', () => {
+    expect(findKnownModel('gemini', 'gemini-3.1-flash-image')?.deprecated).toBe(true);
   });
 
   it('R4 warnAboutStaleKnownModels prints one line naming the stale models and the day they were checked, and nothing when none is stale', () => {

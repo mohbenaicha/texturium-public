@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ProjectStore } from '../../../src/projects/ProjectStore';
 import type { PictureRecord } from '../../../src/projects/records/pictureRecords';
-import { blobBytes, bytes, createTestStore, sampleNewProject, sampleNewSet } from './storeFixtures';
+import { storeFailure } from '../../../src/projects/storeError';
+import { storeWithOwnedFiles, without } from './projectFileFixtures';
+import { blobBytes, bytes, createTestStore, refuseNextCommit, sampleNewProject, sampleNewSet } from './storeFixtures';
 
 async function storeWithSet() {
   const test = await createTestStore();
@@ -32,7 +34,7 @@ describe('a new project (textures R17, projects R9)', () => {
   it('textures R17 starts at the current schema version with no pictures and no slots, and stores the model file only', async () => {
     const { store, blobs } = await storeWithSet();
     const project = await projectOf(store);
-    expect(project).toMatchObject({ schemaVersion: 7, pictures: [], slots: [] });
+    expect(project).toMatchObject({ schemaVersion: 8, pictures: [], slots: [] });
     expect(await blobs.list('id-1')).toEqual(['model.glb']);
   });
 });
@@ -308,5 +310,107 @@ describe('a project made before pictures existed (textures R22)', () => {
     expect(await blobs.list('id-1')).toEqual([]);
     const listed = await store.listProjects();
     expect(listed.ok && listed.value).toEqual([]);
+  });
+});
+
+// P4-S0: what the sweep and a picture delete remove when a project holds every kind of file (the file knowledge P4-S1 gathers in one table).
+describe('the sweep over a project with every kind of file (textures R17, mask-mode R22, normal-reauthor R19)', () => {
+  const STRAYS = ['pictures/stray.png', 'masks/stray.png', 'normals/stray.png'];
+  const UNSWEPT = ['references/stray', 'reference-originals/stray', 'model-stray.glb', 'model-edit-stray.glb', 'sets/ghost/images/0', 'stray.bin'];
+
+  async function withStrays() {
+    const test = await storeWithOwnedFiles();
+    const listed = await test.files();
+    for (const key of [...STRAYS, ...UNSWEPT]) await test.store.writeBlob(test.projectId, key, bytes(9));
+    return { ...test, listed, all: await test.files() };
+  }
+
+  it('textures R17 mask-mode R22 normal-reauthor R19 exactly the strays under pictures/, masks/ and normals/ go; every listed file and every other folder stays', async () => {
+    const test = await withStrays();
+    expect(await test.store.sweepOrphanPictures(test.projectId)).toEqual({ ok: true, value: { deleted: 3 } });
+    expect(await test.files()).toEqual(without(test.all, ...STRAYS));
+    expect(await test.files()).toEqual(expect.arrayContaining(test.listed));
+  });
+
+  it('textures R17 a refused delete returns that error and no further file is removed', async () => {
+    const test = await withStrays();
+    test.blobs.failNextWrite('quota-exceeded');
+    const result = await test.store.sweepOrphanPictures(test.projectId);
+    expect(!result.ok && result.error.code).toBe('quota-exceeded');
+    expect(await test.files()).toEqual(test.all);
+  });
+
+  it('textures R17 files that cannot be listed give storage-unavailable and nothing is removed', async () => {
+    const test = await withStrays();
+    const list = test.blobs.list;
+    test.blobs.list = async () => Promise.reject(new Error('denied'));
+    const result = await test.store.sweepOrphanPictures(test.projectId);
+    test.blobs.list = list;
+    expect(!result.ok && result.error.code).toBe('storage-unavailable');
+    expect(await test.files()).toEqual(test.all);
+  });
+
+  it('textures R17 a project whose record is gone is not-found and its files are left alone', async () => {
+    const test = await withStrays();
+    await test.database.run(['projects'], 'readwrite', (tx) => tx.remove('projects', test.projectId));
+    const result = await test.store.sweepOrphanPictures(test.projectId);
+    expect(!result.ok && result.error.code).toBe('not-found');
+    expect(await test.files()).toEqual(test.all);
+  });
+});
+
+describe('what deleting a picture removes (textures R9, normal-reauthor R17)', () => {
+  it('normal-reauthor R17 only its picture file and its base go, picture file first; the other recipe, the masks, references, models and set images stay', async () => {
+    const test = await storeWithOwnedFiles();
+    const before = await test.files();
+    const remove = vi.spyOn(test.blobs, 'delete');
+    expect(await test.store.deletePictures(test.projectId, [test.first.id])).toEqual({ ok: true, value: { deleted: 1 } });
+    expect(remove.mock.calls.map(([, key]) => key)).toEqual([test.first.blobKey, test.firstBaseKey]);
+    expect(await test.files()).toEqual(without(before, test.first.blobKey, test.firstBaseKey));
+    const record = await test.record();
+    expect(record.normalRecipes?.map((recipe) => recipe.pictureId)).toEqual([test.second.id]);
+    expect(record.slots).toEqual([]);
+  });
+
+  it('mask-mode R14 deleting a picture the masks own keeps the masks record and its labels file', async () => {
+    const test = await storeWithOwnedFiles();
+    const before = await test.files();
+    expect((await test.store.deletePictures(test.projectId, [test.owned.id])).ok).toBe(true);
+    expect((await test.record()).masks?.labelsBlobKey).toBe(test.labelsKey);
+    expect(await test.files()).toEqual(without(before, test.owned.blobKey));
+  });
+
+  it('textures R11 normal-reauthor R17 a picture file that will not go stops the run before its base and before the next picture', async () => {
+    const test = await storeWithOwnedFiles();
+    const before = await test.files();
+    const progress = vi.fn();
+    test.blobs.failNextWrite('storage-unavailable');
+    const result = await test.store.deletePictures(test.projectId, [test.first.id, test.second.id], progress);
+    expect(result).toMatchObject({ ok: false, error: { code: 'storage-unavailable' }, deleted: 1 });
+    expect(progress).not.toHaveBeenCalled();
+    expect(await test.files()).toEqual(before);
+    const record = await test.record();
+    expect(record.pictures.map((picture) => picture.id)).toEqual([test.second.id, test.owned.id]);
+    expect(record.normalRecipes?.map((recipe) => recipe.pictureId)).toEqual([test.second.id]);
+  });
+
+  it('normal-reauthor R17 a base file that will not go is reported with the picture counted as deleted', async () => {
+    const test = await storeWithOwnedFiles();
+    const remove = test.blobs.delete.bind(test.blobs);
+    test.blobs.delete = async (projectId, key) => (key === test.firstBaseKey ? storeFailure('storage-unavailable', 'no') : remove(projectId, key));
+    const result = await test.store.deletePictures(test.projectId, [test.first.id, test.second.id]);
+    expect(result).toMatchObject({ ok: false, error: { code: 'storage-unavailable' }, deleted: 1 });
+    expect(await test.files()).toContain(test.secondBaseKey);
+  });
+
+  it('textures R9 a refused record write removes no file of that picture and keeps the count of the ones before it', async () => {
+    const test = await storeWithOwnedFiles();
+    const before = await test.files();
+    const result = await test.store.deletePictures(test.projectId, [test.first.id, test.second.id], () => refuseNextCommit(test.database));
+    expect(result).toMatchObject({ ok: false, error: { code: 'quota-exceeded' }, deleted: 1 });
+    expect(await test.files()).toEqual(without(before, test.first.blobKey, test.firstBaseKey));
+    const record = await test.record();
+    expect(record.pictures.map((picture) => picture.id)).toEqual([test.second.id, test.owned.id]);
+    expect(record.normalRecipes?.map((recipe) => recipe.pictureId)).toEqual([test.second.id]);
   });
 });

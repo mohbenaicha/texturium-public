@@ -1,5 +1,5 @@
 import { Checkbox } from '@shared/ui-kit';
-import { findCatalogModel } from '@shared/generation';
+import { SettingsPopover, describeCardSettings, findCatalogModel } from '@shared/generation';
 import type { CardReport, GenerationPanel, SheetSettings } from '@mat/generation';
 import { CardSettingsFields } from '../generate/CardSettingsFields';
 import { layoutForCard, LayoutCaption, LayoutPreview } from './LayoutPreview';
@@ -27,7 +27,9 @@ export function DecompositionCard({ generation, card, canInclude, onIncludedChan
             <LayoutPreview choice={choice} tileNames={['']} />
           </div>
           <LayoutCaption choice={choice} mapCount={1} />
-          <CardSettingsFields name="Metal-Roughness" settings={settings} mapCount={1} catalog={generation.displayCatalog} hasKey={generation.models.hasKey} maxTextureSize={generation.maxTextureSize} disabled={false} onChange={onSettings} />
+          <SettingsPopover name="Metal-Roughness" summary={describeCardSettings(model?.displayName ?? settings.modelId, settings.resolutionKey, settings.quality)}>
+            <CardSettingsFields name="Metal-Roughness" settings={settings} mapCount={1} catalog={generation.displayCatalog} hasKey={generation.models.hasKey} maxTextureSize={generation.maxTextureSize} disabled={false} onChange={onSettings} />
+          </SettingsPopover>
           {card?.problem != null && <p className="model-card__problem" role="alert">{card.problem}</p>}
         </>
       )}

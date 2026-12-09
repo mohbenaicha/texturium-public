@@ -11,6 +11,32 @@ const atlas = { mimeType: 'image/png', base64: 'ATLAS' };
 const ref = { mimeType: 'image/jpeg', base64: 'REF1' };
 const base = { model: 'gemini-3.1-flash-image', prompt: 'weathered steel', resolutionKey: '2K' as const, quality: 'high' as string | null, images: [atlas, ref] };
 
+describe('Nano Banana 3 requests (R53, R55)', () => {
+  const nano = { ...base, model: 'gemini-nano-banana-3' };
+
+  it('R53 8K is sent as image_size 8K for Nano Banana 3', () => {
+    const result = buildGeminiImageBody({ ...nano, resolutionKey: '8K' });
+    expect(result.ok && result.value.response_format.image_size).toBe('8K');
+  });
+
+  it('R53 8K is refused as bad-request for another Gemini model', () => {
+    const result = buildGeminiImageBody({ ...base, resolutionKey: '8K' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.category).toBe('bad-request');
+  });
+
+  it('R55 a 1:8 canvas at 1K is sent as aspect_ratio 1:8 for Nano Banana 3', () => {
+    const result = buildGeminiImageBody({ ...nano, resolutionKey: '1K', canvas: { width: 352, height: 2816 } });
+    expect(result.ok && result.value.response_format.aspect_ratio).toBe('1:8');
+  });
+
+  it('R55 a 1:8 canvas is refused as bad-request for a model whose list does not hold it', () => {
+    const result = buildGeminiImageBody({ ...base, resolutionKey: '1K', canvas: { width: 352, height: 2816 } });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.category).toBe('bad-request');
+  });
+});
+
 describe('buildGeminiImageBody (R7)', () => {
   it('R7 puts the prompt first, then the atlas, then the references', () => {
     const result = buildGeminiImageBody(base);
@@ -35,7 +61,7 @@ describe('buildGeminiImageBody (R7)', () => {
     expect(ratioOf(2048, 1365)).toBe('3:2');
     expect(ratioOf(1365, 2048)).toBe('2:3');
     expect(ratioOf(2048, 2048)).toBe('1:1');
-    expect(ratioOf(2048, 878)).toBe('21:9');
+    expect(ratioOf(2048, 869)).toBe('21:9');
     expect(ratioOf(1152, 2048)).toBe('9:16');
   });
 

@@ -11,6 +11,7 @@ export const LINE_ICON_PATHS = {
   check: ['M5 12.5l4.5 4.5L19 7.5'],
   reset: ['M4 12a8 8 0 1 0 2.5-5.8', 'M4 4v5h5'],
   plus: ['M12 5v14', 'M5 12h14'],
+  unassign: ['M5 12h14'], // take a picture off its image (custom R54)
   'arrow-right': ['M5 12h14', 'M13 6l6 6-6 6'],
   download: ['M12 4v11', 'M7.5 11l4.5 4.5 4.5-4.5', 'M5 19.5h14'],
   apply: ['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z', 'M8 12.3l2.9 2.9 5.3-5.7'],

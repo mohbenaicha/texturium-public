@@ -1,13 +1,13 @@
-import type { CustomPlanRecord, EnhancerChoice, RunError, RunStep } from '../../generation';
+import { listPlanCameras, type CustomPlanRecord, type EnhancerChoice, type PlanCameraName, type RunError, type RunStep } from '../../generation';
 import { buildMaskDecomposition } from '../../generation/masks/maskPrompts';
 import { paletteFor, type Component } from '../../materialMasks';
-import { SHEET_LABELS } from '../../projection/engine';
+import { DEFAULT_SELECTION_OPTIONS, SHEET_LABELS } from '../../projection/engine';
 import type { captureLabelledSheet, FractionRect, ProjectionSession, SelectionResult } from '../../projection/engine';
 import type { ProjectStore } from '../../projects/ProjectStore';
 import type { AlbedoReaders, SourceMaterial } from './readAlbedoInForce';
 import type { SavedSetRecord } from '../../projects/records/savedSetRecord';
 import { logGenerateText } from '../logGenerateText';
-import { runErrorFromEngine, runErrorFromKey } from '../generateRunErrors';
+import { runErrorCancelled, runErrorFromEngine, runErrorFromKey } from '../generateRunErrors';
 import { buildMaskPlan } from './buildMaskSetRecord';
 import { captureJob, gatherMeasurements } from './captureCustomSheets';
 import { maskSnapshotOptions } from './captureMaskViews';
@@ -16,11 +16,11 @@ import type { CustomGenerateDeps, RunMeasurements, SheetJob, SheetProgress } fro
 import { generateOneSheet } from './generateOneSheet';
 import { keepCustomSet } from './keepCustomSet';
 import { planSheetJobs } from './planSheetJobs';
-import { describeMaterials, readSourceAlbedo } from './runMaskGenerate';
+import { describeMaterials } from './describeMaterials';
+import { readSourceAlbedo } from './readSourceAlbedo';
 import { runSheetsTogether } from './runSheetsTogether';
 import { startMaskMatching, type MaskMatching, type MaskMatchingDeps } from './startMaskMatching';
 
-const CANCELLED: RunError = { category: 'aborted', retryable: false, message: 'Cancelled.' };
 const MEASURE_SHARE = 0.2; // of the capture bar: choosing the cameras and measuring the silhouettes
 
 export interface MaskCustomInputs {
@@ -80,7 +80,7 @@ export async function runMaskCustomGenerate(given: MaskCustomInputs, deps: MaskC
   };
   const begin = (next: RunStep): RunError | null => {
     step = next;
-    if (deps.signal.aborted) return CANCELLED;
+    if (deps.signal.aborted) return runErrorCancelled();
     deps.report(next, 0);
     return null;
   };
@@ -104,7 +104,7 @@ export async function runMaskCustomGenerate(given: MaskCustomInputs, deps: MaskC
   if (checkpoint.components === undefined) {
     const refused = begin('describe');
     if (refused) return stop(refused);
-    const failed = await describeMaterials(inputs, deps, checkpoint.labelledSheet!, checkpoint);
+    const failed = await describeMaterials(inputs, deps, checkpoint.labelledSheet!, checkpoint, () => crypto.randomUUID());
     if (failed) return stop(failed.error);
     checkpoint.describedBy = inputs.describe;
   }
@@ -118,7 +118,7 @@ export async function runMaskCustomGenerate(given: MaskCustomInputs, deps: MaskC
   } else {
     const refused = begin('generate');
     if (refused) return stop(refused);
-    const failure = await generateSheets(jobs, components, checkpoint, deps);
+    const failure = await generateSheets(jobs, listPlanCameras(plan), components, checkpoint, deps);
     if (failure !== null) {
       step = failure.step;
       return stop(failure.error, failure.sheets);
@@ -161,11 +161,14 @@ async function captureViews(inputs: MaskCustomInputs, plan: CustomPlanRecord, al
       for (const [position, job] of pending.entries()) {
         const done = await captureJob(job, measurements, options, deps, hooks(1 - MEASURE_SHARE, MEASURE_SHARE + ((1 - MEASURE_SHARE) * position) / pending.length));
         if (!done.ok) return done;
-        if (deps.signal.aborted) return { ok: false, error: CANCELLED }; // nothing is written to the checkpoint or reported once Cancel was pressed
+        if (deps.signal.aborted) return { ok: false, error: runErrorCancelled() }; // nothing is written to the checkpoint or reported once Cancel was pressed
         (checkpoint.sheets[job.index] ??= {}).captured = done.value;
       }
       if (needsSheet) {
-        const cameras = measurements.selection.cameras.slice(0, SHEET_LABELS.length);
+        // custom-cameras R22: the describe model's sheet shows the canonical six, also when the plan has its own cameras.
+        const described = plan.userCameras ? deps.engine.chooseCameras(deps.renderer, deps.model, { ...DEFAULT_SELECTION_OPTIONS, stopRule: 'count', count: 0, maxAux: 0 }, { signal: deps.signal }) : { ok: true as const, value: measurements.selection };
+        if (!described.ok) return { ok: false, error: runErrorFromEngine(described.error) };
+        const cameras = described.value.cameras.slice(0, SHEET_LABELS.length);
         const sheet = await deps.engine.captureLabelledSheet(deps.renderer, deps.model, albedo, cameras, SHEET_LABELS, { maxSidePx: inputs.enhancerImageMaxPx }, { signal: deps.signal });
         if (!sheet.ok) return { ok: false, error: runErrorFromEngine(sheet.error) };
         checkpoint.labelledSheet = sheet.value;
@@ -180,14 +183,14 @@ async function captureViews(inputs: MaskCustomInputs, plan: CustomPlanRecord, al
 }
 
 // R21: every sheet without a validated image is asked at once with the decomposition prompt, its snapshot as image 1 and no reference.
-async function generateSheets(jobs: SheetJob[], components: ReadonlyArray<Component>, checkpoint: MaskCustomCheckpoint, deps: MaskCustomDeps): Promise<ReturnType<typeof collectSheetFailures>> {
+async function generateSheets(jobs: SheetJob[], names: readonly PlanCameraName[], components: ReadonlyArray<Component>, checkpoint: MaskCustomCheckpoint, deps: MaskCustomDeps): Promise<ReturnType<typeof collectSheetFailures>> {
   const prompt = buildMaskDecomposition(components);
   logGenerateText('[generate] mask decomposition prompt', prompt);
   const asked = jobs.filter((job) => checkpoint.sheets[job.index]!.image === undefined);
   const reportFinished = () => deps.report('generate', jobs.filter((job) => checkpoint.sheets[job.index]!.image !== undefined).length / jobs.length);
   reportFinished();
   const tasks = asked.map((job) => async () => {
-    const outcome = await generateOneSheet(job, checkpoint.sheets[job.index]!, { description: '', channel: 'albedo', atlasRender: 'grey', references: [], leadCameras: null, prompt }, deps);
+    const outcome = await generateOneSheet(job, checkpoint.sheets[job.index]!, { description: '', channel: 'albedo', atlasRender: 'grey', references: [], leadCameras: null, prompt, names }, deps);
     if (outcome.ok) reportFinished();
     return outcome;
   });

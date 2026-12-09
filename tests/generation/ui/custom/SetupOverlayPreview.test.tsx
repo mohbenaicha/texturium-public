@@ -33,8 +33,8 @@ describe('trimmed snapshots and the sheet preview (custom R3, R5)', () => {
     expect(image.style.top).toBe('-200%');
   });
 
-  it('custom R3 the thumbnails on a card are trimmed the same way', () => {
-    setupOverlay({ activePlan: planOf([[0]]), trims: [TALL, FULL, FULL, FULL, FULL, FULL] });
+  it('custom R3 R54 the pictures on a card with no canvas are trimmed the same way', () => {
+    setupOverlay({ activePlan: planOf([[0]]), trims: [TALL, FULL, FULL, FULL, FULL, FULL], previewsOf: () => [null] });
     const thumb = within(card('Image 1')).getByRole('list').querySelector('.setup-thumb') as HTMLElement;
     expect(Number(thumb.style.getPropertyValue('--trim-aspect'))).toBeCloseTo(0.5 / 0.8);
   });
@@ -62,10 +62,12 @@ describe('trimmed snapshots and the sheet preview (custom R3, R5)', () => {
     expect(tiles[1]!.querySelector('img')!.style.width).toBe('200%'); // the tall person's trim is 0.5 wide
   });
 
-  it('custom R5 a sheet with cameras but no canvas (the model offers no size) shows no preview, and the drop hint stays', () => {
+  it('custom R5 R54 a sheet with cameras but no canvas (the model offers no size) shows no preview, its views instead', () => {
     setupOverlay({ activePlan: planOf([[0]]), previewsOf: () => [null] });
     expect(within(card('Image 1')).queryByTestId('sheet-preview')).toBeNull();
-    expect(within(card('Image 1')).getByTestId('canvas-box').textContent).toContain('Drop a perspective here');
+    const drop = within(card('Image 1')).getByTestId('canvas-box');
+    expect(within(drop).getByRole('button', { name: 'Remove Front from image 1' })).toBeTruthy();
+    expect(drop.textContent).not.toContain('Drop a perspective here');
   });
 
   it('custom R5 the preview follows an edit: removing a perspective redraws the canvas', () => {

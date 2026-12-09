@@ -20,14 +20,15 @@ import {
 import { AllocationLedger } from '../../src/projection/engine/budget/allocationLedger';
 import { captureAtlas } from '../../src/projection/engine/capture/captureAtlas';
 import { chooseCameras } from '../../src/projection/engine/rig/chooseCameras';
-import { orthographicCameraFromRecord } from '../../src/projection/engine/rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../../src/projection/engine/rig/rigTypes';
+import { createViewCamera } from '../../src/projection/engine/rig/viewProjection';
 import { bakeTexture } from '../../src/projection/engine/reproject/bakeTexture';
 import { buildCoreResources, type CoreResources } from '../../src/projection/engine/reproject/buildCoreResources';
 import { createLayerUniforms } from '../../src/projection/engine/reproject/layerUniforms';
-import layerProjectionGlsl from '../../src/projection/engine/reproject/shaders/layerProjection.glsl?raw';
-import { createLiveBlendMaterial } from '../../src/projection/engine/reproject/liveBlendMaterial';
+import { LAYER_PROJECTION_GLSL } from '../../src/projection/engine/reproject/layerProjectionShader';
+import { createLiveBlendMaterial, setLayerValue } from '../../src/projection/engine/reproject/liveBlendMaterial';
 import { BRUSH_TILE_PX, createBrushMaps, listTilesInRect, type BrushMaps } from '../../src/projection/engine/weights/brushMaps';
+import { addToActiveLayers } from '../../src/projection/engine/weights/layerDrag';
 import { createDefaultLayerValues } from '../../src/projection/engine/weights/layerValues';
 import { computeStampRect, stampBrush, type BrushStamp } from '../../src/projection/engine/weights/stampBrush';
 import { UndoStack, type TileKey } from '../../src/projection/engine/weights/undoStack';
@@ -52,15 +53,15 @@ interface SphereSetup {
   dispose(): void;
 }
 
-// A unit sphere with the six core layers (each tile one solid colour) and empty brush maps.
-export async function prepareSphere(tileColour = [200, 60, 60], occluder = false): Promise<SphereSetup | { errorCode: string }> {
+// A unit sphere with the six core layers (each tile one solid colour: `tileColour` for all, or `perLayer` in layer order) and empty brush maps.
+export async function prepareSphere(tileColour = [200, 60, 60], occluder = false, perLayer?: number[][]): Promise<SphereSetup | { errorCode: string }> {
   const model = occluder ? createOccludedSphereModel() : createSphereModel();
   const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
   const chosen = chooseCameras(renderer, model, { stopRule: 'count', count: 0, maxAux: 30, extraCandidates: false });
   if (!chosen.ok) return { errorCode: chosen.error.code };
   const captured = await captureAtlas(renderer, model, chosen.value, 2048);
   if (!captured.ok) return { errorCode: captured.error.code };
-  const returned = await createSolidTileImage(2048, captured.value.cameras, captured.value.cameras.map(() => tileColour));
+  const returned = await createSolidTileImage(2048,captured.value.cameras, captured.value.cameras.map((_, layer) => perLayer?.[layer] ?? tileColour));
   const ledger = new AllocationLedger();
   const core = await buildCoreResources(renderer, model.geometry, captured.value.cameras, await imageSourceOfBlob(returned), [captured.value.atlas], ledger);
   if (!core.ok) return { errorCode: core.error.code };
@@ -81,7 +82,7 @@ export async function prepareSphere(tileColour = [200, 60, 60], occluder = false
 }
 
 function basisOf(record: RigCameraRecord): { pos: Vector3; right: Vector3; up: Vector3; fwd: Vector3; half: number } {
-  const camera = orthographicCameraFromRecord(record);
+  const camera = createViewCamera(record);
   const column = (i: number): Vector3 => new Vector3().setFromMatrixColumn(camera.matrixWorld, i).normalize();
   return { pos: camera.position.clone(), right: column(0), up: column(1), fwd: column(2).negate(), half: record.frustum.right };
 }
@@ -104,7 +105,7 @@ function readLayerTapers(renderer: WebGLRenderer, core: CoreResources, point: Po
     uniforms: { ...createLayerUniforms(core), uPoint: { value: normal } },
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `uniform vec3 uPoint;
-${layerProjectionGlsl}
+${LAYER_PROJECTION_GLSL}
 void main() {
   vec2 uv;
   float cosine;
@@ -323,6 +324,66 @@ export async function brushBlendFixture(): Promise<BrushBlendSummary> {
     brush.releaseScratch(); // the second stamp is a stroke of its own (R53)
     stampBrush(renderer, brush, core, { point: [0, 0, 1], radiusWorld: 0.5, hardness: 1, strength: 0.5, op: 'add' }, ALL_ACTIVE, NEUTRAL_VALUES);
     return { ok: true, before, erased, halfErased: centre() };
+  } finally {
+    target.dispose();
+    material.dispose();
+    aux.dispose();
+    setup.dispose();
+  }
+}
+
+export interface PaintedThenRemovedSummary {
+  ok: boolean;
+  errorCode?: string;
+  frontGain?: number; // the Front layer's brush gain at the point after the Add stroke
+  frontValue?: number; // the Front layer's value after the Layer-mode Remove drag
+  painted?: number[]; // pixel: Front painted, value neutral
+  removedUnpainted?: number[]; // pixel: Front removed, no paint
+  paintedThenRemoved?: number[]; // pixel: Front painted, then removed
+}
+
+// R42, R52: a point that Front and Right both see (45 degrees), red Front, blue Right, green aux. Front is painted to the top with a
+// Brush Add stroke and then taken to value 0 with a full Layer-mode Remove drag.
+export async function paintedThenRemovedFixture(): Promise<PaintedThenRemovedSummary> {
+  const red = [220, 40, 40];
+  const setup = await prepareSphere(red, false, [red, [40, 40, 220], red, red, red, red]);
+  if ('errorCode' in setup) return { ok: false, errorCode: setup.errorCode };
+  const { renderer, geometry, core, brush } = setup;
+  const frontOnly = [true, false, false, false, false, false];
+  const point: Point = [Math.SQRT1_2, 0, Math.SQRT1_2];
+  const aux = createConstantAuxTexture([40, 220, 40]);
+  const material = createLiveBlendMaterial(core, aux, { brush });
+  material.uniforms.uUnlit!.value = 1;
+  const camera = new OrthographicCamera(-1.2, 1.2, 1.2, -1.2, 0.1, 10);
+  camera.position.set(point[0] * 5, 0, point[2] * 5);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  const scene = new Scene();
+  scene.add(new Mesh(geometry, material));
+  const target = new WebGLRenderTarget(33, 33, { colorSpace: SRGBColorSpace, depthBuffer: true, generateMipmaps: false });
+  const centre = (): number[] => {
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear();
+    renderer.render(scene, camera);
+    const pixels = new Uint8Array(33 * 33 * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, 33, 33, pixels);
+    renderer.setRenderTarget(null);
+    const i = (16 * 33 + 16) * 4;
+    return [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!];
+  };
+  try {
+    const neutral = createDefaultLayerValues();
+    const removed = addToActiveLayers(neutral, frontOnly, -1);
+    const frontValue = removed.v[0]!;
+    setLayerValue(material, 0, frontValue);
+    const removedUnpainted = centre();
+    setLayerValue(material, 0, neutral.v[0]!);
+    stampBrush(renderer, brush, core, { point, radiusWorld: 0.4, hardness: 1, strength: 1, op: 'add' }, frontOnly, neutral.v);
+    brush.releaseScratch();
+    const painted = centre();
+    setLayerValue(material, 0, frontValue);
+    return { ok: true, frontGain: readGain(brush, core.cameras[0]!, 0, point), frontValue, removedUnpainted, painted, paintedThenRemoved: centre() };
   } finally {
     target.dispose();
     material.dispose();

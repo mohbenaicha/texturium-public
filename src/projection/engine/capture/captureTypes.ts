@@ -44,17 +44,20 @@ export const SNAPSHOT_BACKGROUND = 0x303030;
 // mask-generation R4: the background of a mask run's atlas, far from black and white (the palette's two greys); mask-mode R10 classes pixels near it as "none".
 export const MASK_ATLAS_BACKGROUND = 0x808080;
 
-// R10: what a caller may change in the snapshots. `wireframe` draws the model's triangle edges over the grey render and is ignored with a `look`;
-// `depth` makes every tile a depth map (white near, black far, scaled to the model's range in that view) and is ignored with a `look`;
-// `tileBorder` draws a white border around every tile, whatever the render.
+// R10: what the tiles show. One render has exactly one style: `grey` (untextured, lit), `wireframe` (grey with the triangle edges), `depth` (white near,
+// black far, scaled to the model's range in that view), `depth-wireframe`, `outlines` (grey with silhouette and crease lines), `albedo` (mask-generation
+// R4: the model drawn unlit with this image through its UVs) or `look` (the caller's own scene).
+export type SnapshotStyle =
+  | { kind: 'grey' | 'wireframe' | 'depth' | 'depth-wireframe' | 'outlines' }
+  | { kind: 'albedo'; image: ImageBitmap }
+  | { kind: 'look'; look: SnapshotLook };
+
+// R10: what a caller may change in the snapshots: the style, and what decorates any style. `tileBorder` draws a white border around every tile.
 // `viewMarks` (off by default) paints the orientation marks of snapshot-orientation on the core views; a `look` must then leave the background empty.
 export interface SnapshotOptions {
+  style?: SnapshotStyle; // grey when omitted
   viewMarks?: boolean;
-  albedo?: ImageBitmap; // mask-generation R4: every tile is the model drawn unlit with this picture through its UVs (flat colour, no light); ignored with a `look`
   background?: number; // the colour the tiles are drawn on (0xRRGGBB); SNAPSHOT_BACKGROUND when omitted
-  look?: SnapshotLook;
-  wireframe?: boolean;
-  depth?: boolean;
   tileBorder?: boolean;
 }
 

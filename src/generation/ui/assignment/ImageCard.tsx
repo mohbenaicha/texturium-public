@@ -1,5 +1,6 @@
 import { Button, Icon, IconButton, Tooltip } from '../../../ui-kit';
-import type { AssignmentCardView, AssignmentItem } from './assignmentTypes';
+import type { AssignmentCardView, AssignmentItem, ViewFrame } from './assignmentTypes';
+import { ViewTile } from './ViewTile';
 
 interface ImageCardProps {
   number: number; // 1-based place in the run: the first card is the lead
@@ -23,9 +24,20 @@ interface ImageCardProps {
   onDrop: (event: React.DragEvent) => void;
 }
 
-/** Custom R5: one image of the run: its items above a full-width drop area (the host's preview), and the host's model, resolution and quality. */
+/** Custom R5, R54: one image of the run: a full-width drop area (the host's preview, each picture with its marks) and the host's settings line. */
 export function ImageCard({ number, card, items, emptyDrop, pickedItem, isTarget, isFirst, isLast, canRemove, reorderable, onRemove, onMove, onRemoveItem, onAddPicked, onDragStart, onItemDragStart, onDragEnter, onDragLeave, onDrop }: ImageCardProps): React.JSX.Element {
   const assigned = card.itemIds.map((id) => items.find((item) => item.id === id)).filter((item): item is AssignmentItem => item !== undefined);
+  const frame: ViewFrame = (id, picture, options) => {
+    const item = assigned.find((each) => each.id === id);
+    if (item === undefined) return picture;
+    return (
+      <ViewTile key={id} item={item} imageNumber={number} caption={options?.caption ?? true} onRemove={() => onRemoveItem(id)} onDragStart={(event) => onItemDragStart(id, event)}>
+        {picture}
+      </ViewTile>
+    );
+  };
+  // R54: items with no preview to sit in are shown as their own pictures.
+  const loose = card.preview === null && assigned.length > 0;
   return (
     <section className="setup-card" role="group" aria-label={`Image ${number}`} data-target={isTarget ? 'true' : 'false'} onDragEnter={onDragEnter} onDragOver={(event) => event.preventDefault()} onDragLeave={onDragLeave} onDrop={onDrop}>
       <header className="setup-card__header">
@@ -47,24 +59,21 @@ export function ImageCard({ number, card, items, emptyDrop, pickedItem, isTarget
         </span>
       </header>
       <div className="setup-card__assign">
-        <ul className="setup-card__cameras">
-          {assigned.map((item) => (
-            <li key={item.id} className="setup-card__camera" draggable onDragStart={(event) => onItemDragStart(item.id, event)}>
-              {item.thumb}
-              <Tooltip heading={item.name} text=""><span className="setup-card__camera-name">{item.name}</span></Tooltip>
-              {item.pinned !== true && <IconButton label={`Remove ${item.name} from image ${number}`} icon={<Icon name="close" size={10} />} compact onClick={() => onRemoveItem(item.id)} />}
-            </li>
-          ))}
-        </ul>
         {card.preview !== undefined && (
           <div className="setup-drop" data-testid="canvas-box">
-            {card.preview === null ? (
+            {loose ? (
+              <ul className="setup-drop__items">
+                {assigned.map((item) => (
+                  <li key={item.id}>{frame(item.id, item.thumb)}</li>
+                ))}
+              </ul>
+            ) : typeof card.preview === 'function' ? (
+              card.preview(frame)
+            ) : (
               <span className="setup-drop__empty">
                 <Icon name="plus" size={16} />
                 {emptyDrop}
               </span>
-            ) : (
-              card.preview
             )}
           </div>
         )}

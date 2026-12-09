@@ -37,7 +37,7 @@ export interface MaskLogComponent {
 export interface NormalRunSettings {
   detail: 1 | 2 | 3 | 4;
   quality: string | null;
-  made?: Blob | null; // the normal map the run built from the height map, at most 1024 px; the row's `atlas` is the upright sheet sent and `imagePreview` the height map returned
+  made?: Blob | null; // the normal map the run built from the height map, at most 1024 px; the row's `atlas` is the layout sheet sent and `imagePreview` the height map returned
 }
 
 // Custom R27: one image of a custom run: what was sent for it and what came back, captioned by its camera names.

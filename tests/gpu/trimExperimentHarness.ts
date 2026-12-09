@@ -9,6 +9,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  type OrthographicCamera,
   RGBAFormat,
   Scene,
   ShaderMaterial,
@@ -22,8 +23,8 @@ import { chooseCameras, ensureUvs, loadModel } from '../../src/projection/engine
 import { captureAtlas } from '../../src/projection/engine/capture/captureAtlas';
 import { createSession } from '../../src/projection/engine/session/createSession';
 import { computeFaceAreasAndNormals } from '../../src/projection/engine/rig/computeFaceCoverage';
-import { orthographicCameraFromRecord } from '../../src/projection/engine/rig/orthographicCameraFromRecord';
 import type { RigCameraRecord } from '../../src/projection/engine/rig/rigTypes';
+import { createViewCamera } from '../../src/projection/engine/rig/viewProjection';
 import type { ProjectionSetRecord } from '../../src/projection/engine/session/sessionTypes';
 import { createDefaultLayerValues } from '../../src/projection/engine/weights/layerValues';
 
@@ -61,7 +62,7 @@ export function renderView(
   bake?: { pixels: Uint8Array; sizePx: number },
   period = 0.016,
 ): Uint8Array {
-  const camera = orthographicCameraFromRecord(record);
+  const camera = createViewCamera(record) as OrthographicCamera; // the experiment chooses orthographic records
   const { left, right, top, bottom } = record.frustum;
   const width = right - left;
   const height = top - bottom;

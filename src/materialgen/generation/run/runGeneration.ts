@@ -1,7 +1,7 @@
 import type { GeneratedImage, ProviderError, Result } from '@shared/generation';
 import type { PixelImage } from '@mat/maps';
 import type { ColorModeName } from '../prompts/buildMapPrompt';
-import { checkReturnedSize, splitReturnedImage } from '../split/splitReturnedImage';
+import { splitReturnedImage } from '../split/splitReturnedImage';
 import { buildImageCall, type ImageCall } from './buildImageCall';
 import { describeLayout, mapDisplayName, mapKindOf } from './buildJobs';
 import { describeRunOutcome } from './describeRunOutcome';
@@ -155,12 +155,6 @@ export async function runGeneration(input: RunInput): Promise<RunReport> {
   }
 
   async function acceptDecomposition(job: ImageJob, blob: Blob, pixels: PixelImage, finish: (status: ImageAttempt['status'], error?: string | null) => void): Promise<'done' | 'failed' | 'cancelled'> {
-    const sizeProblem = checkReturnedSize(job.label, job.layout, pixels.width, pixels.height);
-    if (sizeProblem !== null) {
-      finish('failed', sizeProblem);
-      fail(job, sizeProblem, 'validation', true);
-      return 'failed';
-    }
     const accepted = await raceAbort(ports.acceptDecomposition(blob, pixels, checkpoint.describe!, signal), signal);
     if (accepted === ABORTED || signal.aborted) return 'cancelled';
     if (!accepted.ok) {

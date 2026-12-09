@@ -1,0 +1,3 @@
+# Paths dropped from every commit of the texturium mirror, after the includes (specs/app/mirror R2). One path or folder per line.
+# The test models: kept out of the public repo, as in the pbrtopia mirror. The HDRIs under public/ stay in.
+tests/fixtures/models

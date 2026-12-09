@@ -1,5 +1,6 @@
 import { TopBar } from '../shell';
 import { Icon, IconButton } from '../ui-kit';
+import { TutorialButton } from './tutorial/TutorialButtons';
 
 interface ProjectTopBarProps {
   projectName: string | null;
@@ -21,14 +22,17 @@ export function ProjectTopBar({ onDownloadModel, downloadingModel, downloadModel
       {...bar}
       fallbackTitle="Texturium"
       extraActions={
-        <IconButton
-          label="Download model"
-          icon={<Icon name="model-download" />}
-          loading={downloadingModel}
-          disabled={downloadModelDisabledReason !== null}
-          {...(downloadModelDisabledReason === null ? {} : { disabledReason: downloadModelDisabledReason })}
-          onClick={onDownloadModel}
-        />
+        <>
+          <IconButton
+            label="Download model"
+            icon={<Icon name="model-download" />}
+            loading={downloadingModel}
+            disabled={downloadModelDisabledReason !== null}
+            {...(downloadModelDisabledReason === null ? {} : { disabledReason: downloadModelDisabledReason })}
+            onClick={onDownloadModel}
+          />
+          <TutorialButton disabledReason={bar.settingsDisabledReason} />
+        </>
       }
     />
   );

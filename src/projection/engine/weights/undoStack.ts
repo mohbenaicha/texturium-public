@@ -1,6 +1,8 @@
 import type { LayerValues } from './layerValues';
 
 export const MAX_UNDO_ENTRIES = 50;
+export const MAX_UNDO_BYTES = 512 * 1024 * 1024; // engine R67
+const TILE_CHANGE_BYTES = 2 * 64 * 64 * 2; // before and after, 64 x 64 half floats each
 
 // One 64x64 tile of one layer's brush map (data-model: BrushTileRecord).
 export interface TileKey {
@@ -16,6 +18,14 @@ export interface TileStorage {
   // The tile as of the last write or commit, when the storage keeps a copy that is cheaper than readTile (the GPU stalls on every
   // read): the stroke asks here for the contents before its first touch and, once the caller committed, after its last.
   readSettledTile?(key: TileKey): Uint16Array;
+  // Engine R68: many tiles in one go, when writing them one by one is too slow. The storage may keep the arrays: they must not
+  // be written again.
+  writeTiles?(tiles: TileContents[]): void;
+}
+
+export interface TileContents {
+  key: TileKey;
+  halfFloats: Uint16Array;
 }
 
 interface TileChange {
@@ -30,6 +40,20 @@ interface UndoEntry {
   valuesAfter: LayerValues;
 }
 
+// A release's entry while its tiles are still on the way back from the GPU.
+export interface ReleaseEntry {
+  record(key: TileKey, before: Uint16Array, after: Uint16Array): void; // keeps the arrays: they must not be written again
+  finish(): void; // every tile has arrived
+  abandon(): AbandonedEdits; // R70: the tiles cannot be had
+}
+
+// R70: what to put back after dropping a release and everything after it: the layer values from before it, and the tiles to
+// write in this order.
+export interface AbandonedEdits {
+  values: LayerValues;
+  tiles: TileContents[];
+}
+
 interface OpenStroke {
   valuesBefore: LayerValues;
   before: Map<string, { key: TileKey; before: Uint16Array }>;
@@ -41,7 +65,8 @@ const sameValues = (a: LayerValues, b: LayerValues): boolean => a.v.length === b
 const sameTile = (a: Uint16Array, b: Uint16Array): boolean => a.length === b.length && a.every((half, i) => half === b[i]);
 
 // R29: undo and redo for brush strokes and layer drags. An entry keeps only the 64x64 tiles the stroke changed (before and
-// after) and the layer values around it, never a whole brush map. The last 50 entries are kept.
+// after) and the layer values around it, never a whole brush map. The last 50 entries are kept, and no more than the byte bound
+// (engine R67), but always the newest.
 export class UndoStack {
   private undoEntries: UndoEntry[] = [];
   private redoEntries: UndoEntry[] = [];
@@ -51,6 +76,7 @@ export class UndoStack {
   constructor(
     private readonly storage: TileStorage,
     private readonly limit = MAX_UNDO_ENTRIES,
+    private readonly byteLimit = MAX_UNDO_BYTES,
   ) {}
 
   get canUndo(): boolean {
@@ -97,10 +123,53 @@ export class UndoStack {
     const valuesAfter = copyValues(layerValues);
     if (tiles.length === 0 && sameValues(stroke.valuesBefore, valuesAfter)) return false;
     this.undoEntries.push({ tiles, valuesBefore: stroke.valuesBefore, valuesAfter });
-    if (this.undoEntries.length > this.limit) this.undoEntries.shift();
     this.redoEntries = [];
     this.lastTileCount = tiles.length;
+    this.trim();
     return true;
+  }
+
+  // Engine R67: an entry for a release, in its place in the history at once, filled as the copy back delivers tiles. One that
+  // turns out to have changed nothing is taken out again and leaves the redo list.
+  pushRelease(valuesBefore: LayerValues, valuesAfter: LayerValues): ReleaseEntry {
+    const entry: UndoEntry = { tiles: [], valuesBefore: copyValues(valuesBefore), valuesAfter: copyValues(valuesAfter) };
+    const valuesChanged = !sameValues(valuesBefore, valuesAfter);
+    this.undoEntries.push(entry);
+    if (valuesChanged) this.redoEntries = [];
+    return {
+      record: (key, before, after) => {
+        entry.tiles.push({ key: { ...key }, before, after });
+      },
+      finish: () => {
+        const at = this.undoEntries.indexOf(entry);
+        if (at < 0) return;
+        if (entry.tiles.length === 0 && !valuesChanged) {
+          this.undoEntries.splice(at, 1);
+          return;
+        }
+        this.redoEntries = [];
+        this.lastTileCount = entry.tiles.length;
+        this.trim();
+      },
+      abandon: () => {
+        const at = this.undoEntries.indexOf(entry);
+        if (at < 0) return { values: copyValues(entry.valuesBefore), tiles: [] };
+        this.redoEntries = [];
+        const dropped = this.undoEntries.splice(at).reverse(); // newest first, so the oldest contents are written last
+        return {
+          values: copyValues(entry.valuesBefore),
+          tiles: dropped.flatMap(({ tiles }) => tiles.map(({ key, before }) => ({ key, halfFloats: before }))),
+        };
+      },
+    };
+  }
+
+  // Engine R68: ends the open stroke as a release: its entry takes the tiles as they come back from the GPU. The tiles it
+  // captured before stay in the storage's own copy until then, so what arrives says what they were.
+  releaseStroke(layerValues: LayerValues): ReleaseEntry {
+    const valuesBefore = this.open?.valuesBefore ?? layerValues;
+    this.open = undefined;
+    return this.pushRelease(valuesBefore, layerValues);
   }
 
   // Forgets the open stroke without making an entry. Tiles already changed stay as they are.
@@ -130,7 +199,7 @@ export class UndoStack {
   undo(): LayerValues | undefined {
     const entry = this.undoEntries.pop();
     if (!entry) return undefined;
-    for (const { key, before } of entry.tiles) this.storage.writeTile(key, before);
+    this.writeAll(entry.tiles.map(({ key, before }) => ({ key, halfFloats: before })));
     this.redoEntries.push(entry);
     return copyValues(entry.valuesBefore);
   }
@@ -139,9 +208,22 @@ export class UndoStack {
   redo(): LayerValues | undefined {
     const entry = this.redoEntries.pop();
     if (!entry) return undefined;
-    for (const { key, after } of entry.tiles) this.storage.writeTile(key, after);
+    this.writeAll(entry.tiles.map(({ key, after }) => ({ key, halfFloats: after })));
     this.undoEntries.push(entry);
     return copyValues(entry.valuesAfter);
+  }
+
+  private writeAll(tiles: TileContents[]): void {
+    if (this.storage.writeTiles) this.storage.writeTiles(tiles);
+    else for (const { key, halfFloats } of tiles) this.storage.writeTile(key, halfFloats);
+  }
+
+  // Drops the oldest entries past either bound.
+  private trim(): void {
+    let bytes = this.undoEntries.reduce((sum, entry) => sum + entry.tiles.length * TILE_CHANGE_BYTES, 0);
+    while (this.undoEntries.length > 1 && (this.undoEntries.length > this.limit || bytes > this.byteLimit)) {
+      bytes -= this.undoEntries.shift()!.tiles.length * TILE_CHANGE_BYTES;
+    }
   }
 
   private readSettled(key: TileKey): Uint16Array {

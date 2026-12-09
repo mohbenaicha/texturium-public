@@ -33,12 +33,12 @@ export function buildPresetSettings(model: ProviderModelRecord): SheetSettings {
   return { provider: model.provider, modelId: model.id, resolutionKey: smallest?.key ?? ('1K' satisfies ResolutionKey), quality };
 }
 
-// A preset replaces the whole plan: the same settings on every sheet, auxiliary cameras on.
+// A preset replaces the whole plan: the same settings on every sheet, auxiliary cameras off.
 export function buildPresetPlan(preset: PresetName, model: ProviderModelRecord): CustomPlanRecord {
   const settings = buildPresetSettings(model);
   return {
     sheets: PRESET_CAMERAS[preset].map((cameras) => ({ cameras: [...cameras], settings: { ...settings } })),
-    aux: { settings: { ...settings } },
+    aux: null,
   };
 }
 

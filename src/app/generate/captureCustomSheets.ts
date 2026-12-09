@@ -13,10 +13,15 @@ const engineMissing = (message: string): Failure => ({ ok: false, error: { categ
 
 export const listAssignedCameras = (plan: CustomPlanRecord): number[] => plan.sheets.flatMap((sheet) => sheet.cameras).sort((a, b) => a - b);
 
-// R10: the aux selection counts only the cameras that have an image and takes 10 to 20 views; with no aux sheet none are chosen.
+// R10, custom-cameras R26: how many auxiliary views a selection takes: 10 to 20 for an aux sheet, none without one.
+export function buildAuxSelection(withAux: boolean): Partial<SelectionOptions> {
+  return withAux ? { maxAux: 20, minAux: 10 } : { stopRule: 'count', count: 0, maxAux: 0 };
+}
+
+// R10: the aux selection counts only the cameras that have an image.
+// custom-cameras R20: a plan's own cameras stand in for the core views.
 export function buildSelectionOptions(plan: CustomPlanRecord): SelectionOptions {
-  if (plan.aux === null) return { ...DEFAULT_SELECTION_OPTIONS, stopRule: 'count', count: 0, maxAux: 0, enabledCores: listAssignedCameras(plan) };
-  return { ...DEFAULT_SELECTION_OPTIONS, maxAux: 20, minAux: 10, enabledCores: listAssignedCameras(plan) };
+  return { ...DEFAULT_SELECTION_OPTIONS, ...(plan.userCameras ? { coreViews: plan.userCameras } : {}), enabledCores: listAssignedCameras(plan), ...buildAuxSelection(plan.aux !== null) };
 }
 
 // R9, R10: chooses the cameras and measures the six trimmed silhouettes, once per run.

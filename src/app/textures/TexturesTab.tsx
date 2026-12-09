@@ -60,7 +60,7 @@ export function TexturesTab({ store, projectId, projectName, project, originals,
   const message = actions.message ?? downloadMessage;
 
   return (
-    <div className="textures-tab">
+    <div className="textures-tab" data-tutorial="textures-tab">
       <ShadingModeControl value={shadingMode} onChange={onShadingModeChange} />
       {message !== null && (
         <p className="textures-tab__problem" role="status">
